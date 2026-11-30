@@ -454,3 +454,30 @@ def test_the_model_reading_estimate_uses_the_measured_rate():
     from services.mentions import model_reader as MR
     e = MR.estimate(600)
     assert e["usd"] == 0.0315 and e["seconds"] == 44 and "Measured 30 Nov 2026" in e["basis"]
+
+
+def test_two_model_mentions_at_one_start_store_one_row(monkeypatch):
+    """Fails on the code before (lx-aireader 30 Nov, Phone training): the model gave two mentions starting at the same
+    place in one text, both were added, and the unique key on (case, record, start, reader) stopped the reading."""
+    sent = at(D, 21)
+    t = {"record_uid": "u1", "body": "drove to the dock", "at": sent, "speaker": "ada", "addressee": ["ben"], "kind": "message"}
+    base = read("drove to the dock", when=sent)[0]
+
+    class Model:
+        calls = tokens_in = tokens_out = 0
+
+        def read_page(self, page):
+            return {"u1": [dict(base, kind="travel"), dict(base, kind="at_place")]}
+
+    class Rows:
+        def scalars(self):
+            return []
+
+    added = []
+    db = SimpleNamespace(execute=lambda *_a, **_k: Rows(), add=added.append)
+    monkeypatch.setattr(S.C, "check", lambda data, mention, ctx: {"outcome": "cant_tell"})
+    monkeypatch.setattr(S, "run_cost", lambda db, run_id: 0.0)
+    run = SimpleNamespace(case_id="00000000-0000-0000-0000-000000000001", reader="model",
+                          extraction_id="00000000-0000-0000-0000-0000000000e1", id="r")
+    n = S._read_page(db, FakeData(), run, [t], PEOPLE, ZONE, [], Model())
+    assert n == 1 and len(added) == 1 and added[0].kind == "travel"

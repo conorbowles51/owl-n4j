@@ -173,7 +173,13 @@ def _read_page(db, data, run, page, people, zone, known, model) -> int:
     have = {(r.record_uid, r.start): r for r in db.execute(select(PhoneMention).where(
         PhoneMention.case_id == run.case_id, PhoneMention.reader == run.reader, PhoneMention.record_uid.in_(uids))).scalars()}
     n = 0
+    taken = set()
     for t, m in readings:
+        # one mention per text and start for a reader (uq_phone_mentions_record_span): the model can give two kinds for
+        # the same words; the first stays (Phone training, 30 Nov: three model readings stopped on it)
+        if (t["record_uid"], m["start"]) in taken:
+            continue
+        taken.add((t["record_uid"], m["start"]))
         if (t["record_uid"], m["start"]) in have:
             # Read again: the stored mention (and any correction on it) stays; its outcome is worked out afresh, so a
             # change in the rules or the records reaches every mention already found.
