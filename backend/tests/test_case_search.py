@@ -761,13 +761,16 @@ def test_phone_windows_past_the_cutoff_are_kept_only_when_no_list_found_a_phone_
     def meaning(case_id, vec, items, chunks, areas, **kw):
         return [dict(h) for h in found["other" if vec == [2.0] else "q"]]
     monkeypatch.setattr(ES, "meaning_hits", meaning)
-    monkeypatch.setattr(ES, "word_hits", lambda *a, **k: [])
+    # an unrelated window holding the question's own words does not count as a message found (demo case, D4)
+    monkeypatch.setattr(ES, "word_hits", lambda conn, case_id, terms, areas, **k: [
+        {"area": "phone_text", "key": "worded", "title": "", "cite": "rec://worded", "text": "job", "words": 1,
+         "person": "", "as_read": False}] if areas == ["phone_text"] else [])
     embed = {"lose job": [1.0], "fired": [2.0]}
     got = net.gather(object(), "c", "lose job", {"phrasings": ["fired"], "expansions": []}, ("phones",),
                      areas=["phone_text"], embed_query=lambda q: embed[q], collections=(object(), object()),
                      graded=True)
-    assert [c["key"] for c in got["candidates"]] == ["near"]
+    assert "far" not in [c["key"] for c in got["candidates"]] and "near" in [c["key"] for c in got["candidates"]]
     alone = net.gather(object(), "c", "lose job", {"phrasings": [], "expansions": []}, ("phones",),
                        areas=["phone_text"], embed_query=lambda q: embed[q], collections=(object(), object()),
                        graded=True)
-    assert [c["key"] for c in alone["candidates"]] == ["far"]
+    assert "far" in [c["key"] for c in alone["candidates"]]

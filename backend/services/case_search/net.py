@@ -536,9 +536,11 @@ def _gather_lists(conn, case_id, question, understood, kinds, areas, only, dated
         if k not in kinds:
             not_searched.append("%s (not asked for)" % k)
     lists = [_merge_meaning(meaning_all), _merge_words(words_all)] + lists
-    # phone windows past the meaning cutoff (``_meaning``, ``graded``) are for a search that found no phone message
-    # otherwise: beside messages found by any list they changed which statements Ask wrote (H1, Demo 2, 30 Nov)
-    if any(h.get("area") == "phone_text" and not h.get("past_cutoff") for l in lists for h in l):
+    # phone windows past the meaning cutoff (``_meaning``, ``graded``) are for a search whose meaning passes found no
+    # phone message inside it: beside such messages they changed which statements Ask wrote (H1, Demo 2, 30 Nov). A
+    # word hit does not count: the question's own words found an unrelated window for "Did anyone lose their job?"
+    if any(h.get("area") == "phone_text" and not h.get("past_cutoff")
+           and any(str(x).startswith("meaning") for x in h.get("sources") or ()) for l in lists for h in l):
         lists = [[h for h in l if not h.get("past_cutoff")] for l in lists]
     return {"candidates": _rrf([l for l in lists if l]), "searched": searched, "not_searched": not_searched,
             "notes": notes, "meaning_search": meaning_ok, "documents_by_words": doc_words, "clock": clock,
