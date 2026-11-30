@@ -34,6 +34,19 @@ def test_an_english_line_the_phone_wrote_stays_english_inside_a_spanish_conversa
     assert L.decide(vals, letters=12, thread=SPANISH_CHAT)["outcome"] != "other"
 
 
+def test_a_transcript_takes_the_language_heard_in_its_recording():
+    from services.phone import languages as L
+    # a Spanish voice note on live data: its transcript alone was Spanish at 0.41, so "unsure"; the speech model heard
+    # Spanish in the recording
+    vals = [["es", "Spanish", 0.41], ["pt", "Portuguese", 0.2], ["en", "English", 0.03]]
+    assert L.decide(vals, letters=47)["outcome"] == "unsure"
+    d = L.decide(vals, letters=47, heard="es")
+    assert (d["outcome"], d["language"], d["decided_over"]) == ("other", "es", "recording")
+    # what the recording is heard as never outweighs a transcript that reads as English
+    assert L.decide([["en", "English", 0.39], ["es", "Spanish", 0.2]], letters=51, heard="es")["outcome"] == "english"
+    assert L.decide([["en", "English", 0.2], ["nl", "Dutch", 0.25]], letters=40, heard="en")["outcome"] == "english"
+
+
 def test_markup_links_digits_and_styled_letters_are_not_what_the_language_is_read_from():
     from services.phone import languages as L
     page = L.clean('<html><head><style>p{margin:0}</style></head><body><table><tr><td>Hola</td></tr></table></body>')

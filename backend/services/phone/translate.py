@@ -263,7 +263,7 @@ def language_words(d) -> str | None:
     over = (d.get("parameters") or {}).get("detected_over")
     if d.get("decided_over") == PERSON:
         return "Translated from %s, the language named by the person who asked." % name
-    if (d.get("parameters") or {}).get("language_given") and over in ("its conversation", "its script"):
+    if (d.get("parameters") or {}).get("language_given") and over in ("its conversation", "its script", "its recording"):
         return "Language identified by %s %s as %s over %s." % (
             d.get("detector") or "a detector", d.get("detector_version") or "", name, over)
     return "Language identified by %s %s as %s (confidence %d%%)." % (
@@ -451,7 +451,8 @@ def result(src: dict, prepared: dict, got: dict) -> dict:
     if given:
         res["detected_language_name"] = M.PAIRS.get(iso, {}).get("language") or got.get("language_name")
         res["parameters"].update(detected_over={"message": "the text", "conversation": "its conversation",
-                                                "script": "its script", PERSON: "the person who asked"}.get(
+                                                "script": "its script", "recording": "its recording",
+                                                PERSON: "the person who asked"}.get(
                                      given.get("decided_over"), "the text"),
                                  language_given=True)
     if iso == TARGET and conf >= MIN_CONFIDENCE:

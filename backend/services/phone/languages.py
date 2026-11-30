@@ -39,7 +39,9 @@ from services.phone import translate_models as M
 
 log = logging.getLogger(__name__)
 
-RULE_VERSION = "r1"
+# r2 (30 Nov): a transcript also takes the language the speech model heard in its recording (Spanish voice notes
+# were "unsure" over their transcript alone, top language Spanish at 0.41 and 0.69)
+RULE_VERSION = "r2"
 DETECTOR = "lingua"
 MIN_LETTERS = 12
 MIN_LETTERS_IN_CONVERSATION = 4
@@ -91,10 +93,11 @@ def clean(value: str) -> dict:
     return {"text": v, "letters": letters, "html": is_html, "damaged": damaged, "script": script}
 
 
-def decide(vals, letters, script=None, thread=None, html=False, damaged=False) -> dict:
+def decide(vals, letters, script=None, thread=None, html=False, damaged=False, heard=None) -> dict:
     """The language of one text. ``vals``: [[iso, name, confidence], ...] for the text alone, highest first;
-    ``thread``: [iso, name, confidence] for its whole conversation, or None. Returns {"outcome": english | other |
-    unsure | too_short, "language", "language_name", "confidence", "decided_over"}."""
+    ``thread``: [iso, name, confidence] for its whole conversation, or None; ``heard``: for a transcript, the language
+    the speech model heard in the recording (an ISO code), or None. Returns {"outcome": english | other | unsure |
+    too_short, "language", "language_name", "confidence", "decided_over"}."""
     def out(outcome, top=None, over=None):
         return {"outcome": outcome, "language": top[0] if top else None, "language_name": top[1] if top else None,
                 "confidence": round(float(top[2]), 4) if top else None, "decided_over": over}
@@ -131,6 +134,13 @@ def decide(vals, letters, script=None, thread=None, html=False, damaged=False) -
             return out("other", [thread[0], thread[1], v.get(thread[0], 0.0)], "conversation")
         if thread[0] == "en" and en >= 0.1:
             return out("english", ["en", "English", en], "conversation")
+    # a transcript: the language heard in the recording decides, when the text alone finds it plausible and does
+    # not lean English
+    if heard and heard != "en" and v.get(heard, 0.0) >= PLAUSIBLE and en < SURE and not leans_english:
+        name = next((n for iso, n, _c in vals if iso == heard), None) or M.PAIRS.get(heard, {}).get("language")
+        return out("other", [heard, name or heard, v.get(heard, 0.0)], "recording")
+    if heard == "en" and en >= 0.1 and not (top and top[0] != "en" and top[2] >= SURE):
+        return out("english", ["en", "English", en], "recording")
     if top and top[0] != "en" and top[2] >= SURE_ALONE:
         return out("other", top, "message")
     if top and top[0] == "en" and top[2] >= 0.3:
@@ -206,7 +216,8 @@ def _derived(conn, case_id, n):
     """Finished machine texts whose language is not identified for the text in effect now."""
     out = []
     for r in conn.execute(text(
-            "SELECT d.id, d.extraction_id, coalesce(d.corrected_text, d.text) AS body FROM phone_derived_texts d WHERE "
+            "SELECT d.id, d.extraction_id, coalesce(d.corrected_text, d.text) AS body, CASE WHEN d.kind = 'transcript' "
+            "THEN d.language END AS heard FROM phone_derived_texts d WHERE "
             "d.case_id = CAST(:c AS uuid) AND d.state = 'done' AND length(btrim(coalesce(d.corrected_text, d.text, ''))) "
             "> 0 AND NOT EXISTS (SELECT 1 FROM phone_text_languages l WHERE l.case_id = d.case_id AND l.source_type = "
             "'derived_text' AND l.source_key = d.id AND l.rule_version = :rv AND l.source_sha256 = encode(sha256("
@@ -216,10 +227,11 @@ def _derived(conn, case_id, n):
     return out
 
 
-def identify(sources, context=()) -> list:
+def identify(sources, context=(), heard=None) -> list:
     """``sources``: [(source_type, key, extraction_id, thread_key or None, text)]; ``context``: [(thread_key, text)]
-    of other messages of the same conversations. Returns one decision per source, with the detector's version; the
-    texts of one conversation give its language together."""
+    of other messages of the same conversations; ``heard``: {key: the language the speech model heard} for
+    transcripts. Returns one decision per source, with the detector's version; the texts of one conversation give
+    its language together."""
     cleaned = [clean(t) for *_x, t in sources]
     threads = {}
     for tk, c in [(s[3], c) for s, c in zip(sources, cleaned) if s[0] == "message"] + [
@@ -234,7 +246,7 @@ def identify(sources, context=()) -> list:
     out = []
     for (st, k, e, tk, t), c, vals in zip(sources, cleaned, got["items"]):
         d = decide(vals, c["letters"], c["script"], got["threads"].get(tk) if tk is not None else None,
-                   html=c["html"], damaged=c["damaged"])
+                   html=c["html"], damaged=c["damaged"], heard=(heard or {}).get(k))
         d.update(source_type=st, source_key=k, extraction_id=e, sha256=TR.sha256_text(t), letters=c["letters"],
                  html=c["html"], chars=len(t or ""), detector_version=got.get("detector_version"))
         out.append(d)
@@ -291,7 +303,8 @@ def identify_case_step(engine, case_id) -> int:
                 if not r.identified][:MESSAGES_PER_STEP]
     if not sources:
         return 0
-    decisions = identify(sources, [(r.thread_key, r.body) for r in rows if r.identified])
+    decisions = identify(sources, [(r.thread_key, r.body) for r in rows if r.identified],
+                         heard={r.id: r.heard for r in derived if r.heard})
     with engine.begin() as c:
         _save(c, case_id, decisions)
         queued = _queue_translations(c, case_id, decisions)
