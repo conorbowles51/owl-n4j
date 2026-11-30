@@ -591,3 +591,18 @@ def test_reading_again_mends_a_mention_kept_with_only_the_texts_start(monkeypatc
     off = stored.context["body_from"]
     assert stored.context["body"][stored.start - off:stored.end - off] == stored.phrase
     assert stored.context["at"] == sent.isoformat()  # the rest of what was kept stays
+
+
+def test_list_mail_that_says_how_to_stop_commercial_email_and_tags_of_any_length():
+    """Live check of 32d31cd6 (Phone reference 1, one phone): Apple and Nike adverts were still read (no unsubscribe
+    line: 'If you prefer not to receive commercial email', 'Web Version'), and a 68,000-character embedded image and a
+    long style attribute stayed in the text."""
+    from services.mentions import messages as MS
+    for footer in ("If you prefer not to receive commercial email from Apple, please click here .",
+                   "Privacy Policy Get Help Web Version"):
+        assert MS.is_bulk({"kind": "email", "body": "Shop now. " + footer}), footer
+    alert = "Wells Fargo: a deposit of $250.00 was made. To stop receiving these alerts, sign on."
+    assert not MS.is_bulk({"kind": "email", "body": alert})  # a bank alert is still read
+    big = ('<div><img src="data:image/png;base64,' + "A" * 70000 + '"></div><p style="' + "x:y;" * 800 +
+           '">Pick up at 7</p><br>')
+    assert MS.plain(big) == "Pick up at 7"

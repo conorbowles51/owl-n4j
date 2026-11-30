@@ -25,26 +25,28 @@ NOTE_TYPES = ("Note", "CalendarEntry")
 _HIDDEN = re.compile(r"<(style|script|head|title)\b.*?</\1\s*>|<!--.*?-->", re.S | re.I)
 _BREAK = re.compile(r"<\s*/?\s*(?:br|p|div|tr|li|ul|ol|table|h[1-6]|blockquote|section|article|header|footer|hr)\b[^>]{0,2000}>",
                     re.I)
-_TAG = re.compile(r"<[^>]{0,2000}>")
+_TAG = re.compile(r"<[^<>]*>")  # any length: an embedded image or a long style attribute is one tag
 
 
 _BULK = re.compile(r"\bunsubscribe\b|\bopt[- ]out\b|\bmanage (?:your )?(?:e-?mail )?(?:preferences|subscriptions)\b|"
-                   r"\bview (?:it |this (?:e-?mail |message )?)?(?:in (?:your |a )?browser|online|as (?:a )?web ?page)\b",
+                   r"\bview (?:it |this (?:e-?mail |message )?)?(?:in (?:your |a )?browser|online|as (?:a )?web ?page)\b|"
+                   r"\bweb version\b|\b(?:prefer not to|no longer wish to|no longer want to) receiv\w*\b|"
+                   r"\bcommercial e-?mails?\b",
                    re.I)
 
 
 def is_bulk(text: dict) -> bool:
-    """An e-mail sent to a list (an advert, a newsletter): it carries an unsubscribe, opt-out, preferences or
-    view-online line. Nobody in the case wrote it, so the word rules read no mention in it. On Phone reference 1, 122
-    such e-mails in 600 texts gave 825 of the rules' 963 mentions; bank alerts and personal mail have no such line."""
+    """An e-mail sent to a list (an advert, a newsletter): it carries an unsubscribe, opt-out, preferences, web-version
+    or view-online line, or says how to stop receiving commercial e-mail. Nobody in the case wrote it, so the word rules
+    read no mention in it. On Phone reference 1, 122 such e-mails in 600 texts gave 825 of the rules' 963 mentions;
+    bank alerts and personal mail have no such line."""
     return text.get("kind") == "email" and bool(_BULK.search(text.get("body") or ""))
 
 
 def plain(body: str) -> str:
     """``body`` as the words a reader sees: an HTML e-mail without its markup, style sheet and head, one line per
     block; any other text unchanged."""
-    from services.phone.languages import looks_like_html
-    if not body or not looks_like_html(body):
+    if not body or len(_TAG.findall(body, 0, 200000)) < 3:
         return body
     v = _TAG.sub(" ", _BREAK.sub("\n", _HIDDEN.sub("\n", body)))
     v = html.unescape(v).replace("\xa0", " ").replace("\u200c", "").replace("\u200b", "")
