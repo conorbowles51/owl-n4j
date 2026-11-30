@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { failureText, getTranslations, translateMessage } from "../api"
+import { TranslationOrigin, TranslationReview } from "./TranslationReview"
 import { translationKey } from "../lib/translation-key"
 import type { StreamRow, Translation } from "../schemas"
 
@@ -48,9 +49,11 @@ export function MessageTranslation({ caseId, row }: { caseId: string; row: Strea
       {t?.state === "done" && t.outcome === "translated" && (
         <div className={t.stale ? "border-l-2 border-status-review pl-2" : "border-l-2 pl-2"} aria-label="Machine translation">
           {t.stale && <p className="font-medium">{t.stale_words}</p>}
+          <TranslationOrigin t={t} />
           <p className="whitespace-pre-wrap break-words text-sm">{t.text}</p>
           <p className="italic text-muted-foreground">{t.label}</p>
           {t.language_words && <p className="text-muted-foreground">{t.language_words}</p>}
+          <TranslationReview caseId={caseId} t={t} onSaved={() => q.refetch()} />
         </div>
       )}
       {t?.state === "done" && t.outcome !== "translated" && (

@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { TranslationOrigin, TranslationReview } from "../components/TranslationReview"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -228,6 +229,7 @@ function DerivedTranslation({ caseId, x }: { caseId: string; x: DerivedText }) {
         <div className="flex flex-col gap-0.5 border-l-2 pl-2">
           {t.stale && <p className="font-medium">{t.stale_words}</p>}
           <p className="font-medium">Machine translation from {t.detected_language_name ?? "another language"}</p>
+          <TranslationOrigin t={t} />
           <p className="italic text-muted-foreground">{t.label}</p>
           {t.segments.some((g) => g.start != null) ? (
             <ol className="flex flex-col gap-0.5">
@@ -237,6 +239,7 @@ function DerivedTranslation({ caseId, x }: { caseId: string; x: DerivedText }) {
             <p className="whitespace-pre-wrap">{t.text}</p>
           )}
           {t.language_words && <p className="text-muted-foreground">{t.language_words}</p>}
+          <TranslationReview caseId={caseId} t={t} onSaved={() => q.refetch()} />
         </div>
       )}
       {t?.state === "done" && t.outcome !== "translated" && <p className="text-muted-foreground">{t.outcome_words} {t.language_words}</p>}

@@ -67,7 +67,16 @@ export const TranslationSchema = lazySchema(() => z.object({
   stale_words: z.string().nullable(),
   /** A finished result that asking again would make afresh (an "unsure" made under another confidence setting). */
   asks_again: z.boolean().optional(),
-  machine_generated: z.literal(true),
+  /** False once a person corrected it: the corrected text is then the one searched (07 4.6). */
+  machine_generated: z.boolean(),
+  /** Queued by the automatic pass (lx-mediaauto) rather than by a person. */
+  automatic: z.boolean().optional(),
+  corrected_text: z.string().nullable().optional(),
+  correction_reason: z.string().nullable().optional(),
+  corrected_by: z.string().nullable().optional(),
+  confirmed_by: z.string().nullable().optional(),
+  effective_text: z.string().nullable().optional(),
+  origin: z.object({ state: z.string(), words: z.string().nullable(), confirmed: z.boolean() }).optional(),
 }))
 export type Translation = z.infer<typeof TranslationSchema>
 

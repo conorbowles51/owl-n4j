@@ -874,6 +874,26 @@ export async function searchImages(caseId: string, query: string, limit = 24) {
 export async function translateMessage(caseId: string, eventUid: string) {
   return TranslationSchema.parse(await fetchAPI(`/api/phones/messages/${encodeURIComponent(eventUid)}/translate`, { method: "POST", body: { case_id: caseId } }))
 }
+/** A person's correction of a machine translation (07 4.6): the machine translation stays shown beside it. */
+export async function correctTranslation(caseId: string, translationId: string, text: string, reason: string) {
+  return fetchAPI<{ id: string; decision_id: string }>(`/api/phones/translations/${encodeURIComponent(translationId)}/correct`, { method: "POST", body: { case_id: caseId, text, reason } })
+}
+export async function confirmTranslation(caseId: string, translationId: string, note = "") {
+  return fetchAPI<{ id: string; decision_id: string }>(`/api/phones/translations/${encodeURIComponent(translationId)}/confirm`, { method: "POST", body: { case_id: caseId, note } })
+}
+/** The automatic pass for one case (lx-mediaauto): true counts from the server. */
+export interface AutomaticReading {
+  case_id: string
+  transcription: { files: number; done: number; no_sound_track: number; failed: number; waiting: number; left: number; per_hour: number; hours_left: number | null; automatic: boolean; stopped_by_person: boolean; position: number | null; cases_in_order: number }
+  translation: {
+    identified: number; messages_with_text: number; automatic: boolean
+    by_outcome: Record<string, number>
+    languages: { language: string; name: string; items: number; translated: number; waiting: number; model_installed: boolean; how: string | null; words: string | null }[]
+  }
+}
+export async function getAutomaticReading(caseId: string) {
+  return fetchAPI<AutomaticReading>(`/api/phones/media/automatic?case_id=${encodeURIComponent(caseId)}`)
+}
 export async function translateDerivedText(caseId: string, derivedId: string) {
   return TranslationSchema.parse(await fetchAPI(`/api/phones/media/derived/${encodeURIComponent(derivedId)}/translate`, { method: "POST", body: { case_id: caseId } }))
 }

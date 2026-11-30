@@ -16,6 +16,7 @@ import type { Profile } from "../schemas"
 import { PhoneSetup } from "../summary/PhoneSetup"
 import { SetOwner } from "../summary/SetOwner"
 import { PhoneShape } from "../ui/PhoneChip"
+import { AutomaticReading } from "./AutomaticReading"
 import { ReadingCheck } from "./ReadingCheck"
 import { arrivalWords, NEED_ACTION, NEED_ANCHOR, needTitle, phoneStatus, readingsMark, settleTitle, type PhoneStatus } from "./setup-words"
 
@@ -173,6 +174,7 @@ export default function SetupPage() {
           <Decisions caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} profile={chosenProfile} canEdit={canEdit} clockWords={clockWords} />
         )}
       </div>
+      <AutomaticReading caseId={caseId} extraction={chosen?.p.extraction_id ?? list[0]?.p.extraction_id} />
       {chosen && canEdit && readings.data && (
         <ReadingCheck caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} items={items} initial={linked?.id} zone={phones.data?.case_zone.name ?? "UTC"} />
       )}
