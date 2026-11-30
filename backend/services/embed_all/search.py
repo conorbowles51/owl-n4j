@@ -33,7 +33,9 @@ MAX_DISTANCE = 1.44  # squared L2 of unit vectors: cosine 0.28 and above. Measur
 # questions (30 Nov) the window holding the answer was the nearest or second nearest window in 14, but "Did anyone
 # lose their job?" met its answer ("they let me go today", demo case) at 1.49 and 1.53, past MAX_DISTANCE. Distance
 # alone cannot tell it from no answer ("a submarine" met unrelated windows at 1.48). So when a model grades the
-# results, the nearest few phone windows past the cutoff stay in, graded like any other; questions with no answer met
+# results and the search finds no phone message otherwise, the nearest few past it stay in, graded like any other.
+# Only then: added beside messages found otherwise, they changed which 8 statements Ask wrote ("check 2209 goes out" left
+# out of H1 in 2 of 5 runs, 0 of 4 before). Questions with no answer met
 # their nearest window at 1.48 to 1.70 (6 questions, two cases). They are not dropped on a weak grade: the ranker sees
 # an excerpt cut around the question's words, which missed "they let me go today" in its window (graded 1 of 10),
 # while Ask's answer model reads the whole window.
@@ -219,7 +221,8 @@ def meaning_hits(case_id, query_vector, items_collection, chunks_collection, are
                  date_from=None, date_to=None, entities_collection=None, phone_windows_past_cutoff: int = 0
                  ) -> list[dict]:
     """``phone_windows_past_cutoff``: that many of the nearest phone windows past ``MAX_DISTANCE`` (and within
-    ``PHONE_WINDOW_MAX_DISTANCE``) are kept, marked ``past_cutoff``. Only for a caller whose model grades the hits."""
+    ``PHONE_WINDOW_MAX_DISTANCE``) are kept, marked ``past_cutoff``. Only for a caller whose model grades the hits;
+    the case search keeps them only when no list found a phone message otherwise (``case_search.net``)."""
     # Every Chroma query is sent at once and read back in this order (lx-casesearch 17 Nov: 12 queries one after
     # another took 5.5 s at load 7 and 42-107 s at load 50-75; side by side 2.4 s at load 7, the same hits).
     include = ["documents", "metadatas", "distances"]
