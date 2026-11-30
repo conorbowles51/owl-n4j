@@ -280,7 +280,6 @@ function Readings({ data, colourOf, onStart, busy, error }: { data: MentionList;
     <section aria-label="How the phones were read" className="flex flex-wrap gap-x-6 gap-y-2 border-b px-4 py-3 text-xs md:px-7">
       {data.phones.map((p) => {
         const r = p.rules
-        const m = p.model
         return (
           <div key={p.phone} className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 font-semibold"><PhoneShape index={colourOf(p.phone)} />{p.phone_label ?? "A phone"}</span>
@@ -303,19 +302,53 @@ function Readings({ data, colourOf, onStart, busy, error }: { data: MentionList;
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(p.phone, "rules")}>Carry on</Button>
               </>
             )}
-            {p.outside_allowed ? (
-              m?.status === "running" ? <span className="text-muted-foreground">Model reading: {m.texts_read} of {m.texts_total}.</span>
-                : m?.status === "done" ? <span className="text-muted-foreground">Model read it too: {m.mentions_found} mentions, ${m.cost_usd.toFixed(2)}.</span>
-                : <Button size="sm" variant="outline" disabled={busy} onClick={() => onStart(p.phone, "model")}>Read with the model too</Button>
-            ) : (
-              <span className="text-muted-foreground">Word rules only: this phone's Outside services are not allowed, so its texts do not go to a model.</span>
-            )}
+            <ModelReading p={p} busy={busy} onStart={() => onStart(p.phone, "model")} />
           </div>
         )
       })}
       {error ? <p role="alert" className="w-full">{error instanceof Error ? error.message : "The reading could not start."}</p> : null}
     </section>
   )
+}
+
+/** The model's reading of one phone. Every phone may be read (the case's model policy); a reading starts only when a
+ * person asks, because a large case costs more than an automatic run may. The cost at the measured rate is on the line. */
+function ModelReading({ p, busy, onStart }: { p: MentionList["phones"][number]; busy: boolean; onStart: () => void }) {
+  const m = p.model
+  const est = p.model_estimate
+  const cost = est ? `About ${money(est.usd)} and ${duration(est.seconds)} for ${p.texts.toLocaleString("en-US")} texts (${est.basis}).` : ""
+  if (m?.status === "running") return <span className="text-muted-foreground">Model reading: {m.texts_read} of {m.texts_total} texts, {m.mentions_found} mentions so far.</span>
+  if (m?.status === "done")
+    return (
+      <>
+        <span className="text-muted-foreground">Read by the model too: {m.mentions_found} mentions, {money(m.cost_usd)}.</span>
+        <Button size="sm" variant="ghost" disabled={busy} title={`Reads the texts with the model again. ${cost}`} onClick={onStart}>Read again with the model</Button>
+      </>
+    )
+  if (m)
+    return (
+      <>
+        <span className="text-muted-foreground">The model reading stopped at {m.texts_read} of {m.texts_total} texts{m.error ? ` (${m.error})` : ""}.</span>
+        <Button size="sm" variant="outline" disabled={busy} onClick={onStart}>Carry on with the model</Button>
+      </>
+    )
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={busy} onClick={onStart}>Read with the model too</Button>
+      <span className="text-muted-foreground">{cost} The model finds mentions the word rules miss, and some that cannot be checked.</span>
+    </>
+  )
+}
+
+function money(usd: number) {
+  return usd < 0.01 ? "under $0.01" : `$${usd.toFixed(2)}`
+}
+
+function duration(seconds: number) {
+  if (seconds < 60) return "under a minute"
+  const min = Math.round(seconds / 60)
+  if (min < 120) return `${min} ${min === 1 ? "minute" : "minutes"}`
+  return `${Math.round(min / 60)} hours`
 }
 
 function EmptyList({ data, filtered }: { data: MentionList; filtered: boolean }) {

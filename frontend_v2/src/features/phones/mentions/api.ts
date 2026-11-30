@@ -101,7 +101,7 @@ export interface MentionList {
   shown: number
   offset: number
   mentions: Mention[]
-  phones: { phone: string; phone_label: string | null; texts: number; rules: RunView | null; model: RunView | null; outside_allowed: boolean }[]
+  phones: { phone: string; phone_label: string | null; texts: number; rules: RunView | null; model: RunView | null; model_estimate: { usd: number; seconds: number; basis: string } }[]
   how: { kind: MentionKind; label: string; how: string }[]
   next_steps: NextStep[]
   read_by: string

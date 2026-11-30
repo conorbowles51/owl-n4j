@@ -14,9 +14,10 @@ Rules, not the model, then decide what is shown:
   dates the timeline lacks, conversations longer than the part quoted, parts of the question not found, phones left
   out.
 
-Model permission (COMMON rule 6): a phone whose Outside services decision is "not allowed" is left out, and the
-answer says so. A phone with no decision is read as chat and the agent read phones today, through the case's model
-policy (Neil, 2026-11-01, ``external_processing`` module docstring); the header says which phones were read.
+Every phone in scope is read through the case's model policy, as chat and the agent read phones (Neil, 2026-11-01,
+``external_processing`` module docstring). The phone's Outside services decision covers other outbound services, not
+model reading, so a phone whose decision a person withdrew is read like any other. The header says which phones were
+read.
 """
 from __future__ import annotations
 
@@ -205,10 +206,10 @@ MAX_WORD_WINDOWS = 12
 
 
 def message_words(question: str, model_call) -> list[str]:
-    """Words a message answering the question would hold. The model sees the question only, never phone text:
-    phone messages have no meaning search while no phone allows outside services (no embeddings), so the words
-    the question uses are all a word search would find without this ("lose their job" never finds "they let me
-    go today", demo case, 25 Nov)."""
+    """Words a message answering the question would hold, for a word search beside the meaning search. The model
+    sees the question only, never phone text. Phone text is embedded (02 section 9.8), but a phone window holds about
+    30 messages, so the meaning of one short message is diluted in it ("they let me go today" for "Did anyone lose
+    their job?", demo case); these words find such a message by its own words."""
     from services import writing_standard
     if model_call is None:
         return []
@@ -580,12 +581,6 @@ def next_steps(conn, case_id, question: str, statements: list[dict], not_found: 
                       "why": "The phones did not answer this: %s. The case search reads the financial records, the "
                              "documents and the timeline too." % asked[:300].rstrip(" ?.!"),
                       "action": {"label": "Search the case", "kind": "case_search", "q": question[:200]}})
-    if left_out:
-        names = ", ".join(p["label"] for p in left_out)
-        steps.append({"kind": "permission", "rank": 6, "title": "Decide AI reading for %s" % names,
-                      "why": "%s %s left out: %s Outside services decision is “not allowed”." % (
-                          names, "was" if len(left_out) == 1 else "were", "its" if len(left_out) == 1 else "their"),
-                      "action": {"label": "Open Case settings", "kind": "open_settings"}})
     if not statements and not not_found:
         steps.append({"kind": "search", "rank": 5, "title": "Search the words instead",
                       "why": "No record answered the question. A word search lists every record with its words.",
@@ -604,8 +599,8 @@ def ask(conn, case_id, question: str, *, phones: list[str] | None = None, model_
     t0 = time.time()
     question = (question or "").strip()
     scope = phones_in_scope(conn, case_id, phones)
-    read = [p for p in scope if p["allowed"] is not False]
-    left_out = [p for p in scope if p["allowed"] is False]
+    read = list(scope)  # the decision does not cover model reading (module docstring)
+    left_out: list[dict] = []
     labels = {p["extraction_id"]: p["label"] for p in scope}
     counts = searched_counts(conn, case_id, [p["extraction_id"] for p in read])
     out: dict[str, Any] = {
@@ -615,17 +610,11 @@ def ask(conn, case_id, question: str, *, phones: list[str] | None = None, model_
         "label": "Written by AI from the records · not confirmed", "records_used": [], "model": None,
         "usage": {}, "seconds": {}, "error": None,
     }
-    if left_out:
-        out["notes"].append("%s %s left out: %s Outside services decision is “not allowed” (Case "
-                            "settings)." % (", ".join(p["label"] for p in left_out),
-                                            "was" if len(left_out) == 1 else "were",
-                                            "its" if len(left_out) == 1 else "their"))
     if not question:
         out["error"] = "Write a question first."
         return out
     if not read:
-        out["error"] = ("No phone in scope may be read by AI: %s." % out["notes"][0]) if left_out else \
-            "There are no phones in scope. Turn a phone on, or add a phone report to the case."
+        out["error"] = "There are no phones in scope. Turn a phone on, or add a phone report to the case."
         return out
     call = model_call if model_call is not None else default_model_call()
     if call is None:

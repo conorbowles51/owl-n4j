@@ -7,6 +7,7 @@ import { describeSetup, getExternalProcessing, getPhoneSetup, saveClockOffset, s
 import { readingsAPI } from "../review/readings.api"
 import { fmt } from "../ui/count-sentence"
 import { clockPeriodWords, clockRequest, decidedWords, offsetAmountWords, setupError, ZONES } from "./setup-words"
+import { decisionText } from "../external-text"
 
 /**
  * The working controls of the Needs a decision box (03 section 7.3, 07 section 5): default region, device zone,
@@ -332,7 +333,7 @@ function OutsideProcessing({ caseId, extraction }: { caseId: string; extraction:
   return (
     <p id="external-processing">
       <span className="font-medium">Outside services:</span>{" "}
-      {q.isError ? "This decision could not be read." : !q.data ? "Reading this decision" : q.data.external_processing ? `Allowed${q.data.decided_by ? ` by ${q.data.decided_by}` : ""}.` : "Not allowed for this phone."}{" "}
+      {q.isError ? "This decision could not be read." : !q.data ? "Reading this decision" : decisionText(q.data)}{" "}
       <Link className="underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/settings#phones`}>
         Open in Case settings
       </Link>

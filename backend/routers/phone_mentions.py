@@ -52,8 +52,8 @@ class RunRequest(BaseModel):
 @router.post("/{case_id}/phone-mentions/runs", dependencies=[Depends(require_case_edit)])
 def start_run(case_id: UUID, request: RunRequest, db: Session = Depends(get_db),
               user: User = Depends(get_current_db_user)) -> dict[str, Any]:
-    """Read one phone's texts for mentions (or carry on a stopped reading). The model reads only a phone whose
-    Outside services are allowed."""
+    """Read one phone's texts for mentions (or carry on a stopped reading), by the word rules or the model. The model
+    reads any phone of the case through the model policy."""
     try:
         return service.start(db, case_id, request.phone, user=user, reader=request.reader)
     except service.MentionError as exc:

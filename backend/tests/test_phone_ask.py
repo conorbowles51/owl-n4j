@@ -1,8 +1,8 @@
 """Ask the phones a question (lx-phoneask A-D): rules, not the model, decide what an answer shows.
 
 A statement with no citation, a citation the model was not shown, or a quotation its records do not hold is not
-shown, and the answer says how many were left out. A phone whose Outside services decision is "not allowed" is not
-read and is named. Next steps come from the answer's own data. Earlier questions are kept, counted and paged."""
+shown, and the answer says how many were left out. Every phone in scope is read, whatever its Outside
+services decision. Next steps come from the answer's own data. Earlier questions are kept, counted and paged."""
 import json
 import tempfile
 import uuid
@@ -88,7 +88,10 @@ def test_a_citation_written_inside_the_text_counts_and_is_taken_out_of_the_text(
     assert kept[0]["cites"] == [M3] and "rec://" not in kept[0]["text"]
 
 
-def test_a_phone_not_allowed_outside_is_not_read_and_is_named():
+def test_every_phone_is_read_whatever_its_outside_services_decision():
+    """Fails on the code before (lx-aireader 30 Nov): a phone whose Outside services decision a person withdrew was
+    left out of the answer. The decision covers other outbound services; model reading follows the model policy on
+    every phone (Neil, 1 Nov)."""
     phones = [dict(PHONES[0], allowed=False), dict(PHONES[1]), dict(PHONES[2], allowed=True)]
     seen = {}
 
@@ -103,19 +106,21 @@ def test_a_phone_not_allowed_outside_is_not_read_and_is_named():
             mock.patch.object(A, "gather", side_effect=gather):
         out = A.ask(Conn(), CASE, "Did anyone move the money?", model_call=model,
                     elsewhere=lambda *a: {"rows": [], "note": None})
-    assert seen["read"] == [P2, P3]
-    assert out["left_out"] == [P1]
-    assert any("Phone 1 was left out" in n for n in out["notes"])
-    assert any(s["kind"] == "permission" for s in out["steps"])
-    assert "Priya Halloran" not in model.prompts[0]  # the phone left out is not named to the model either
+    assert seen["read"] == [P1, P2, P3]
+    assert out["left_out"] == [] and out["read"] == [P1, P2, P3]
+    assert not any("left out" in n for n in out["notes"])
+    assert not any(s["kind"] == "permission" for s in out["steps"])
 
 
-def test_no_phone_allowed_asks_no_model():
+def test_a_withdrawn_phone_alone_is_still_asked():
     model = _model({})
     with mock.patch.object(A, "phones_in_scope", return_value=[dict(PHONES[0], allowed=False)]), \
-            mock.patch.object(A, "searched_counts", return_value={}):
+            mock.patch.object(A, "searched_counts", return_value={}), \
+            mock.patch.object(A, "gather", return_value={"sources": [], "facts": {}, "understood": {}, "notes": [],
+                                                          "found": 0, "more_found": 0, "more_in_time": 0,
+                                                          "ranking_model": None, "seconds": {}}):
         out = A.ask(Conn(), CASE, "Anything?", model_call=model)
-    assert model.prompts == [] and out["statements"] == [] and "may be read by AI" in out["error"]
+    assert out["read"] == [P1] and "may be read by AI" not in (out["error"] or "")
 
 
 def test_the_answer_cites_labels_used_records_and_not_found():

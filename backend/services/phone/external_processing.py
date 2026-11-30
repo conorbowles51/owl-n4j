@@ -1,9 +1,13 @@
 """Whether a phone's material may go to an external service (02 sections 8.8 and 9.8; plan standing decision 8).
 
-Embeddings, transcription, translation, image search and geocoding of phone material need a recorded
-``allow_phone_external_processing`` decision on the phone report, with a typed reason. With no decision the answer
-is no. Chat retrieval, the agent's phone tools, Workspace AI, theory analysis and statement drafting read phone
-records in full through the existing model policy and do not consult this (Neil, 2026-11-01; 9.8).
+A phone file added to the case's evidence (dossier media or interview evidence) is sent for evidence processing,
+and used by Workspace AI as a source, only with a recorded ``allow_phone_external_processing`` decision on its phone
+report, with a typed reason. With no decision the answer is no. Phone text is embedded in every case (Neil,
+2026-11-16; 9.8), and phone media are read, transcribed, translated and searched on this server.
+
+Model reading does not consult this decision: chat retrieval, the agent's phone tools, Workspace AI, theory analysis,
+statement drafting, Ask and Mentions read phone records in full through the existing model policy (Neil,
+2026-11-01; 9.8). A phone whose decision a person withdrew is read by them like any other phone.
 
 ``check`` is what ``services.phone_files.register_external_processing_check`` takes: a phone file used as evidence
 is processed only when its own phone report allows it.

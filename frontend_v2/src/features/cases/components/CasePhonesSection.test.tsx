@@ -70,8 +70,20 @@ describe("Case settings, Phones (07 section 5)", () => {
   it("a person who is not the system owner sees the decision and why they cannot change it", async () => {
     show(false)
     expect(await screen.findByText(/Only the system owner can decide this/)).toBeInTheDocument()
-    expect(await screen.findByText(/Not allowed\./)).toBeInTheDocument()
+    // fails on the code before (lx-aireader 30 Nov): a phone with no decision read "Not allowed.", while Ask read it
+    expect(await screen.findByText(/No decision: its files and addresses do not go to outside services\. Loupe's AI features still read its messages\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Not allowed/)).toBeNull()
     expect(screen.queryByRole("button", { name: "Allow" })).toBeNull()
+  })
+
+  it("names what the decision covers today, and only a recorded withdrawal reads Not allowed", async () => {
+    api.getExternalProcessing.mockResolvedValue({ external_processing: false, decided_by: "Owner", decided_at: "2026-11-30T01:00:00Z", reason: "not for this phone" })
+    show(false)
+    expect(await screen.findByText(/Not allowed by Owner: not for this phone\. Loupe's AI features still read its messages\./)).toBeInTheDocument()
+    const intro = screen.getByText(/This decision covers a file from a phone that is added to the case's evidence/)
+    expect(intro.textContent).toContain("Workspace AI may use it as a source")
+    expect(intro.textContent).toContain("It does not cover the phone's messages")
+    expect(intro.textContent).not.toMatch(/embeddings/)
   })
 
   it("the system owner allows a phone with a reason", async () => {

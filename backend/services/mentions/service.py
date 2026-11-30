@@ -3,9 +3,9 @@ mention's checks, a person's correction, the marks on messages and the next step
 
 Reading a phone is a run (``PhoneMentionRun``): pages of texts in (time, id) order, each page committed with the run's
 cursor, so a run stopped by a restart carries on from its last page (``start`` resumes a stopped or stale run). The
-word-rule reader runs on every phone. The model reader runs only on a phone whose Outside services are allowed
-(``services.phone.external_processing``) and only when a person asks for it; a phone that does not allow it is read by
-the word rules alone, and the screen says so.
+word-rule reader and the model reader both run on every phone. The model reads phone text through the case's model
+policy, as chat and Ask do (Neil, 2026-11-01); the phone's Outside services decision covers other outbound services,
+not model reading, so a phone whose decision a person withdrew is read by the model like any other.
 
 Each text of a phone is a copy: a message sent from Phone 1 to Phone 3 is on both. A mention keeps its own record
 (so the mark shows on each copy) and a ``copy_key`` (the words and the minute), and the list and counts show one row
@@ -58,11 +58,6 @@ def _phones(db, case_id) -> list[str]:
         "SELECT id FROM phone_extractions WHERE case_id = :c AND standing = 'active' ORDER BY created_at"), {"c": str(case_id)})]
 
 
-def _outside_allowed(db, case_id, ext) -> bool:
-    from services.phone import external_processing
-    return external_processing.allowed(db.connection(), str(case_id), str(ext))
-
-
 # ---- runs ------------------------------------------------------------------------------------------------------
 
 def _run_view(r, labels=None) -> dict:
@@ -92,9 +87,6 @@ def start(db, case_id, extraction_id, *, user=None, reader: str = "rules", sessi
         raise MentionError("That phone is not in this case.", 404)
     if reader not in ("rules", "model"):
         raise MentionError("Choose word rules or the model.")
-    if reader == "model" and not _outside_allowed(db, case_id, ext):
-        raise MentionError("This phone's Outside services are not allowed, so its texts cannot go to the model. The word "
-                           "rules have read it. A system owner can allow it in the case settings.", 409)
     prev = latest_runs(db, case_id).get((ext, reader))
     if prev is not None and _run_view(prev)["status"] == "running":
         return _run_view(prev)
@@ -320,12 +312,14 @@ def listing(db, case_id, *, phones=None, kind=None, outcome=None, include_reject
     sel.sort(key=lambda g: (ORDER.get(g[0].outcome or "cant_tell", 5), -g[0].at.timestamp()))
     runs = latest_runs(db, case_id)
     phone_state = []
+    from services.mentions.model_reader import estimate
     for p in phones:
         rr = runs.get((p, "rules"))
         mr = runs.get((p, "model"))
-        phone_state.append({"phone": p, "phone_label": labels.get(p), "texts": MS.count(db, case_id, p),
+        n = MS.count(db, case_id, p)
+        phone_state.append({"phone": p, "phone_label": labels.get(p), "texts": n,
                             "rules": _run_view(rr, labels) if rr else None, "model": _run_view(mr, labels) if mr else None,
-                            "outside_allowed": _outside_allowed(db, case_id, p)})
+                            "model_estimate": estimate(n)})
     total = len(sel)
     page = sel[offset:offset + limit]
     return {"counts": [{"kind": k, "label": K.LABELS[k], **counts[k]} for k in K.KINDS],

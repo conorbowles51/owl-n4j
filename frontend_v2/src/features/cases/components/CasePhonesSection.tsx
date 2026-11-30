@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getExternalProcessing, getPhones, getSettings, putCaseRegion, putSettings, putTowerReference, setExternalProcessing } from "@/features/phones/api"
 import type { PhoneSettings } from "@/features/phones/api"
 import { setupError, ZONES } from "@/features/phones/summary/setup-words"
+import { decisionText } from "@/features/phones/external-text"
 
 /**
  * Case settings, Phones (07 section 5): the case time zone, default country and tower reference, and each phone's
@@ -33,7 +34,7 @@ export function CasePhonesSection({ caseId, isSuperAdmin, isAdmin = isSuperAdmin
           <section aria-label="Outside services" className="flex flex-col gap-1">
             <h3 className="text-sm font-medium">Outside services</h3>
             <p className="text-xs text-muted-foreground">
-              Allowing a phone sends its material to outside services for embeddings, transcription, translation, image search and geocoding. With no decision, nothing from that phone goes to them.
+              This decision covers a file from a phone that is added to the case's evidence, as dossier media or interview evidence. Allowed, the file is processed like other evidence, which sends it to outside services, and Workspace AI may use it as a source. It does not cover the phone's messages: Loupe's AI features (chat, the agent, Ask and Mentions) read every phone through the case's model settings, and its messages are searched by meaning. Reading text in images, transcription, translation and image search run on this server.
               {!isSuperAdmin && " Only the system owner can decide this."}
             </p>
             <ExternalList caseId={caseId} phones={list.map((p) => ({ id: p.extraction_id, label: p.label }))} isSuperAdmin={isSuperAdmin} />
@@ -206,7 +207,7 @@ function ExternalRow({ caseId, phone, state, failed, isSuperAdmin }: {
         <Link className="font-medium underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(phone.id)}`}>
           {phone.label}
         </Link>
-        : {failed ? "This decision could not be read." : !state ? "Reading" : allowed ? `Allowed${state.decided_by ? ` by ${state.decided_by}` : ""}${state.reason ? `: ${state.reason}` : ""}.` : "Not allowed."}{" "}
+        : {failed ? "This decision could not be read." : !state ? "Reading" : decisionText(state)}{" "}
         {isSuperAdmin && state && (
           <button type="button" className="underline underline-offset-2" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             {open ? "Close" : allowed ? "Withdraw" : "Allow"}

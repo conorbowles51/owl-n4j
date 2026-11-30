@@ -344,6 +344,9 @@ describe("Phone summary", () => {
       fireEvent.click(form.getByRole("button", { name: "Save and read again" }))
       await waitFor(() => expect(api.saveClockOffset).toHaveBeenCalledWith("case-1", "e1", -120, null, null, "ran fast"))
       expect(box.getByRole("link", { name: "Open in Case settings" })).toHaveAttribute("href", "/cases/case-1/settings#phones")
+      // a phone with no decision is not "Not allowed" (lx-aireader 30 Nov): Loupe's AI features still read it
+      expect(box.getByText(/No decision: its files and addresses do not go to outside services/)).toBeInTheDocument()
+      expect(box.queryByText(/Not allowed for this phone/)).toBeNull()
     })
   })
 })

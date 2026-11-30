@@ -28,8 +28,8 @@ const list = {
   total: 2, shown: 2, offset: 0,
   mentions: [mention("m2", "contradicts", "Contradicts", "in bed all day", "Not coming in, in bed all day"),
     mention("m1", "fits_strongly", "Fits, fairly strongly", "I'll drive up Friday night", "Gull Cabin this weekend? I'll drive up Friday night")],
-  phones: [{ phone: "p1", phone_label: "Phone 1", texts: 40, rules: { id: "r", phone: "p1", phone_label: "Phone 1", reader: "rules", status: "done", texts_total: 40, texts_read: 40, mentions_found: 5, model_calls: 0, cost_usd: 0, error: null, started_by: "x", started_at: null, finished_at: null }, model: null, outside_allowed: false },
-    { phone: "p2", phone_label: "Phone 2", texts: 10, rules: null, model: null, outside_allowed: false }],
+  phones: [{ phone: "p1", phone_label: "Phone 1", texts: 40, rules: { id: "r", phone: "p1", phone_label: "Phone 1", reader: "rules", status: "done", texts_total: 40, texts_read: 40, mentions_found: 5, model_calls: 0, cost_usd: 0, error: null, started_by: "x", started_at: null, finished_at: null }, model: null, model_estimate: { usd: 0.0021, seconds: 3, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" } },
+    { phone: "p2", phone_label: "Phone 2", texts: 10, rules: null, model: null, model_estimate: { usd: 0.0005, seconds: 1, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" } }],
   how: [{ kind: "travel", label: "Travel", how: "the phone's places on the way" }],
   next_steps: [{ n: 1, title: "Look at “in bed all day” first", why: "Phone 1 was elsewhere.", action: "open_mention", label: "Open the contradiction", mention_id: "m2", primary: true }],
   read_by: "Read by Loupe · not confirmed",
@@ -77,7 +77,11 @@ describe("Mentions, checked against the case", () => {
     const elsewhere = within(side).getByRole("region", { name: "Elsewhere in the case" })
     expect(await within(elsewhere).findByText(/Money · Possible match:/)).toBeInTheDocument()
     expect(within(elsewhere).getByRole("link", { name: "Payment 7 Mar" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
-    expect(screen.getAllByText(/Word rules only: this phone.s Outside services are not allowed/)).toHaveLength(2)
+    // fails on the code before (lx-aireader 30 Nov): every phone read "Word rules only: ... Outside services are not
+    // allowed" and had no model button; the model reads every phone, at the measured cost shown on its line
+    expect(screen.queryByText(/Outside services/)).toBeNull()
+    expect(screen.getAllByRole("button", { name: "Read with the model too" })).toHaveLength(2)
+    expect(screen.getByText(/About under \$0\.01 and under a minute for 40 texts \(Measured 30 Nov 2026/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Read this phone" })).toBeInTheDocument()
   })
 

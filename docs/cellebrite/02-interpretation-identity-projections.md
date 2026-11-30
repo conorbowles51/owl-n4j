@@ -1521,7 +1521,17 @@ and statement drafting read phone records in full (text, names, numbers, account
 the existing model policy, with no opaque labels and no separate case setting (Neil, 2026-11-01: "the agent
 should have full visibility of the phones"; 07 section 7.1). Embeddings are decided above. Transcription, translation, image
 search and geocoding stay on the per-case `allow_phone_external_processing` decision (plan standing
-decision 8). *Reverse* if Neil restricts the agent's visibility.
+decision 8 as first written). *Reverse* if Neil restricts the agent's visibility.
+
+**What the Outside services decision covers in the code (30 Nov 2026).** `allow_phone_external_processing` is read in
+two places: a phone file added to the case's evidence (dossier media or interview evidence) is sent for evidence
+processing only when its phone allows it (`evidence_processing_service`), and Workspace AI uses such a file as a source
+only then (`workspace_ai_service`; statement drafting reads it in full). Reading text in images, transcription,
+translation and image search of phone media run on this server and send nothing out (`services/phone/derive.py`,
+`translate.py`, `image_search.py`), so the decision does not gate them. Model reading of phone text does not consult
+it anywhere: chat, the agent, Workspace AI, Ask and Mentions read every phone through the model policy, and a phone
+whose decision a person withdrew is read like any other, because the decision does not cover model reading. Phone
+text is embedded under the 16 Nov decision above.
 
 - Lexical retrieval adds up to 8 message windows as chunks with the metadata above.
 - Every answer keeps its `rec://` links, its scope sentence and any clip, and names unconfirmed readings.
@@ -1741,7 +1751,7 @@ file.
 | U11 | Financial identifier kinds (8.9) | `phone_number` and `email` identifiers validate and match by normalised value (`(202) 555-0143` matches `+1 202 555 0143` under US); existing kinds behave as before (existing account identity tests pass unchanged); R4 suggestion appears only when the account holder party is linked to a dossier |
 | U12 | Graph projection (9.3 to 9.5) | No projected node has a property named in 9.2 (test over the plan); after projecting C3 and C9 into one case, deleting C9 leaves every identity also seen on C3 with its C3 edges and removes C9-only identities (plan phase 4 done-when, spec 03 R-2); `--drop-first` rebuild yields the same revision; existing Timeline, Map and Graph endpoint results for the case are unchanged except for the added identity nodes in Graph; `COMMUNICATED` counts equal the Postgres counts per pair |
 | U13 | Thread documents and search hits (9.7) | Every C3 chat yields thread text whose line count equals its message count; every location's `record_uid` exists; text search for a word in a message returns a hit carrying that `record_uid`; thread files do not appear in evidence listings; a thread over the part limit splits only at message boundaries; deleting the extraction removes the files and texts |
-| U14 | Embedding gate, chat and workspace anchors (9.8, 9.9) | With no decision and the OpenAI provider, no phone chunk is sent to `embed_texts` (test patches it and asserts not called); lexical retrieval and phone tools return message windows in full with no opaque labels, each with its `rec://` link; with no decision, no payload to the embedding, transcription, translation, image search or geocoding clients carries any fixture identifier or display name (test patches those clients and scans each payload for the fixture's names, numbers, account ids and addresses); the agent asked in case A about a phone whose extraction exists only in case B answers "not in this case" and its tool calls read nothing from case B; an anchor stores the `mapping_set_id` current when it is collected; `ChatSource` round-trips `record_uid`; two messages from one thread are two sources; a workspace theory citing a message stores a `phone_record` anchor whose URL opens the record |
+| U14 | Embedding, chat and workspace anchors (9.8, 9.9) | Phone windows are embedded in every case (16 Nov decision, 9.8); lexical retrieval and phone tools return message windows in full with no opaque labels, each with its `rec://` link; with no decision, no payload to the embedding, transcription, translation, image search or geocoding clients carries any fixture identifier or display name (test patches those clients and scans each payload for the fixture's names, numbers, account ids and addresses); the agent asked in case A about a phone whose extraction exists only in case B answers "not in this case" and its tool calls read nothing from case B; an anchor stores the `mapping_set_id` current when it is collected; `ChatSource` round-trips `record_uid`; two messages from one thread are two sources; a workspace theory citing a message stores a `phone_record` anchor whose URL opens the record |
 | U15 | Corrections (10) | A corrected timestamp moves the event in streams and thread text and both values are shown; search finds the corrected body text and not the machine text in default mode; undo restores ordering and keeps the chain; a clock offset applies only within its period |
 | U16 | Combined edges (11) | Edge communication counts equal Conversations `between` totals (spec 03 R-1) and time-sliced counts equal windowed totals (R-3); money sums use only admitted, current transactions, per currency (2 USD and 1 MXN payments give two totals, 05 17.8); p3 stated separately and p4 never in a total; undoing a link removes its contribution on recompute; a superseded correction's original amount is never counted; `edge-records` totals equal edge counts |
 | U17 | Sweep and runtime (1.3, 5.7) | Killing the backend mid-pass leaves the previous generation readable and the next start completes it; the C6-scale timing measurement is recorded before the reverse-if in 1.3 is judged |
@@ -1806,8 +1816,8 @@ Each with its reason and what would reverse it.
     is defined to include group messages; then pair counts gain a `group_messages_*` property instead.
 25. **One derived `evidence_files` row per thread part, hidden from listings, split above 5,000 messages or
     2,000,000 characters at message boundaries.** Forced by the text table's primary key.
-26. **Phone text is not embedded with a third-party provider without a per-case decision;** chat uses
-    lexical retrieval until then.
+26. **Phone text is embedded with the OpenAI embedding service in every case** (Neil, 16 Nov 2026, 9.8); chat
+    uses the vector search and the folded word search side by side.
 27. **Citation anchors key on `record_uid`;** character offsets are advisory.
 28. **Saved names are not correctable; a case label is set instead.**
 29. **Money edges count only admitted, current, reviewed-linked ledger rows, per currency, over p0 to p2 with p3 separate,** in one module shared with spec 05.

@@ -1,4 +1,9 @@
-"""A model's reading of phone texts into mentions, for a phone whose Outside services are allowed.
+"""A model's reading of phone texts into mentions, on every phone of the case.
+
+Phone text reaches the model through the case's model policy (the chat workload), as chat, the agent's phone tools and
+Ask do (Neil, 2026-11-01; ``services.phone.external_processing``). The phone's Outside services decision is not read:
+it covers other outbound services, not model reading, so a phone whose decision a person withdrew is read like any
+other.
 
 The model proposes; the rules decide. It is given a page of texts and returns, per text, the checkable mentions with
 their kind and the exact words that say it. A mention whose words are not in the text is dropped. Who, when and where
@@ -16,6 +21,20 @@ import re
 from services.mentions import kinds as K, reader as R
 
 BATCH = 25
+WORKLOAD = "chat"
+# Measured 30 Nov 2026 (lx-aireader), chat workload deepseek-v4-flash at peak rates: 600 real texts of Phone reference
+# 1 (its three largest phones, one page each) cost $0.0315 in 44.2 s; Demo 2 (241 texts) $0.0045 in 13.2 s; the demo
+# case (986 texts) $0.0131 in 38.6 s. The real texts are longer, so their rate is the one shown. Phone reference 1
+# (322,906 texts) at that rate: about $17 and 6.6 hours (estimate, not measured), past the $1 and 10 minutes an
+# automatic run may take, so a model reading starts only when a person asks, with this rate beside the button.
+USD_PER_TEXT = 0.0315 / 600
+SECONDS_PER_TEXT = 44.2 / 600
+
+
+def estimate(texts: int) -> dict:
+    """What a model reading of ``texts`` texts costs and takes at the measured rate (an estimate from it)."""
+    return {"usd": round(texts * USD_PER_TEXT, 4), "seconds": round(texts * SECONDS_PER_TEXT),
+            "basis": "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts"}
 MAX_TEXT = 800
 
 RULES = (
@@ -37,6 +56,7 @@ class ModelReader:
         self.calls = self.tokens_in = self.tokens_out = 0
         self.cost_usd = 0.0
         self._pending: list[dict] = []
+        self._model = None
 
     def read(self, t: dict) -> list[dict]:
         """One text at a time for the run's loop; the texts are sent in batches by ``read_page``."""
@@ -56,12 +76,22 @@ class ModelReader:
                     out[t["record_uid"]] = [m for m in (self._mention(t, x) for x in got.get(j, [])) if m]
         return out
 
+    def _context(self):
+        """A model call context for the chat workload of the model policy (the model chat and Ask use)."""
+        from services.ai_model_policy import get_workload_model
+        from services.ai_provider_credentials import get_provider_api_key
+        from services.llm_service import LLMExecutionContext
+        if self._model is None:
+            provider, model_id = get_workload_model(self.db, WORKLOAD)
+            self._model = (provider, model_id, get_provider_api_key(self.db, provider))
+        provider, model_id, key = self._model
+        return LLMExecutionContext(provider, model_id, api_key=key)
+
     def _call(self, bodies: list[str]) -> dict[int, list]:
         from services import writing_standard
         from services.ai_costs_service import ai_cost_context
         from postgres.models.cost_record import CostJobType
-        from services.llm_service import LLMService
-        ctx = LLMService().create_context()
+        ctx = self._context()
         ctx.system_context = writing_standard.system_prompt(RULES, "data")
         prompt = "Texts:\n" + "\n".join(f"{j}. {json.dumps(b, ensure_ascii=False)}" for j, b in enumerate(bodies))
         with ai_cost_context(job_type=CostJobType.AI_ASSISTANT, case_id=self.case_id,

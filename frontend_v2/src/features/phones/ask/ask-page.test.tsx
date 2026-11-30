@@ -15,7 +15,7 @@ const phones = [
 ]
 const answer: Answer = {
   question: "Did anyone talk about the refund checks?",
-  phones, read: ["p1", "p2"], left_out: ["p3"],
+  phones, read: ["p1", "p2", "p3"], left_out: [],
   searched: "Searched 244 messages and 31 calls",
   statements: [
     { text: "Marisol Teague told Dorian “the checks are in the drawer”.", cites: ["r1", "r2"], people: ["Marisol Teague", "Dorian Pell"], date_from: "2024-03-12", date_to: "2024-03-12",
@@ -27,7 +27,7 @@ const answer: Answer = {
       elsewhere: { rows: null, note: "The rest of the case was not checked for this statement yet." } },
   ],
   not_found: [{ asked: "check numbers 2201 to 2203", text: "No message names checks 2201 to 2203." }],
-  notes: ["Phone 3 was left out: its Outside services decision is “not allowed” (Case settings)."],
+  notes: ["Words were matched loosely, in the forms records use: check, checks."],
   steps: [{ n: 1, kind: "corroborate", title: "Test Marisol Teague and Dorian Pell around 2024-03-12", why: "Statement 1 puts them together in 2 records.", action: { label: "Corroborate", kind: "corroborate", statement: 0 } },
     { n: 2, kind: "not_found", title: "Look in the rest of the case", why: "The phones did not answer this.", action: { label: "Search the case", kind: "case_search", q: "refund checks" } }],
   label: "Written by AI from the records · not confirmed",
@@ -45,10 +45,11 @@ function page(url: string) {
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.restoreAllMocks() })
 
 describe("Ask the phones", () => {
-  it("names the phones read and the phones left out by their Outside services decision", () => {
-    expect(permissionLine(phones)).toContain("Reads 2 phones in scope")
-    expect(permissionLine(phones)).toContain("Left out: Phone 3")
-    expect(permissionLine(phones.slice(0, 2))).toContain("Reads all 2 phones")
+  it("reads every phone in scope, a phone whose Outside services decision was withdrawn included", () => {
+    // fails on the code before (lx-aireader 30 Nov): Phone 3 (allowed: false) was named as left out
+    expect(permissionLine(phones)).toContain("Reads all 3 phones in scope")
+    expect(permissionLine(phones)).not.toContain("Left out")
+    expect(permissionLine(phones.slice(0, 1))).toContain("Reads 1 phone in scope")
   })
 
   it("shows each statement with its phone citations, what the rest of the case says, not found, and next steps", async () => {
@@ -72,7 +73,7 @@ describe("Ask the phones", () => {
     expect(within(second).getByText(/not checked for this statement yet/)).toBeTruthy()
     expect(screen.getByText("Written by AI from the records · not confirmed")).toBeTruthy()
     expect(screen.getByRole("region", { name: "Not found" }).textContent).toContain("No message names checks 2201 to 2203.")
-    expect(screen.getByText(/Phone 3 was left out/)).toBeTruthy()
+    expect(screen.getByText(/Words were matched loosely/)).toBeTruthy()
     const steps = screen.getByRole("region", { name: "Next steps" })
     expect(within(steps).getAllByRole("listitem")).toHaveLength(2)
     // earlier questions are listed with their count

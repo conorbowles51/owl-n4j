@@ -1,14 +1,11 @@
 import type { Scope as CorroScope } from "@/features/corroborate/api"
 import type { Answer, AskPhone } from "./api"
 
-/** The line under the question: which phones are read, and which are left out by their Outside services decision. */
+/** The line under the question: which phones are read. Every phone in scope is read through the case's model policy;
+ * its Outside services decision does not cover model reading. */
 export function permissionLine(phones: AskPhone[]): string {
-  const read = phones.filter((p) => p.allowed !== false)
-  const out = phones.filter((p) => p.allowed === false)
-  const n = read.length
-  let s = `Reads ${n === phones.length && n > 1 ? "all " : ""}${n} ${n === 1 ? "phone" : "phones"} in scope, and checks what it finds against the financial records, the documents and the case timeline.`
-  if (out.length) s += ` Left out: ${out.map((p) => p.label).join(", ")} (AI reading is not allowed in Case settings).`
-  return s
+  const n = phones.length
+  return `Reads ${n > 1 ? "all " : ""}${n} ${n === 1 ? "phone" : "phones"} in scope, and checks what it finds against the financial records, the documents and the case timeline.`
 }
 
 /** What Corroborate starts from for one statement (or the whole answer): its cited records and its dates. */

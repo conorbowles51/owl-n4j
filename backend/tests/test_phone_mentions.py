@@ -320,12 +320,65 @@ def test_the_model_reader_builds_its_prompt_through_the_writing_standard(monkeyp
             seen["system"], seen["prompt"] = self.system_context, prompt
             return json.dumps({"texts": [{"i": 0, "mentions": []}]})
 
-    import services.llm_service as L
-    monkeypatch.setattr(L.LLMService, "__init__", lambda self: None)
-    monkeypatch.setattr(L.LLMService, "create_context", lambda self, *a, **k: Ctx())
     r = MR.ModelReader(None, zone=ZONE, people=PEOPLE, known=[])
+    monkeypatch.setattr(r, "_context", lambda: Ctx())
     assert r._call(["on my way"]) == {0: []}
     assert writing_standard.MARKER in seen["system"] and r.calls == 1 and r.tokens_in == 10
+
+
+def test_the_model_reader_uses_the_model_policys_chat_model(monkeypatch):
+    """Fails on the code before (lx-aireader 30 Nov): the reader called the default model of ``LLMService``, not the
+    case's model policy that chat and Ask read phones through (Neil, 1 Nov)."""
+    from services import ai_model_policy, ai_provider_credentials
+    import services.llm_service as L
+    from services.mentions import model_reader as MR
+    asked, made = [], []
+    monkeypatch.setattr(ai_model_policy, "get_workload_model", lambda db, w: asked.append(w) or ("deepseek", "m-chat"))
+    monkeypatch.setattr(ai_provider_credentials, "get_provider_api_key", lambda db, p: "k")
+
+    class Ctx:
+        last_usage = {}
+        system_context = None
+
+        def __init__(self, provider, model_id, api_key=None):
+            made.append((provider, model_id, api_key))
+
+        def call(self, prompt, temperature=0, json_mode=False):
+            return json.dumps({"texts": []})
+    monkeypatch.setattr(L, "LLMExecutionContext", Ctx)
+    r = MR.ModelReader(None, zone=ZONE, people=PEOPLE, known=[])
+    r._call(["on my way"])
+    r._call(["home now"])
+    assert asked == ["chat"] and made == [("deepseek", "m-chat", "k")] * 2
+
+
+def test_the_model_reads_a_phone_whatever_its_outside_services_decision(monkeypatch):
+    """Fails on the code before (lx-aireader 30 Nov): a model reading was refused (409) unless the phone's Outside
+    services were allowed, and no phone allowed them, so the model reader never ran. The decision covers other
+    outbound services; model reading follows the model policy on every phone, a withdrawn decision included."""
+    from services.phone import external_processing
+    monkeypatch.setattr(external_processing, "allowed", lambda *a, **k: False)
+    monkeypatch.setattr(external_processing, "state", lambda *a, **k: {
+        "external_processing": False, "decided_by": "A person", "decided_at": "2026-11-30T00:00:00+00:00", "reason": "r"})
+    monkeypatch.setattr(S, "_phones", lambda db, case_id: ["00000000-0000-0000-0000-0000000000e1"])
+    monkeypatch.setattr(S, "latest_runs", lambda db, case_id: {})
+    monkeypatch.setattr(S.MS, "count", lambda db, case_id, ext: 3)
+    worked = []
+    monkeypatch.setattr(S, "_work", lambda db, run_id: worked.append(run_id))
+
+    class Db:
+        def add(self, row):
+            self.row = row
+
+        def commit(self):
+            pass
+
+        def refresh(self, row):
+            pass
+    db = Db()
+    got = S.start(db, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-0000000000e1", reader="model",
+                  inline=True)
+    assert got["reader"] == "model" and got["status"] == "running" and worked == [got["id"]]
 
 
 # ---- a person's correction -------------------------------------------------------------------------------------
@@ -395,3 +448,9 @@ def test_a_capped_search_says_more_than():
     res = run(m, FakeData(docs=docs), sent)
     doc = [c for c in res["checks"] if c["source"] == "documents"][0]
     assert doc["text"].startswith(f"more than {Dm.DOC_CAP} documents") and doc["refs_total"] == Dm.DOC_CAP
+
+
+def test_the_model_reading_estimate_uses_the_measured_rate():
+    from services.mentions import model_reader as MR
+    e = MR.estimate(600)
+    assert e["usd"] == 0.0315 and e["seconds"] == 44 and "Measured 30 Nov 2026" in e["basis"]
