@@ -544,3 +544,50 @@ def test_a_list_email_gives_no_rule_mention_and_a_bank_alert_does(monkeypatch):
     S._read_page(db, FakeData(), run, [advert, alert], PEOPLE, ZONE, [], None)
     assert {r.record_uid for r in added} == {"u2"}
     assert all("<" not in r.context["body"] and r.context["body"][r.start:r.end] == r.phrase for r in added)
+
+
+def test_a_long_text_keeps_the_part_around_its_mention_and_says_where_it_was_cut(monkeypatch):
+    """Only a text's first 4,000 characters were kept beside its mention, so a mention later in a long e-mail showed
+    the start of the e-mail without the words read (Phone reference 1, 30 Nov: 52 of 167 mentions of one phone)."""
+    sent = at(D, 21)
+    body = ("filler words here. " * 400) + "I'll drive up Friday. " + ("more words. " * 300)
+    t = {"record_uid": "u9", "body": body, "at": sent, "speaker": "ada", "addressee": ["ben"], "kind": "email"}
+
+    class Rows:
+        def scalars(self):
+            return []
+
+    added = []
+    db = SimpleNamespace(execute=lambda *_a, **_k: Rows(), add=added.append)
+    monkeypatch.setattr(S.C, "check", lambda data, mention, ctx: {"outcome": "cant_tell"})
+    run = SimpleNamespace(case_id="c", reader="rules", extraction_id="e", id="r")
+    S._read_page(db, FakeData(), run, [t], PEOPLE, ZONE, [], None)
+    row = next(r for r in added if r.kind == "travel")
+    assert row.start > S.CONTEXT_CHARS and body[row.start:row.end] == row.phrase  # its place in the whole text
+    kept, offset = row.context["body"], row.context["body_from"]
+    assert kept.startswith("…") and kept.endswith("…") and len(kept) == S.CONTEXT_CHARS + 2
+    assert kept[row.start - offset:row.end - offset] == row.phrase  # what the screen marks
+    short, at0 = S.context_body("see you at 7", 0, 3)
+    assert (short, at0) == ("see you at 7", 0)
+
+
+def test_reading_again_mends_a_mention_kept_with_only_the_texts_start(monkeypatch):
+    sent = at(D, 21)
+    body = ("filler words here. " * 400) + "I'll drive up Friday."
+    m = next(x for x in read(body, when=sent) if x["kind"] == "travel")
+    stored = SimpleNamespace(record_uid="u9", start=m["start"], end=m["end"], phrase=m["phrase"], reading=m,
+                             corrected=None, context={"at": sent.isoformat(), "body": body[:4000]}, outcome=None,
+                             result=None, checked_at=None)
+
+    class Rows:
+        def scalars(self):
+            return [stored]
+
+    db = SimpleNamespace(execute=lambda *_a, **_k: Rows(), add=lambda r: None)
+    monkeypatch.setattr(S.C, "check", lambda data, mention, ctx: {"outcome": "cant_tell"})
+    run = SimpleNamespace(case_id="c", reader="rules", extraction_id="e", id="r")
+    t = {"record_uid": "u9", "body": body, "at": sent, "speaker": "ada", "addressee": ["ben"], "kind": "email"}
+    S._read_page(db, FakeData(), run, [t], PEOPLE, ZONE, [], None)
+    off = stored.context["body_from"]
+    assert stored.context["body"][stored.start - off:stored.end - off] == stored.phrase
+    assert stored.context["at"] == sent.isoformat()  # the rest of what was kept stays

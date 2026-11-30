@@ -188,12 +188,19 @@ def _read_page(db, data, run, page, people, zone, known, model) -> int:
         if (t["record_uid"], m["start"]) in have:
             # Read again: the stored mention (and any correction on it) stays; its outcome is worked out afresh, so a
             # change in the rules or the records reaches every mention already found.
-            _check_row(data, have[(t["record_uid"], m["start"])])
+            row = have[(t["record_uid"], m["start"])]
+            _check_row(data, row)
+            ctx = row.context or {}
+            if "body_from" not in ctx and len(t["body"]) > CONTEXT_CHARS:
+                # kept before the text around the mention was: its first part only, often without the mention
+                body, start = context_body(t["body"], row.start, row.end)
+                row.context = dict(ctx, body=body, body_from=start)
             n += 1
             continue
         ctx = {"at": t["at"].isoformat(), "record_uid": t["record_uid"], "phone": str(run.extraction_id), "app": t.get("app"),
                "direction": t.get("direction"), "speaker": t.get("speaker"), "addressee": t.get("addressee"),
-               "counterpart_values": t.get("counterpart_values"), "body": t["body"][:4000], "record_kind": t["kind"]}
+               "counterpart_values": t.get("counterpart_values"), "record_kind": t["kind"]}
+        ctx["body"], ctx["body_from"] = context_body(t["body"], m["start"], m["end"])
         row = PhoneMention(id=uuid.uuid4(), case_id=run.case_id, extraction_id=run.extraction_id, record_uid=t["record_uid"],
                            record_kind=t["kind"], at=t["at"], copy_key=copy_key(t["body"], t["at"]), kind=m["kind"],
                            start=m["start"], end=m["end"], phrase=m["phrase"], context=ctx, reading=m, reader=run.reader,
@@ -247,6 +254,21 @@ def get(db, case_id, mention_id):
     return row
 
 
+CONTEXT_CHARS = 4000
+
+
+def context_body(body: str, start: int, end: int, limit: int = CONTEXT_CHARS) -> tuple[str, int]:
+    """The part of a text kept beside its mention: the whole text up to ``limit`` characters, else ``limit``
+    characters around the mention, with "…" where the text was cut. Returns (that part, where it starts in the text),
+    so the mention's place in it is ``start`` minus that. A text cut at its first 4,000 characters lost the mention
+    when it came later (Phone reference 1, 30 Nov: 52 of 167 mentions of one phone)."""
+    if len(body) <= limit:
+        return body, 0
+    a = max(0, end - limit, min(len(body) - limit, start - limit // 4))
+    head = "…" if a else ""
+    return head + body[a:a + limit] + ("…" if a + limit < len(body) else ""), a - len(head)
+
+
 def _people_labels(data):
     return {p["key"]: p["label"] for p in data.people()}
 
@@ -262,7 +284,8 @@ def _view(row, copies, labels, people) -> dict:
     to = [people.get(k, k) for k in ctx.get("addressee") or []] or (ctx.get("counterpart_values") or [])
     return {
         "id": str(row.id), "kind": eff.get("kind") or row.kind, "kind_label": K.LABELS.get(eff.get("kind") or row.kind),
-        "phrase": row.phrase, "start": row.start, "end": row.end, "body": ctx.get("body") or "",
+        "phrase": row.phrase, "start": row.start - int(ctx.get("body_from") or 0),
+        "end": row.end - int(ctx.get("body_from") or 0), "body": ctx.get("body") or "",
         "record_uid": row.record_uid, "record_kind": row.record_kind, "at": row.at.isoformat(),
         "phone": str(row.extraction_id), "phone_label": labels.get(str(row.extraction_id)),
         "copies": [{"record_uid": c.record_uid, "phone": str(c.extraction_id), "phone_label": labels.get(str(c.extraction_id))}
