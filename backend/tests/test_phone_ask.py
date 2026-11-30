@@ -278,8 +278,9 @@ def test_what_the_rest_of_the_case_says_comes_from_the_elsewhere_service_with_it
     assert bad["rows"] is None and "could not be checked" in bad["note"]
 
 
-def test_words_a_message_would_use_are_searched_and_the_model_sees_only_the_question():
+def test_words_a_message_would_use_are_searched_and_the_model_sees_only_the_question(monkeypatch):
     from services.case_search import service as S
+    monkeypatch.setattr(A, "MESSAGE_WORDS", True)  # the word list is off by default (lx-aireader, 30 Nov)
     from services.phone import chat_retrieval
     ranked = {"understood": {"terms": ["lose", "job"], "expansions": [], "windows": []}, "candidates": [], "notes": [],
               "ranking": {}, "seconds": {}}

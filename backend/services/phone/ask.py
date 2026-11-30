@@ -203,15 +203,21 @@ Return JSON only: {{"words": ["..."]}}
 """
 MAX_WORDS = 16
 MAX_WORD_WINDOWS = 12
+# The model's word list is off (lx-aireader, 30 Nov 2026). Measured on the 15 Ask questions after the meaning search
+# reached the phone windows past its cutoff: without it 15 of 15 questions and 25 of 25 expected records (two runs),
+# the same as with it, at $0.0042 a question against $0.0063. Before that fix it was the only path to "they let me go
+# today" (D4). Reverse: a question it answers that meaning plus the question's words miss; set True.
+MESSAGE_WORDS = False
 
 
 def message_words(question: str, model_call) -> list[str]:
     """Words a message answering the question would hold, for a word search beside the meaning search. The model
     sees the question only, never phone text. Phone text is embedded (02 section 9.8), but a phone window holds about
     30 messages, so the meaning of one short message is diluted in it ("they let me go today" for "Did anyone lose
-    their job?", demo case); these words find such a message by its own words."""
+    their job?", demo case); these words find such a message by its own words. Off while ``MESSAGE_WORDS`` is
+    False (no model call is made)."""
     from services import writing_standard
-    if model_call is None:
+    if model_call is None or not MESSAGE_WORDS:
         return []
     try:
         got = parse(model_call(writing_standard.system_prompt(WORDS_PROMPT.format(question=question.strip(),

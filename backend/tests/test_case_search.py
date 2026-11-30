@@ -241,9 +241,9 @@ def test_paging_reads_the_cached_order_without_asking_the_model_again(fake_gathe
         return _scoring([1, 2, 3, 4])(prompt)
     S._cache.clear()
     S.search(None, "case-x", "same question", limit=2, phrase=False, model_call=model)
-    first = len(calls)  # the ranking, and the words a phone message would hold
+    first = len(calls)  # the ranking (the words a phone message would hold are off: ask.MESSAGE_WORDS)
     S.search(None, "case-x", "same question", offset=2, limit=2, phrase=False, model_call=model)
-    assert first == 2 and len(calls) == first
+    assert first == 1 and len(calls) == first
 
 
 # ---- whole units ----------------------------------------------------------------------------------------------------
@@ -633,10 +633,11 @@ def test_a_reason_is_checked_against_the_whole_record_shown(fake_gather, monkeyp
 
 
 def test_phone_messages_are_found_by_words_a_message_answering_the_question_would_hold(monkeypatch):
-    """Fails on the code before: with no phone text embedded (no phone allows outside services), the case search found
-    phone messages only by the question's own words ("Did anyone lose their job?" never found "they let me go today",
-    demo case, 26 Nov). The model suggests the words from the question alone; it never sees phone text."""
+    """With the word list switched on (``ask.MESSAGE_WORDS``): the model suggests words a message answering the
+    question would hold, from the question alone; it never sees phone text."""
     from services.embed_all import search as ES
+    from services.phone import ask as A
+    monkeypatch.setattr(A, "MESSAGE_WORDS", True)
     asked = []
 
     def word_hits(conn, case_id, terms, areas, **kw):
@@ -690,6 +691,8 @@ def test_every_candidate_scored_without_the_message_words_is_still_scored_with_t
     """Fails on the code before: the message-word list's hits joined the 60 candidates the model scores and pushed as
     many others out of them, unscored and listed after every scored one (a loss for a question that had them)."""
     from services.embed_all import search as ES
+    from services.phone import ask as A
+    monkeypatch.setattr(A, "MESSAGE_WORDS", True)
     others = [{"area": "ledger", "key": "l%d" % i, "title": "", "cite": "", "text": "row %d" % i, "words": 1, "person": "",
                "as_read": False} for i in range(R.MAX_CANDIDATES)]
     msgs = [{"area": "phone_text", "key": "m%d" % i, "title": "", "cite": "", "text": "they let me go %d" % i, "words": 1,
@@ -774,3 +777,22 @@ def test_phone_windows_past_the_cutoff_are_kept_only_when_no_list_found_a_phone_
                        areas=["phone_text"], embed_query=lambda q: embed[q], collections=(object(), object()),
                        graded=True)
     assert "far" in [c["key"] for c in alone["candidates"]]
+
+
+def test_the_model_word_list_is_off_and_asks_no_model(monkeypatch):
+    """lx-aireader 30 Nov: with the meaning search reaching phone windows past its cutoff, the word list added no
+    record on the 15 Ask questions and cost a third of each question; it is off and makes no model call."""
+    from services.embed_all import search as ES
+    from services.phone import ask as A
+    assert A.MESSAGE_WORDS is False
+    monkeypatch.setattr(ES, "word_hits", lambda *a, **k: [])
+    monkeypatch.setattr(ES, "meaning_hits", lambda *a, **k: [])
+    monkeypatch.setattr(S, "understand", lambda conn, case, q: {
+        "terms": ["job"], "names": [], "expansions": [], "windows": [], "zone": "UTC", "notes": [], "own_phones": [],
+        "phrasings": []})
+    monkeypatch.setattr(S, "file_hashes", lambda conn, cands: {})
+    prompts = []
+    S.search(None, "c", "Did anyone lose their job?", kinds=("phones",), phrase=False,
+             model_call=lambda p: prompts.append(p) or json.dumps({"scores": []}),
+             embed_query=lambda q: [0.0], collections=(object(), object()), use_cache=False)
+    assert not any("would contain" in p for p in prompts)
