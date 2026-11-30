@@ -141,8 +141,10 @@ def request(conn, case_id, file_uid, kind, user_id=None) -> dict:
     instead of a second one."""
     if kind not in KINDS:
         raise DeriveError("Choose a photo to read or an audio file to transcribe.")
+    from services.phone.media import file_uid_text
+    file_uid = file_uid_text(file_uid)
     f = conn.execute(text("SELECT extraction_id, category, verification FROM pv_file WHERE case_id = :c AND "
-                          "file_uid::text = :u"), {"c": str(case_id), "u": str(file_uid)}).first()
+                          "file_uid = CAST(:u AS uuid)"), {"c": str(case_id), "u": file_uid}).first() if file_uid else None
     if f is None:
         raise LookupError("This file is not in this case.")
     allowed = OCR_CATEGORIES if kind == "ocr" else TRANSCRIPT_CATEGORIES
@@ -180,12 +182,16 @@ IN_USE_ORDER = ("ORDER BY d.file_uid, d.kind, greatest(d.corrected_at, d.confirm
 
 
 def list_for(conn, case_id, file_uid) -> list:
+    from services.phone.media import file_uid_text
+    file_uid = file_uid_text(file_uid)
+    if file_uid is None:
+        return []
     rows = [_out(r) for r in conn.execute(text(
-        "SELECT * FROM phone_derived_texts WHERE case_id = :c AND file_uid::text = :u ORDER BY created_at DESC"),
+        "SELECT * FROM phone_derived_texts WHERE case_id = :c AND file_uid = CAST(:u AS uuid) ORDER BY created_at DESC"),
         {"c": str(case_id), "u": str(file_uid)})]
     used = {str(i) for (i,) in conn.execute(text(
         "SELECT DISTINCT ON (d.file_uid, d.kind) d.id FROM phone_derived_texts d WHERE d.case_id = :c AND "
-        "d.file_uid::text = :u AND d.state = 'done' " + IN_USE_ORDER), {"c": str(case_id), "u": str(file_uid)})}
+        "d.file_uid = CAST(:u AS uuid) AND d.state = 'done' " + IN_USE_ORDER), {"c": str(case_id), "u": str(file_uid)})}
     for r in rows:
         r["in_use"] = r["id"] in used
     return rows

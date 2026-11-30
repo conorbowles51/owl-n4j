@@ -264,9 +264,23 @@ def _machine_marks(conn, case_id, items) -> None:
             "words": mark["words"]}]
 
 
+def file_uid_text(value) -> str | None:
+    """The file id as canonical text, or None when it is not an id. Lookups compare ``file_uid`` as a uuid: compared
+    as text (``file_uid::text = :u``) no index applies and each lookup read the whole file table, about 1 s on a
+    case of 100,000 files (live, 30 Nov 2026), once per file a reading draws."""
+    import uuid as _uuid
+    try:
+        return str(_uuid.UUID(str(value)))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
 def detail(conn, case_id, file_uid) -> dict | None:
+    file_uid = file_uid_text(file_uid)
+    if file_uid is None:
+        return None
     r = conn.execute(text(
-        "SELECT f.*, c.first_at, coalesce(c.messages, 0) AS messages " + _base("f.case_id = :c AND f.file_uid::text = :u")),
+        "SELECT f.*, c.first_at, coalesce(c.messages, 0) AS messages " + _base("f.case_id = :c AND f.file_uid = CAST(:u AS uuid)")),
         {"c": str(case_id), "u": str(file_uid)}).mappings().first()
     if r is None:
         return None
@@ -275,7 +289,7 @@ def detail(conn, case_id, file_uid) -> dict | None:
             f"SELECT l.record_uid, {CARRIER_UID} AS message_uid, l.mechanism, "
             "l.extracted_path, l.body_path, ev.sort_instant, ev.kind FROM pv_attachment_link l JOIN "
             f"phone_record_summaries s ON s.record_uid = l.record_uid {carrier_join()} WHERE "
-            "l.case_id = :c AND l.file_uid::text = :u AND l.resolved AND NOT coalesce(l.ambiguous, false) "
+            "l.case_id = :c AND l.file_uid = CAST(:u AS uuid) AND l.resolved AND NOT coalesce(l.ambiguous, false) "
             "ORDER BY ev.sort_instant NULLS LAST, l.record_uid"), {"c": str(case_id), "u": str(file_uid)}):
         mech = "attachment_extracted_path" if l.extracted_path else l.mechanism
         links.append({"record_uid": str(l.record_uid), "message_record_uid": str(l.message_uid),
@@ -308,9 +322,10 @@ def content(conn, case_id, file_uid, max_bytes=None):
     from pathlib import Path
 
     from config import EVIDENCE_DATA_ROOT
+    uid = file_uid_text(file_uid)
     r = conn.execute(text(
         "SELECT f.extraction_id, f.local_path, f.disk_relpath, f.disk_size, f.verification FROM pv_file f WHERE "
-        "f.case_id = :c AND f.file_uid::text = :u"), {"c": str(case_id), "u": str(file_uid)}).first()
+        "f.case_id = :c AND f.file_uid = CAST(:u AS uuid)"), {"c": str(case_id), "u": uid}).first() if uid else None
     if r is None:
         raise ContentRefused("This file is not in this case.")
     if r.verification == "missing" or not r.disk_relpath:

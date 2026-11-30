@@ -270,3 +270,30 @@ def test_a_file_sent_in_a_chat_message_shows_the_message_and_its_time(chat_world
     assert item["taken_or_sent"]["basis"] == "message_time"
     assert [(m["message_record_uid"], m["instant"] is not None) for m in spread[CHAT_FILE]] == [(message, True)]
     assert refs["files"] == 1
+
+
+def test_file_lookups_compare_the_id_as_a_uuid_so_the_index_is_used(world):
+    """Compared as text (``file_uid::text = :u``) no index applies: each lookup read the whole file table, about 1 s
+    on a case of 100,000 files (live, 30 Nov 2026), once per file an automatic transcription draws. An id that is
+    not a uuid is refused in words, never sent to the database."""
+    from sqlalchemy import event
+
+    from services.phone import derive, media
+    engine, case, _, _ = world
+    seen = []
+
+    def grab(conn, cursor, statement, *a):
+        seen.append(statement)
+    event.listen(engine, "before_cursor_execute", grab)
+    try:
+        with engine.connect() as c:
+            with pytest.raises(media.ContentRefused):
+                media.content(c, case, MISSING)
+            media.detail(c, case, LINKED)
+            derive.list_for(c, case, LINKED)
+            with pytest.raises(media.ContentRefused, match="not in this case"):
+                media.content(c, case, "not-an-id")
+            assert media.detail(c, case, "not-an-id") is None and derive.list_for(c, case, "x") == []
+    finally:
+        event.remove(engine, "before_cursor_execute", grab)
+    assert seen and not [s for s in seen if "file_uid::text" in s]
