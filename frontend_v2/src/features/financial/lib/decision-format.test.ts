@@ -88,6 +88,14 @@ describe("readDecisionSubject", () => {
     }
   })
 
+  it("names a decision on a phone translation", () => {
+    // The phone review records corrections to a machine translation against
+    // `phone_translation`; without its own words the log called it unrecognised.
+    const reading = readDecisionSubject("phone_translation")
+    expect(reading.value).toBe("phone_translation")
+    expect(reading.label).toBe("Translation of phone text")
+  })
+
   it("separates the one subject that is not part of the ledger", () => {
     // A file can be sent away from the financial subsystem before any
     // financial row exists, so this subject names something the ledger has

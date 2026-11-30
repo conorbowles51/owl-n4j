@@ -142,7 +142,12 @@ const SUBJECT_COPY: Record<AdjudicationSubject, TermCopy> = {
   phone_derived_text: {
     label: "Machine text from a phone",
     description: "Text a machine made from a phone file, such as a transcript of a voice note or text read from an image, corrected or confirmed by a person. Not part of the financial ledger.",
-  },  security_row: {
+  },
+  phone_translation: {
+    label: "Translation of phone text",
+    description: "A machine translation of a message or transcript on a phone, corrected or confirmed by a person. The original text stays beside it. Not part of the financial ledger.",
+  },
+  security_row: {
     label: "Brokerage statement row",
     description: "One trade or holding read from a brokerage statement, corrected or confirmed by a person.",
   },

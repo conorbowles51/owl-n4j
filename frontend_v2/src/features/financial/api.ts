@@ -918,6 +918,7 @@ export const ADJUDICATION_SUBJECTS = [
   "phone_record",
   "phone_analysis_result",
   "phone_derived_text",
+  "phone_translation",
   "security_row",
   "place_cluster",
 ] as const
