@@ -3,9 +3,16 @@
 Each text comes with who wrote it (the speaker, whose "I" it is) and who it was written to, as person keys from the
 Corroborate store, so "I'll drive up Friday" is about the sender and "before you head up" about the recipient. Texts
 are read in order of (time, record id), so a run can stop and carry on from the last one it finished.
+
+An HTML e-mail is read as its plain text (``plain``): its markup is not words a person wrote. On Phone reference 1 the
+word rules read 1,122 mentions in 600 texts, most from the markup and footers of HTML adverts ("Frankfort Drive" in a
+style sheet read as travel, "Sent by" as handed over). The body kept with a mention is the same plain text, so its
+words and their place match what the screen shows.
 """
 from __future__ import annotations
 
+import html
+import re
 from collections import defaultdict
 
 from sqlalchemy import text
@@ -14,6 +21,34 @@ from services.corroborate import model as M
 
 PAGE = 200
 NOTE_TYPES = ("Note", "CalendarEntry")
+
+_HIDDEN = re.compile(r"<(style|script|head|title)\b.*?</\1\s*>|<!--.*?-->", re.S | re.I)
+_BREAK = re.compile(r"<\s*/?\s*(?:br|p|div|tr|li|ul|ol|table|h[1-6]|blockquote|section|article|header|footer|hr)\b[^>]{0,2000}>",
+                    re.I)
+_TAG = re.compile(r"<[^>]{0,2000}>")
+
+
+_BULK = re.compile(r"\bunsubscribe\b|\bopt[- ]out\b|\bmanage (?:your )?(?:e-?mail )?(?:preferences|subscriptions)\b|"
+                   r"\bview (?:it |this (?:e-?mail |message )?)?(?:in (?:your |a )?browser|online|as (?:a )?web ?page)\b",
+                   re.I)
+
+
+def is_bulk(text: dict) -> bool:
+    """An e-mail sent to a list (an advert, a newsletter): it carries an unsubscribe, opt-out, preferences or
+    view-online line. Nobody in the case wrote it, so the word rules read no mention in it. On Phone reference 1, 122
+    such e-mails in 600 texts gave 825 of the rules' 963 mentions; bank alerts and personal mail have no such line."""
+    return text.get("kind") == "email" and bool(_BULK.search(text.get("body") or ""))
+
+
+def plain(body: str) -> str:
+    """``body`` as the words a reader sees: an HTML e-mail without its markup, style sheet and head, one line per
+    block; any other text unchanged."""
+    from services.phone.languages import looks_like_html
+    if not body or not looks_like_html(body):
+        return body
+    v = _TAG.sub(" ", _BREAK.sub("\n", _HIDDEN.sub("\n", body)))
+    v = html.unescape(v).replace("\xa0", " ").replace("\u200c", "").replace("\u200b", "")
+    return "\n".join(line for line in (" ".join(l.split()) for l in v.splitlines()) if line)
 
 
 def texts(db, case_id, extraction_id, people, after=None, limit=PAGE) -> list[dict]:
@@ -45,7 +80,7 @@ def texts(db, case_id, extraction_id, people, after=None, limit=PAGE) -> list[di
             sender = next((M.person_for_value(people, raw) for raw, role in others if role in ("sender", "from")), None)
             speaker = sender or (keys[0] if len(keys) == 1 else None)
             addressee = [owner] if owner else []
-        out.append({"record_uid": str(uid), "kind": kind, "at": M.as_utc(at), "body": body, "direction": direction,
+        out.append({"record_uid": str(uid), "kind": kind, "at": M.as_utc(at), "body": plain(body), "direction": direction,
                     "app": app, "thread": thread, "speaker": speaker, "addressee": addressee,
                     "counterpart_values": [raw for raw, _ in others][:5]})
     return out

@@ -34,11 +34,16 @@ TRIGGERS = {
     "sent": r"\b(sent|picked up|left it|dropped (?:it )?off|handed (?:it )?over|delivered|posted|e-?mailed|"
             r"leave me|got the package|goes out)\b",
     "plan": r"\b(tonight|tomorrow|later|this weekend|next week|today|minutes behind|on (?:the )?\d{1,2}(?:st|nd|rd|th)\b|"
-            r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?(?!\d))",
+            r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.)?(?![\d-]))",
 }
 _TRIG = {k: re.compile(v, re.I if k != "at_place" else 0) for k, v in TRIGGERS.items()}
 _AT_PLACE_LOWER = re.compile(r"\b(?:is|am) outside\b|\bat the (?:usual place|office|dock|cabin|lake)\b", re.I)
 _QUESTION_OK = ("plan", "meeting")
+# the e-mail speaking of itself ("This e-mail was sent from a notification-only address", "Sent from my Android
+# device", "This message was sent to a@b.com"): nothing was handed over
+_SELF_SENT = re.compile(r"\bthis\s+(?:e-?mail|message)\b(?:\s+\w+){0,3}\s+(?:has been\s+|was\s+|is\s+)?(?:sent|delivered)\b|"
+                        r"\bsent from my\b|\bsent (?:to|by)\s*(?:\S+@\S+)?\s*$", re.I)
+_NAME_BEFORE = re.compile(r"\b[A-Z][\w'’]*\s+$")
 # a money clause is checkable when it says an amount, a check, an account or money moving, not only a topic
 _MONEY_ACT = re.compile(r"(\$|\d|\b(cleared|paid|pay|paying|moving|moved|goes out|post|posted|sent|deposit|deposited|wired?|"
                         r"transfer\w*|half now|owe[sd]?)\b)", re.I)
@@ -61,7 +66,7 @@ WEEKDAYS = {d.lower(): i for i, d in enumerate(calendar.day_name)}
 _MONTHS = {m.lower() for m in calendar.month_name if m}
 _WEEKDAY = re.compile(r"\b(" + "|".join(WEEKDAYS) + r")\b(?:\s+(night|evening|morning|afternoon))?", re.I)
 _NTH = re.compile(r"\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\b", re.I)
-_CLOCK = re.compile(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])", re.I)
+_CLOCK = re.compile(r"\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:-])", re.I)
 _PARTS = {"tonight": (18, 6), "this evening": (18, 6), "this morning": (6, 6), "this afternoon": (12, 6)}
 MINUTE = timedelta(minutes=1)
 _FUTURE = re.compile(r"\b(will|'ll|’ll|going to|gonna|before you|before I|heading|head up|head out|planning|next)\b", re.I)
@@ -295,6 +300,11 @@ def _kind_of(clause: str, question: bool):
             pl = _PLACE_AFTER.search(clause)
             if not pl or pl.group(1).split()[0] in _STOP_CAPS or pl.group(1).lower() in WEEKDAYS:
                 continue
+        if k == "travel" and m.group(0)[:1].isupper() and _NAME_BEFORE.search(clause[:m.start()]):
+            # "Frankfort Drive", "Google Drive": a name, not a trip
+            continue
+        if k == "sent" and _SELF_SENT.search(clause):
+            continue
         if k == "money" and not _MONEY_ACT.search(clause):
             continue
         if k == "plan" and question and not re.search(r"\b(still on|later|tonight|tomorrow)\b", clause, re.I):

@@ -481,3 +481,66 @@ def test_two_model_mentions_at_one_start_store_one_row(monkeypatch):
                           extraction_id="00000000-0000-0000-0000-0000000000e1", id="r")
     n = S._read_page(db, FakeData(), run, [t], PEOPLE, ZONE, [], Model())
     assert n == 1 and len(added) == 1 and added[0].kind == "travel"
+
+
+# ---- real phones: e-mail markup, list mail and footers (Phone reference 1, 30 Nov: 1,122 rule mentions in 600 texts,
+# most from the markup and footers of HTML adverts; 118 after these rules, the synthetic cases' 662 unchanged) --------
+
+_ADVERT = ('<html><head><title>Today&#39;s Trending Products</title><style>.a{font-family:sans-serif;}</style></head>'
+           '<body><div>-Cross Greenbelt Road onto Frankfort Drive</div><p>Try it free today</p>'
+           '<p><a href="https://x.example/u">Unsubscribe</a></p></body></html>')
+_ALERT = ('<html><body><div>Wells Fargo Mobile &reg; Deposit Confirmation</div>'
+          '<p>The following mobile deposit was made on 02/02/2016 at 19:48 pm:</p><p>02/03/2016 $250.00</p>'
+          '<p>Call us at 1-866-863-6762</p></body></html>')
+
+
+def test_an_html_email_is_read_as_its_plain_text():
+    from services.mentions import messages as MS
+    p = MS.plain(_ALERT)
+    assert "<" not in p and "&reg;" not in p and "Wells Fargo Mobile ® Deposit Confirmation" in p.splitlines()
+    assert MS.plain("meet at 7 <3") == "meet at 7 <3"  # a text that is not HTML stays as written
+    kinds = [(m["kind"], m["phrase"]) for m in read(p)]
+    assert ("money", "02/03/2016 $250.00") in kinds
+    # every phrase is the plain body at its place, so the screen can mark it
+    assert all(p[m["start"]:m["end"]] == m["phrase"] for m in read(p))
+
+
+def test_a_phone_number_is_not_a_time_and_a_street_name_is_not_a_trip():
+    assert not [m for m in read("Call us at 1-866-863-6762") if m["kind"] == "plan"]
+    assert read("see you at 7")  # a time still reads
+    assert not read("Cross Greenbelt Road onto Frankfort Drive")
+    assert not [m for m in read("Open it in Google Drive") if m["kind"] == "travel"]
+    assert read("I'll drive up Friday")[0]["kind"] == "travel"
+    assert read("Drive safe, see you there")
+
+
+def test_an_email_speaking_of_itself_hands_nothing_over():
+    for footer in ("This e-mail message has been delivered from a send-only address",
+                   "This email was sent from a notification-only address that cannot accept incoming emails",
+                   "Sent from my MetroPCS 4G LTE Android device", "This message was sent to someone@example.com"):
+        assert not [m for m in read(footer) if m["kind"] == "sent"], footer
+    assert read("I sent the invoice to Ben")[0]["kind"] in ("sent", "money")
+    assert [m for m in read("the email was sent at 3") if m["kind"] == "sent"]
+
+
+def test_a_list_email_gives_no_rule_mention_and_a_bank_alert_does(monkeypatch):
+    from services.mentions import messages as MS
+    sent = at(D, 21)
+
+    def text_of(uid, body):
+        return {"record_uid": uid, "body": MS.plain(body), "at": sent, "speaker": None, "addressee": ["ada"], "kind": "email"}
+    advert, alert = text_of("u1", _ADVERT), text_of("u2", _ALERT)
+    assert MS.is_bulk(advert) and not MS.is_bulk(alert)
+    assert not MS.is_bulk(dict(advert, kind="message"))  # only an e-mail is list mail
+
+    class Rows:
+        def scalars(self):
+            return []
+
+    added = []
+    db = SimpleNamespace(execute=lambda *_a, **_k: Rows(), add=added.append)
+    monkeypatch.setattr(S.C, "check", lambda data, mention, ctx: {"outcome": "cant_tell"})
+    run = SimpleNamespace(case_id="c", reader="rules", extraction_id="e", id="r")
+    S._read_page(db, FakeData(), run, [advert, alert], PEOPLE, ZONE, [], None)
+    assert {r.record_uid for r in added} == {"u2"}
+    assert all("<" not in r.context["body"] and r.context["body"][r.start:r.end] == r.phrase for r in added)

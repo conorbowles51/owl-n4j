@@ -163,8 +163,13 @@ def _read_page(db, data, run, page, people, zone, known, model) -> int:
     readings = []
     by_model = model.read_page(page) if model is not None else {}
     for t in page:
-        found = by_model.get(t["record_uid"], []) if model is not None else R.read_message(
-            t["body"], at=t["at"], zone=zone, speaker=t["speaker"], addressee=t["addressee"], people=people, known=known)
+        if model is not None:
+            found = by_model.get(t["record_uid"], [])
+        elif MS.is_bulk(t):
+            found = []  # a list e-mail (advert, newsletter): nobody in the case wrote it
+        else:
+            found = R.read_message(t["body"], at=t["at"], zone=zone, speaker=t["speaker"], addressee=t["addressee"],
+                                   people=people, known=known)
         readings += [(t, m) for m in found]
     if model is not None:
         run.model_calls, run.tokens_in, run.tokens_out = model.calls, model.tokens_in, model.tokens_out
