@@ -195,3 +195,34 @@ def test_the_real_child_reads_two_voice_notes_with_one_model_load(tmp_path):
     assert all(isinstance(g, dict) for g in got), got
     assert "call me" in got[0]["text"].lower() and "church" in got[1]["text"].lower()
     assert got[0]["parameters"]["files_in_this_run"] == 2
+
+
+def test_the_phone_media_module_is_handed_out_only_once_it_has_loaded(monkeypatch):
+    """Two requests at once (30 Nov, a conversation window beside a translation list) were handed the phone media
+    module while it was still loading, without PROVIDER_WORDS, and the window failed with a server error."""
+    import importlib.util
+    import sys
+    import threading
+    from services.phone import derive
+    monkeypatch.setattr(derive, "_PHONE_MEDIA_LOADED", {})
+    monkeypatch.delitem(sys.modules, "loupe_phone_media", raising=False)
+    real, seen = importlib.util.spec_from_file_location, []
+
+    def spec_from(name, path):
+        spec = real(name, path)
+        load = spec.loader.exec_module
+
+        def exec_module(m):  # a second request arrives while the module loads
+            other = threading.Thread(target=lambda: seen.append(hasattr(derive.phone_media(), "PROVIDER_WORDS")))
+            other.start()
+            other.join(0.5)
+            load(m)
+            spec.loader.exec_module = load
+        spec.loader.exec_module = exec_module
+        return spec
+    monkeypatch.setattr(importlib.util, "spec_from_file_location", spec_from)
+    assert hasattr(derive.phone_media(), "PROVIDER_WORDS")
+    for t in threading.enumerate():
+        if t is not threading.current_thread() and t.daemon is False and t.name.startswith("Thread-"):
+            t.join(5)
+    assert seen == [True]

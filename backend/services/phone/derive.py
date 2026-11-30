@@ -17,6 +17,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -56,14 +57,29 @@ def phone_media():
     """The phone media entry point (05-S12, ``evidence-engine/app/pipeline/phone_media.py``): sniffing, the provider
     policy and model identity. Loaded by path because the backend and the engine are separate packages; it is
     standard library only."""
-    mod = sys.modules.get("loupe_phone_media")
-    if mod is None:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("loupe_phone_media", _PHONE_MEDIA)
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules["loupe_phone_media"] = mod
-        spec.loader.exec_module(mod)
+    mod = _PHONE_MEDIA_LOADED.get("mod")
+    if mod is not None:
+        return mod
+    # one load at a time, and handed out only once it is whole: two requests at once (a conversation window and a
+    # translation list, 30 Nov) otherwise saw the module still loading, without PROVIDER_WORDS, and failed
+    with _PHONE_MEDIA_LOCK:
+        mod = _PHONE_MEDIA_LOADED.get("mod")
+        if mod is None:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("loupe_phone_media", _PHONE_MEDIA)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["loupe_phone_media"] = mod  # dataclasses look the module up while it loads
+            try:
+                spec.loader.exec_module(mod)
+            except BaseException:
+                sys.modules.pop("loupe_phone_media", None)
+                raise
+            _PHONE_MEDIA_LOADED["mod"] = mod
     return mod
+
+
+_PHONE_MEDIA_LOCK = threading.Lock()
+_PHONE_MEDIA_LOADED: dict = {}
 
 
 def tesseract_languages() -> str:
