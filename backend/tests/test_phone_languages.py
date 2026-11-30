@@ -139,3 +139,41 @@ def test_a_corrected_translation_keeps_the_machine_one_and_only_the_correction_i
     assert [(r.subject_type, r.decision) for r in ledger] == [("phone_translation", "correct_machine_text")]
     with Session(w["engine"]) as db, pytest.raises(translate.TranslationReviewError, match="reason"):
         translate.correct(db, case_id=w["case"], translation_id=t["id"], text="x", reason=" ", user=Person())
+
+
+def test_a_person_can_name_a_language_the_identifier_does_not_know(world, monkeypatch, models):
+    """Haitian Creole is not among the identifier's languages, so it is never queued by itself; a person who reads it
+    as Haitian Creole names the language and the Haitian Creole model translates it, saying who named it."""
+    import json
+    from services.phone import translate
+    from services.phone import translate_models as M
+    d = models / M.PAIRS["ht"]["folder"]
+    d.mkdir()
+    for f in M.FILES:
+        (d / f).write_bytes(b"synthetic " + f.encode())
+    assert [x["language"] for x in translate.chosen_languages()] == ["ht", "es"]  # by name: Haitian Creole, Spanish
+    w = world
+    fake = FakeChild(monkeypatch)
+    plain = fake.answer
+
+    def answer(req):  # as the child: a language given is used, whatever the identifier reads
+        got = plain(req)
+        for item, a in zip(req["items"], got["answers"]):
+            if item.get("language") in req["models"]:
+                a.update(language=item["language"], pieces=["[ht] " + p for p in item["pieces"]],
+                         transformers_version="5.3.0", torch_version="2.11.0")
+        return got
+    fake.answer = answer
+    unsure = w["evs"][2]["event_uid"]
+    with w["engine"].begin() as c, pytest.raises(translate.TranslateError, match="no translation model"):
+        translate.request(c, w["case"], "message", unsure, user_id=w["user"], language="yo")
+    with w["engine"].begin() as c:
+        translate.request(c, w["case"], "message", unsure, user_id=w["user"], language="ht")
+    translate.run_pending(w["engine"])
+    assert fake.calls[-1]["input"]["items"][0]["language"] == "ht"
+    with w["engine"].connect() as c:
+        [t] = translate.latest_for(c, w["case"], "message", [unsure]).values()
+    assert t["outcome"] == "translated" and t["text"].startswith("[ht] "), json.dumps(t, default=str)
+    assert t["language_words"] == "Translated from Haitian Creole, the language named by the person who asked."
+    with w["engine"].begin() as c:  # the same language again gives the same translation; nothing new is queued
+        assert translate.request(c, w["case"], "message", unsure, user_id=w["user"], language="ht")["id"] == t["id"]

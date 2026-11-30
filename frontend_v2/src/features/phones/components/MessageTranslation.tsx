@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { failureText, getTranslations, translateMessage } from "../api"
+import { TranslateFrom } from "./TranslateFrom"
 import { TranslationOrigin, TranslationReview } from "./TranslationReview"
 import { translationKey } from "../lib/translation-key"
 import type { StreamRow, Translation } from "../schemas"
@@ -29,11 +30,11 @@ export function MessageTranslation({ caseId, row }: { caseId: string; row: Strea
   const [busy, setBusy] = useState(false)
   if (!row.body || row.kind === "call" || row.kind === "record") return null
   const t = q.data
-  const ask = async () => {
+  const ask = async (language?: string) => {
     setBusy(true)
     setError(null)
     try {
-      qc.setQueryData(key, await translateMessage(caseId, row.event_uid))
+      qc.setQueryData(key, await (language ? translateMessage(caseId, row.event_uid, language) : translateMessage(caseId, row.event_uid)))
     } catch (e) {
       setError(failureText(e, e instanceof Error && e.message ? e.message : "The translation could not be asked for."))
     } finally {
@@ -67,6 +68,7 @@ export function MessageTranslation({ caseId, row }: { caseId: string; row: Strea
           {t?.stale ? "Translate the corrected text" : t?.state === "failed" || t?.asks_again ? "Try translating again" : "Translate"}
         </Button>
       )}
+      {!waiting(t) && <TranslateFrom busy={busy} onAsk={(l) => void ask(l)} />}
     </div>
   )
 }

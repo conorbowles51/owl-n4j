@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { TranslateFrom } from "../components/TranslateFrom"
 import { TranslationOrigin, TranslationReview } from "../components/TranslationReview"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
@@ -208,11 +209,11 @@ function DerivedTranslation({ caseId, x }: { caseId: string; x: DerivedText }) {
   const [busy, setBusy] = useState(false)
   if (!(x.effective_text ?? x.text)) return null
   const t = q.data
-  const ask = async () => {
+  const ask = async (language?: string) => {
     setBusy(true)
     setError(null)
     try {
-      qc.setQueryData(key, await translateDerivedText(caseId, x.id))
+      qc.setQueryData(key, await (language ? translateDerivedText(caseId, x.id, language) : translateDerivedText(caseId, x.id)))
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "The translation could not be asked for.")
     } finally {
@@ -249,6 +250,7 @@ function DerivedTranslation({ caseId, x }: { caseId: string; x: DerivedText }) {
           {t?.stale ? `Translate the corrected ${what}` : t?.asks_again ? `Try translating this ${what} again` : `Translate this ${what}`}
         </Button>
       )}
+      {!q.isLoading && t?.state !== "queued" && t?.state !== "running" && <TranslateFrom busy={busy} onAsk={(l) => void ask(l)} />}
     </div>
   )
 }

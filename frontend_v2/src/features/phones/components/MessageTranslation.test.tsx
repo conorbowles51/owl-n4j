@@ -94,7 +94,8 @@ describe("MessageTranslation (05 17.5)", () => {
   it("offers to try again on a not-recognised result made under another setting, and not on a current one", () => {
     const unsure = { ...base, state: "done" as const, outcome: "unsure" as const, outcome_words: "Language not recognised with confidence; not translated." }
     show(row({ translation: { ...unsure, asks_again: false } }))
-    expect(screen.queryByRole("button")).not.toBeInTheDocument()
+    // not asked again by itself; a person can still name the language (one the identifier does not know)
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Translate from a language you choose"])
     show(row({ event_uid: "ev3", translation: { ...unsure, source_key: "ev3", asks_again: true } }))
     expect(screen.getByRole("button", { name: "Try translating again" })).toBeInTheDocument()
   })

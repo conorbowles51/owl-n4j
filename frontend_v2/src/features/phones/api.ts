@@ -871,8 +871,17 @@ export async function searchImages(caseId: string, query: string, limit = 24) {
   return fetchAPI<ImageSearchResults>("/api/phones/media/image-search", { method: "POST", body: { case_id: caseId, query, limit }, read: true })
 }
 /** Machine translation on this server (05 17.5): one message, one machine text, or every message of a conversation. */
-export async function translateMessage(caseId: string, eventUid: string) {
-  return TranslationSchema.parse(await fetchAPI(`/api/phones/messages/${encodeURIComponent(eventUid)}/translate`, { method: "POST", body: { case_id: caseId } }))
+/** ``language``: the language the person names (one with a model on this server); otherwise the server identifies it. */
+export async function translateMessage(caseId: string, eventUid: string, language?: string) {
+  return TranslationSchema.parse(await fetchAPI(`/api/phones/messages/${encodeURIComponent(eventUid)}/translate`, { method: "POST", body: { case_id: caseId, ...(language ? { language } : {}) } }))
+}
+export interface TranslationLanguage {
+  language: string
+  name: string
+}
+/** The languages a person can name when asking for a translation: those with a model on this server. */
+export async function getTranslationLanguages() {
+  return (await fetchAPI<{ languages: TranslationLanguage[] }>("/api/phones/translations/languages")).languages
 }
 /** A person's correction of a machine translation (07 4.6): the machine translation stays shown beside it. */
 export async function correctTranslation(caseId: string, translationId: string, text: string, reason: string) {
@@ -894,8 +903,8 @@ export interface AutomaticReading {
 export async function getAutomaticReading(caseId: string) {
   return fetchAPI<AutomaticReading>(`/api/phones/media/automatic?case_id=${encodeURIComponent(caseId)}`)
 }
-export async function translateDerivedText(caseId: string, derivedId: string) {
-  return TranslationSchema.parse(await fetchAPI(`/api/phones/media/derived/${encodeURIComponent(derivedId)}/translate`, { method: "POST", body: { case_id: caseId } }))
+export async function translateDerivedText(caseId: string, derivedId: string, language?: string) {
+  return TranslationSchema.parse(await fetchAPI(`/api/phones/media/derived/${encodeURIComponent(derivedId)}/translate`, { method: "POST", body: { case_id: caseId, ...(language ? { language } : {}) } }))
 }
 export interface ThreadTranslateCounts {
   in_conversation: number

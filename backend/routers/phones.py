@@ -823,6 +823,8 @@ def phone_media_derive(file_uid: UUID, body: DeriveBody, db: Session = Depends(g
 class TranslateBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
+    # the language the person asking names (one with a model here); otherwise the identifier reads it
+    language: Optional[str] = Field(default=None, pattern=r"^[a-z]{2,3}$")
 
 
 class TranslateThreadBody(BaseModel):
@@ -858,7 +860,7 @@ def phone_message_translate(event_uid: UUID, body: TranslateBody, db: Session = 
     from services.phone import translate
     authorize_case(db, body.case_id, user, ("case", "edit"))
     return _translate_call(db, lambda: translate.request(db.connection(), body.case_id, "message", event_uid,
-                                                         user_id=user.id))
+                                                         user_id=user.id, language=body.language))
 
 
 @router.post("/media/derived/{derived_id}/translate")
@@ -868,7 +870,15 @@ def phone_derived_translate(derived_id: UUID, body: TranslateBody, db: Session =
     from services.phone import translate
     authorize_case(db, body.case_id, user, ("case", "edit"))
     return _translate_call(db, lambda: translate.request(db.connection(), body.case_id, "derived_text", derived_id,
-                                                         user_id=user.id))
+                                                         user_id=user.id, language=body.language))
+
+
+@router.get("/translations/languages")
+def phone_translation_languages(user: User = Depends(get_current_db_user)):
+    """The languages a person can name when asking for a translation: those with a translation model on this
+    server. For a language the identifier does not know (Haitian Creole) or read wrongly."""
+    from services.phone import translate
+    return {"languages": translate.chosen_languages()}
 
 
 @router.post("/threads/translate")

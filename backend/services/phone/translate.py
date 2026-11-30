@@ -129,13 +129,26 @@ def _current_done(conn, case_id, source_type, source_key):
         {"c": str(case_id), "t": source_type, "k": str(source_key)}).first()
 
 
-def _insert(conn, case_id, source_type, source_key, extraction_id, user_id):
+def _insert(conn, case_id, source_type, source_key, extraction_id, user_id, language=None):
     return conn.execute(text(
         "INSERT INTO phone_translations (id, case_id, extraction_id, source_type, source_key, target_language, "
-        "created_by_user_id) VALUES (:i, CAST(:c AS uuid), :e, :t, CAST(:k AS uuid), :tl, :by) "
+        "created_by_user_id, language_given, decided_over) VALUES (:i, CAST(:c AS uuid), :e, :t, CAST(:k AS uuid), "
+        ":tl, :by, :lg, :ov) "
         "ON CONFLICT (case_id, source_type, source_key) WHERE state IN ('queued', 'running') DO NOTHING RETURNING *"),
         {"i": uuid.uuid4(), "c": str(case_id), "e": extraction_id, "t": source_type, "k": str(source_key),
-         "tl": TARGET, "by": str(user_id) if user_id else None}).first()
+         "tl": TARGET, "by": str(user_id) if user_id else None, "lg": language,
+         "ov": PERSON if language else None}).first()
+
+
+# decided_over of a translation whose language the person who asked named (a language the identifier does not know,
+# such as Haitian Creole, or one it got wrong)
+PERSON = "person"
+
+
+def chosen_languages() -> list:
+    """The languages a person can name when asking for a translation: those with a model installed here."""
+    return [{"language": iso, "name": p["language"]} for iso, p in sorted(M.PAIRS.items(), key=lambda x: x[1]["language"])
+            if M.installed(iso)]
 
 
 def _open(conn, case_id, source_type, source_key):
@@ -145,19 +158,24 @@ def _open(conn, case_id, source_type, source_key):
         {"c": str(case_id), "t": source_type, "k": str(source_key)}).first()
 
 
-def request(conn, case_id, source_type, source_key, user_id=None) -> dict:
+def request(conn, case_id, source_type, source_key, user_id=None, language=None) -> dict:
     """Queue a translation of one message or one machine text. A translation already open is returned; a finished
-    one of the same text is returned instead of a second (a corrected text is translated again)."""
+    one of the same text is returned instead of a second (a corrected text is translated again). ``language``: the
+    language the person asking names, translated from whatever the identifier reads; it must have a model here."""
     if source_type not in SOURCE_TYPES:
         raise TranslateError("Choose a message or a transcript to translate.")
+    if language is not None and not (language in M.PAIRS and M.installed(language)):
+        raise TranslateError("There is no translation model on this server for the language chosen.")
     src = source_text(conn, case_id, source_type, source_key)
     if not src["text"].strip():
         raise TranslateError(NO_TEXT if source_type == "message" else "No text was found here, so there is nothing "
                              "to translate.")
     done = _current_done(conn, case_id, source_type, source_key)
-    if done is not None and done.source_sha256 == src["sha256"] and reusable(done.outcome, done.parameters):
+    same_language = language is None or (done is not None and done.language_given == language)
+    if (done is not None and done.source_sha256 == src["sha256"] and reusable(done.outcome, done.parameters)
+            and same_language):
         return out(done, src["sha256"])
-    r = _insert(conn, case_id, source_type, source_key, src["extraction_id"], user_id)
+    r = _insert(conn, case_id, source_type, source_key, src["extraction_id"], user_id, language)
     if r is None:
         r = _open(conn, case_id, source_type, source_key)
     return out(r, src["sha256"])
@@ -243,6 +261,8 @@ def language_words(d) -> str | None:
     if not name:
         return None
     over = (d.get("parameters") or {}).get("detected_over")
+    if d.get("decided_over") == PERSON:
+        return "Translated from %s, the language named by the person who asked." % name
     if (d.get("parameters") or {}).get("language_given") and over in ("its conversation", "its script"):
         return "Language identified by %s %s as %s over %s." % (
             d.get("detector") or "a detector", d.get("detector_version") or "", name, over)
@@ -431,7 +451,8 @@ def result(src: dict, prepared: dict, got: dict) -> dict:
     if given:
         res["detected_language_name"] = M.PAIRS.get(iso, {}).get("language") or got.get("language_name")
         res["parameters"].update(detected_over={"message": "the text", "conversation": "its conversation",
-                                                "script": "its script"}.get(given.get("decided_over"), "the text"),
+                                                "script": "its script", PERSON: "the person who asked"}.get(
+                                     given.get("decided_over"), "the text"),
                                  language_given=True)
     if iso == TARGET and conf >= MIN_CONFIDENCE:
         return dict(res, outcome="already_english")
