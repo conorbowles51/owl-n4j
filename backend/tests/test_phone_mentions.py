@@ -606,3 +606,29 @@ def test_list_mail_that_says_how_to_stop_commercial_email_and_tags_of_any_length
     big = ('<div><img src="data:image/png;base64,' + "A" * 70000 + '"></div><p style="' + "x:y;" * 800 +
            '">Pick up at 7</p><br>')
     assert MS.plain(big) == "Pick up at 7"
+
+
+def test_reading_again_retires_rule_mentions_no_longer_found_unless_a_person_acted(monkeypatch):
+    """A rule change (list mail, 30 Nov) must reach mentions stored before it, through the same read path."""
+    sent = at(D, 21)
+
+    def stored(uid, **kw):
+        base = dict(record_uid=uid, start=0, end=5, phrase="x", reading={"kind": "plan"}, corrected=None,
+                    context={"at": sent.isoformat()}, outcome=None, result=None, checked_at=None, state="read",
+                    decided_by=None)
+        return SimpleNamespace(**{**base, **kw})
+    plain, confirmed, corrected = stored("u1"), stored("u2", state="confirmed", decided_by="p"), \
+        stored("u3", state="corrected", corrected={"kind": "money"}, decided_by="p")
+
+    class Rows:
+        def scalars(self):
+            return [plain, confirmed, corrected]
+
+    deleted = []
+    db = SimpleNamespace(execute=lambda *_a, **_k: Rows(), add=lambda r: None, delete=deleted.append)
+    monkeypatch.setattr(S.C, "check", lambda data, mention, ctx: {"outcome": "cant_tell"})
+    run = SimpleNamespace(case_id="c", reader="rules", extraction_id="e", id="r")
+    page = [{"record_uid": u, "body": "Shop now. Unsubscribe", "at": sent, "speaker": None, "addressee": [], "kind": "email"}
+            for u in ("u1", "u2", "u3")]
+    S._read_page(db, FakeData(), run, page, PEOPLE, ZONE, [], None)
+    assert deleted == [plain]

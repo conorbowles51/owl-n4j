@@ -179,6 +179,14 @@ def _read_page(db, data, run, page, people, zone, known, model) -> int:
         PhoneMention.case_id == run.case_id, PhoneMention.reader == run.reader, PhoneMention.record_uid.in_(uids))).scalars()}
     n = 0
     taken = set()
+    if model is None:
+        # Read again by the word rules: a rule mention the rules no longer find, that no person has acted on, is
+        # retired; a mention a person confirmed, corrected or rejected stays (a restore clears the decision).
+        found = {(t["record_uid"], m["start"]) for t, m in readings}
+        for key, row in list(have.items()):
+            if key not in found and row.state == "read" and not row.decided_by and not row.corrected:
+                db.delete(row)
+                del have[key]
     for t, m in readings:
         # one mention per text and start for a reader (uq_phone_mentions_record_span): the model can give two kinds for
         # the same words; the first stays (Phone training, 30 Nov: three model readings stopped on it)
