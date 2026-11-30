@@ -29,6 +29,16 @@ logger = logging.getLogger(__name__)
 ALL_AREAS = tuple(AREAS) + ("phone_text", "documents", "entities")
 MAX_DISTANCE = 1.44  # squared L2 of unit vectors: cosine 0.28 and above. Measured on the demo case, 17 Nov: relevant hits
 # score cosine 0.31 to 0.50, a query with no answer ("burner") scores 0.22 to 0.24 against the nearest unrelated text
+# A phone window holds about 30 messages (2,900 characters), so one message's meaning is diluted in it: on the 15 Ask
+# questions (30 Nov) the window holding the answer was the nearest or second nearest window in 14, but "Did anyone
+# lose their job?" met its answer ("they let me go today", demo case) at 1.49 and 1.53, past MAX_DISTANCE. Distance
+# alone cannot tell it from no answer ("a submarine" met unrelated windows at 1.48). So when a model grades the
+# results, the nearest few phone windows past the cutoff stay in, graded like any other; questions with no answer met
+# their nearest window at 1.48 to 1.70 (6 questions, two cases). They are not dropped on a weak grade: the ranker sees
+# an excerpt cut around the question's words, which missed "they let me go today" in its window (graded 1 of 10),
+# while Ask's answer model reads the whole window.
+PHONE_WINDOW_MAX_DISTANCE = 1.55
+PHONE_WINDOWS_PAST_CUTOFF = 3
 SNIPPET = 400
 DERIVED_AREAS = frozenset({"relationships"})  # graph text the engine wrote from a source; the source record ranks first
 ENTITY_WEIGHT = 0.6  # a graph entity (a bare name) scores below a source record with the same evidence; measured 17 Nov
@@ -206,7 +216,10 @@ def _local_query(rows, query_vector, n_results: int, where: dict | None) -> dict
 
 
 def meaning_hits(case_id, query_vector, items_collection, chunks_collection, areas, *, phone=None, person=None,
-                 date_from=None, date_to=None, entities_collection=None) -> list[dict]:
+                 date_from=None, date_to=None, entities_collection=None, phone_windows_past_cutoff: int = 0
+                 ) -> list[dict]:
+    """``phone_windows_past_cutoff``: that many of the nearest phone windows past ``MAX_DISTANCE`` (and within
+    ``PHONE_WINDOW_MAX_DISTANCE``) are kept, marked ``past_cutoff``. Only for a caller whose model grades the hits."""
     # Every Chroma query is sent at once and read back in this order (lx-casesearch 17 Nov: 12 queries one after
     # another took 5.5 s at load 7 and 42-107 s at load 50-75; side by side 2.4 s at load 7, the same hits).
     include = ["documents", "metadatas", "distances"]
@@ -285,8 +298,17 @@ def meaning_hits(case_id, query_vector, items_collection, chunks_collection, are
     # Each area's own order: the best hit of every area comes before the second hit of any. Measured on the demo case,
     # one list by raw similarity let phone call lines ("Phone 4 | Phone") crowd out a voice-note transcript that says
     # "do not call the other phone" for the query "the other phone".
-    for h in sorted((h for h in hits if h["distance"] is not None and h["distance"] <= MAX_DISTANCE),
-                    key=lambda h: h["distance"]):
+    past: set = set()
+    near: list[dict] = []
+    for h in sorted((h for h in hits if h["distance"] is not None), key=lambda h: h["distance"]):
+        if h["distance"] <= MAX_DISTANCE:
+            near.append(h)
+        elif (h["area"] == "phone_text" and h["distance"] <= PHONE_WINDOW_MAX_DISTANCE
+              and (h["key"] in past or len(past) < phone_windows_past_cutoff)):
+            past.add(h["key"])
+            h["past_cutoff"] = True
+            near.append(h)
+    for h in near:
         if (h["area"], h["key"]) in keys:
             continue
         keys.add((h["area"], h["key"]))

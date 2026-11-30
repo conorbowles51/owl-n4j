@@ -156,10 +156,9 @@ def ranked(conn, case_id, question: str, *, kinds: tuple[str, ...], areas=None, 
     call = model_call
     if (rank or phrase) and call is None:
         call = R.default_model_call()
-    # words a phone message answering the question would hold (the model sees the question only, never phone text):
-    # phone text has no embeddings while no phone allows outside services, so the meaning pass finds no message and
-    # the question's own words are all a word search would find ("Did anyone lose their job?" never found "they let
-    # me go today", demo case, 26 Nov). Made beside the other phrasings, not after them.
+    # words a phone message answering the question would hold (the model sees the question only, never phone text).
+    # Phone text is embedded, but one short message is diluted in its 30-message window: "Did anyone lose their job?"
+    # met "they let me go today" (demo case) past the meaning cutoff. Made beside the other phrasings, not after.
     f_words = None
     if rank and call is not None and not exact and "phones" in kinds and (not areas or "phone_text" in areas):
         from concurrent.futures import ThreadPoolExecutor
@@ -179,7 +178,8 @@ def ranked(conn, case_id, question: str, *, kinds: tuple[str, ...], areas=None, 
         clock["message_words"] = round(time.time() - t_words, 2)
     t0 = time.time()
     got = net.gather(conn, case_id, question, u, kinds, areas=areas, phone=phone, person=person, date_from=date_from,
-                     date_to=date_to, embed_query=embed_query, collections=collections, exact=exact)
+                     date_to=date_to, embed_query=embed_query, collections=collections, exact=exact,
+                     graded=rank and call is not None)
     clock["gather"] = round(time.time() - t0, 2)
     clock.update(got.get("clock") or {})
     notes += got["notes"]

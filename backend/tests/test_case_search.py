@@ -6,6 +6,7 @@ D13 (results were 60- to 400-character snippets), D19 (no shared result shape), 
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 import pytest
@@ -716,3 +717,28 @@ def test_every_candidate_scored_without_the_message_words_is_still_scored_with_t
     scored = {c["key"] for c in r["candidates"] if c.get("score") is not None}
     assert {h["key"] for h in others} <= scored and {m["key"] for m in msgs} <= scored
     assert r["ranking"]["not_scored"] == 0
+
+
+def test_a_ranked_search_keeps_the_nearest_phone_windows_past_the_cutoff_and_an_unranked_one_does_not(monkeypatch):
+    """Fails on the code before (lx-aireader 30 Nov): the case search never asked the meaning search for the phone
+    windows past its distance cutoff, so "Did anyone lose their job?" got no message by meaning on the demo case."""
+    from services.embed_all import search as ES
+    asked = []
+
+    def meaning(case_id, vec, items, chunks, areas, phone_windows_past_cutoff=0, **kw):
+        asked.append(phone_windows_past_cutoff)
+        return []
+    monkeypatch.setattr(ES, "meaning_hits", meaning)
+    monkeypatch.setattr(ES, "word_hits", lambda *a, **k: [])
+    monkeypatch.setattr(S, "understand", lambda conn, case, q: {
+        "terms": ["job"], "names": [], "expansions": [], "windows": [], "zone": "UTC", "notes": [], "own_phones": [],
+        "phrasings": []})
+    monkeypatch.setattr(S, "file_hashes", lambda conn, cands: {})
+    S.search(None, "c", "job", kinds=("phones",), phrase=False, model_call=lambda p: json.dumps({"words": []}),
+             embed_query=lambda q: [0.0], collections=(object(), object()), use_cache=False)
+    assert asked and set(asked) == {ES.PHONE_WINDOWS_PAST_CUTOFF}
+    asked.clear()
+    S.search(None, "c", "job", kinds=("phones",), phrase=False, rank=False, model_call=lambda p: "{}",
+             embed_query=lambda q: [0.0], collections=(object(), object()), use_cache=False)
+    assert asked and set(asked) == {0}
+

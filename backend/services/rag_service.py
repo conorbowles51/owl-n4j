@@ -2210,7 +2210,8 @@ Only include candidates with score >= 5."""
                 strict_doc_scope=strict_entity_scope,
             )
         if case_id and not strict_entity_scope and (question_type != "structural" or not cypher_context):
-            # Phone text is not embedded (02 section 9.8): it is found by the folded search, read in full.
+            # Phone text is embedded (02 section 9.8, 16 Nov) and the vector search reaches it; the folded word
+            # search finds a short message by its own words beside it (a window holds about 30 messages).
             phone_windows = self._phone_windows(question, case_id, debug_log)
             chunk_results = list(chunk_results) + phone_windows
             # the case search's ranked phone and document hits, one more list for the fusion (lx-casesearch)

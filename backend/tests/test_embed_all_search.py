@@ -309,3 +309,22 @@ def test_local_filters_follow_the_store_for_missing_keys_and_dates():
     assert S._matches(m, {"$and": [{"case_id": "c"}, {"area": {"$in": ["documents", "ledger"]}}]})
     assert not S._matches({"item_ts": 5}, {"item_ts": {"$gte": 6}}) and S._matches({"item_ts": 6}, {"item_ts": {"$lte": 6}})
     assert not S._matches({}, {"item_ts": {"$gte": 0}})
+
+
+def test_nearest_phone_windows_past_the_cutoff_stay_in_only_when_a_model_grades_them():
+    # lx-aireader 30 Nov: "Did anyone lose their job?" met the window holding "they let me go today" at 1.49 (the
+    # nearest phone window of the demo case), past MAX_DISTANCE 1.44, so the meaning search found no message.
+    def window(n, dist):
+        return ("[rec://u%d] they let me go today" % n, {"source_kind": "phone_text", "evidence_file_id": "f",
+                                                         "chunk_index": n, "url": "rec://u%d" % n}, dist)
+    rows = [window(1, 1.49), window(2, 1.50), window(3, 1.51), window(4, 1.52), window(5, 1.60),
+            ("a far passage", {"evidence_file_id": "d", "chunk_index": 9, "doc_name": "d.pdf", "page_start": 1}, 1.49)]
+    assert S.meaning_hits("c", [0.1], None, Coll(rows), ["phone_text", "documents"]) == []
+    hits = S.meaning_hits("c", [0.1], None, Coll(rows), ["phone_text", "documents"],
+                          phone_windows_past_cutoff=S.PHONE_WINDOWS_PAST_CUTOFF)
+    assert [h["cite"] for h in hits] == ["rec://u1", "rec://u2", "rec://u3"]  # three at most, documents never
+    assert all(h["past_cutoff"] for h in hits)
+    near = S.meaning_hits("c", [0.1], None, Coll([window(1, 1.2), window(2, 1.5)]), ["phone_text"],
+                          phone_windows_past_cutoff=3)
+    assert [(h["cite"], h.get("past_cutoff", False)) for h in near] == [("rec://u1", False), ("rec://u2", True)]
+    assert S.meaning_hits("c", [0.1], None, Coll([window(5, 1.60)]), ["phone_text"], phone_windows_past_cutoff=3) == []

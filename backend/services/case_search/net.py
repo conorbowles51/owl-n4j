@@ -83,6 +83,8 @@ def _rrf(lists: list[list[dict]]) -> list[dict]:
             else:
                 b = best[k]
                 b["sources"] |= set(h.get("sources") or ())
+                if not h.get("past_cutoff"):  # found inside the cutoff by another list: not a past-cutoff hit
+                    b.pop("past_cutoff", None)
                 if len(h.get("text") or "") > len(b.get("text") or ""):
                     b["text"] = h["text"]
     out = []
@@ -159,13 +161,16 @@ def _merge_words(hits: list[dict]) -> list[dict]:
 
 
 def _meaning(case_id, query, areas, *, embed_query, collections, phone=None, person=None, date_from=None,
-             date_to=None, tag="") -> tuple[list[dict], list[str]]:
-    """One meaning search (embedding and vector store, no database connection), so several can run side by side."""
+             date_to=None, tag="", graded=False) -> tuple[list[dict], list[str]]:
+    """One meaning search (embedding and vector store, no database connection), so several can run side by side.
+    ``graded``: a model grades the results, so the nearest phone windows past the distance cutoff stay in
+    (``embed_all.search.PHONE_WINDOWS_PAST_CUTOFF``)."""
     from services.embed_all import search as ES
     try:
         vec = embed_query(query)
         m = ES.meaning_hits(case_id, vec, collections[0], collections[1], list(areas), phone=phone, person=person,
-                            date_from=date_from, date_to=date_to)
+                            date_from=date_from, date_to=date_to,
+                            phone_windows_past_cutoff=ES.PHONE_WINDOWS_PAST_CUTOFF if graded else 0)
         m.sort(key=lambda h: (h.get("area_rank", 1), h["distance"]))
         for h in m:
             h["sources"] = ["meaning" + tag]
@@ -355,8 +360,9 @@ def _tag_other_names(by_meaning: list[dict], seen: dict, found_runs: set) -> Non
 def gather(conn, case_id, question: str, understood: dict, kinds: tuple[str, ...], *, areas=None, phone=None,
            person=None,
            date_from=None, date_to=None, embed_query: Callable[[str], list[float]] | None = None,
-           collections=None, exact: bool = False) -> dict[str, Any]:
-    """Every candidate, fused, with ``searched``/``not_searched``/``notes`` for the result."""
+           collections=None, exact: bool = False, graded: bool = False) -> dict[str, Any]:
+    """Every candidate, fused, with ``searched``/``not_searched``/``notes`` for the result. ``graded``: a model
+    grades the candidates afterwards (``_meaning``)."""
     notes: list[str] = []
     searched: list[str] = []
     not_searched: list[str] = []
@@ -419,13 +425,13 @@ def gather(conn, case_id, question: str, understood: dict, kinds: tuple[str, ...
         if not meaning_ok or not ars:
             return None
         return pool.submit(_meaning, case_id, q, ars, embed_query=embed, collections=collections, phone=phone,
-                           person=person, date_from=df, date_to=dt, tag=tag)
+                           person=person, date_from=df, date_to=dt, tag=tag, graded=graded)
     def soon_phone(o):
         if not meaning_ok:
             return None
         return pool.submit(_meaning, case_id, without_name(question, o["name"]), ["phone_text"], embed_query=embed,
                            collections=collections, phone=o["extraction_id"], person=person,
-                           tag=own_tag(o))
+                           tag=own_tag(o), graded=graded)
     f_undated = soon(question, undated, date_from, date_to)
     f_dated = soon(question, dated)
     f_phrasings = [soon(p, areas, tag=" (other phrasing)") for p in (understood.get("phrasings") or [])] if areas else []
