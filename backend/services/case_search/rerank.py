@@ -21,6 +21,13 @@ logger = logging.getLogger(__name__)
 WORKLOAD = "search_ranking"
 MAX_CANDIDATES = 60     # candidates scored per search; the rest keep their search order below them, counted
 CANDIDATE_CHARS = 900
+# A phone window the meaning search found that holds none of the question's words is shown whole (a window is at most
+# ``chat_retrieval.WINDOW_CHARS``): a cut around the question's words is then only its first 900 characters, and the
+# answering line need not hold a question word ("they let me go today" for "Did anyone lose their job?" was past the
+# cut, graded 1 of 10). Measured on the 15 Ask questions, read-only, live data (30 Nov): that window graded 10, rank
+# 7 -> 2; no expected record ranked lower beyond run-to-run spread; prompts 23% longer. Showing every meaning-found
+# window whole lifted one more record but ranked another lower, at 51% longer prompts.
+PHONE_WINDOW_CHARS = 3500
 BATCH = 30              # candidates per model call
 TIMEOUT_S = 90
 
@@ -185,6 +192,16 @@ def best_start(body: str, terms: list[str], limit: int, title: str | None = None
     return start
 
 
+def candidate_chars(c: dict[str, Any], terms: list[str]) -> int:
+    """How much of a candidate's text the ranking model sees: a phone window found by meaning that holds none of the
+    question's words whole, else ``CANDIDATE_CHARS`` around the question's words."""
+    if c.get("area") == "phone_text" and "meaning" in (c.get("sources") or ()):
+        low = (c.get("text") or "").casefold()
+        if not any(f and f in low for t in terms for f in _forms(t)):
+            return PHONE_WINDOW_CHARS
+    return CANDIDATE_CHARS
+
+
 def rerank(question: str, candidates: list[dict[str, Any]], *, terms: list[str], windows: list[dict] | None = None,
            model_call: Callable[[str], str] | None = None, extra: int = 0) -> dict[str, Any]:
     """Adds ``score`` (0-10 or None) and ``reason`` to each candidate in place. Returns ``{"reranked", "scored",
@@ -212,7 +229,8 @@ def rerank(question: str, candidates: list[dict[str, Any]], *, terms: list[str],
         for n, c in enumerate(part, 1):
             meta = " | ".join(x for x in (c.get("kind_label") or c.get("kind"), c.get("date") or "", c.get("title") or "")
                               if x)
-            lines.append("[%d] (%s)\n%s" % (n, meta, excerpt(c.get("text") or "", terms, title=c.get("title"))))
+            lines.append("[%d] (%s)\n%s" % (n, meta, excerpt(c.get("text") or "", terms, candidate_chars(c, terms),
+                                                             title=c.get("title"))))
         prompt = RANK_PROMPT.format(question=question.strip(), when=when, items="\n\n".join(lines))
         return _parse(call(prompt)).get("scores") or []
 

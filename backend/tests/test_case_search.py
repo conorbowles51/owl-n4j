@@ -796,3 +796,27 @@ def test_the_model_word_list_is_off_and_asks_no_model(monkeypatch):
              model_call=lambda p: prompts.append(p) or json.dumps({"scores": []}),
              embed_query=lambda q: [0.0], collections=(object(), object()), use_cache=False)
     assert not any("would contain" in p for p in prompts)
+
+
+def test_the_ranker_sees_a_phone_window_found_by_meaning_whole_when_it_holds_no_question_word():
+    """'Did anyone lose their job?' (demo case): the answering line 'they let me go today' holds no question word and
+    sat past the 900-character cut, so the ranker graded its window 1 of 10. A window found by meaning with none of the
+    question's words is shown whole; a window holding them, or found by words, keeps the cut around them."""
+    lines = ["[20:%02d] Travis: meet at dock 3 with the van" % i for i in range(30)]
+    lines[25] = "[20:25] Travis: they let me go today"
+    window = "\n".join(lines)
+    assert len(window) > R.CANDIDATE_CHARS
+    worded = window.replace("[20:02] Travis: meet at dock 3 with the van", "[20:02] Travis: the job is at dock 3")
+    prompts = []
+
+    def model(prompt):
+        prompts.append(prompt)
+        return json.dumps({"scores": [{"i": k, "score": 5, "reason": "r"} for k in (1, 2, 3)]})
+    c = [{"area": "phone_text", "key": "w:0", "text": window, "kind": "phone_text", "sources": ["meaning"]},
+         {"area": "phone_text", "key": "w:1", "text": worded, "kind": "phone_text", "sources": ["meaning"]},
+         {"area": "phone_text", "key": "w:2", "text": window, "kind": "phone_text", "sources": ["words"]}]
+    R.rerank("Did anyone lose their job?", c, terms=["lose", "job"], model_call=model)
+    shown = re.split(r"\[\d\] \(", prompts[0].split("\n\nAnswer with JSON")[0])[1:]
+    assert window in shown[0] and "they let me go today" in shown[0]
+    assert "the job is at dock 3" in shown[1] and len(shown[1]) < R.CANDIDATE_CHARS + 100
+    assert len(shown[2]) < R.CANDIDATE_CHARS + 100
