@@ -142,20 +142,22 @@ def test_the_new_backend_takes_over_with_no_failed_request_and_no_wait(rig):
 
 def test_a_request_in_flight_on_the_old_backend_finishes(rig):
     old = rig.serving()
+    # Taken by the old backend while it is the only one listening, and held open across the commit: which backend
+    # accepts a connection during the overlap is the kernel's choice, so a request started then proves nothing.
+    results = []
+    holder = threading.Thread(target=lambda: results.append(rig.ask('/hold/go', timeout=90)['server']))
+    holder.start()
+    rig.wait_for(lambda: (rig.root / 'go.held').exists())
     rig.process.send_signal(signal.SIGUSR2)
     rig.phase('ready')
-    results = []
-    # Several, started just before the commit: a connection may go to either backend during the overlap.
-    holders = [threading.Thread(target=lambda: results.append(rig.ask('/slow/3')['server'])) for _ in range(8)]
-    for thread in holders:
-        thread.start()
-    time.sleep(1)
     rig.process.send_signal(signal.SIGHUP)
-    rig.phase('done')
-    for thread in holders:
-        thread.join()
-    assert len(results) == 8  # every request answered
-    assert old in results  # and at least one of them by the old backend, after its stop began
+    stopping = rig.phase('stopping_old', 'done')
+    assert stopping['phase'] == 'stopping_old'  # the old backend waits for its request
+    (rig.root / 'go').write_text('')
+    holder.join()
+    done = rig.phase('done')
+    assert results == [old]  # answered, by the old backend, after its stop began
+    assert 'escalated' not in done  # it finished the request and stopped by itself
 
 
 def test_a_new_backend_that_cannot_start_leaves_the_old_one_serving(rig):

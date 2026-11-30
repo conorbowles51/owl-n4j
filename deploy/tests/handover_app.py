@@ -22,6 +22,14 @@ async def app(scope, receive, send):
     path = scope['path']
     if path.startswith('/slow/'):
         await asyncio.sleep(float(path.rsplit('/', 1)[1]))
+    elif path.startswith('/hold/'):
+        # Held until the test writes the named file beside the mode file; the held request says it has begun first.
+        release = os.path.join(os.path.dirname(os.environ['HANDOVER_TEST_MODE']), path.rsplit('/', 1)[1])
+        open(f'{release}.held', 'w').close()
+        for _ in range(1200):
+            if os.path.exists(release):
+                break
+            await asyncio.sleep(0.05)
     body = json.dumps(dict(status='degraded' if MODE == 'unhealthy' else 'ok', neo4j='connected',
                            evidence_engine='ok', mode=MODE, server=os.getppid(),
                            process=dict(pid=os.getpid(), parent=os.getppid(), one_owner=True))).encode()
