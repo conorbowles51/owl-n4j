@@ -46,11 +46,11 @@ export function TranslationReview({ caseId, t, onSaved }: { caseId: string; t: T
       {!editing && (
         <div className="flex flex-wrap gap-1">
           {t.origin?.state !== "confirmed" && (
-            <Button size="sm" variant="outline" className="h-auto py-0.5 text-xs" disabled={busy} onClick={() => run(() => confirmTranslation(caseId, t.id))}>
+            <Button size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-0.5 text-left text-xs" disabled={busy} onClick={() => run(() => confirmTranslation(caseId, t.id))}>
               I checked it against the original: confirm
             </Button>
           )}
-          <Button size="sm" variant="outline" className="h-auto py-0.5 text-xs" disabled={busy} onClick={() => { setDraft(t.effective_text ?? t.text ?? ""); setReason(""); setEditing(true) }}>
+          <Button size="sm" variant="outline" className="h-auto max-w-full whitespace-normal py-0.5 text-left text-xs" disabled={busy} onClick={() => { setDraft(t.effective_text ?? t.text ?? ""); setReason(""); setEditing(true) }}>
             Correct this translation
           </Button>
         </div>
