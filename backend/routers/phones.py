@@ -1012,6 +1012,54 @@ def phone_media_batch_create(body: BatchBody, db: Session = Depends(get_db),
     return out
 
 
+@router.get("/media/automatic")
+def phone_media_automatic(case_id: UUID = Query(...), db: Session = Depends(get_db),
+                          user: User = Depends(get_current_db_user)):
+    """The automatic pass for one case (lx-mediaauto): voice notes and videos transcribed by themselves, and texts
+    not in English translated by themselves. True counts, the pace over the last hour and the time left at it, and
+    each language found with its count (a language with no model on this server is named with its count)."""
+    from services.phone import languages, media_auto
+    authorize_case(db, case_id, user, ("case", "view"))
+    conn = db.connection()
+    return {"case_id": str(case_id), "transcription": media_auto.transcription_progress(conn, case_id),
+            "translation": languages.summary(conn, case_id)}
+
+
+def _translation_review_call(db, fn):
+    from services.phone import translate
+    try:
+        out = fn()
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except translate.TranslationReviewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    db.commit()
+    return out
+
+
+@router.post("/translations/{translation_id}/correct")
+def phone_translation_correct(translation_id: UUID, body: CorrectBody, db: Session = Depends(get_db),
+                              user: User = Depends(get_current_db_user)):
+    """A person corrects a machine translation (07 4.6): the machine translation stays and stays visible; the
+    corrected text is the one searched. One decision in the case ledger per save."""
+    from services.phone import translate
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _translation_review_call(db, lambda: translate.correct(db, case_id=body.case_id,
+                                                                  translation_id=translation_id, text=body.text,
+                                                                  reason=body.reason, user=user))
+
+
+@router.post("/translations/{translation_id}/confirm")
+def phone_translation_confirm(translation_id: UUID, body: ConfirmBody, db: Session = Depends(get_db),
+                              user: User = Depends(get_current_db_user)):
+    """A person checked a machine translation against the original and it stands."""
+    from services.phone import translate
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _translation_review_call(db, lambda: translate.confirm(db, case_id=body.case_id,
+                                                                  translation_id=translation_id, user=user,
+                                                                  note=body.note))
+
+
 @router.get("/media/derive-batches")
 def phone_media_batch_status(case_id: UUID = Query(...), db: Session = Depends(get_db),
                              user: User = Depends(get_current_db_user)):

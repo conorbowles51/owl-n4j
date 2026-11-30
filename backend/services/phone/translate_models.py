@@ -26,16 +26,61 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-LICENCE_WORDS = ("Model card licence: apache-2.0. Upstream OPUS-MT weights: CC-BY 4.0. Both allow commercial use.")
+LICENCE_WORDS = ("Model card licence: %s. Upstream OPUS-MT weights: CC-BY 4.0. Both allow commercial use.")
 
 # iso 639-1 code of the source language -> the pinned model that translates it to English
 PAIRS = {
     "es": {"language": "Spanish", "folder": "opus-mt-es-en", "repo": "Helsinki-NLP/opus-mt-es-en",
            "revision": "c96e2c5399ebfae4fc43d9669556b9afa74bb69d",
-           "weights_sha256": "586a4e69e0804459ac7c176a5dc76852652100d9af1ee0db796de719899a5deb"},
+           "weights_sha256": "586a4e69e0804459ac7c176a5dc76852652100d9af1ee0db796de719899a5deb",
+           "card_licence": "apache-2.0"},
     "yo": {"language": "Yoruba", "folder": "opus-mt-yo-en", "repo": "Helsinki-NLP/opus-mt-yo-en",
            "revision": "f3d791bfa5ccd8d0ff7171f177f3e55c5bb3971c",
-           "weights_sha256": "40ef20144550eec583ac964c14ad1def638e5766837f4c69d9e7c38a24738ec3"},
+           "weights_sha256": "40ef20144550eec583ac964c14ad1def638e5766837f4c69d9e7c38a24738ec3",
+           "card_licence": "apache-2.0"},
+    # 30 Nov 2026 (lx-mediaauto): the starting list chosen as widely spoken in the United States. No OPUS-MT model
+    # translates Portuguese or Amharic alone: Portuguese uses the Romance languages model, Amharic the many-languages
+    # model (its published Tatoeba score for Amharic to English: BLEU 25.6).
+    "fr": {"language": "French", "folder": "opus-mt-fr-en", "repo": "Helsinki-NLP/opus-mt-fr-en",
+           "revision": "c4aed37b318c763fd177aa449b44e3b783cc6c02",
+           "weights_sha256": "599b819e3488f0fb888fef09511370ce4c0388b6f0f6beeb49a1f4b19043bebc",
+           "card_licence": "apache-2.0"},
+    "pt": {"language": "Portuguese", "folder": "opus-mt-ROMANCE-en", "repo": "Helsinki-NLP/opus-mt-ROMANCE-en",
+           "revision": "e9ca9975e3972afd80732f08ce01d3a1339f47f8",
+           "weights_sha256": "9d77bbbd43a214959e027ffc8713fbe31f8609d14827fba645f1361ca20a6f3a",
+           "card_licence": "apache-2.0", "note": "the Romance languages model"},
+    "ar": {"language": "Arabic", "folder": "opus-mt-ar-en", "repo": "Helsinki-NLP/opus-mt-ar-en",
+           "revision": "c5b2a50db78d6be98ae207223f8d4f63bc7a0ff1",
+           "weights_sha256": "e937a8dd33fa352c278029f190b1d077deb8c637152ff4039c202b72683935fb",
+           "card_licence": "apache-2.0"},
+    "zh": {"language": "Chinese", "folder": "opus-mt-zh-en", "repo": "Helsinki-NLP/opus-mt-zh-en",
+           "revision": "cf109095479db38d6df799875e34039d4938aaa6",
+           "weights_sha256": "9d8ceb91d103ef89400c9d9d62328b4858743cf8924878aee3b8afc594242ce0",
+           "card_licence": "cc-by-4.0"},
+    "ru": {"language": "Russian", "folder": "opus-mt-ru-en", "repo": "Helsinki-NLP/opus-mt-ru-en",
+           "revision": "fbd6dc73284f95536648512cc21d57f19191961a",
+           "weights_sha256": "535450eb5613f3cc912f9ca3e54cfef6c14d201b319c24a88faf776a65538b5d",
+           "card_licence": "cc-by-4.0"},
+    "vi": {"language": "Vietnamese", "folder": "opus-mt-vi-en", "repo": "Helsinki-NLP/opus-mt-vi-en",
+           "revision": "c8d2853e77f5fae31124d993e0b35176b1c8914e",
+           "weights_sha256": "b824e712e1668a5387d897cdd55f58ef45431bd61b14298d0426650cda4de58d",
+           "card_licence": "apache-2.0"},
+    "ko": {"language": "Korean", "folder": "opus-mt-ko-en", "repo": "Helsinki-NLP/opus-mt-ko-en",
+           "revision": "e42d1f41b66194e6d10512f8a27bebc1f4f5097e",
+           "weights_sha256": "4b2209fbd0c58a05e9c4b818b49b6b7e54406cdee93acdccf840752a94fe34f4",
+           "card_licence": "apache-2.0"},
+    "ht": {"language": "Haitian Creole", "folder": "opus-mt-ht-en", "repo": "Helsinki-NLP/opus-mt-ht-en",
+           "revision": "5f25535b33b39d5bc20b79db40f8a5d37542e7a3",
+           "weights_sha256": "24d2dd9b8ad36fb19bd1738425a5af65fafdc9bdda55afd345a0cc8be281a51f",
+           "card_licence": "apache-2.0"},
+    "tl": {"language": "Tagalog", "folder": "opus-mt-tl-en", "repo": "Helsinki-NLP/opus-mt-tl-en",
+           "revision": "8d2dee91f8b3fa48dda8ec06ee2af8f24970dcbc",
+           "weights_sha256": "a986664da3bf0d7c1640e716163a6a89ae7b7025d43f61de05eae63022b421a6",
+           "card_licence": "apache-2.0"},
+    "am": {"language": "Amharic", "folder": "opus-mt-mul-en", "repo": "Helsinki-NLP/opus-mt-mul-en",
+           "revision": "848eae0c1676cfce9bb791c200e8228e5a6396ff",
+           "weights_sha256": "33ff438ec37160a105f0700819a5b78a07918e1913fc2f249184b1f46a248e4e",
+           "card_licence": "apache-2.0", "note": "the many-languages model"},
 }
 WEIGHTS = "pytorch_model.bin"
 FILES = ("config.json", "generation_config.json", "source.spm", "target.spm", "tokenizer_config.json", "vocab.json",
@@ -85,7 +130,7 @@ def install(iso: str, root: Path | None = None, opener=urllib.request.urlopen) -
                                % pair["folder"])
         (part / MANIFEST).write_text(json.dumps({
             "repo": pair["repo"], "revision": pair["revision"], "weights_sha256": got, "source_language": iso,
-            "target_language": "en", "licence": LICENCE_WORDS}, indent=2))
+            "target_language": "en", "licence": LICENCE_WORDS % pair.get("card_licence", "apache-2.0")}, indent=2))
         if final.exists():
             shutil.rmtree(final)
         part.rename(final)

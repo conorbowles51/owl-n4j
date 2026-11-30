@@ -138,6 +138,8 @@ class AdjudicationSubject(str, Enum):
     phone_analysis_result = "phone_analysis_result"
     # 03 8.3: a machine-generated text (a transcript or text read from an image) a person corrects or confirms.
     phone_derived_text = "phone_derived_text"
+    # lx-mediaauto: a machine translation of a phone message or machine text a person corrects or confirms.
+    phone_translation = "phone_translation"
     # A trade or holding read from a brokerage statement (financial_security_rows): corrected or confirmed.
     security_row = "security_row"
     # 04 sections 7.7 and 8.3: a routine place a person names (pol_place_cluster); clusters are unnamed until then.

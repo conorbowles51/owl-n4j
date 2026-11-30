@@ -31,7 +31,7 @@ POOL_WORKERS = 4
 
 # The kinds a caller asks for, and the embedded areas each covers.
 KIND_AREAS: dict[str, tuple[str, ...]] = {
-    "phones": ("phone_text", "parties", "transcripts"),
+    "phones": ("phone_text", "parties", "transcripts", "translations"),
     "documents": ("documents", "statement_pages"),
     "ledger": ("ledger", "accounts", "judgements", "trails"),
     "graph": ("relationships",),
@@ -41,6 +41,7 @@ KIND_AREAS: dict[str, tuple[str, ...]] = {
 KINDS = tuple(KIND_AREAS)
 AREA_KIND = {a: k for k, areas in KIND_AREAS.items() for a in areas}
 KIND_LABEL = {"phone_text": "phone messages", "parties": "phone contact", "transcripts": "transcript",
+              "translations": "machine translation",
               "documents": "document passage", "statement_pages": "statement page", "ledger": "statement row",
               "accounts": "bank account", "judgements": "judgement call", "trails": "money trail",
               "timeline": "timeline event", "casework": "note or finding", "graph": "graph entity",

@@ -242,7 +242,7 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
     return {"case_id": str(case_id), "offset": p["o"], "limit": p["l"], "items": items}
 
 
-SHORT_MARK = {"machine": "Machine-generated", "confirmed": "Confirmed", "corrected": "Corrected"}
+SHORT_MARK = {"machine": "Read by Loupe · not confirmed", "confirmed": "Confirmed", "corrected": "Corrected"}
 
 
 def _machine_marks(conn, case_id, items) -> None:

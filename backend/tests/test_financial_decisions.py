@@ -55,7 +55,7 @@ from postgres.models.enums import (
 )
 from postgres.models.evidence import EvidenceFile, EvidenceFolder
 from postgres.models.phone_extraction import PhoneExtraction, PhoneExtractionContainer
-from postgres.models.phone_derived import PhoneDerivedText
+from postgres.models.phone_derived import PhoneDerivedText, PhoneTranslation
 from postgres.models.phone_identity import PhoneIdentity, PhoneRecordSubject
 from postgres.models.evidence_upload import EvidenceUploadGroup
 from postgres.models.financial import (
@@ -104,6 +104,7 @@ TABLES = [
     PhoneRecordSubject.__table__,
     __import__("postgres.models.phone_analysis", fromlist=["x"]).PhoneAnalysisResultSubject.__table__,
     PhoneDerivedText.__table__,
+    PhoneTranslation.__table__,
     __import__("postgres.models.financial_securities", fromlist=["x"]).FinancialSecurityRow.__table__,
     __import__("postgres.models.pattern_places", fromlist=["x"]).PolPlaceCluster.__table__,
 ]
@@ -379,7 +380,9 @@ class TheSubject(DecisionTestCase):
                                         reader="casa_de_bolsa_movements_v1", instrument="BONDESF 271014",
                                         proof_class="p3", extraction_layer=4, content_hash="0" * 64,
                                         trade_date_source="absent", ledger_status="admitted")
-        self.db.add_all([identity, record, result, derived, security])
+        translation = PhoneTranslation(id=uuid.uuid4(), case_id=self.case.id, extraction_id=report.id,
+                                       source_type="message", source_key=uuid.uuid4(), state="done")
+        self.db.add_all([identity, record, result, derived, security, translation])
         self.db.flush()
         from postgres.models.pattern_places import PolPlaceCluster
         place = PolPlaceCluster(id=uuid.uuid4(), case_id=self.case.id, subject_key="phone:+12025550143", lat=51.5,
@@ -390,6 +393,7 @@ class TheSubject(DecisionTestCase):
             AdjudicationSubject.security_row: security,
             AdjudicationSubject.place_cluster: place,
             AdjudicationSubject.phone_derived_text: derived,
+            AdjudicationSubject.phone_translation: translation,
             AdjudicationSubject.transaction: self.row,
             AdjudicationSubject.statement_period: self.period,
             AdjudicationSubject.source_document: self.document,

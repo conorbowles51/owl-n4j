@@ -221,7 +221,15 @@ def out(r, current_sha=None) -> dict:
          "provider": d.get("provider"), "parameters": d.get("parameters"), "source_sha256": d.get("source_sha256"),
          "created_at": d["created_at"].isoformat() if d.get("created_at") else None,
          "finished_at": d["finished_at"].isoformat() if d.get("finished_at") else None,
-         "machine_generated": True, "stale": stale, "stale_words": STALE_WORDS if stale else None,
+         "machine_generated": d.get("corrected_text") is None, "automatic": bool(d.get("automatic")),
+         "corrected_text": d.get("corrected_text"), "correction_reason": d.get("correction_reason"),
+         "corrected_by": d.get("corrected_by_name"),
+         "corrected_at": d["corrected_at"].isoformat() if d.get("corrected_at") else None,
+         "confirmed_by": d.get("confirmed_by_name"),
+         "confirmed_at": d["confirmed_at"].isoformat() if d.get("confirmed_at") else None,
+         "effective_text": d.get("corrected_text") if d.get("corrected_text") is not None else d.get("text"),
+         "origin": origin(d),
+         "stale": stale, "stale_words": STALE_WORDS if stale else None,
          "asks_again": bool(done and not reusable(d.get("outcome"), d.get("parameters")))}
     o["provider_words"] = derive.provider_words(d.get("provider")) if done else None
     o["outcome_words"] = OUTCOME_WORDS.get(d.get("outcome")) if done else None
@@ -234,6 +242,10 @@ def language_words(d) -> str | None:
     name, conf = d.get("detected_language_name"), d.get("detected_confidence")
     if not name:
         return None
+    over = (d.get("parameters") or {}).get("detected_over")
+    if (d.get("parameters") or {}).get("language_given") and over in ("its conversation", "its script"):
+        return "Language identified by %s %s as %s over %s." % (
+            d.get("detector") or "a detector", d.get("detector_version") or "", name, over)
     return "Language identified by %s %s as %s (confidence %d%%)." % (
         d.get("detector") or "a detector", d.get("detector_version") or "", name,
         int(round(100 * float(conf or 0))))
@@ -299,7 +311,14 @@ for item in req["items"]:
            "language_name": top.language.name.title() if top is not None else None,
            "confidence": float(top.value) if top is not None else 0.0}
     models = req["models"]
-    if iso in models and out["confidence"] >= req["min_confidence"] and iso != req["target"]:
+    given = item.get("language")
+    if given:
+        # the language the identification pass decided (over the text, its conversation or its script)
+        iso = given
+        out.update(language=given, language_name=None,
+                   confidence=next((float(x.value) for x in vals if x.language.iso_code_639_1.name.lower() == given),
+                                   0.0))
+    if iso in models and (given or out["confidence"] >= req["min_confidence"]) and iso != req["target"]:
         import torch
         torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "2")))
         from transformers import MarianMTModel, MarianTokenizer
@@ -328,6 +347,8 @@ print(json.dumps({"answers": answers}))
 '''
 
 BATCH = 20
+# measured 30 Nov: a child takes about 28 s to start, then about 28.5 s per 1,000 characters (Spanish, 2 threads)
+AUTO_BATCH = 60
 _SENTENCE = r"(?<=[.!?。！？])\s+"
 
 
@@ -385,11 +406,15 @@ def run_child(items: list, timeout: int) -> list:
     return answers
 
 
-def prepare(src: dict) -> dict:
+def prepare(src: dict, given: dict | None = None) -> dict:
     """The child's item for one source: the whole text for language identification, and the pieces to translate
-    (per transcript segment when the transcript has segments, else per line)."""
+    (per transcript segment when the transcript has segments, else per line). ``given``: {"language", "decided_over"}
+    of an automatic translation, the language to translate from."""
     units = [pieces_of(s["text"].strip()) for s in src["segments"]] if src.get("segments") else [pieces_of(src["text"])]
-    return {"units": units, "item": {"detect": src["text"], "pieces": [p for u in units for line in u for p in line]}}
+    item = {"detect": src["text"], "pieces": [p for u in units for line in u for p in line]}
+    if given and given.get("language"):
+        item["language"] = given["language"]
+    return {"units": units, "item": item, "given": given if given and given.get("language") else None}
 
 
 def result(src: dict, prepared: dict, got: dict) -> dict:
@@ -402,9 +427,15 @@ def result(src: dict, prepared: dict, got: dict) -> dict:
            "source_sha256": src["sha256"], "source_chars": len(src["text"]), "provider": pm.LOCAL,
            "parameters": {"min_confidence": MIN_CONFIDENCE, "detector_languages": "all lingua languages",
                           "detected_over": "the whole text"}}
+    given = prepared.get("given")
+    if given:
+        res["detected_language_name"] = M.PAIRS.get(iso, {}).get("language") or got.get("language_name")
+        res["parameters"].update(detected_over={"message": "the text", "conversation": "its conversation",
+                                                "script": "its script"}.get(given.get("decided_over"), "the text"),
+                                 language_given=True)
     if iso == TARGET and conf >= MIN_CONFIDENCE:
         return dict(res, outcome="already_english")
-    if iso is None or conf < MIN_CONFIDENCE:
+    if iso is None or (conf < MIN_CONFIDENCE and not given):
         return dict(res, outcome="unsure")
     if iso not in M.PAIRS:
         raise TranslateError(no_model_words(got.get("language_name") or iso))
@@ -436,15 +467,18 @@ def translate_text(src: dict) -> dict:
 
 
 def _claim(engine, limit=BATCH):
-    """Up to ``limit`` waiting rows of one source type (a transcript alone), marked running together."""
+    """Up to ``limit`` waiting rows of one source type (a transcript alone), marked running together; a draw of the
+    automatic pass takes up to ``AUTO_BATCH``."""
     out = []
     while True:
         with engine.begin() as c:
             rows = c.execute(text(
-                "SELECT id, state, attempts, source_type, solo FROM phone_translations WHERE state = 'queued' OR "
+                "SELECT id, state, attempts, source_type, solo, automatic FROM phone_translations WHERE state = 'queued' OR "
                 "(state = 'running' AND started_at < now() - make_interval(secs => CASE source_type WHEN 'message' THEN :sm "
-                "ELSE :sd END)) ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT :n"),
-                {"sm": STALE_SECONDS["message"], "sd": STALE_SECONDS["derived_text"], "n": limit}).fetchall()
+                # a translation a person asked for is drawn before the automatic pass's
+                "ELSE :sd END)) ORDER BY automatic, created_at, id FOR UPDATE SKIP LOCKED LIMIT :n"),
+                {"sm": STALE_SECONDS["message"], "sd": STALE_SECONDS["derived_text"],
+                 "n": max(limit, AUTO_BATCH)}).fetchall()
             if not rows:
                 return out
             stopped = [r.id for r in rows if r.state == "running" and r.attempts >= MAX_ATTEMPTS]
@@ -452,13 +486,17 @@ def _claim(engine, limit=BATCH):
                 c.execute(text("UPDATE phone_translations SET state = 'failed', error = :e, finished_at = now() "
                                "WHERE id = ANY(:i)"), {"e": STOPPED, "i": stopped})
                 continue
-            kind = rows[0].source_type
+            kind, auto = rows[0].source_type, rows[0].automatic
             alone = kind == "derived_text" or rows[0].solo
-            take = [r.id for r in rows if r.source_type == kind and not r.solo][:limit] if not alone else [rows[0].id]
+            # one draw is either a person's or the automatic pass's, so a person's request never waits on a draw of
+            # a hundred automatic ones
+            take = [r.id for r in rows if r.source_type == kind and not r.solo and r.automatic == auto][
+                :AUTO_BATCH if auto else limit] \
+                if not alone else [rows[0].id]
             return c.execute(text(
                 "UPDATE phone_translations SET state = 'running', started_at = clock_timestamp(), error = NULL, "
                 "attempts = attempts + 1 WHERE id = ANY(:i) RETURNING id, case_id, source_type, source_key, "
-                "started_at"), {"i": take}).fetchall()
+                "started_at, language_given, decided_over"), {"i": take}).fetchall()
 
 
 COLUMNS = ("outcome", "text", "detected_language", "detected_language_name", "detected_confidence", "detector",
@@ -510,7 +548,7 @@ def run_pending(engine, limit=BATCH) -> list:
                 src = source_text(c, job.case_id, job.source_type, job.source_key)
             if not src["text"].strip():
                 raise TranslateError(NO_TEXT)
-            work.append((job, src, prepare(src)))
+            work.append((job, src, prepare(src, {"language": job.language_given, "decided_over": job.decided_over})))
         except Exception as e:  # noqa: BLE001
             done.append(_finish(engine, job, error=_fail_words(e)))
     if not work:
@@ -536,3 +574,103 @@ def run_pending(engine, limit=BATCH) -> list:
         except Exception as e:  # noqa: BLE001
             done.append(_finish(engine, job, error=_fail_words(e)))
     return done
+
+
+# ---- a person corrects or confirms a translation (07 4.6) ------------------------------------------------------------
+
+def origin(d) -> dict:
+    """The one origin mark of a translation: corrected, confirmed, or read by Loupe and not yet confirmed."""
+    if d.get("state") != "done" or d.get("outcome") != "translated":
+        return {"state": "pending" if d.get("state") != "done" else "none", "words": None, "confirmed": False}
+    return derive.origin(dict(d, model=d.get("model"), model_version=d.get("model_version")))
+
+
+class TranslationReviewError(ValueError):
+    status = 422
+
+
+def _review_row(db, case_id, translation_id):
+    from postgres.models.phone_derived import PhoneTranslation
+    try:
+        ident = uuid.UUID(str(translation_id))
+    except (ValueError, TypeError):
+        raise LookupError("This translation is not in this case.") from None
+    row = db.get(PhoneTranslation, ident)
+    if row is None or str(row.case_id) != str(case_id):
+        raise LookupError("This translation is not in this case.")
+    if row.state != "done" or row.outcome != "translated":
+        raise TranslationReviewError("Only a finished translation can be corrected or confirmed.")
+    return row
+
+
+def correct(db, *, case_id, translation_id, text: str, reason: str, user) -> dict:
+    """A person's own translation, with a reason. The machine translation stays exactly as it was and stays shown;
+    only the corrected text is searched and embedded."""
+    from datetime import datetime, timezone
+
+    from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
+    from services import manual_changes
+    from services.financial import decisions
+    from services.phone import machine_text as MT
+    row = _review_row(db, case_id, translation_id)
+    value = (text or "").strip()
+    if not value:
+        raise TranslationReviewError("Type the corrected translation. To say it is right, confirm it instead.")
+    if not reason or not reason.strip():
+        raise TranslationReviewError("A correction needs a reason in your own words.")
+    before = row.corrected_text if row.corrected_text is not None else (row.text or "")
+    if value == before:
+        raise TranslationReviewError("The translation is unchanged. To say it is right, confirm it instead.")
+    actor = MT._actor(user)
+    event = decisions.record(db, case_id=row.case_id, subject=row, subject_type=AdjudicationSubject.phone_translation,
+                             decision=AdjudicationDecision.correct_machine_text, reason=reason.strip(), actor=actor,
+                             before={"text_sha256": sha256_text(before), "chars": len(before),
+                                     "corrected": row.corrected_text is not None},
+                             after={"text_sha256": sha256_text(value), "chars": len(value), "corrected": True})
+    row.corrected_text = value
+    row.corrected_text_folded = F.fold(value)
+    row.corrected_at = datetime.now(timezone.utc)
+    row.corrected_by_name = actor.name
+    row.corrected_by_user_id = getattr(user, "id", None)
+    row.correction_reason = reason.strip()
+    row.correction_decision_id = event.id
+    manual_changes.record_change(
+        db, MT.KIND, row.case_id, {"type": "phone_translation", "id": str(row.id)}, {"text": before},
+        {"text": value}, user, reason.strip(),
+        pattern_key=manual_changes.make_pattern_key(MT.KIND, "translation", row.model or "", row.source_type),
+        source="phone")
+    db.flush()
+    return {"id": str(row.id), "decision_id": str(event.id)}
+
+
+def confirm(db, *, case_id, translation_id, user, note: str = "") -> dict:
+    """A person checked the translation against the original and it stands."""
+    from datetime import datetime, timezone
+
+    from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
+    from services import manual_changes
+    from services.financial import decisions
+    from services.phone import machine_text as MT
+    row = _review_row(db, case_id, translation_id)
+    current = row.corrected_text if row.corrected_text is not None else (row.text or "")
+    stands = row.confirmed_at is not None and (row.corrected_at is None or row.confirmed_at >= row.corrected_at)
+    reason = "Confirmed after the original was shown with the translation"
+    if note and note.strip():
+        reason += ". Note: " + note.strip()
+    actor = MT._actor(user)
+    event = decisions.record(db, case_id=row.case_id, subject=row, subject_type=AdjudicationSubject.phone_translation,
+                             decision=AdjudicationDecision.confirm_machine_text, reason=reason, actor=actor,
+                             before=None if stands else {"confirmed": False, "text_sha256": sha256_text(current)},
+                             after=None if stands else {"confirmed": True, "text_sha256": sha256_text(current)},
+                             reason_kind="standard")
+    row.confirmed_at = datetime.now(timezone.utc)
+    row.confirmed_by_name = actor.name
+    row.confirmed_by_user_id = getattr(user, "id", None)
+    row.confirm_decision_id = event.id
+    manual_changes.record_confirmation(
+        db, MT.KIND, row.case_id, {"type": "phone_translation", "id": str(row.id)},
+        {"text_sha256": sha256_text(current)}, user, reason,
+        pattern_key=manual_changes.make_pattern_key(MT.KIND, "translation", row.model or "", row.source_type),
+        source="phone")
+    db.flush()
+    return {"id": str(row.id), "decision_id": str(event.id)}

@@ -389,7 +389,8 @@ CASE_SEARCH_LIMIT = 25
 MEANING_LIMIT = 25
 RANKED_KEYS = ("total", "shown", "offset", "next_offset", "grades", "grade_rule", "below_grade", "items", "searched",
                "not_searched", "why_empty", "notes", "meaning_search", "reranked", "understood", "available", "reason")
-_AREA_KIND = {"phone_text": "phones", "parties": "phones", "transcripts": "phones", "documents": "documents",
+_AREA_KIND = {"phone_text": "phones", "parties": "phones", "transcripts": "phones", "translations": "phones",
+              "documents": "documents",
               "statement_pages": "documents", "ledger": "ledger", "accounts": "ledger", "judgements": "ledger",
               "trails": "ledger", "timeline": "timeline", "casework": "casework", "graph": "graph",
               "relationships": "graph", "entities": "graph"}
@@ -2239,7 +2240,8 @@ class MeaningSearchArgs(BaseModel):
     query: str = Field(..., description="What you are looking for, as a sentence or a few words: meaning is matched, so "
                        "'paying the guard' finds a message that says 'sent the watchman cash'. Names and numbers also match as words.")
     areas: list[Literal["phone_text", "ledger", "accounts", "judgements", "trails", "statement_pages", "casework",
-                        "timeline", "parties", "transcripts", "relationships", "entities", "documents", "graph"]] = Field(
+                        "timeline", "parties", "transcripts", "translations", "relationships", "entities", "documents",
+                        "graph"]] = Field(
         default_factory=list, description="Limit to these areas; leave empty to search all of them.")
     phones: list[str] = Field(default_factory=list, description="Limit phone messages to these phones (label or id).")
     person: str | None = Field(None, description="Keep hits that name this person.")

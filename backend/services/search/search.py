@@ -413,7 +413,9 @@ def _machine_sql(exact):
 def _translation_sql(exact):
     # the latest finished translation of each source, and only one of the text in effect now: a translation of a
     # text corrected since is not searched (05 17.5; only the corrected value is searched)
-    cond = "position(:qe in lower(t.text)) > 0" if exact else "t.text_folded LIKE :like"
+    # a person's correction of a translation is what is searched; the machine translation stays shown beside it
+    exact_cond, like_cond = "lower(coalesce(t.corrected_text, t.text))", "coalesce(t.corrected_text_folded, t.text_folded)"
+    cond = "position(:qe in %s) > 0" % exact_cond if exact else "%s LIKE :like" % like_cond
     return ("FROM (SELECT DISTINCT ON (t.source_type, t.source_key) t.* FROM phone_translations t WHERE t.case_id = :c "
             "AND t.state = 'done' ORDER BY t.source_type, t.source_key, t.finished_at DESC, t.id) t "
             "LEFT JOIN pv_comm_event ev ON t.source_type = 'message' AND ev.event_uid = t.source_key AND "
@@ -482,7 +484,8 @@ def _translation_items(conn, case_id, q, exact, ids, ctx):
         return {}
     out = {}
     for r in conn.execute(text(
-            "SELECT t.id, t.source_type, t.source_key, t.text, t.model, t.model_version, t.detected_language_name, "
+            "SELECT t.id, t.source_type, t.source_key, coalesce(t.corrected_text, t.text) AS text, t.model, "
+            "t.model_version, t.detected_language_name, t.corrected_at, t.corrected_by_name, t.confirmed_at, "
             "ev.body, ev.record_uid, ev.thread_key, ev.extraction_id AS ev_ext, ev.app, dt.kind AS dkind, "
             "coalesce(dt.corrected_text, dt.text) AS dtext, dt.file_uid, tf.extraction_id AS f_ext, tf.local_path "
             "FROM phone_translations t LEFT JOIN pv_comm_event ev ON t.source_type = 'message' AND ev.event_uid = "
@@ -502,8 +505,9 @@ def _translation_items(conn, case_id, q, exact, ids, ctx):
             where = {"screen": "media", "params": {"file_uid": str(r.file_uid), "extraction_id": ext}}
         out[r.id] = {"kind": "machine_translation", "title": "%s machine translation of a %s" % (phone, what)
                      if r.source_type == "message" else "%s machine translation of the %s" % (phone, what),
-                     "phone_label": phone, "machine_generated": True,
+                     "phone_label": phone, "machine_generated": r.corrected_at is None,
                      "label": translate.label(r.model, r.model_version),
+                     "origin": translate.origin(dict(r._mapping)),
                      "translated_from": r.detected_language_name,
                      "original": {"text": (original or "")[:ORIGINAL_CHARS],
                                   "clipped": len(original or "") > ORIGINAL_CHARS, "chars": len(original or "")},

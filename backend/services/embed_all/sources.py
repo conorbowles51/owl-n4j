@@ -17,7 +17,7 @@ from sqlalchemy import text
 from services.embed_all.core import Item
 
 AREAS = ("ledger", "accounts", "judgements", "trails", "statement_pages", "casework", "timeline", "parties",
-         "transcripts", "relationships")
+         "transcripts", "translations", "relationships")
 # Read from the graph, which has no cheap change signature: read once an hour per case (runner.HOURLY).
 GRAPH_AREAS = frozenset({"relationships"})
 
@@ -196,6 +196,34 @@ def transcripts(conn, case_id) -> Iterator[Item]:
                    extraction_id=str(r.extraction_id or ""), as_read=not (r.confirmed_at or r.corrected))
 
 
+def translations(conn, case_id) -> Iterator[Item]:
+    """Machine translations of messages and machine texts (lx-mediaauto): the latest finished translation of each
+    source, only when it is of the text in effect now, and a person's correction where there is one. The hit opens
+    the original, with the translation beside it."""
+    for r in conn.execute(text(
+            "SELECT t.id, coalesce(t.corrected_text, t.text) AS body, t.corrected_text IS NOT NULL AS corrected, "
+            "t.confirmed_at, t.detected_language_name, t.source_type, t.finished_at, ev.record_uid, ev.thread_key, "
+            "coalesce(ev.extraction_id, dt.extraction_id) AS extraction_id, dt.file_uid FROM (SELECT DISTINCT ON "
+            "(source_type, source_key) * FROM phone_translations WHERE case_id = :c AND state = 'done' ORDER BY "
+            "source_type, source_key, finished_at DESC, id) t LEFT JOIN pv_comm_event ev ON t.source_type = 'message' "
+            "AND ev.case_id = :c AND ev.event_uid = t.source_key LEFT JOIN phone_derived_texts dt ON t.source_type = "
+            "'derived_text' AND dt.case_id = :c AND dt.id = t.source_key WHERE t.outcome = 'translated' AND "
+            "(ev.event_uid IS NOT NULL OR dt.id IS NOT NULL) AND t.source_sha256 = encode(sha256(convert_to(coalesce("
+            "ev.body, dt.corrected_text, dt.text, ''), 'UTF8')), 'hex') ORDER BY t.id"), {"c": str(case_id)}):
+        if not (r.body or "").strip():
+            continue
+        what = "message" if r.source_type == "message" else "transcript"
+        label = "Machine translation of a %s from %s" % (what, r.detected_language_name or "another language")
+        if r.source_type == "message":
+            cite = ("rec://%s" % r.record_uid) if r.record_uid else "/cases/%s/conversations?thread=%s" % (
+                case_id, quote(r.thread_key or ""))
+        else:
+            cite = "/cases/%s/phones/%s/records/media?file=%s" % (case_id, r.extraction_id, r.file_uid)
+        yield Item("translations", str(r.id), "%s: %s" % (label, r.body), title=label, cite=cite,
+                   date=_as_dt(r.finished_at), extraction_id=str(r.extraction_id or ""),
+                   as_read=not (r.confirmed_at or r.corrected))
+
+
 def _amount_text(row: dict) -> str:
     """The connection's amount; one the ledger check replaced keeps the page reading beside it."""
     if not row.get("amount"):
@@ -256,7 +284,7 @@ def relationships(conn, case_id) -> Iterator[Item]:
 
 READERS: dict[str, Callable] = {"relationships": relationships, "ledger": ledger, "accounts": accounts, "judgements": judgements, "trails": trails,
                                 "statement_pages": statement_pages, "casework": casework, "timeline": timeline,
-                                "parties": parties, "transcripts": transcripts}
+                                "parties": parties, "transcripts": transcripts, "translations": translations}
 
 # Cheap change check per area: when it is the same as at the last sync, the area is not read again.
 SIGNATURES = {
@@ -275,6 +303,9 @@ SIGNATURES = {
     "parties": "SELECT concat_ws('|', count(*), max(latest_modified)::text, sum(occurrences)) FROM phone_identity_names WHERE case_id = :c",
     "transcripts": "SELECT concat_ws('|', count(*), max(coalesce(corrected_at, finished_at))::text) FROM phone_derived_texts "
                    "WHERE case_id = :c AND state = 'done'",
+    "translations": "SELECT concat_ws('|', count(*), max(greatest(finished_at, corrected_at, confirmed_at))::text, "
+                    "(SELECT max(coalesce(corrected_at, finished_at))::text FROM phone_derived_texts WHERE case_id = :c)) "
+                    "FROM phone_translations WHERE case_id = :c AND state = 'done'",
 }
 
 

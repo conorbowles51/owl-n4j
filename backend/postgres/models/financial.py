@@ -100,7 +100,7 @@ _PERIOD_BOUNDS_SOURCES = "('printed', 'derived', 'absent')"
 _ADJUDICATION_SUBJECTS = (
     "('transaction', 'statement_period', 'source_document', 'account', "
     "'evidence_file', 'phone_extraction', 'phone_identity', 'phone_record', 'phone_analysis_result', "
-    "'phone_derived_text', 'security_row', 'place_cluster')"
+    "'phone_derived_text', 'phone_translation', 'security_row', 'place_cluster')"
 )
 # Closed for the reason the quarantine reasons are closed: "how many rows did
 # you set aside, and how many did you put back" is answered by a GROUP BY, and
