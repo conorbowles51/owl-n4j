@@ -35,7 +35,8 @@ CHUNK = 1 << 20
 XML_WS = " \t\r\n"
 MARK = "\x00mark"
 MEMORY_BUDGET_BYTES = 512 * 1024 * 1024
-CAPTURE_CODE_VERSION = "phone-capture-1"
+# 2: character references XML forbids are kept as written instead of stopping the reading (forbidden_refs.py)
+CAPTURE_CODE_VERSION = "phone-capture-2"
 
 RECORD, FILE, EXTRA = "r", "f", "x"
 NESTED_MARK = {RECORD: "@", FILE: "@f", EXTRA: "@x"}

@@ -202,8 +202,10 @@ async def create_phone_capture_job(
     original_name: str | None = None,
     upload_sha256: str | None = None,
     upload_group_id: str | None = None,
+    reads_again_extraction_id: str | None = None,
 ) -> Dict[str, Any]:
-    """Create (or return, on a repeated ``request_id``) the phone capture job for one report root."""
+    """Create (or return, on a repeated ``request_id``) the phone capture job for one report root.
+    ``reads_again_extraction_id``: read a report already in the case again (services.phone.read_again)."""
     client = _get_client()
     response = await client.post(
         f"/cases/{case_id}/phone/jobs",
@@ -217,6 +219,7 @@ async def create_phone_capture_job(
             "original_name": original_name,
             "upload_sha256": upload_sha256,
             "upload_group_id": upload_group_id,
+            **({"reads_again_extraction_id": reads_again_extraction_id} if reads_again_extraction_id else {}),
         },
     )
     response.raise_for_status()

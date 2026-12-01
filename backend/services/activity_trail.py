@@ -69,6 +69,7 @@ ACTIONS = {
     'financial_auto_add': 'Added to Financial automatically',
     'money_trail_save': 'Linked payments as a transfer or onward allocation (the suggestion it came from, if any, is in the details)',
     'phone_extraction_superseded': 'Replaced a phone report',
+    'phone_extraction_read_again': 'Asked for a phone report to be read again',
     'case_deleted': 'Deleted a case',
     'case_graph_removed': "Removed a deleted case's graph",
     'case_moved_to_deleted_items': 'Moved a case to Deleted items',

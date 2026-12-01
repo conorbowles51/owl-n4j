@@ -52,7 +52,9 @@ class PhoneExtractionContainer(Base):
 
 class PhoneExtraction(Base):
     __tablename__ = "phone_extractions"
-    __table_args__ = (UniqueConstraint("case_id", "report_set_sha256", name="uq_phone_extraction_report"),)
+    # one reading per report per reader version: a newer reader can read a report again beside the earlier reading
+    __table_args__ = (UniqueConstraint("case_id", "report_set_sha256", "capture_code_version",
+                                       name="uq_phone_extraction_reading"),)
     id: Mapped[uuid.UUID] = mapped_column(_uuid(), primary_key=True, default=uuid.uuid4)
     case_id: Mapped[uuid.UUID] = mapped_column(_uuid(), ForeignKey("cases.id", ondelete="CASCADE"), nullable=False)
     report_set_sha256: Mapped[str] = mapped_column(String(64), nullable=False)

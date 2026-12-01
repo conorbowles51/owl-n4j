@@ -214,11 +214,13 @@ def upsert_container(conn, *, case_id, stored_path, original_name, kind, sha256,
 
 def run_capture(conn, *, data_root, case_id, container_path, root_path, original_name=None, upload_sha256=None,
                 container_evidence_id=None, upload_group_id=None, user_id=None, job_id=None,
-                reporter: Reporter | None = None, hooks=None):
+                reporter: Reporter | None = None, hooks=None, reads_again=None):
     """Capture one report root of one container. Returns a result dict with ``state`` and ``message``.
 
     ``container_path`` and ``root_path`` are relative: the container to ``<data_root>/<case_id>``, the root to the
-    container. ``hooks`` are the indexing_files steps (files, references, timestamps), each
+    container. ``reads_again`` names an active reading of the same report made by an earlier reader version: a new
+    reading is made beside it and stays ``pending``; the backend retires the earlier one when it is ready
+    (``services.phone.read_again``), so the earlier reading is kept, never deleted. ``hooks`` are the indexing_files steps (files, references, timestamps), each
     ``hook(conn, ctx, reporter)``.
     """
     rep = reporter or Reporter()
@@ -270,7 +272,8 @@ def run_capture(conn, *, data_root, case_id, container_path, root_path, original
 
     source = detect.open_source(full) if kind != "single_document" else detect.FolderSource(os.path.dirname(full))
     try:
-        return _run_root(conn, rep, source, members, case_id, container_id, root, job_id, classification, hooks)
+        return _run_root(conn, rep, source, members, case_id, container_id, root, job_id, classification, hooks,
+                         reads_again=reads_again, requested_by=user_id)
     finally:
         source.close()
 
@@ -295,18 +298,40 @@ def _document_digests(source, members, root):
     return docs
 
 
-def _run_root(conn, rep, source, members, case_id, container_id, root, job_id, classification, hooks):
+READ_AGAIN_REFUSED = ("This reading cannot be read again: it must be the reading the case stands on, of this same "
+                      "report, made before the current reader. Nothing has changed.")
+
+
+def _reading_row(conn, case_id, key, reads_again):
+    """The extraction row this run writes, locked. An upload finds the report's reading the case stands on (the
+    newest when there are several readings of it); a read-again finds or makes the reading by the current reader."""
+    if reads_again is None:
+        return _one(conn, "SELECT id, capture_state FROM phone_extractions WHERE case_id = %s AND report_set_sha256 = %s "
+                          "ORDER BY (standing = 'active') DESC, created_at DESC LIMIT 1 FOR UPDATE", (case_id, key))
+    prev = _one(conn, "SELECT report_set_sha256, standing, capture_code_version FROM phone_extractions WHERE id = %s "
+                      "AND case_id = %s FOR UPDATE", (reads_again, case_id))
+    if prev is None or prev[0] != key or prev[1] != "active" or prev[2] == CAPTURE_CODE_VERSION:
+        raise CaptureFailed("not_read_again", READ_AGAIN_REFUSED)
+    return _one(conn, "SELECT id, capture_state FROM phone_extractions WHERE case_id = %s AND report_set_sha256 = %s "
+                      "AND capture_code_version = %s FOR UPDATE", (case_id, key, CAPTURE_CODE_VERSION))
+
+
+def _run_root(conn, rep, source, members, case_id, container_id, root, job_id, classification, hooks,
+              reads_again=None, requested_by=None):
     docs = _document_digests(source, members, root)
     key = report_set_key(docs)
     form = root["form"]
     with conn.transaction():
-        row = _one(conn, "SELECT id, capture_state FROM phone_extractions WHERE case_id = %s AND "
-                         "report_set_sha256 = %s FOR UPDATE", (case_id, key))
+        row = _reading_row(conn, case_id, key, reads_again)
         if row is None:
             extraction_id = uuid.uuid4()
+            flags = {"reads_again": {"extraction_id": str(reads_again),
+                                     "requested_by_user_id": str(requested_by) if requested_by else None}} \
+                if reads_again else {}
             _exec(conn, "INSERT INTO phone_extractions (id, case_id, report_set_sha256, first_container_id, form, "
-                        "capture_state, engine_job_id, capture_code_version) VALUES (%s,%s,%s,%s,%s,'detecting',%s,%s)",
-                  (extraction_id, case_id, key, container_id, form, job_id, CAPTURE_CODE_VERSION))
+                        "capture_state, engine_job_id, capture_code_version, flags) "
+                        "VALUES (%s,%s,%s,%s,%s,'detecting',%s,%s,%s::jsonb)",
+                  (extraction_id, case_id, key, container_id, form, job_id, CAPTURE_CODE_VERSION, json.dumps(flags)))
             state = "detecting"
         else:
             extraction_id, state = row
@@ -445,14 +470,18 @@ def _run_root(conn, rep, source, members, case_id, container_id, root, job_id, c
     with conn.transaction():
         rc = _one(conn, "SELECT count(*) FROM phone_records WHERE extraction_id = %s", (extraction_id,))[0]
         fc = _one(conn, "SELECT count(*) FROM phone_files WHERE extraction_id = %s", (extraction_id,))[0]
-        _exec(conn, "UPDATE phone_extractions SET capture_state = %s, standing = CASE WHEN standing = 'pending' "
-                    "THEN 'active'::phone_extraction_standing ELSE standing END, record_count = %s, file_count = %s, "
+        # a reading made to read a report again stays pending: the backend makes it active as it retires the earlier one
+        _exec(conn, "UPDATE phone_extractions SET capture_state = %s, standing = CASE WHEN standing = 'pending' AND "
+                    "NOT flags ? 'reads_again' THEN 'active'::phone_extraction_standing ELSE standing END, "
+                    "record_count = %s, file_count = %s, "
                     "captured_at = now() WHERE id = %s", (final, rc, fc, extraction_id))
-    same = flag_same_device(conn, case_id, extraction_id)
+    same = flag_same_device(conn, case_id, extraction_id, exclude=reads_again)
     rep.stage("finishing", 1.0, "Ready", {"records": rc, "files": fc})
     outcomes = (ctx["summary"].get("verify_files") or {}).get("outcomes", {})
     message = "Every record was read and checked against the report: %s records and %s files." % (
         format(rc, ","), format(fc, ","))
+    if reads_again:
+        message += " The earlier reading of this report is kept and is replaced by this one in a moment."
     if fc and absent_count(outcomes) == fc:
         message += absent_text(outcomes, fc)
     for other in same:
@@ -498,13 +527,14 @@ def _keys_for(conn, extraction_id):
         return device_keys([r[0] for r in cur.fetchall()])
 
 
-def flag_same_device(conn, case_id, extraction_id) -> list:
-    """Both stay active; the newer one records which active extractions look like the same phone (10.7 step 2)."""
+def flag_same_device(conn, case_id, extraction_id, exclude=None) -> list:
+    """Both stay active; the newer one records which active extractions look like the same phone (10.7 step 2).
+    ``exclude``: the earlier reading of the same report that a read-again replaces."""
     mine = _keys_for(conn, extraction_id)
     with conn.cursor() as cur:
         cur.execute("SELECT e.id, c.original_name FROM phone_extractions e JOIN phone_extraction_containers c ON "
                     "c.id = e.first_container_id WHERE e.case_id = %s AND e.id <> %s AND e.standing = 'active' "
-                    "ORDER BY e.created_at", (case_id, extraction_id))
+                    "AND e.id::text <> %s ORDER BY e.created_at", (case_id, extraction_id, str(exclude or "")))
         others = cur.fetchall()
     same = [{"extraction_id": str(oid), "name": name} for oid, name in others if same_device(mine, _keys_for(conn, oid))]
     with conn.transaction():

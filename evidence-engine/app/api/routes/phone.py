@@ -34,6 +34,8 @@ class PhoneJobRequest(BaseModel):
     original_name: str | None = None
     upload_sha256: str | None = None
     upload_group_id: uuid.UUID | None = None
+    # an active reading of the same report by an earlier reader version, read again beside it (runner.run_capture)
+    reads_again_extraction_id: uuid.UUID | None = None
 
 
 @router.post("/cases/{case_id}/phone/detect")
@@ -53,6 +55,8 @@ def _payload(body: PhoneJobRequest, container_rel: str, root_rel: str) -> dict:
         "original_name": body.original_name,
         "upload_sha256": body.upload_sha256,
         "upload_group_id": str(body.upload_group_id) if body.upload_group_id else None,
+        **({"reads_again_extraction_id": str(body.reads_again_extraction_id)} if body.reads_again_extraction_id
+           else {}),
     }
 
 

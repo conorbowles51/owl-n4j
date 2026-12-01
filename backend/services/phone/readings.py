@@ -64,30 +64,39 @@ def label_from_name(path):
 def phone_labels(conn, case_id) -> dict:
     """``{extraction_id: label}`` (02 section 12.3): the label a person set (``set_phone_label``), else the token in
     the report's file name, else ``Phone <n>`` in capture order. A label two phones share carries ``(report k of
-    n)`` in capture order, so a sentence naming one phone never names two."""
+    n)`` in capture order, so a sentence naming one phone never names two.
+
+    Labels belong to the report, not to one reading of it: every reading of the same report (a report read again
+    by a newer reader, ``read_again.py``) has the same number and the same label, the latest a person set on any
+    of its readings."""
     rows = conn.execute(text(
-        "SELECT e.id, d.path FROM phone_extractions e LEFT JOIN phone_extraction_documents d ON d.extraction_id = e.id "
-        "AND d.document_index = 0 WHERE e.case_id = :c ORDER BY e.created_at, e.id"), {"c": case_id}).fetchall()
-    out, unnamed = {}, 0
-    for e, path in rows:
+        "SELECT e.id, d.path, e.report_set_sha256 FROM phone_extractions e LEFT JOIN phone_extraction_documents d ON "
+        "d.extraction_id = e.id AND d.document_index = 0 WHERE e.case_id = :c ORDER BY e.created_at, e.id"),
+        {"c": case_id}).fetchall()
+    report_of = {str(e): key for e, _, key in rows}
+    by_report, unnamed = {}, 0
+    for e, path, key in rows:
+        if key in by_report:
+            continue
         label = label_from_name(path)
         if label is None:
             unnamed += 1
             label = "Phone %d" % unnamed
-        out[str(e)] = label
+        by_report[key] = label
     for subject, after in conn.execute(text(
-            "SELECT subject_id, after FROM adjudications WHERE case_id = :c AND subject_type = 'phone_extraction' AND "
-            "decision = 'set_phone_label' ORDER BY subject_sequence"), {"c": case_id}):
-        if str(subject) in out and (after or {}).get("label"):
-            out[str(subject)] = after["label"]
+            "SELECT a.subject_id, a.after FROM adjudications a JOIN phone_extractions e ON e.id = a.subject_id "
+            "WHERE a.case_id = :c AND a.subject_type = 'phone_extraction' AND a.decision = 'set_phone_label' "
+            "ORDER BY a.created_at, a.subject_sequence"), {"c": case_id}):
+        if str(subject) in report_of and (after or {}).get("label"):
+            by_report[report_of[str(subject)]] = after["label"]
     shared = defaultdict(list)
-    for e, _ in rows:
-        shared[out[str(e)]].append(str(e))
-    for label, exts in shared.items():
-        if len(exts) > 1:
-            for k, e in enumerate(exts, 1):
-                out[e] = "%s (report %d of %d)" % (label, k, len(exts))
-    return out
+    for key, label in by_report.items():
+        shared[label].append(key)
+    for label, keys in shared.items():
+        if len(keys) > 1:
+            for k, key in enumerate(keys, 1):
+                by_report[key] = "%s (report %d of %d)" % (label, k, len(keys))
+    return {e: by_report[key] for e, key in report_of.items()}
 
 
 def plural(words):

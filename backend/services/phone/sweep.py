@@ -347,7 +347,19 @@ def record_failure(engine, extraction_id, exc):
         log.exception("could not record phone interpretation failure")
 
 
+def _retire_read_again(engine) -> None:
+    """A re-read that is ready replaces the earlier reading before anything is interpreted (read_again.py)."""
+    from sqlalchemy.orm import Session
+    from services.phone import read_again
+    try:
+        with Session(engine) as session:
+            read_again.retire_earlier(session)
+    except Exception:  # noqa: BLE001 -- the pass goes on; the next pass tries again
+        log.exception("retiring earlier phone readings failed")
+
+
 def run_pass(engine, limit=50) -> list:
+    _retire_read_again(engine)
     with engine.connect() as conn:
         todo = candidates(conn, limit)
     results = []

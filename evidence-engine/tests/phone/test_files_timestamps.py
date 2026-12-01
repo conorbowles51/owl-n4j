@@ -554,3 +554,44 @@ def test_the_check_reports_entries_compared_within_a_document(pg_case, tmp_path,
     assert done == sorted(done) and done[-1] == checks[-1][1]["entries_total"] == stored
     assert all(0.65 <= p <= 0.75 for p, _ in checks)
     assert [p for p, _ in checks] == sorted(p for p, _ in checks)
+
+
+@pytest.mark.skipif(not PG, reason="Requires LOUPE_TEST_PHONE_PG_URL (a scratch PostgreSQL at the alembic head)")
+def test_a_reading_by_an_earlier_reader_is_read_again_beside_it_and_kept(pg_case, tmp_path):
+    """lx-phonecheck: a report read part way by an earlier reader is read again into a second reading, which waits
+    (pending) for the backend to replace the first; the first reading's rows are untouched."""
+    from app.phone.capture import CAPTURE_CODE_VERSION
+    from app.phone.runner import CaptureFailed, run_capture
+    conn, case_id = pg_case
+    root = tmp_path / str(case_id)
+    people = fb.invent_people(4, seed=5)
+    spec = fb.PhoneSpec("S3", like="P09", scale=0.01, contacts=[p.key for p in people[1:]], seed=13)
+    fb.PhoneBuild(spec, {p.key: p for p in people}, fb.load_catalogue()).write(root / "S3")
+    first = run_capture(conn, data_root=str(tmp_path), case_id=case_id, container_path="S3", root_path="")
+    ext = first["extraction_id"]
+    q = lambda sql, *a: conn.execute(sql, a).fetchall()
+    # as an earlier reader left it
+    conn.execute("UPDATE phone_extractions SET capture_code_version = 'phone-capture-1', capture_state = "
+                 "'captured_incomplete' WHERE id = %s", (ext,))
+    rows_before = q("SELECT ordinal, md5(body::text) FROM phone_records WHERE extraction_id = %s ORDER BY 1", ext)
+    again = run_capture(conn, data_root=str(tmp_path), case_id=case_id, container_path="S3", root_path="",
+                        reads_again=ext)
+    assert again["state"] == "captured" and again["extraction_id"] != ext
+    assert again["records"] == first["records"]
+    assert "The earlier reading of this report is kept" in again["message"]
+    new = again["extraction_id"]
+    assert q("SELECT id::text, standing::text, capture_code_version FROM phone_extractions WHERE case_id = %s "
+             "ORDER BY created_at", case_id) == [(ext, "active", "phone-capture-1"),
+                                                (new, "pending", CAPTURE_CODE_VERSION)]
+    flags = q("SELECT flags FROM phone_extractions WHERE id = %s", new)[0][0]
+    assert flags["reads_again"]["extraction_id"] == ext and "possible_same_device" not in flags
+    assert q("SELECT ordinal, md5(body::text) FROM phone_records WHERE extraction_id = %s ORDER BY 1", ext) == \
+        rows_before
+    # an upload of the same report still finds the reading the case stands on
+    up = run_capture(conn, data_root=str(tmp_path), case_id=case_id, container_path="S3", root_path="")
+    assert up["already_in_case"] and up["extraction_id"] == ext
+    # the current reader's reading cannot be read again, and nothing is written
+    with pytest.raises(CaptureFailed):
+        run_capture(conn, data_root=str(tmp_path), case_id=case_id, container_path="S3", root_path="",
+                    reads_again=new)
+    assert q("SELECT count(*) FROM phone_extractions WHERE case_id = %s", case_id)[0][0] == 2

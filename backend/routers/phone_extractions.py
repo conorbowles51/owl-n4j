@@ -163,3 +163,42 @@ def supersede(new_id: UUID, body: Supersede, user: User = Depends(get_current_db
                           details={"replaced": str(previous.id), "by": str(new.id)})
     db.commit()
     return describe(db, [previous, new])
+
+
+@router.get("/{extraction_id}/read-again")
+def read_again_check(extraction_id: UUID, user: User = Depends(get_current_db_user), db: Session = Depends(get_db)):
+    """Whether this reading can be read again, and if not, why (services.phone.read_again)."""
+    from services.phone import read_again
+    probe = db.get(PhoneExtraction, extraction_id)
+    if probe is None or not _can_view(db, probe.case_id, user):
+        raise HTTPException(404, NOT_FOUND)
+    return read_again.check(db.connection(), extraction_id)
+
+
+@router.post("/{extraction_id}/read-again", status_code=202)
+async def read_again_request(extraction_id: UUID, user: User = Depends(get_current_db_user),
+                             db: Session = Depends(get_db)):
+    """Read a report that was read part way again with the current reader. The earlier reading stays the one the case
+    stands on until the new one is ready; then it is replaced and kept (services.phone.read_again)."""
+    from services import evidence_engine_client
+    from services.phone import read_again
+    probe = db.get(PhoneExtraction, extraction_id)
+    if probe is None:
+        raise HTTPException(404, NOT_FOUND)
+    try:
+        authorize_case(db, probe.case_id, user, ("evidence", "upload"))
+    except HTTPException as exc:
+        raise HTTPException(404, NOT_FOUND) if exc.status_code == 404 or not _can_view(db, probe.case_id, user) \
+            else exc
+    conn = db.connection()
+    verdict = read_again.check(conn, extraction_id)
+    if not verdict["can"]:
+        raise HTTPException(409, verdict["why"])
+    request = read_again.job_request(conn, extraction_id, user.id)
+    db.rollback()
+    job = await evidence_engine_client.create_phone_capture_job(str(probe.case_id), **request)
+    activity_trail.record("phone_extraction_read_again", db=db, commit=True, user=user, case_id=probe.case_id,
+                          details={"extraction_id": str(extraction_id), "job_id": str(job.get("id"))})
+    return {"job_id": str(job.get("id")),
+            "message": "Reading this report again. The current reading stays in use until the new one is ready, "
+                       "then it is replaced and kept."}

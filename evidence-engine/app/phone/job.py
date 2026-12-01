@@ -170,7 +170,8 @@ async def run_phone_capture(job_id: str, db) -> None:
                 original_name=body.get("original_name"), upload_sha256=body.get("upload_sha256"),
                 container_evidence_id=body.get("container_evidence_id"),
                 upload_group_id=body.get("upload_group_id"), user_id=body.get("requested_by_user_id"),
-                job_id=job.id, reporter=ThreadReporter(loop, queue, boundary))
+                job_id=job.id, reporter=ThreadReporter(loop, queue, boundary),
+                reads_again=body.get("reads_again_extraction_id"))
         finally:
             conn.close()
 
