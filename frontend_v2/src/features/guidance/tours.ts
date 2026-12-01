@@ -15,6 +15,8 @@ export interface TourStep {
   title: string
   body: string
   targets: string[]
+  /** A step several tours share: shown once, then left out of tours that open by themselves. */
+  shared?: string
 }
 
 export interface Tour {

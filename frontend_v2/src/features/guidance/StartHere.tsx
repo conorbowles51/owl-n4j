@@ -34,7 +34,7 @@ export function StartHere({ caseId }: { caseId: string }) {
               <X className="size-4" aria-hidden="true" />
             </button>
           </TooltipTrigger>
-          <TooltipContent>Hide Start here</TooltipContent>
+          <TooltipContent>Hide this card. Tours on other screens still open once each.</TooltipContent>
         </Tooltip>
       </div>
       <ul className="mt-2 flex flex-col gap-1.5">
@@ -58,9 +58,16 @@ export function StartHere({ caseId }: { caseId: string }) {
           </li>
         ))}
       </ul>
-      <button type="button" className="mt-2 text-[11px] underline underline-offset-2" onClick={() => openWorkflow()}>
-        Every workflow, step by step
-      </button>
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-2 text-[11px]">
+        <button type="button" className="underline underline-offset-2" onClick={() => openWorkflow()}>
+          Every workflow, step by step
+        </button>
+        <span className="flex-1" />
+        <button type="button" className="underline underline-offset-2" disabled={g.saving} onClick={() => void g.turn("off")}>
+          Turn guidance off
+        </button>
+      </div>
+      <p className="mt-1 text-[11px] text-muted-foreground">The cross hides this card only. Guidance off stops every tour and tip, on every device.</p>
       {counts.data.unavailable.length > 0 && (
         <p className="mt-2 text-[11px] text-muted-foreground">Not counted, could not be read: {counts.data.unavailable.join(", ")}.</p>
       )}

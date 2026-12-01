@@ -11,7 +11,7 @@ from services import guidance
 def test_guidance_is_on_with_no_choice_and_no_case_default():
     out = guidance.resolve([], None)
     assert out == {"guidance": "on", "source": "default", "case_default": None, "tips_off": [], "tours": {},
-                   "history_collapsed": False}
+                   "history_collapsed": False, "seen": [], "auto_day": None}
 
 
 def test_a_case_default_of_off_applies_until_the_person_chooses():
@@ -27,6 +27,20 @@ def test_tours_and_hidden_tips_are_read_from_marks():
                             "guide:tour:map:done", "guide:tour:map:step:x"], None)
     assert out["tips_off"] == ["after-upload"]
     assert out["tours"] == {"graph": {"state": "skipped", "step": 2}, "map": {"state": "done"}}
+
+
+def test_shared_tips_seen_and_the_last_auto_tour_day_are_read_from_marks():
+    """lx-guidequiet B, C: a shared tip shows once; at most one tour opens by itself a day."""
+    out = guidance.resolve(["guide:seen:history", "guide:auto_day:2026-12-01", "guide:auto_day:2026-11-30",
+                            "guide:auto_day:bad"], None)
+    assert out["seen"] == ["history"]
+    assert out["auto_day"] == "2026-12-01"
+
+
+@pytest.mark.parametrize("day", ["", "1 Dec", "2026-12-1", "2026-12-01x"])
+def test_a_day_that_is_not_a_date_is_refused(day):
+    with pytest.raises(guidance.GuidanceError):
+        guidance.set_auto_day(None, uuid.uuid4(), day)
 
 
 @pytest.mark.parametrize("bad", ["", "Graph", "a:b", "x" * 41, "../x"])
@@ -73,8 +87,18 @@ def test_a_tour_resumes_at_its_step_and_show_again_brings_it_back():
             assert out["tours"]["graph"] == {"state": "skipped", "step": 2}
             assert guidance.set_tour(c, me, "graph", state="done")["tours"]["graph"]["state"] == "done"
             guidance.hide_tip(c, me, "after-merge")
+            guidance.mark_seen(c, me, "history")
+            c.execute(text("INSERT INTO phone_user_marks (user_id, mark) VALUES (:u, 'first_phone_card_seen')"),
+                      {"u": str(me)})
+            guidance.set_auto_day(c, me, "2026-11-30")
+            out = guidance.set_auto_day(c, me, "2026-12-01")
+            assert (out["seen"], out["auto_day"]) == (["history"], "2026-12-01")
+            assert c.execute(text("SELECT count(*) FROM phone_user_marks WHERE user_id = :u AND mark LIKE "
+                                  "'guide:auto_day:%'"), {"u": str(me)}).scalar() == 1
             out = guidance.show_tips_again(c, me)
-            assert out["tours"] == {} and out["tips_off"] == []
+            assert out["tours"] == {} and out["tips_off"] == [] and out["seen"] == [] and out["auto_day"] is None
+            assert c.execute(text("SELECT count(*) FROM phone_user_marks WHERE user_id = :u AND mark = "
+                                  "'first_phone_card_seen'"), {"u": str(me)}).scalar() == 0
 
 
 @needs_template

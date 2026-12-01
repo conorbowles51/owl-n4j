@@ -42,7 +42,7 @@ import { RouteBadge } from "./RouteBadge"
 import { ProcessHoldDialog } from "./ProcessHoldDialog"
 import { toast } from "sonner"
 import type { FileRoute } from "../hooks/use-route-checks"
-import { EVIDENCE_KIND_TONE, evidenceKind } from "../utils/evidence-kind"
+import { EVIDENCE_KIND_TONE, evidenceKind, kindHover } from "../utils/evidence-kind"
 import { ShareBar } from "@/lib/data-colour"
 import type { EvidenceFileRecord, EvidenceFile } from "@/types/evidence.types"
 import {
@@ -176,11 +176,12 @@ export function FileRow({
       }
       onDragEnd={() => moves?.endDrag()}
     >
-      {/* Checkbox; the row's edge is the colour of what the file holds (the word is in the Type column). */}
+      {/* Checkbox; the row's edge is the colour of what the file holds, named on hover and in the list's legend. */}
       <TableCell
         className="w-8"
         style={kindTone ? { boxShadow: `inset 4px 0 0 ${kindTone.edge}` } : undefined}
         data-kind={kind?.kind}
+        title={kind ? kindHover(kind) : undefined}
       >
         <Checkbox
           aria-label={`Select ${file.original_filename}`}

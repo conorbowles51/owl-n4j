@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { IngestionRun, IngestionRunsResponse } from "../api"
 import { IngestionRunNotice } from "./IngestionRunNotice"
+import { plainRunError } from "@/lib/plain-error"
 
 const useIngestionRuns = vi.hoisted(() => vi.fn())
 
@@ -302,6 +303,20 @@ describe("IngestionRunNotice on what each flagged attempt says", () => {
     expect(screen.getByTestId("run-notice-error-text").textContent).toBe(
       "PdfReadError: EOF marker not found"
     )
+  })
+
+  it("says a technical fault in plain words and keeps the raw text under Technical details (lx-guidequiet D)", () => {
+    expect(plainRunError("OperationalError: (psycopg.errors.DeadlockDetected) deadlock detected\nDETAIL:  Process 1 waits")).toBe(
+      "It stopped on a technical fault. Try it again; if it stops again, send the details below to support."
+    )
+    expect(plainRunError("PdfMappingError: This statement was excluded as a duplicate. Review or restore its recorded decision in Import review before importing again")).toBe(
+      "This statement was excluded as a duplicate. Review or restore its recorded decision in Import review before importing again"
+    )
+    expect(plainRunError("PdfReadError: EOF marker not found")).toContain("technical fault")
+    useIngestionRuns.mockReturnValue(settled([makeRun({ status: "failed", error: "OperationalError: (psycopg.errors.DeadlockDetected) deadlock detected" })]))
+    render(<IngestionRunNotice caseId="case-1" />)
+    expect(screen.getByTestId("run-notice-error-plain").textContent).toContain("Try it again")
+    expect(screen.getByTestId("run-notice-error-text").closest("details")?.open).toBe(false)
   })
 
   it("shows no error line when the attempt recorded none", () => {

@@ -55,6 +55,7 @@ import {
 import { FILE_PAGE_SIZE, foldersAPI } from "../folders.api"
 import { readWholeResult } from "../select-all"
 import { AddToTheory } from "@/features/theory/AddToTheory"
+import { EVIDENCE_KIND_TONE } from "../utils/evidence-kind"
 
 interface FileListPanelProps {
   caseId: string
@@ -491,6 +492,8 @@ export function FileListPanel({
         )}
       </div>
 
+      <KindLegend />
+
       {fileTotal > FILE_PAGE_SIZE && (
         <div className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
           <span>
@@ -635,5 +638,21 @@ export function FileListPanel({
         onDone={clearSelection}
       />
     </div>
+  )
+}
+
+/** One line naming the coloured edges on the rows (lx-guidequiet E): what each colour means, and that it asks nothing. */
+function KindLegend() {
+  return (
+    <p data-testid="evidence-kind-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1 text-[11px] text-muted-foreground">
+      <span>Coloured edge: what a file or folder holds.</span>
+      {(Object.keys(EVIDENCE_KIND_TONE) as (keyof typeof EVIDENCE_KIND_TONE)[]).map((k) => (
+        <span key={k} className="inline-flex items-center gap-1">
+          <span aria-hidden="true" className="inline-block h-3 w-1 rounded-sm" style={{ background: EVIDENCE_KIND_TONE[k].edge }} />
+          {k === "Statements" ? "Bank statements" : k === "Phone" ? "Phones" : "Documents"}
+        </span>
+      ))}
+      <span>Nothing for you to do.</span>
+    </p>
   )
 }

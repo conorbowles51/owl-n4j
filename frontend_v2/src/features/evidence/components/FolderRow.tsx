@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { MoreHorizontal, FolderInput } from "lucide-react"
 import type { MoveSource } from "../utils/move-targets"
-import { EVIDENCE_KIND_TONE, evidenceKind } from "../utils/evidence-kind"
+import { EVIDENCE_KIND_TONE, evidenceKind, kindHover } from "../utils/evidence-kind"
 import { cn } from "@/lib/cn"
 
 interface FolderRowProps {
@@ -43,7 +43,7 @@ export function FolderRow({ folder, onNavigate }: FolderRowProps) {
       onDragStart={(event) => moves?.startDrag(event, source)}
       onDragEnd={() => moves?.endDrag()}
     >
-      <TableCell className="w-8" style={tone ? { boxShadow: `inset 4px 0 0 ${tone.edge}` } : undefined} data-kind={kind?.kind}>
+      <TableCell className="w-8" style={tone ? { boxShadow: `inset 4px 0 0 ${tone.edge}` } : undefined} data-kind={kind?.kind} title={kind ? kindHover(kind) : undefined}>
         <div className="cursor-grab opacity-0 group-hover:opacity-100 transition-opacity">
           <GripVertical className="size-3.5 text-muted-foreground" />
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { otherDialogOpen } from "./other-dialog"
 import { createPortal } from "react-dom"
 import { useLocation } from "react-router-dom"
@@ -16,8 +16,10 @@ const WAIT_MS = 1200
 const W = 320
 
 /**
- * The first-visit tour of the screen the person is on (lx-guide C): it opens by itself once per area while guidance is
- * on, resumes at the step where it was left, and can be skipped. Guide opens it again at any time, guidance on or off.
+ * The first-visit tour of the screen the person is on (lx-guide C, lx-guidequiet B and C). While guidance is on, a
+ * tour opens by itself once per area and person, and at most one a day: a tour that opened by itself is used up
+ * however it closes (Skip, Done, or moving to another screen), so it never comes back by itself. Steps several tours
+ * share (the step history, Guide) show once. Guide opens any tour again at any time, guidance on or off.
  */
 export function TourHost({ caseId }: { caseId: string }) {
   const { pathname } = useLocation()
@@ -32,8 +34,17 @@ export function TourHost({ caseId }: { caseId: string }) {
 
   // a short wait after each screen change, so the screen's controls are drawn before the first popup points at one;
   // a tour that opened by itself closes when the person moves to another screen (it resumes there next time)
+  const openRef = useRef(open)
+  openRef.current = open
+  const gRef = useRef(g)
+  gRef.current = g
+  // a tour that opened by itself and is closed without Skip or Done is still used up: it never reopens by itself
+  const spend = (o: { area: TourArea; auto: boolean } | null) => {
+    if (o?.auto) void gRef.current.tour(o.area, { state: "skipped" }).catch(() => undefined)
+  }
   useEffect(() => {
     setReady(null)
+    spend(openRef.current)
     setOpen((o) => (o?.auto ? null : o))
     const t = window.setTimeout(() => setReady(pathname), WAIT_MS)
     return () => window.clearTimeout(t)
@@ -51,8 +62,8 @@ export function TourHost({ caseId }: { caseId: string }) {
   // another dialog open (an editor, a confirmation): the tour steps aside until it closes, never on top of it
   const covered = useOtherDialog(!!open)
   const saved = area ? g.settings?.tours[area] : undefined
-  const due = !!area && g.on && ready === pathname && !g.tipHidden(TOUR_TIP) && !saved?.state
-  const resumeAt = saved?.step ?? 0
+  // a tour with any mark (a step reached, done, skipped) has been shown: it does not open by itself again
+  const due = !!area && g.on && ready === pathname && !g.tipHidden(TOUR_TIP) && !saved && !g.autoUsedToday
   // while a tour is due but none of its controls are drawn yet, look again each second
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -64,12 +75,19 @@ export function TourHost({ caseId }: { caseId: string }) {
     if (!due || !area || otherDialogOpen()) return
     // nothing of the tour on screen yet (a page still loading, an empty case): wait, so the tour is not used up
     if (stepsOnScreen(TOURS[area]).length === 0) return
-    setOpen((o) => o ?? { area, step: resumeAt, auto: true })
-  }, [due, area, resumeAt, tick])
+    if (openRef.current) return
+    setOpen({ area, step: 0, auto: true })
+    void g.takeTodaysTour().catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once when due; g changes on every save
+  }, [due, area, tick])
 
   // a panel tour that opened by itself ends with its panel (it resumes when the panel opens again)
   useEffect(() => {
-    setOpen((o) => (o?.auto && TOURS[o.area].panel && o.area !== panel ? null : o))
+    const o = openRef.current
+    if (o?.auto && TOURS[o.area].panel && o.area !== panel) {
+      spend(o)
+      setOpen(null)
+    }
   }, [panel])
 
   if (!open || covered) return null
@@ -78,6 +96,10 @@ export function TourHost({ caseId }: { caseId: string }) {
       key={`${open.area}-${open.auto ? "auto" : "asked"}`}
       area={open.area}
       first={open.step}
+      skip={open.auto ? (g.settings?.seen ?? []) : []}
+      onShared={(kind) => {
+        if (!g.seen(kind)) void g.markSeen(kind).catch(() => undefined)
+      }}
       onStep={(step) => void g.tour(open.area, { step }).catch(() => undefined)}
       onEnd={(state) => {
         setOpen(null)
@@ -133,6 +155,8 @@ function place(el: HTMLElement | null): Place {
 export function TourPopup({
   area,
   first,
+  skip = [],
+  onShared,
   onStep,
   onEnd,
   onHideTours,
@@ -141,6 +165,9 @@ export function TourPopup({
 }: {
   area: TourArea
   first: number
+  /** Shared steps already shown once (left out of a tour that opened by itself). */
+  skip?: string[]
+  onShared?: (kind: string) => void
   onStep: (step: number) => void
   onEnd: (state: "done" | "skipped") => void
   onHideTours: () => void
@@ -150,7 +177,7 @@ export function TourPopup({
   const tour = TOURS[area]
   // only the steps whose control is on screen when the tour opens: a missing control is skipped, never pointed at
   const [steps] = useState<TourStep[]>(() => {
-    const shown = stepsOnScreen(tour)
+    const shown = stepsOnScreen(tour).filter((s) => !s.shared || !skip.includes(s.shared))
     return shown.length ? shown : tour.steps.filter((s) => s.targets.includes("main"))
   })
   // `first` and the saved step count the tour's full list, so a resume lands on the same step whatever is on screen
@@ -160,6 +187,10 @@ export function TourPopup({
   })
   const step = steps[index] ?? tour.steps[0]
   const [where, setWhere] = useState<Place>(() => place(null))
+  useEffect(() => {
+    if (step.shared) onShared?.(step.shared)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per step shown
+  }, [step])
   useLayoutEffect(() => {
     const target = findTarget(step.targets.filter((t) => t !== "main"))
     target?.scrollIntoView?.({ block: "nearest" })
@@ -215,13 +246,16 @@ export function TourPopup({
           </Button>
         </div>
         {guidanceOn && (
-          <div className="mt-2 flex gap-3 text-[11px] text-muted-foreground">
-            <button type="button" className="underline underline-offset-2" onClick={onHideTours}>
-              Don&apos;t show tips like this
-            </button>
-            <button type="button" className="underline underline-offset-2" onClick={onGuidanceOff}>
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 text-xs">
+            <Button size="sm" variant="outline" onClick={onGuidanceOff} data-testid="tour-guidance-off">
               Turn guidance off
+            </Button>
+            <button type="button" className="text-muted-foreground underline underline-offset-2" onClick={onHideTours}>
+              No more tours
             </button>
+            <span className="w-full text-[11px] text-muted-foreground">
+              Off stops every tour and tip on every device. Guide, at the bottom right, turns it back on.
+            </span>
           </div>
         )}
       </section>

@@ -8,6 +8,10 @@ to any browser), under names starting ``guide:``:
 - ``guide:tour:<area>:done`` / ``guide:tour:<area>:skipped``: a tour was finished or skipped.
 - ``guide:tour:<area>:step:<n>``: where a tour was left, so it resumes there.
 - ``guide:history:collapsed``: the step history strip is folded to one History button.
+- ``guide:seen:<kind>``: a tip shared by several tours (the step history, the Guide button) was shown once; later
+  tours that open by themselves leave it out (lx-guidequiet C).
+- ``guide:auto_day:<YYYY-MM-DD>``: the person's last day on which a tour opened by itself; at most one a day
+  (lx-guidequiet B). One such mark at a time.
 
 A case admin may set the case default in ``case_guidance``. The person's own choice wins; with neither, guidance is on.
 Off means no tours and no popups; next steps after an action still show, as a quiet link.
@@ -21,6 +25,7 @@ from sqlalchemy import text
 PREFIX = "guide:"
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 TOUR_STATES = ("done", "skipped")
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class GuidanceError(ValueError):
@@ -64,10 +69,16 @@ def resolve(marks: list[str], case_value: str | None) -> dict:
     own = "off" if f"{PREFIX}off" in marks else "on" if f"{PREFIX}on" in marks else None
     tours: dict[str, dict] = {}
     tips_off: list[str] = []
+    seen: list[str] = []
+    auto_day: str | None = None
     for mark in marks:
         parts = mark.split(":")
         if len(parts) == 3 and parts[1] == "tip_off":
             tips_off.append(parts[2])
+        elif len(parts) == 3 and parts[1] == "seen":
+            seen.append(parts[2])
+        elif len(parts) == 3 and parts[1] == "auto_day" and DAY.match(parts[2]):
+            auto_day = max(auto_day or "", parts[2])
         elif len(parts) == 4 and parts[1] == "tour" and parts[3] in TOUR_STATES:
             tours.setdefault(parts[2], {})["state"] = parts[3]
         elif len(parts) == 5 and parts[1] == "tour" and parts[3] == "step" and parts[4].isdigit():
@@ -76,7 +87,7 @@ def resolve(marks: list[str], case_value: str | None) -> dict:
     guidance = own or case_value or "on"
     source = "user" if own else "case" if case_value else "default"
     return {"guidance": guidance, "source": source, "case_default": case_value, "tips_off": tips_off, "tours": tours,
-            "history_collapsed": history_collapsed}
+            "history_collapsed": history_collapsed, "seen": seen, "auto_day": auto_day}
 
 
 def read(conn, user_id, case_id=None) -> dict:
@@ -98,9 +109,28 @@ def hide_tip(conn, user_id, kind: str, case_id=None) -> dict:
 
 
 def show_tips_again(conn, user_id, case_id=None) -> dict:
-    """"Show again": hidden tip kinds and finished or skipped tours come back."""
+    """"Show again": hidden tip kinds, shared tips already seen, and finished or skipped tours come back; the next
+    tour may open by itself today."""
     _drop(conn, user_id, prefix=f"{PREFIX}tip_off:")
+    _drop(conn, user_id, prefix=f"{PREFIX}seen:")
     _drop(conn, user_id, prefix=f"{PREFIX}tour:")
+    _drop(conn, user_id, prefix=f"{PREFIX}auto_day:")
+    _drop(conn, user_id, exact="first_phone_card_seen")  # the phones' one-time card is a tip too
+    return read(conn, user_id, case_id)
+
+
+def mark_seen(conn, user_id, kind: str, case_id=None) -> dict:
+    """A shared tip was shown once: tours that open by themselves leave it out from now on."""
+    _add(conn, user_id, f"{PREFIX}seen:{_name(kind)}")
+    return read(conn, user_id, case_id)
+
+
+def set_auto_day(conn, user_id, day: str, case_id=None) -> dict:
+    """A tour opened by itself on ``day`` (the person's own date); no other opens by itself that day."""
+    if not DAY.match(day or ""):
+        raise GuidanceError("A day is written YYYY-MM-DD.")
+    _drop(conn, user_id, prefix=f"{PREFIX}auto_day:")
+    _add(conn, user_id, f"{PREFIX}auto_day:{day}")
     return read(conn, user_id, case_id)
 
 

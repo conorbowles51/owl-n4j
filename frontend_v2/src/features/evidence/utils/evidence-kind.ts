@@ -14,6 +14,11 @@ export const EVIDENCE_KIND_TONE: Record<EvidenceKind, { text: string; edge: stri
   Document: { text: "text-source-3", edge: "hsl(var(--source-3))", border: "border-source-3" },
 }
 
+/** The hover text of a kind's coloured edge or icon: what the colour means (lx-guidequiet E). */
+export function kindHover(kind: { kind: EvidenceKind; basis: string }): string {
+  return `${kind.kind}: the edge colour shows what this holds (${kind.basis.toLowerCase()}). Nothing for you to do.`
+}
+
 const STATEMENTS = /(^|[^a-z])(bank|statements?|statm|financial)([^a-z]|$)/i
 const PHONE = /(messages|phone|device|cellebrite|ufdr|extraction)/i
 const DOCUMENT = /\.(pdf|docx?|rtf|odt|txt)$/i

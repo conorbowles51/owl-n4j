@@ -48,6 +48,7 @@ import { Badge } from "@/components/ui/badge"
 
 import type { IngestionRun } from "../api"
 import { useIngestionRuns } from "../hooks/use-ingestion-runs"
+import { plainRunError } from "@/lib/plain-error"
 import {
   formatRunTime,
   readRunStarter,
@@ -85,12 +86,17 @@ function FlaggedRun({ run }: { run: IngestionRun }) {
       </p>
 
       {run.error !== null && run.error !== "" && (
-        <p
-          className="mt-1 font-mono text-xs break-words"
-          data-testid="run-notice-error-text"
-        >
-          {run.error}
-        </p>
+        <>
+          <p className="mt-1 text-xs" data-testid="run-notice-error-plain">
+            {plainRunError(run.error)}
+          </p>
+          <details className="mt-1 text-xs">
+            <summary className="cursor-pointer text-muted-foreground">Technical details, for support</summary>
+            <p className="mt-1 font-mono break-words" data-testid="run-notice-error-text">
+              {run.error}
+            </p>
+          </details>
+        </>
       )}
     </li>
   )

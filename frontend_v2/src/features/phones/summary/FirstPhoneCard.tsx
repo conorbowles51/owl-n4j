@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { HELP_PARAM, marksQuery, saveMark } from "../marks"
+import { useGuidance } from "@/features/guidance/settings"
 
 const SCREENS = [
   ["Phones", "Every phone at once: switch phones on and off, search them, and read everything on them in time order."],
@@ -13,18 +14,20 @@ const SCREENS = [
 
 /**
  * The one-time card (07 section 9): what each phone screen is for and where phone data appears elsewhere. Each person
- * sees it once, on any browser, and can reopen it from Help in the sidebar.
+ * sees it once, on any browser, and can reopen it from Help in the sidebar. With guidance off it does not open by
+ * itself and is not used up (lx-guidequiet B); Guide's "Show tips and tours again" brings it back.
  */
 export function FirstPhoneCard({ caseId }: { caseId: string }) {
   const client = useQueryClient()
   const [params, setParams] = useSearchParams()
   const asked = params.has(HELP_PARAM)
   const marks = useQuery(marksQuery)
+  const guidanceOn = useGuidance(caseId).on
   const seen = useMutation({ mutationFn: () => saveMark("first_phone_card_seen"), onSuccess: (data) => client.setQueryData(marksQuery.queryKey, data) })
   // Kept open for this visit once shown, though saving "seen" changes the list it came from.
   const [firstTime, setFirstTime] = useState(false)
   const [closed, setClosed] = useState(false)
-  if (marks.data && !marks.data.marks.first_phone_card_seen && !firstTime) setFirstTime(true)
+  if (guidanceOn && marks.data && !marks.data.marks.first_phone_card_seen && !firstTime) setFirstTime(true)
   const save = seen.mutate
   useEffect(() => {
     if (firstTime) save()

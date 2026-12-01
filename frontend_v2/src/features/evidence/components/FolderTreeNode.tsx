@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/context-menu"
 import { cn } from "@/lib/cn"
 import { useEvidenceStore } from "../evidence.store"
-import { EVIDENCE_KIND_TONE, evidenceKind } from "../utils/evidence-kind"
+import { EVIDENCE_KIND_TONE, evidenceKind, kindHover } from "../utils/evidence-kind"
 import { useRenameFolder } from "../hooks/use-folder-mutations"
 import { useProcessFolder } from "../hooks/use-process-folder"
 import { useGuardedProcess } from '../hooks/use-guarded-process'
@@ -175,11 +175,13 @@ export function FolderTreeNode({
 
             {/* Folder icon: coloured by what the folder holds (its name; the word is on the folder list). A folder
                 with a processing profile keeps its mark, now as a dot beside the name. */}
-            {isExpanded ? (
-              <FolderOpen className={cn("size-4 shrink-0", kindTone ? kindTone.text : node.has_profile ? "text-amber-500" : "text-slate-400")} />
-            ) : (
-              <Folder className={cn("size-4 shrink-0", kindTone ? kindTone.text : node.has_profile ? "text-amber-500" : "text-slate-400")} />
-            )}
+            <span className="inline-flex shrink-0" title={kind ? kindHover(kind) : undefined}>
+              {isExpanded ? (
+                <FolderOpen className={cn("size-4 shrink-0", kindTone ? kindTone.text : node.has_profile ? "text-amber-500" : "text-slate-400")} />
+              ) : (
+                <Folder className={cn("size-4 shrink-0", kindTone ? kindTone.text : node.has_profile ? "text-amber-500" : "text-slate-400")} />
+              )}
+            </span>
 
             {/* Name */}
             <span className="truncate text-xs">{node.name}</span>

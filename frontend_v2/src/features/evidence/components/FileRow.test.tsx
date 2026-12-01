@@ -71,6 +71,12 @@ describe("FileRow search state", () => {
     expect(badge.getAttribute("title")).toContain("3 passages are waiting")
   })
 
+  it("a coloured edge says on hover what it means and that it asks nothing (lx-guidequiet E)", () => {
+    const { container } = renderRow({ file: { ...file, original_filename: "interview notes.pdf" } })
+    const edge = container.querySelector('[data-kind="Document"]')
+    expect(edge?.getAttribute("title")).toBe("Document: the edge colour shows what this holds (from the file type). Nothing for you to do.")
+  })
+
   it("says nothing when nothing waits", () => {
     renderRow()
     expect(screen.queryByText("Search pending")).toBeNull()

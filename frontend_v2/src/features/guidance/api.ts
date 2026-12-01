@@ -12,6 +12,10 @@ export interface GuidanceSettings {
   tips_off: string[]
   tours: Record<string, { state?: "done" | "skipped"; step?: number }>
   history_collapsed: boolean
+  /** Tips shared by several tours (the step history, Guide) that were shown once; tours that open by themselves skip them. */
+  seen?: string[]
+  /** The person's last day (YYYY-MM-DD) on which a tour opened by itself: at most one a day. */
+  auto_day?: string | null
 }
 
 export interface StartCounts {
@@ -57,6 +61,10 @@ export const guidanceAPI = {
     fetchAPI<GuidanceSettings>("/api/guidance/me", { method: "PUT", body: { guidance, case_id: caseId ?? null } }),
   hideTip: (kind: string, caseId?: string | null) =>
     fetchAPI<GuidanceSettings>("/api/guidance/me/tips-off", { method: "POST", body: { kind, case_id: caseId ?? null } }),
+  seen: (kind: string, caseId?: string | null) =>
+    fetchAPI<GuidanceSettings>("/api/guidance/me/seen", { method: "POST", body: { kind, case_id: caseId ?? null } }),
+  autoDay: (day: string, caseId?: string | null) =>
+    fetchAPI<GuidanceSettings>("/api/guidance/me/auto-day", { method: "PUT", body: { day, case_id: caseId ?? null } }),
   showAgain: (caseId?: string | null) =>
     fetchAPI<GuidanceSettings>(`/api/guidance/me/show-again${q(caseId)}`, { method: "POST" }),
   tour: (area: string, body: { state?: "done" | "skipped" | "reset"; step?: number }, caseId?: string | null) =>

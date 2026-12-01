@@ -26,6 +26,11 @@ export function useGuidance(caseId: string | null | undefined) {
     /** Off, or not yet read: no popup appears until the person's choice is known. */
     on: data?.guidance === "on",
     tipHidden: (kind: string) => !!data?.tips_off.includes(kind),
+    seen: (kind: string) => !!data?.seen?.includes(kind),
+    /** A tour already opened by itself today: no other does until tomorrow. */
+    autoUsedToday: data?.auto_day === localDay(),
+    markSeen: (kind: string) => run(() => guidanceAPI.seen(kind, caseId)),
+    takeTodaysTour: () => run(() => guidanceAPI.autoDay(localDay(), caseId)),
     saving: change.isPending,
     error: change.error instanceof Error ? change.error.message : null,
     turn: (value: "on" | "off") => run(() => guidanceAPI.set(value, caseId)),
@@ -36,4 +41,10 @@ export function useGuidance(caseId: string | null | undefined) {
     setHistoryCollapsed: (collapsed: boolean) => run(() => guidanceAPI.history(collapsed, caseId)),
     setCaseDefault: (value: "on" | "off" | null) => (caseId ? run(() => guidanceAPI.caseDefault(caseId, value)) : Promise.reject(new Error("Open a case first."))),
   }
+}
+
+/** Today's date where the person is, YYYY-MM-DD. */
+export function localDay(now: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`
 }

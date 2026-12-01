@@ -34,6 +34,11 @@ class TourBody(BaseModel):
     case_id: Optional[UUID] = None
 
 
+class DayBody(BaseModel):
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    case_id: Optional[UUID] = None
+
+
 class HistoryBody(BaseModel):
     collapsed: bool
     case_id: Optional[UUID] = None
@@ -76,6 +81,20 @@ def hide_tip(body: TipBody, db: Session = Depends(get_db), user: User = Depends(
     """"Don't show tips like this"."""
     case_id = _case(db, body.case_id, user)
     return _run(db, lambda c: guidance.hide_tip(c, user.id, body.kind, case_id))
+
+
+@router.post("/me/seen")
+def mark_seen(body: TipBody, db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """A tip shared by several tours was shown once; tours that open by themselves leave it out from now on."""
+    case_id = _case(db, body.case_id, user)
+    return _run(db, lambda c: guidance.mark_seen(c, user.id, body.kind, case_id))
+
+
+@router.put("/me/auto-day")
+def set_auto_day(body: DayBody, db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """A tour opened by itself today; no other opens by itself until tomorrow."""
+    case_id = _case(db, body.case_id, user)
+    return _run(db, lambda c: guidance.set_auto_day(c, user.id, body.day, case_id))
 
 
 @router.post("/me/show-again")

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ReactNode } from "react"
 import { fetchAPI } from "@/lib/api-client"
@@ -10,7 +10,8 @@ import { announce, useNextSteps } from "./announce"
 import { nextSteps } from "./next-steps"
 import { NextStepsHost } from "./NextStepsHost"
 import { startSteps } from "./start-steps"
-import { TourHost } from "./TourHost"
+import { START_TOUR, TourHost } from "./TourHost"
+import { localDay } from "./settings"
 import { findTarget, panelAreas, stepsOnScreen, tourArea, TOURS } from "./tours"
 import { finishedBetween, processedFacts } from "./watchers"
 
@@ -33,12 +34,21 @@ function server(initial = settings()) {
       saved = { ...saved, tours: { ...saved.tours, [area]: { ...saved.tours[area], ...(body.state ? { state: body.state } : {}), ...(body.step !== undefined ? { step: body.step } : {}) } } }
     } else if (endpoint === "/api/guidance/me" && options.method === "PUT") {
       saved = { ...saved, guidance: (options.body as { guidance: "on" | "off" }).guidance, source: "user" }
+    } else if (endpoint === "/api/guidance/me/seen") {
+      saved = { ...saved, seen: [...(saved.seen ?? []), (options.body as { kind: string }).kind] }
+    } else if (endpoint === "/api/guidance/me/auto-day") {
+      saved = { ...saved, auto_day: (options.body as { day: string }).day }
     } else if (endpoint.startsWith("/api/guidance/me/tips-off")) {
       saved = { ...saved, tips_off: [...saved.tips_off, (options.body as { kind: string }).kind] }
     }
     return saved as never
   })
   return { calls, get saved() { return saved } }
+}
+
+function Go({ to }: { to: string }) {
+  const navigate = useNavigate()
+  return <button onClick={() => navigate(to)}>go</button>
 }
 
 function Where() {
@@ -205,20 +215,70 @@ describe("first-visit tours", () => {
     expect(screen.queryByTestId("tour-popup")).toBeNull()
   })
 
-  it("resumes at the step where it was left", async () => {
+  it("a tour left part way never opens by itself again; Guide opens it at any time (lx-guidequiet C)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // saved by the old code: a step reached, no Done or Skip; it used to reopen on every visit
+    server(settings({ tours: { financial: { step: 1 } } }))
+    drawScreen("<button>Overview</button><button>Transactions</button><button>Follow the money</button><button>Statements</button>")
+    wrap(<TourHost caseId="c1" />, "/cases/c1/financial")
+    await act(async () => void vi.advanceTimersByTime(2500))
+    expect(screen.queryByTestId("tour-popup")).toBeNull()
+    act(() => void window.dispatchEvent(new CustomEvent(START_TOUR, { detail: "financial" })))
+    expect(await screen.findByTestId("tour-popup")).toBeTruthy()
+    expect(screen.getByText("Financial · 1 of 4")).toBeTruthy()
+  })
+
+  it("a tour that opened by itself is used up when the person moves to another screen", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const s = server()
-    drawScreen("<button>Overview</button><button>Transactions</button><button>Follow the money</button><button>Statements</button>")
-    const first = wrap(<TourHost caseId="c1" />, "/cases/c1/financial")
+    drawScreen("<canvas></canvas>")
+    wrap(<><TourHost caseId="c1" /><Go to="/cases/c1/timeline" /></>, "/cases/c1/graph")
     await act(async () => void vi.advanceTimersByTime(1500))
-    fireEvent.click(await screen.findByRole("button", { name: "Next" }))
-    await waitFor(() => expect(s.saved.tours.financial?.step).toBe(1))
+    expect(await screen.findByTestId("tour-popup")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "go" }))
+    await waitFor(() => expect(s.saved.tours.graph?.state).toBe("skipped"))
+    expect(screen.queryByTestId("tour-popup")).toBeNull()
+  })
+
+  it("opens at most one tour by itself a day; the next day the next screen's tour may open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const s = server()
+    drawScreen('<canvas></canvas><button data-guide="evidence-upload">Upload</button>')
+    const first = wrap(<TourHost caseId="c1" />, "/cases/c1/graph")
+    await act(async () => void vi.advanceTimersByTime(1500))
+    expect(await screen.findByTestId("tour-popup")).toBeTruthy()
+    await waitFor(() => expect(s.saved.auto_day).toBe(localDay()))
+    fireEvent.click(screen.getByRole("button", { name: "Skip tour" }))
     first.unmount()
-    wrap(<TourHost caseId="c1" />, "/cases/c1/financial")
+    const second = wrap(<TourHost caseId="c1" />, "/cases/c1/evidence")
+    await act(async () => void vi.advanceTimersByTime(2500))
+    expect(screen.queryByTestId("tour-popup")).toBeNull()
+    second.unmount()
+    server(settings({ ...s.saved, auto_day: "2000-01-01" }))
+    wrap(<TourHost caseId="c1" />, "/cases/c1/evidence")
     await act(async () => void vi.advanceTimersByTime(1500))
-    expect(await screen.findByText("Every payment")).toBeTruthy()
-    // 4 of the tour's 6 controls are on this screen: the two not drawn are skipped, never pointed at
-    expect(screen.getByText("Financial · 2 of 4")).toBeTruthy()
+    expect(await screen.findByTestId("tour-popup")).toBeTruthy()
+  })
+
+  it("the step history tip shows in one tour, not in every tour after it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const s = server()
+    drawScreen('<button data-guide="evidence-upload">Upload</button><div data-guide="history-strip"></div>')
+    const first = wrap(<TourHost caseId="c1" />, "/cases/c1/evidence")
+    await act(async () => void vi.advanceTimersByTime(1500))
+    expect(await screen.findByText("Evidence · 1 of 3")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    fireEvent.click(screen.getByRole("button", { name: "Next" }))
+    expect(screen.getByText("Your steps, one click back")).toBeTruthy()
+    await waitFor(() => expect(s.saved.seen).toEqual(["history"]))
+    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+    first.unmount()
+    server(settings({ ...s.saved, auto_day: "2000-01-01" }))
+    drawScreen('<canvas></canvas><div data-guide="history-strip"></div>')
+    wrap(<TourHost caseId="c1" />, "/cases/c1/graph")
+    await act(async () => void vi.advanceTimersByTime(1500))
+    expect(await screen.findByText("Graph · 1 of 1")).toBeTruthy()
+    expect(screen.queryByText("Your steps, one click back")).toBeNull()
   })
 
   it("steps aside while another dialog is open and comes back when it closes", async () => {

@@ -14,6 +14,7 @@ import { phonesQuery } from "@/features/phones/phones-query"
 import { PHONE_GUIDES } from "@/features/phones/guide"
 import { guideAnchor } from "./screen-guide"
 import { useBindings } from "./use-bindings"
+import { plainError } from "@/lib/plain-error"
 import { announce } from "@/features/guidance/announce"
 
 // The guide (markdown and its renderer) loads when Guide is pressed, not with every case page.
@@ -56,7 +57,11 @@ function HeaderJobs({ caseId, onList }: { caseId: string; onList: (jobs: number)
     if (!list) return
     for (const j of justFinished(watching.current, list.items)) {
       const action = j.href ? { label: "Open", onClick: () => (j.href!.startsWith("/cases/") ? navigate(j.href!) : window.location.assign(j.href!)) } : undefined
-      if (j.state === "failed") toast.error(`${j.title} stopped.`, { description: j.error ?? undefined, action })
+      if (j.state === "failed") toast.error(`${j.title} stopped.`, {
+        // a technical fault in plain words; the raw text is for support, not the person (lx-guidequiet D)
+        description: j.error ? (plainError(j.error) ?? "It stopped on a technical fault. Try it again; if it stops again, tell support.") : undefined,
+        action,
+      })
       else if (j.state === "cancelled") toast(`${j.title}: cancelled.`, { description: j.note ?? undefined, action })
       else {
         toast.success(`${j.title}: done.`, { description: j.note ?? undefined, action })

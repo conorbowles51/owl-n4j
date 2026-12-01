@@ -23,8 +23,8 @@ export function GuidanceSettingsCard() {
           <div>
             <p className="font-medium">Tours and tips</p>
             <p className="text-xs text-muted-foreground">
-              Off means no tours and no popups. Next steps after an action still wait behind a quiet link at the bottom left.
-              This follows you to any computer.
+              On: each screen's tour opens once, at most one a day. Off: no tour or tip opens by itself, on any computer,
+              until you turn it back on. Next steps after an action then wait behind a quiet link at the bottom left.
             </p>
           </div>
           <Switch

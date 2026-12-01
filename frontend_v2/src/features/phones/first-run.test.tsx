@@ -92,9 +92,20 @@ describe("first-phone card", () => {
       </QueryClientProvider>
     )
   beforeEach(() => api.mockReset())
+  const guide = (guidance: "on" | "off") => ({ guidance, source: "user", case_default: null, tips_off: [], tours: {}, history_collapsed: false })
+
+  it("with guidance off it does not open by itself and is not used up (lx-guidequiet B)", async () => {
+    api.mockImplementation(async (url?: string) => (String(url).startsWith("/api/guidance/") ? guide("off") : { marks: {} }) as never)
+    show()
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/guidance/me?case_id=c1"))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText("About this phone")).not.toBeInTheDocument()
+    expect(api).not.toHaveBeenCalledWith("/api/phones/my-marks/first_phone_card_seen", { method: "PUT" })
+  })
 
   it("shows once and saves that it was seen", async () => {
-    api.mockImplementation(async (_url: string, o?: { method?: string }) => (o?.method === "PUT" ? { marks: { first_phone_card_seen: "t" } } : { marks: {} }) as never)
+    api.mockImplementation(async (url?: string, o?: { method?: string }) =>
+      (String(url).startsWith("/api/guidance/") ? guide("on") : o?.method === "PUT" ? { marks: { first_phone_card_seen: "t" } } : { marks: {} }) as never)
     show()
     expect(await screen.findByRole("region", { name: "What each phone screen is for" })).toBeInTheDocument()
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/phones/my-marks/first_phone_card_seen", { method: "PUT" }))

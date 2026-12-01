@@ -124,7 +124,7 @@ function PageText({ page, marks, onSelect, textRef }: {
     <div ref={textRef} onMouseUp={onSelect} onKeyUp={onSelect} data-testid="page-text" data-guide="text-quote"
       className="whitespace-pre-wrap break-words p-3 font-mono text-xs leading-5 selection:bg-primary/25">
       {pieces.map((piece, index) => piece.kind === null ? <span key={index}>{piece.text}</span> : (
-        <mark key={index} data-mark={piece.kind} className={cn("rounded-[2px] text-foreground",
+        <mark key={index} data-mark={piece.kind} title={piece.kind === "passage" ? "The passage you opened this page to see." : undefined} className={cn("rounded-[2px] text-foreground",
           piece.kind === "current" ? "bg-primary/40 ring-1 ring-primary" : piece.kind === "passage" ? "bg-status-warning-soft ring-1 ring-status-warning" : "bg-primary/15")}>{piece.text}</mark>
       ))}
     </div>
