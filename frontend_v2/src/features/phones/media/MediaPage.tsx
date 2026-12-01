@@ -15,6 +15,7 @@ import { ImageSearch } from "./ImageSearch"
 import { OriginalsJobs } from "./OriginalsJobs"
 import { MachineTextPrompt } from "./MachineTextPrompt"
 import { useObjectUrl } from "./use-object-url"
+import { MediaPlayer } from "./MediaPlayer"
 import { EVERY_PHONE, mediaFilter, mediaIndexQuery, mediaPhoneIndexQuery, mediaWindowQuery, NONE } from "./media-queries"
 import { THUMB_KEY, THUMB_SIZES, copyText, dayStart, fileListText, sizeWords, storedThumbSize, useArrowKeys, type ThumbSize } from "./media-tools"
 import { acceptDerivedText, checkMediaDownload, requestOriginals, confirmDerivedText, correctDerivedText, getDerivedTexts, getMediaDetail, getMediaFacets, getPhones, getTranslations, requestDerivedText, translateDerivedText, type DerivedText, type MediaDownloadFacts, type MediaFilter, type MediaItem } from "../api"
@@ -28,43 +29,6 @@ import { PhoneLayers } from "../ui/PhoneLayers"
 import { usePhoneLayerParam } from "../ui/use-phone-layer-param"
 
 const n = (v: number) => v.toLocaleString("en-US")
-
-const CONVERTED_WORDS = "Playing a converted copy. The original file is unchanged."
-
-/** Plays a phone audio or video file. When the browser cannot play the original (an error, or a video that loads
- * with no picture: 03 20.5 measured H.263, MPEG-4 Part 2 and HEVC playing sound only), it asks once for a
- * converted copy made on the server and says so; the original stays the one saved and hashed. */
-function MediaPlayer({ caseId, fileUid, original }: { caseId: string; fileUid: string; original: { url: string; type: string } }) {
-  const [wantConverted, setWantConverted] = useState(false)
-  const converted = useObjectUrl(caseId, fileUid, wantConverted, "converted")
-  const shown = wantConverted && converted && "url" in converted ? converted : wantConverted ? null : original
-  const fallBack = () => setWantConverted(true)
-  const isVideo = (shown ?? original).type.startsWith("video/")
-  return (
-    <div className="flex flex-col gap-1">
-      {shown ? (
-        isVideo ? (
-          <video
-            key={shown.url}
-            src={shown.url}
-            controls
-            className="max-h-80"
-            onError={shown === original ? fallBack : undefined}
-            onLoadedData={shown === original ? (e) => { if (e.currentTarget.videoWidth === 0) fallBack() } : undefined}
-          />
-        ) : (
-          <audio key={shown.url} src={shown.url} controls onError={shown === original ? fallBack : undefined} />
-        )
-      ) : converted && "error" in converted ? (
-        <p role="alert">This browser cannot play the original. {converted.error}</p>
-      ) : (
-        <p role="status">This browser cannot play the original; making a converted copy.</p>
-      )}
-      {shown && shown !== original && <p role="note">{CONVERTED_WORDS}</p>}
-      {wantConverted && <a className="underline" href={original.url} download>Save the original</a>}
-    </div>
-  )
-}
 
 function Thumb({ caseId, item, blur, height = "h-28" }: { caseId: string; item: MediaItem; blur: boolean; height?: string }) {
   const ref = useRef<HTMLDivElement>(null)

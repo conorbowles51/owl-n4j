@@ -1,0 +1,73 @@
+import type { StreamRow } from "../schemas"
+import { FILE_OUTCOME_BADGE, rowBadges, type Badge } from "./badges"
+
+/**
+ * Which side of a conversation a message sits on. The report's direction decides when it records one; otherwise
+ * the sender does: the phone's owner on one side, anyone else on the other. Measured on the Guillen phones (1 Dec):
+ * WhatsApp records no direction for messages the owner received (2,020 of 3,232), so the direction alone would put
+ * them nowhere. A message with neither a direction nor a sender sits in the middle and says so.
+ */
+export type ChatSide = "owner" | "other" | "unknown"
+
+export function chatSide(row: Pick<StreamRow, "direction" | "from">): ChatSide {
+  if (row.direction === "outgoing") return "owner"
+  if (row.direction === "incoming") return "other"
+  if (row.from) return row.from.is_owner ? "owner" : "other"
+  return "unknown"
+}
+
+/** Row labels that mark how Loupe read a message rather than anything about the message itself. They show as one
+ * quiet marker per message, explained once on the screen (COMMON rule 5), never as words on every row. */
+export const READING_FLAGS: Record<string, string> = {
+  "Mapped by the system, not yet confirmed": "Loupe read who sent this, to whom and when from the phone report by its usual rule for this app. No person has checked that rule for this phone yet. Nothing for you to do while reading.",
+  "Generic reading": "Loupe read this message with its general rule, because this app has no rule of its own. Nothing for you to do while reading.",
+}
+
+export const READING_NOTE =
+  "A small ring beside a message means Loupe read who sent it, to whom and when by rule, and no person has checked that rule for this phone yet. Point at a ring for more. Nothing for you to do while reading."
+
+export interface ChatMarks {
+  /** The quiet marker's explanation, or null when the message carries no reading mark. */
+  reading: string | null
+  deleted: string | null
+  /** Every other label, in words, as the rows have always shown them. */
+  badges: Badge[]
+}
+
+const DELETED_WORDS: Record<string, string> = {
+  Deleted: "Deleted message",
+  "In trash": "Message in the trash",
+  "Deletion state unknown": "The report does not say whether this was deleted",
+}
+
+export function chatMarks(row: StreamRow): ChatMarks {
+  let reading: string | null = null
+  let deleted: string | null = null
+  const badges: Badge[] = []
+  const fileWords = new Set(Object.values(FILE_OUTCOME_BADGE).filter(Boolean))
+  for (const b of rowBadges(row)) {
+    if (READING_FLAGS[b.words]) reading = reading ?? READING_FLAGS[b.words]
+    else if (DELETED_WORDS[b.words]) deleted = deleted ?? DELETED_WORDS[b.words]
+    // each attachment states its own file outcome in the bubble, beside the file
+    else if (fileWords.has(b.words)) continue
+    else badges.push(b)
+  }
+  return { reading, deleted, badges }
+}
+
+/** What an attachment is, from its category and its file name. */
+export type AttachmentKind = "image" | "audio" | "video" | "file"
+
+export function attachmentKind(a: { category: string | null; filename: string | null }): AttachmentKind {
+  const c = (a.category ?? "").toLowerCase()
+  const f = (a.filename ?? "").toLowerCase()
+  if (c.includes("image") || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/.test(f)) return "image"
+  if (c.includes("audio") || /\.(opus|ogg|oga|amr|m4a|aac|mp3|wav|caf|3ga|awb|flac)$/.test(f)) return "audio"
+  if (c.includes("video") || /\.(mp4|mov|3gp|m4v|webm|avi|mkv)$/.test(f)) return "video"
+  return "file"
+}
+
+/** The original file's address: sent inline for pictures, sound and video, as a download for anything else. */
+export function contentHref(caseId: string, fileUid: string) {
+  return `/api/phones/media/${encodeURIComponent(fileUid)}/content?case_id=${encodeURIComponent(caseId)}`
+}

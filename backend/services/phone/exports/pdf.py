@@ -87,6 +87,8 @@ h1 { font-size: 16pt; margin: 0 0 6pt 0; } h2 { font-size: 12pt; margin: 14pt 0 
 h3.day { font-size: 10.5pt; margin: 12pt 0 4pt 0; border-bottom: 0.5pt solid #999; break-after: avoid; }
 .cover p, .contains li { margin: 2pt 0; }
 .row { margin: 0 0 6pt 0; break-inside: auto; }
+.row.own { margin-left: 18%; padding-right: 4pt; border-right: 2pt solid #777; }
+.row.other { margin-right: 18%; padding-left: 4pt; border-left: 2pt solid #bbb; }
 .meta { font-size: 8.5pt; color: #333; }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
 .badges { font-size: 8pt; color: #333; }
@@ -115,11 +117,27 @@ def _translation_html(t, missing) -> list:
     return out
 
 
+def chat_side(r) -> str:
+    """The side a message sits on, as the conversation screen shows it (lx-chatreader A): the report's direction
+    when it records one, else whether the sender is the phone's owner; "" when neither is known. WhatsApp records
+    no direction for messages the owner received, so the sender decides those."""
+    d = r.get("direction")
+    if d == "outgoing":
+        return "own"
+    if d == "incoming":
+        return "other"
+    frm = r.get("from")
+    if frm:
+        return "own" if frm.get("is_owner") else "other"
+    return ""
+
+
 def _row_html(r, missing) -> str:
     t = (r.get("time") or {}).get("full") or "No time recorded"
     who = r.get("line") or ""
     head = " · ".join(x for x in (t, r["phone"]["label"], r.get("app") or "", who) if x)
-    parts = ['<div class="row">', '<div class="meta">%s</div>' % _e(head, missing)]
+    side = chat_side(r) if r.get("kind") in ("message", "email", "voicemail", "chat_activity", "call") else ""
+    parts = ['<div class="row%s">' % (" " + side if side else ""), '<div class="meta">%s</div>' % _e(head, missing)]
     for word in reply_words(r):
         parts.append('<div class="origin">%s</div>' % _e(word, missing))
     if r.get("subject"):

@@ -68,6 +68,9 @@ import { useUIStore } from "@/stores/ui.store"
 import { TimeStrip, type StripDay } from "@/features/phones/ui/TimeStrip"
 import { GoToDate } from "@/features/phones/components/GoToDate"
 import { useNotebookStore } from "@/features/notebook/notebook.store"
+import { READING_FLAGS, READING_NOTE } from "@/features/phones/lib/chat-side"
+import { TranslationPanelSlot } from "@/features/phones/components/translation-panel-slot"
+import { useChatLayout } from "./use-chat-layout"
 
 // Opened by a press, so their code is not in the page's first-paint path (lx-convcost: 61 scripts vs 44 on the
 // old build). Each mounts only once its surface is asked for.
@@ -166,6 +169,11 @@ export function ConversationsPage() {
   const { density, setDensity, saveFailed } = useStreamDensity()
   // Translations stay off the messages unless a person asks for them (notes of 1 Dec: inline English was noise).
   const [showEnglish, setShowEnglish] = useState(false)
+  // lx-chatreader A/B: one conversation reads as a chat; the filters and the less used actions fold to one line once
+  // a conversation or a person is chosen, and open again on a click.
+  const [layout, setLayout] = useChatLayout()
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   // D-38: the first thread opens on arrival, so j, r, m and c act at once (07 J-8b, J-12, J-13). A saved selection
   // opens whole: its frozen total and the list's total agree until a thread is picked.
@@ -214,7 +222,7 @@ export function ConversationsPage() {
   }, [caseId, current])
 
   // ---- record panel, focus, selection --------------------------------------------------------------------------
-  const pickThread = useCallback((thread: string) => { setRailOpen(false); setView({ thread, record: null }) }, [setView])
+  const pickThread = useCallback((thread: string) => { setRailOpen(false); setFiltersOpen(false); setView({ thread, record: null }) }, [setView])
   const [recordUid, setRecordUid] = useState<string | null>(view.record)
   const [focused, setFocused] = useState<StreamRow | null>(null)
   const [selection, setSelection] = useState<{ rows: StreamRow[]; all: boolean }>({ rows: [], all: false })
@@ -545,6 +553,21 @@ export function ConversationsPage() {
 
   const counts = threadsQ.data?.counts
   const strip = useMemo(() => daysOf(stream.index?.items ?? []), [stream.index])
+  // The reading marks' one explanation shows only when a message on screen carries one.
+  const readingMarked = useMemo(() => {
+    for (let i = 0, seen = 0; i < stream.count && seen < 200; i++) {
+      const it = stream.item(i)
+      if (it.type !== "row" || !it.row) continue
+      seen++
+      if (it.row.flags.some((f) => f in READING_FLAGS)) return true
+    }
+    return false
+  }, [stream])
+  const chosen = !!view.thread || view.people.length > 0 || !!view.record || !!view.selection
+  const folded = chosen && !filtersOpen
+  const phoneWords = fixedPhone
+    ? (phones.find((p) => p.extraction_id === fixedPhone)?.label ?? "This phone")
+    : scope.phones.length ? scope.phones.map((p) => p.label).join(", ") : "Every phone"
 
   if (phonesQ.isSuccess && phones.length === 0) {
     return (
@@ -700,6 +723,19 @@ export function ConversationsPage() {
         {/* Below 768 px the filters and actions fill a phone screen: the pane scrolls as one column and the messages keep
             their own height, so a touch user scrolls past the filters to them (lx-corrorest 17 Nov, 390 wide). */}
         <section aria-label="Conversation" className={`flex min-w-0 flex-1 flex-col max-md:block ${PHONE_LIST_COLUMN}`} ref={listRoot}>
+          {chosen && (
+            <div className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-1.5 text-sm" data-testid="filters-summary">
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{phoneWords}</span>
+                {" · "}
+                {chipWords || (view.significant ? "significant phone identities only" : "no filters")}
+              </span>
+              <Button size="sm" variant="outline" className="h-7" aria-expanded={filtersOpen} aria-controls="conversation-filters" onClick={() => setFiltersOpen((o) => !o)}>
+                {filtersOpen ? "Fold the filters" : "Change phone or filters"}
+              </Button>
+            </div>
+          )}
+          <div id="conversation-filters" data-folded={folded} className={folded ? "hidden" : "contents"}>
           {layersOn && (
             <PhoneLayers phones={phones.filter((p) => p.standing !== "superseded").map((p) => ({ id: p.extraction_id, label: p.label, index: phones.findIndex((x) => x.extraction_id === p.extraction_id) }))}
               chosen={view.phones} noun="records" counts={layerCounts}
@@ -733,6 +769,7 @@ export function ConversationsPage() {
               phones={fixedPhone ? undefined : phones.map((p) => ({ id: p.extraction_id, label: p.label }))} />
             <ScopeCrossings caseId={caseId} scope={scope} here="conversations" />
           </ScopeBar>
+          </div>
           <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-sm">
             {current ? (
               <span className="font-medium">
@@ -753,14 +790,58 @@ export function ConversationsPage() {
               <span>Pick a person to read every message with them.</span>
             ) : null}
             <span className="ml-auto flex flex-wrap items-center gap-1" data-guide="conversations-actions">
+              <Button size="sm" variant="outline" disabled={!streamFilter} onClick={() => setExporting(true)}>
+                Export…
+              </Button>
+              {view.thread && (
+                <Button size="sm" variant="outline" disabled={translate.isPending} onClick={() => translate.mutate(view.thread!)}>
+                  Translate this conversation
+                </Button>
+              )}
+              <label className="inline-flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
+                Show English translations
+              </label>
+              {view.thread && (
+                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
+                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
+                </Button>
+              )}
+              {stream.index && (
+                <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this thread" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
+                  onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
+              )}
+              {streamFilter && (
+                <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl}
+                  onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
+              )}
+              <AddToMenu
+                caseId={caseId}
+                links={links}
+                noun={addNoun}
+                targets={targets.data ?? []}
+                client={liveCollectClient}
+                origin="Added from Conversations"
+                onAdded={onAdded}
+                onUndo={onUndoAdd}
+                disabledReason={addDisabled}
+              />
+              <Button size="sm" variant="outline" aria-expanded={moreOpen} aria-controls="conversation-more" onClick={() => setMoreOpen((o) => !o)}>
+                {moreOpen ? "Fewer actions" : "More actions"}
+              </Button>
+            </span>
+            <span id="conversation-more" data-folded={!moreOpen} className={moreOpen ? "flex w-full flex-wrap items-center justify-end gap-1" : "hidden"}>
+              <label className="inline-flex items-center gap-1 text-xs">
+                Show messages as
+                <select className="rounded border bg-card px-1 py-0.5" value={layout} onChange={(e) => setLayout(e.target.value as "chat" | "rows")}>
+                  <option value="chat">A conversation</option>
+                  <option value="rows">Rows</option>
+                </select>
+              </label>
               <AlsoElsewhereToggle on={alsoOn} onChange={setAlsoOn} />
               <label className="inline-flex items-center gap-1 text-xs">
                 <input type="checkbox" checked={view.everyCopy} onChange={(e) => setView({ everyCopy: e.target.checked })} />
                 Show every copy
-              </label>
-              <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
-                Show English translations
               </label>
               <label className="inline-flex items-center gap-1 text-xs">
                 Density
@@ -770,19 +851,6 @@ export function ConversationsPage() {
                 </select>
               </label>
               {saveFailed && <span role="alert" className="text-xs">The density could not be saved.</span>}
-              <Button size="sm" variant="outline" disabled={!streamFilter} onClick={() => setExporting(true)}>
-                Export…
-              </Button>
-              {view.thread && (
-                <Button size="sm" variant="outline" disabled={translate.isPending} onClick={() => translate.mutate(view.thread!)}>
-                  Translate this conversation
-                </Button>
-              )}
-              {view.thread && (
-                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
-                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
-                </Button>
-              )}
               <Button size="sm" variant="outline" disabled={!focused?.time.instant} disabledReason={!focused ? "Choose a message or call first." : !focused.time.instant ? "This message or call has no time, so nothing can be shown around it." : undefined} onClick={() => focused && setAround(focused)}>
                 Around this time <kbd className="ml-1 text-xs text-muted-foreground">a</kbd>
               </Button>
@@ -797,10 +865,6 @@ export function ConversationsPage() {
                 title={selection.rows.length === 0 ? "Select messages to ask about them" : undefined}>
                 {selection.rows.length === 0 ? "Select messages to ask about them" : "Ask about these messages"}
               </Button>
-              {stream.index && (
-                <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this thread" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
-                  onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
-              )}
               <CorroborateRows caseId={caseId} screen="Conversations" words={filterWords}
                 count={selection.all && stream.status === "ready" ? stream.total : selection.rows.length}
                 read={async () => {
@@ -826,21 +890,6 @@ export function ConversationsPage() {
                 </span>
               )}
               {saveThisView.isError && <span role="alert" className="text-xs">{failureText(saveThisView.error, "The view could not be saved.")}</span>}
-              {streamFilter && (
-                <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl}
-                  onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
-              )}
-              <AddToMenu
-                caseId={caseId}
-                links={links}
-                noun={addNoun}
-                targets={targets.data ?? []}
-                client={liveCollectClient}
-                origin="Added from Conversations"
-                onAdded={onAdded}
-                onUndo={onUndoAdd}
-                disabledReason={addDisabled}
-              />
             </span>
             {copyNote && (
               <p role="status" className="w-full text-xs">
@@ -905,6 +954,9 @@ export function ConversationsPage() {
           )}
           {alsoOn && <Suspense fallback={<p role="status" className="px-3 text-xs">Opening the list…</p>}><AlsoElsewherePanel caseId={caseId} /></Suspense>}
           {streamFilter && <AcrossBadgesSource run={across.run} />}
+          {streamFilter && layout === "chat" && readingMarked && (
+            <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
+          )}
           {streamFilter ? (
             <StreamList
               // A new thread, person or filter starts with nothing selected (review of 03-3: Select all carried over).
@@ -926,9 +978,11 @@ export function ConversationsPage() {
               onSelectionChange={onSelectionChange}
               density={density}
               onGoToOriginal={(target, row) => void goToOriginal(target, row)}
+              layout={layout}
+              showSource={!view.thread}
+              translationSlot={showEnglish ? (row) => <MessageTranslation caseId={caseId} row={row} /> : undefined}
               rowExtra={(row) => (
                 <>
-                {showEnglish && <MessageTranslation caseId={caseId} row={row} />}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <LeadMark recordUid={row.record_uid} />
                   {usedIn[row.record_uid] && <span className="text-muted-foreground">{usedIn[row.record_uid]}</span>}
@@ -955,6 +1009,11 @@ export function ConversationsPage() {
             </div>
           )}
         </section>
+        {TranslationPanelSlot && view.thread && (
+          <aside data-slot="translation-panel" aria-label="Translation" className="flex w-96 shrink-0 flex-col border-l bg-card max-lg:hidden">
+            <TranslationPanelSlot caseId={caseId} threadKey={view.thread} />
+          </aside>
+        )}
         {around && (
           <aside role="region" aria-label="Around this time" className="flex w-80 shrink-0 flex-col gap-2 overflow-auto border-l bg-card p-3 text-sm">
             <div className="flex items-baseline justify-between">

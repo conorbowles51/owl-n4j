@@ -119,6 +119,24 @@ describe("Conversations", () => {
     threadMatches.value = { isLoading: false, data: undefined }
   })
 
+  it("folds the phone picker and the filters to one line once a conversation is open, and opens them on a click (lx-chatreader B)", async () => {
+    api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 3 }, no_time_count: 0, items: [], zone: { label: "UTC" } })
+    page("/cases/case-1/conversations?thread=t1&directions=outgoing")
+    const summary = await screen.findByTestId("filters-summary")
+    expect(summary).toHaveTextContent("Every phone · Outgoing")
+    const toggle = within(summary).getByRole("button", { name: "Change phone or filters" })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(document.getElementById("conversation-filters")).toHaveAttribute("data-folded", "true")
+    fireEvent.click(toggle)
+    expect(document.getElementById("conversation-filters")).toHaveAttribute("data-folded", "false")
+    expect(within(summary).getByRole("button", { name: "Fold the filters" })).toHaveAttribute("aria-expanded", "true")
+    // the less used actions wait under one button
+    const more = screen.getByRole("button", { name: "More actions" })
+    expect(document.getElementById("conversation-more")).toHaveAttribute("data-folded", "true")
+    fireEvent.click(more)
+    expect(document.getElementById("conversation-more")).toHaveAttribute("data-folded", "false")
+  })
+
   it("sets a filter into the URL, shows it as a removable chip and says the true total over every conversation (03 6.4)", async () => {
     api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 1234 }, no_time_count: 7, items: [], zone: { label: "UTC" } })
     page("/cases/case-1/conversations?thread=t1&directions=outgoing&from=2023-03-01")
@@ -392,10 +410,10 @@ describe("Conversations", () => {
     await screen.findByTestId("stream")
     const row = { event_uid: "m1", record_uid: "r1", kind: "message", body: "Hola", copies: { count: 1, record_uids: [] },
       translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation" } }
-    const extra = () => render(<QueryClientProvider client={new QueryClient()}>{(listProps.last as unknown as { rowExtra: (r: unknown) => React.ReactNode }).rowExtra(row)}</QueryClientProvider>)
-    const first = extra()
-    expect(first.queryByTestId("message-translation")).toBeNull()
-    first.unmount()
+    // the English sits in the translation slot of each message (lx-chatreader E); with the box unticked there is none
+    const slot = () => (listProps.last as unknown as { translationSlot?: (r: unknown) => React.ReactNode }).translationSlot
+    const extra = () => render(<QueryClientProvider client={new QueryClient()}>{slot()?.(row)}</QueryClientProvider>)
+    expect(slot()).toBeUndefined()
     fireEvent.click(screen.getByRole("checkbox", { name: "Show English translations" }))
     await waitFor(() => expect(extra().getByTestId("message-translation")).toHaveTextContent("Hello"))
   })

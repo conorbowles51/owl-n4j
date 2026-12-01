@@ -19,6 +19,7 @@ import { StateBadges } from "./StateBadges"
 import { MentionMark } from "../mentions/MentionMark"
 import { TimeCell } from "./TimeCell"
 import { corroAttrs } from "@/features/corroborate/item-target"
+import { ChatBubble } from "./ChatBubble"
 
 /**
  * The one virtual list for phone rows (03 sections 3.1, 3.7, 3.9, 5.1), used by Conversations, the Timeline lens
@@ -35,6 +36,7 @@ import { corroAttrs } from "@/features/corroborate/item-target"
 const HEADER = 44
 const ROW = 76
 const ROW_COMPACT = 44
+const BUBBLE = 104
 
 export interface StreamListProps {
   stream: UseStream
@@ -64,6 +66,13 @@ export interface StreamListProps {
   density?: "comfortable" | "compact"
   /** Offered on a reply whose original is in the extraction; without it the block is words only. */
   onGoToOriginal?: (target: ReplyTarget, row: StreamRow) => void
+  /** "chat": one conversation read as bubbles, the owner's on one side (lx-chatreader A); "rows" (default): one row
+   * per record, as Search and the Timeline lens show them. */
+  layout?: "rows" | "chat"
+  /** Chat layout: name the phone and app on each bubble (a list that mixes conversations). */
+  showSource?: boolean
+  /** lx-transview's slot: what shows under a message's original text, inside its bubble. */
+  translationSlot?: (row: StreamRow) => React.ReactNode
   className?: string
 }
 
@@ -99,6 +108,9 @@ export function StreamList({
   rowExtra,
   density = "comfortable",
   onGoToOriginal,
+  layout = "rows",
+  showSource = false,
+  translationSlot,
   className,
 }: StreamListProps) {
   const parentRef = useRef<HTMLDivElement>(null)
@@ -112,7 +124,7 @@ export function StreamList({
   const virtualizer = useVirtualizer({
     count: stream.count,
     getScrollElement: () => parentRef.current,
-    estimateSize: (i) => (stream.item(i).type === "header" ? HEADER : density === "compact" ? ROW_COMPACT : ROW),
+    estimateSize: (i) => (stream.item(i).type === "header" ? HEADER : layout === "chat" ? BUBBLE : density === "compact" ? ROW_COMPACT : ROW),
     overscan: 8,
   })
   const virtualItems = virtualizer.getVirtualItems()
@@ -446,6 +458,55 @@ export function StreamList({
             const row = it.row
             const isSel = allSelected || selected.has(row.event_uid)
             const long = (row.body?.length ?? 0) > LONG_BODY && !expanded.has(row.event_uid)
+            const bodyText = row.body && (
+              <p className="whitespace-pre-wrap break-words">
+                {marked(long ? row.body.slice(0, LONG_BODY) : row.body, highlight)}
+                {long && (
+                  <Button size="sm" variant="link" onClick={() => setExpanded((p) => new Set(p).add(row.event_uid))}>
+                    Show all {row.body.length.toLocaleString("en-US")} characters
+                  </Button>
+                )}
+              </p>
+            )
+            if (layout === "chat") {
+              return (
+                <div
+                  key={row.event_uid}
+                  ref={virtualizer.measureElement}
+                  data-index={v.index}
+                  data-event={row.event_uid}
+                  {...corroAttrs("phone_record", row.record_uid, row.body ? row.body.slice(0, 120) : undefined)}
+                  style={style}
+                  data-layout="chat"
+                  className={cn("flex items-start gap-2 px-3 py-1.5 select-text", focusIndex === v.index && "outline outline-2 outline-ring", isSel && "bg-accent/40")}
+                  onClick={() => setFocusIndex(v.index)}
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-5 shrink-0"
+                    aria-label="Select this message"
+                    checked={isSel}
+                    onChange={() => undefined}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggle(row, v.index, e.shiftKey)
+                    }}
+                  />
+                  <ChatBubble
+                    row={row}
+                    caseId={caseId}
+                    zone={zone}
+                    zoneBasis={zoneBasis}
+                    showSource={showSource}
+                    body={bodyText}
+                    onGoToOriginal={onGoToOriginal}
+                    translation={translationSlot?.(row)}
+                    extra={rowExtra?.(row)}
+                    onOpenRecord={onOpenRecord}
+                  />
+                </div>
+              )
+            }
             return (
               <div
                 key={row.event_uid}
@@ -495,16 +556,7 @@ export function StreamList({
                   <ReplyBlock row={row} onGo={onGoToOriginal} />
                   {row.kind === "call" && <p>{row.call?.words}</p>}
                   {row.subject && <p className="font-semibold">{row.subject}</p>}
-                  {row.body && (
-                    <p className="whitespace-pre-wrap break-words">
-                      {marked(long ? row.body.slice(0, LONG_BODY) : row.body, highlight)}
-                      {long && (
-                        <Button size="sm" variant="link" onClick={() => setExpanded((p) => new Set(p).add(row.event_uid))}>
-                          Show all {row.body.length.toLocaleString("en-US")} characters
-                        </Button>
-                      )}
-                    </p>
-                  )}
+                  {bodyText}
                   {row.attachments.length > 0 && (
                     <p className="text-xs text-muted-foreground">
                       {row.attachments.map((a, k) => (
@@ -512,6 +564,7 @@ export function StreamList({
                       ))}
                     </p>
                   )}
+                  {translationSlot?.(row)}
                   {rowExtra?.(row)}
                 </div>
                 {onOpenRecord && (
