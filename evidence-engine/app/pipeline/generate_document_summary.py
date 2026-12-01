@@ -8,6 +8,7 @@ from app.config import settings
 from app.pipeline.extract_text import ExtractedDocument
 from app.pipeline.prompt_security import secure_system_prompt
 from app.services.openai_client import chat_completion
+from app.services.credit_refusal import reraise_if_credit
 
 logger = logging.getLogger(__name__)
 
@@ -453,6 +454,7 @@ async def generate_document_summary(
         doc.metadata["document_summary_error"] = "The summary model returned an empty response"
         return None
     except Exception as exc:
+        reraise_if_credit(exc)  # no credit: hold the batch rather than store a document without its summary
         doc.metadata["document_summary_status"] = "failed"
         doc.metadata["document_summary_error"] = str(exc)[:1000]
         logger.exception("Failed to generate document summary for %s", file_name)

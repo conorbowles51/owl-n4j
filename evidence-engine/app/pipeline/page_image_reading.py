@@ -28,6 +28,7 @@ from typing import Any
 
 from app.config import settings
 from app.services.ingestion_checkpoints import checkpointed
+from app.services.credit_refusal import reraise_if_credit
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +134,7 @@ async def read_wordless_pages(file_path: str, file_name: str, text: str, metadat
             png = await asyncio.to_thread(_render_png, file_path, number)
             reading = await read_page_image(hashlib.sha256(png).hexdigest(), number, file_name, png=png)
         except Exception as exc:  # noqa: BLE001 - one page's failure leaves it empty with the reason
+            reraise_if_credit(exc)  # no credit: the batch waits, the page is never left unread
             logger.warning("Page-image reading failed page=%d: %s", number, exc)
             span["page_image_reading"] = {"status": "failed", "message": str(exc)[:300] or type(exc).__name__,
                                           "at": datetime.now(timezone.utc).isoformat()}

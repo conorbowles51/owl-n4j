@@ -1,4 +1,5 @@
 from app.services.ingestion_checkpoints import checkpointed
+from app.services.credit_refusal import reraise_if_credit
 """Generate evidence-grounded narrative summaries for resolved entities."""
 
 import asyncio
@@ -485,7 +486,8 @@ async def _summarize_batch(
     if _review:
         try:
             return await _review_batch_summaries(batch, results, contexts)
-        except Exception:
+        except Exception as exc:
+            reraise_if_credit(exc)  # no credit: hold the batch rather than keep unreviewed drafts
             logger.exception("Entity summary quality review failed; retaining source-bound draft summaries")
     return results
 

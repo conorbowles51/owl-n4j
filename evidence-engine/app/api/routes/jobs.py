@@ -51,6 +51,12 @@ async def control_job(job_id: uuid.UUID, action: str, request: Request,
         return {"state": "running", "affected_jobs": len(jobs)}
     if not all(item.resumable for item in jobs):
         raise HTTPException(409, "This older run has no saved ingestion checkpoints. Use Retry to process the original file again.")
+    await _resume_rows(jobs, case_id, db, request.app.state.arq_pool)
+    return {"state": "queued", "affected_jobs": len(jobs)}
+
+
+async def _resume_rows(jobs, case_id: str, db: AsyncSession, arq_pool) -> None:
+    """Start a paused (or failed, resumable) batch again from its checkpoints: the Resume button and the credit sweep."""
     generation = max(item.resume_generation for item in jobs) + 1
     for item in jobs:
         item.pause_requested = False
@@ -70,8 +76,27 @@ async def control_job(job_id: uuid.UUID, action: str, request: Request,
     owner.pipeline_state = state
     await db.commit()
     from app.services.batch_dispatch import dispatch_ingestion_batch
-    await dispatch_ingestion_batch(owner, db, request.app.state.arq_pool)
-    return {"state": "queued", "affected_jobs": len(jobs)}
+    await dispatch_ingestion_batch(owner, db, arq_pool)
+
+
+async def resume_batch_of(job_id: str, arq_pool) -> int:
+    """Resume the batch of a row held for credit (app.services.credit_refusal), as Resume would. Rows that are not all
+    paused or failed, or not resumable, or being cancelled, are left alone. Returns the rows resumed."""
+    from app.dependencies import async_session
+    async with async_session() as db:
+        job = await db.get(Job, uuid.UUID(str(job_id)))
+        if job is None:
+            return 0
+        predicate = Job.batch_id == job.batch_id if job.batch_id else Job.id == job.id
+        rows = (await db.execute(select(Job).where(predicate, Job.case_id == job.case_id)
+                                 .order_by(Job.id).with_for_update())).scalars().all()
+        jobs = [item for item in rows if item.status != JobStatus.COMPLETED]
+        if (not jobs or any(item.cancel_requested for item in jobs)
+                or not all(item.paused or item.status == JobStatus.FAILED for item in jobs)
+                or not all(item.resumable for item in jobs)):
+            return 0
+        await _resume_rows(jobs, job.case_id, db, arq_pool)
+        return len(jobs)
 
 
 @router.get("/jobs/{job_id}", response_model=JobDetailResponse)

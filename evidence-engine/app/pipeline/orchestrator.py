@@ -31,6 +31,8 @@ from app.pipeline.resolve_entities import resolve_entities
 from app.pipeline.resolve_relationships import resolve_relationships
 from app.pipeline.write_graph import write_graph
 from app.services.ai_budget import hold_if_reached
+from app.services.credit_refusal import credit_refusal_provider, hold_for_credit
+from app.services.ingestion_checkpoints import IngestionPaused
 from app.services.cost_tracking import ingestion_cost_context
 from app.services.ai_model_policy import get_ai_runtime_snapshot, load_ai_model_policy
 from app.services.evidence_document_text import store_photo_data, upsert_evidence_document_text
@@ -411,6 +413,11 @@ async def run_pipeline(job_id: str, db: AsyncSession) -> None:
             logger.exception("Failed to mark job %s as failed during cancellation", job_id)
         raise
     except Exception as e:
+        provider = credit_refusal_provider(e)
+        if provider:
+            # No credit says nothing about the file: the job is held (paused, resumable), never failed.
+            await hold_for_credit(job.case_id, Job.id == job.id, provider)
+            raise IngestionPaused() from e
         logger.exception("Pipeline failed for job %s", job_id)
         await _update_job(
             job,

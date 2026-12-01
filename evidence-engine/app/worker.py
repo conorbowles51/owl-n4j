@@ -10,6 +10,7 @@ from app.dependencies import async_session
 from app.jobs.janitor import reap_stale_jobs, recover_interrupted_work
 from app.services.chunk_publication import recover_chunk_publications
 from app.services.pending_chunks import embed_pending_chunks
+from app.services.credit_refusal import resume_credit_holds
 from app.services.batch_dispatch import close_idle_open_batches, recover_batch_dispatches
 from app.pipeline.batch_orchestrator import run_batch_pipeline
 from app.pipeline.merge_orchestrator import run_merge_pipeline
@@ -139,6 +140,8 @@ class WorkerSettings:
         cron(recover_chunk_publications, minute=set(range(0, 60))),
         # One probe of the embedding service per sweep (app/services/pending_chunks.py).
         cron(embed_pending_chunks, minute=set(range(2, 60, 5))),
+        # Batches held because a paid service ran out of credit start again once it has credit (credit_refusal.py).
+        cron(resume_credit_holds, minute=set(range(4, 60, 10))),
     ]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4
