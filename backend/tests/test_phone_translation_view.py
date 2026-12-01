@@ -1,0 +1,134 @@
+"""lx-transview: English beside a conversation by choice, corrected in bulk, and exported beside the original.
+
+- Showing English is off unless a person turns it on, for the case or one conversation; a conversation's own switch
+  outranks the case, and clearing it follows the case again.
+- A line edited in place is saved with no typed reason; the machine translation stays as made.
+- Find and replace lists every change first, then saves each as a correction; search finds the corrected words.
+- A stretch marked reviewed confirms each translation shown, and leaves out (and counts) the rest.
+- The PDF prints the original and the English side by side, the corrected English in use, with who corrected it, and
+  the machine translation as made.
+
+Invented text only. Needs the PostgreSQL phone template.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from tests.test_phone_translate import ES, ES_EN, FakeChild, _request, world, models  # noqa: F401 (fixtures)
+
+def _user(w):
+    with w["engine"].connect() as c:
+        r = c.execute(text("SELECT id, name, email FROM users WHERE id = :u"), {"u": w["user"]}).first()
+    return SimpleNamespace(id=r.id, name=r.name or "Synthetic Person", email=r.email)
+
+
+def _translated(w, monkeypatch):
+    from services.phone import translate
+    FakeChild(monkeypatch)
+    for ev in w["evs"][:4]:
+        _request(w, ev["event_uid"])
+    translate.run_pending(w["engine"])
+
+
+def test_english_is_off_until_a_person_turns_it_on_and_a_conversation_outranks_the_case(world):
+    from services.phone import translation_view as TV
+    w = world
+    with w["engine"].begin() as c:
+        assert TV.view(c, w["case"], w["thread"])["shown"] is False
+        TV.set_view(c, w["case"], "", True, w["user"])
+        v = TV.view(c, w["case"], w["thread"])
+        assert (v["shown"], v["basis"]) == (True, "case")
+        TV.set_view(c, w["case"], w["thread"], False, w["user"])
+        v = TV.view(c, w["case"], w["thread"])
+        assert (v["shown"], v["basis"], v["case"]["shown"]) == (False, "conversation", True)
+        TV.set_view(c, w["case"], w["thread"], None, w["user"])
+        assert TV.view(c, w["case"], w["thread"])["basis"] == "case"
+        assert TV.view(c, w["other"], w["thread"])["shown"] is False
+
+
+def test_find_and_replace_lists_every_change_then_saves_each_as_a_correction_kept_beside_the_machine(world,
+                                                                                                     monkeypatch):
+    from services.phone import translate
+    from services.phone import translation_view as TV
+    from services.search import search as S
+    w = world
+    _translated(w, monkeypatch)
+    user = _user(w)
+    with Session(w["engine"]) as db:
+        preview = TV.replace(db, case_id=w["case"], thread_key=w["thread"], find="blue package",
+                             replacement="green parcel", match_case=False, user=user, apply=False)
+        assert (preview["messages"], preview["hits"]) == (1, 1)
+        [item] = preview["items"]
+        assert item["before"] == " ".join(ES_EN) and item["after"] == ES_EN[0] + " Bring the green parcel."
+        db.rollback()
+        got = TV.replace(db, case_id=w["case"], thread_key=w["thread"], find="BLUE PACKAGE",
+                         replacement="green parcel", match_case=False, user=user, apply=True)
+        db.commit()
+        assert got["saved"] == 1
+    ev = w["evs"][0]["event_uid"]
+    with w["engine"].connect() as c:
+        t = translate.latest_for(c, w["case"], "message", [ev])[str(ev)]
+        assert t["text"] == " ".join(ES_EN)  # the machine translation, as made
+        assert t["effective_text"] == ES_EN[0] + " Bring the green parcel."
+        assert t["origin"]["state"] == "corrected" and "Replaced" in t["origin"]["words"]
+        kind = c.execute(text("SELECT reason_kind FROM adjudications WHERE id = CAST(:d AS uuid)"),
+                         {"d": c.execute(text("SELECT correction_decision_id FROM phone_translations WHERE id = "
+                                              "CAST(:i AS uuid)"), {"i": t["id"]}).scalar()}).scalar()
+        assert str(kind).endswith("standard")
+        hits = {g["group"]: g for g in S.search(c, w["case"], "green parcel")["groups"]}
+        assert hits["machine_text"]["total"] == 1
+        old = {g["group"]: g for g in S.search(c, w["case"], "blue package")["groups"]}
+        assert old.get("machine_text", {"total": 0})["total"] == 0  # only the corrected text is searched
+
+
+def test_a_find_with_no_words_is_refused(world):
+    from services.phone import translation_view as TV
+    with Session(world["engine"]) as db, pytest.raises(TV.ViewError):
+        TV.replace(db, case_id=world["case"], thread_key=world["thread"], find="  ", replacement="x",
+                   match_case=False, user=_user(world), apply=False)
+
+
+def test_a_stretch_marked_reviewed_confirms_each_shown_translation_and_counts_the_rest(world, monkeypatch):
+    from services.phone import translation_view as TV
+    w = world
+    _translated(w, monkeypatch)
+    with w["engine"].connect() as c:
+        rows = TV.thread_translations(c, w["case"], w["thread"])
+    ids = [m["translation"]["id"] for m in rows if m["translation"]]
+    with Session(w["engine"]) as db:
+        got = TV.confirm_many(db, case_id=w["case"], translation_ids=ids + [ids[0]], user=_user(w))
+        db.commit()
+    # only the Spanish was translated (no Portuguese model here); the other results are not translations
+    assert got["asked"] == len(ids) == 4 and got["marked"] == 1 and got["left_out"]["not_current"] == 3
+    with w["engine"].connect() as c:
+        rows = TV.thread_translations(c, w["case"], w["thread"])
+    states = [m["translation"]["origin"]["state"] for m in rows if m["translation"]
+              and m["translation"]["outcome"] == "translated"]
+    assert states == ["confirmed"]
+
+
+def test_the_pdf_prints_the_corrected_english_beside_the_original_with_who_and_the_machine_text(world, monkeypatch):
+    pytest.importorskip("weasyprint")
+    from services.phone import translate
+    from tests.test_phone_exports import _export
+    w = world
+    _translated(w, monkeypatch)
+    ev = w["evs"][0]["event_uid"]
+    with w["engine"].connect() as c:
+        t = translate.latest_for(c, w["case"], "message", [ev])[str(ev)]
+    with Session(w["engine"]) as db:
+        translate.correct(db, case_id=w["case"], translation_id=t["id"], text="Synthetic corrected English.",
+                          reason="Synthetic reason", user=_user(w))
+        db.commit()
+    state, _, txt = _export(w)
+    words = " ".join(txt.split())
+    assert "Synthetic corrected English." in words
+    assert "Corrected by " in words and "Synthetic reason" in words
+    assert "Machine translation from Spanish, as made: " + " ".join(ES_EN) in words
+    assert ("1 English translation is printed beside its original: 1 corrected by a person. Each says who made it; "
+            "a corrected one also shows the machine translation as it was made.") in words
+    assert words.index(ES.split()[0]) < words.index("Synthetic corrected English.")

@@ -603,3 +603,23 @@ def test_a_saved_selection_link_opens_its_frozen_records_and_says_what_it_is(api
     assert c.get("/api/phones/selections/not-an-id", params={"case_id": case}).status_code == 404
     bad = c.post("/api/phones/streams/index", json={"case_id": case, "selection": "not-an-id"})
     assert bad.status_code == 422
+
+
+def test_english_beside_a_conversation_is_off_until_set_and_each_switch_is_audited(api):
+    """lx-transview: the case setting and a conversation's own switch; a case needs on or off, never null."""
+    c, case = api["client"], api["case"]
+    thread = api["evs"][0]["thread_key"]
+    got = c.get("/api/phones/translations/view", params={"case_id": case, "thread_key": thread}).json()
+    assert (got["shown"], got["basis"]) == (False, "case")
+    assert c.put("/api/phones/translations/view", json={"case_id": case, "shown": None}).status_code == 422
+    assert c.put("/api/phones/translations/view", json={"case_id": case, "shown": True}).json()["shown"] is True
+    r = c.put("/api/phones/translations/view", json={"case_id": case, "thread_key": thread, "shown": False}).json()
+    assert (r["shown"], r["basis"], r["case"]["shown"]) == (False, "conversation", True)
+    other = c.get("/api/phones/translations/view", params={"case_id": case, "thread_key": "another"}).json()
+    assert (other["shown"], other["basis"]) == (True, "case")
+    with api["engine"].connect() as conn:
+        n = conn.execute(text("SELECT count(*) FROM system_logs WHERE action = 'Set English translations shown'")).scalar()
+    assert n == 2
+    assert c.post("/api/phones/translations/reviewed", json={"case_id": case}).status_code == 422
+    assert c.post("/api/phones/threads/translations/replace", json={"case_id": case, "thread_key": thread,
+                                                                    "find": "x"}).json()["messages"] == 0

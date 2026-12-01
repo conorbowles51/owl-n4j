@@ -1,0 +1,146 @@
+"""English beside a case's conversations, by choice, and correcting a conversation's English in bulk (lx-transview).
+
+Showing translations is a choice: one setting for the case and a switch per conversation, off unless a person turns
+it on. Translating goes on in the background either way (lx-mediaauto), so Spanish text stays searchable in English.
+
+Bulk work is the per-translation path run many times: ``translate.correct`` for each find-and-replace hit and
+``translate.confirm`` for each translation of a stretch marked reviewed. Each keeps the machine translation as it was
+made; the corrected text is the one searched and exported; each save is one decision in the case ledger.
+"""
+from __future__ import annotations
+
+import re
+
+from sqlalchemy import text
+
+from services.phone import translate
+
+CASE = ""  # the thread_key of the case-wide row
+MAX_FIND = 200
+REPLACE_REASON = 'Replaced "%s" with "%s" across the conversation\'s English'
+EDIT_REASON = "Corrected in the English panel with the original beside it"
+
+
+class ViewError(ValueError):
+    status = 422
+
+
+def _row(conn, case_id, thread_key):
+    return conn.execute(text(
+        "SELECT v.shown, v.updated_at, u.name FROM phone_translation_views v LEFT JOIN users u ON u.id = v.updated_by "
+        "WHERE v.case_id = CAST(:c AS uuid) AND v.thread_key = :k"), {"c": str(case_id), "k": thread_key}).first()
+
+
+def case_setting(conn, case_id) -> dict:
+    """The case setting: shown or not, and who set it. No row: off."""
+    r = _row(conn, case_id, CASE)
+    return {"shown": bool(r.shown) if r else False, "set_by": (r.name or "a person") if r else None,
+            "set_at": r.updated_at.isoformat() if r else None}
+
+
+def view(conn, case_id, thread_key) -> dict:
+    """Whether one conversation shows its English: its own switch when a person set one, else the case setting."""
+    case = case_setting(conn, case_id)
+    own = _row(conn, case_id, thread_key) if thread_key else None
+    if own is not None:
+        return {"shown": bool(own.shown), "basis": "conversation", "case": case,
+                "set_by": own.name or "a person", "set_at": own.updated_at.isoformat()}
+    return {"shown": case["shown"], "basis": "case", "case": case, "set_by": case["set_by"], "set_at": case["set_at"]}
+
+
+def set_view(conn, case_id, thread_key: str, shown, user_id) -> None:
+    """Save a switch. ``thread_key`` empty sets the case; for a conversation ``shown`` None goes back to the case."""
+    if shown is None:
+        conn.execute(text("DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key = :k"),
+                     {"c": str(case_id), "k": thread_key})
+        return
+    conn.execute(text(
+        "INSERT INTO phone_translation_views (case_id, thread_key, shown, updated_by, updated_at) VALUES "
+        "(CAST(:c AS uuid), :k, :s, :u, now()) ON CONFLICT (case_id, thread_key) DO UPDATE SET shown = EXCLUDED.shown, "
+        "updated_by = EXCLUDED.updated_by, updated_at = now()"),
+        {"c": str(case_id), "k": thread_key, "s": bool(shown), "u": user_id})
+
+
+def thread_translations(conn, case_id, thread_key) -> list:
+    """Each message of a conversation with text, in reading order, with the translation shown for it (or None)."""
+    evs = conn.execute(text(
+        "SELECT event_uid, body FROM pv_comm_event WHERE case_id = CAST(:c AS uuid) AND thread_key = :k "
+        "ORDER BY sort_instant NULLS LAST, event_uid"), {"c": str(case_id), "k": thread_key}).fetchall()
+    if not evs:
+        raise LookupError("This conversation is not in this case.")
+    got = translate.latest_for(conn, case_id, "message", [e.event_uid for e in evs if (e.body or "").strip()])
+    return [{"event_uid": str(e.event_uid), "translation": got.get(str(e.event_uid))}
+            for e in evs if (e.body or "").strip()]
+
+
+def _editable(t) -> bool:
+    return bool(t and t["state"] == "done" and t["outcome"] == "translated" and not t["stale"])
+
+
+def _pattern(find: str, match_case: bool):
+    return re.compile(re.escape(find), 0 if match_case else re.IGNORECASE)
+
+
+def replace(db, *, case_id, thread_key, find: str, replacement: str, match_case: bool, user, apply: bool,
+            reason: str = "") -> dict:
+    """Find and replace across one conversation's English. Without ``apply``: every change it would make, before and
+    after, so a person sees them first. With ``apply``: each change saved as a correction (the machine translation
+    kept). Translations of an earlier text of a corrected message are left out and counted."""
+    find = find or ""
+    if not find.strip():
+        raise ViewError("Type the words to find.")
+    if len(find) > MAX_FIND:
+        raise ViewError("The words to find are longer than %d characters." % MAX_FIND)
+    pat = _pattern(find, match_case)
+    items, out_of_date = [], 0
+    for m in thread_translations(db.connection(), case_id, thread_key):
+        t = m["translation"]
+        if not (t and t["state"] == "done" and t["outcome"] == "translated"):
+            continue
+        current = t["effective_text"] or ""
+        if not pat.search(current):
+            continue
+        if t["stale"]:
+            out_of_date += 1
+            continue
+        after = pat.sub(lambda _m: replacement, current)
+        if after.strip() and after != current:
+            items.append({"translation_id": t["id"], "event_uid": m["event_uid"], "before": current, "after": after,
+                          "hits": len(pat.findall(current))})
+    result = {"find": find, "replacement": replacement, "messages": len(items),
+              "hits": sum(i["hits"] for i in items), "left_out_out_of_date": out_of_date, "items": items}
+    if not apply:
+        return result
+    why = (reason or "").strip() or REPLACE_REASON % (find, replacement)
+    kind = "typed" if (reason or "").strip() else "standard"
+    for i in items:
+        translate.correct(db, case_id=case_id, translation_id=i["translation_id"], text=i["after"], reason=why,
+                          user=user, reason_kind=kind)
+    result["saved"] = len(items)
+    return result
+
+
+def confirm_many(db, *, case_id, translation_ids, user) -> dict:
+    """Mark a stretch reviewed: each translation checked against its original and it stands. Returns true counts:
+    marked, and left out by reason."""
+    conn = db.connection()
+    ids = list(dict.fromkeys(str(i) for i in translation_ids))
+    rows = {str(r.id): r for r in conn.execute(text(
+        "SELECT id, source_key FROM phone_translations WHERE case_id = CAST(:c AS uuid) AND id = ANY(CAST(:i AS "
+        "uuid[]))"), {"c": str(case_id), "i": ids})}
+    shown = translate.latest_for(conn, case_id, "message", [r.source_key for r in rows.values()])
+    counts = {"asked": len(ids), "marked": 0, "left_out": {"not_in_case": 0, "not_current": 0, "out_of_date": 0}}
+    for i in ids:
+        r = rows.get(i)
+        t = shown.get(str(r.source_key)) if r is not None else None
+        if r is None:
+            counts["left_out"]["not_in_case"] += 1
+        elif t is None or t["id"] != i or t["state"] != "done" or t["outcome"] != "translated":
+            counts["left_out"]["not_current"] += 1
+        elif t["stale"]:
+            counts["left_out"]["out_of_date"] += 1
+        else:
+            translate.confirm(db, case_id=case_id, translation_id=i, user=user,
+                              note="Marked reviewed with a stretch of the conversation")
+            counts["marked"] += 1
+    return counts

@@ -625,9 +625,10 @@ def _review_row(db, case_id, translation_id):
     return row
 
 
-def correct(db, *, case_id, translation_id, text: str, reason: str, user) -> dict:
+def correct(db, *, case_id, translation_id, text: str, reason: str, user, reason_kind: str = "typed") -> dict:
     """A person's own translation, with a reason. The machine translation stays exactly as it was and stays shown;
-    only the corrected text is searched and embedded."""
+    only the corrected text is searched and embedded. ``reason_kind`` "standard": the reason was built from what the
+    screen showed (an edit in the English panel), not typed."""
     from datetime import datetime, timezone
 
     from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
@@ -648,7 +649,8 @@ def correct(db, *, case_id, translation_id, text: str, reason: str, user) -> dic
                              decision=AdjudicationDecision.correct_machine_text, reason=reason.strip(), actor=actor,
                              before={"text_sha256": sha256_text(before), "chars": len(before),
                                      "corrected": row.corrected_text is not None},
-                             after={"text_sha256": sha256_text(value), "chars": len(value), "corrected": True})
+                             after={"text_sha256": sha256_text(value), "chars": len(value), "corrected": True},
+                             reason_kind=reason_kind)
     row.corrected_text = value
     row.corrected_text_folded = F.fold(value)
     row.corrected_at = datetime.now(timezone.utc)

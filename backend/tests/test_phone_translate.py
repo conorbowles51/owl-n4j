@@ -422,7 +422,7 @@ def test_search_finds_a_message_translation_labelled_and_citing_its_original(wor
     assert hits["messages"]["total"] == 0  # the original is Spanish; the English words are only in the translation
 
 
-def test_the_export_prints_the_translation_under_the_original_with_its_label_and_counts_it(world, monkeypatch):
+def test_the_export_prints_the_translation_beside_the_original_with_its_label_and_counts_it(world, monkeypatch):
     pytest.importorskip("weasyprint")
     from services.phone import translate
     from tests.test_phone_exports import _export
@@ -433,10 +433,11 @@ def test_the_export_prints_the_translation_under_the_original_with_its_label_and
     state, _, txt = _export(world)
     words = " ".join(txt.split())
     original = words.index("Nos vemos mañana")
-    assert words.index("Machine translation from Spanish: " + " ".join(ES_EN)) > original
+    assert words.index(" ".join(ES_EN)) > original  # beside the original, after it in reading order
+    assert "Machine translation from Spanish, not checked by a person." in words
     assert ("Machine translation (local, opus-mt-es-en c96e2c5, transformers 5.3.0), not checked by a person.") in words
-    assert ("1 machine translation made on this server is printed under its original, each labelled and not checked "
-            "by a person.") in words
+    assert ("1 English translation is printed beside its original: 1 machine translation made on this server and "
+            "not checked by a person.") in words
     assert (state["counts"]["machine_translations"], state["counts"]["machine_translations_stale"]) == (1, 0)
 
 

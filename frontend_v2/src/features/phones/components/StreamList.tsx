@@ -63,6 +63,11 @@ export interface StreamListProps {
   onSelectionChange?: (rows: StreamRow[], all: boolean) => void
   /** Extra line under a row (e.g. "In 2 dossiers"). */
   rowExtra?: (row: StreamRow) => React.ReactNode
+  /** A second column beside each row (the English panel, lx-transview): in the same row, so it lines up message by
+   * message and scrolls with the original; under the message when the list is narrow. */
+  rowAside?: (row: StreamRow) => React.ReactNode
+  /** Drawn once above the rows when `rowAside` is given: the two columns' headings and the panel's tools. */
+  asideHeader?: React.ReactNode
   /** Comfortable (default) or Compact (07 section 4.4); neither removes the name or the number. */
   density?: "comfortable" | "compact"
   /** Offered on a reply whose original is in the extraction; without it the block is words only. */
@@ -107,6 +112,8 @@ export function StreamList({
   highlight,
   onSelectionChange,
   rowExtra,
+  rowAside,
+  asideHeader,
   density = "comfortable",
   onGoToOriginal,
   layout = "rows",
@@ -414,6 +421,7 @@ export function StreamList({
           ))}
         </div>
       )}
+      {rowAside && asideHeader}
       <div ref={parentRef} className="min-h-0 flex-1 overflow-auto" data-testid="stream-scroll" tabIndex={0} aria-label="Messages">
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }} data-testid="stream-sizer">
           {virtualItems.map((v) => {
@@ -484,7 +492,7 @@ export function StreamList({
                   {...corroAttrs("phone_record", row.record_uid, row.body ? row.body.slice(0, 120) : undefined)}
                   style={style}
                   data-layout="chat"
-                  className={cn("flex items-start gap-2 px-3 py-1.5 select-text", focusIndex === v.index && "outline outline-2 outline-ring", isSel && "bg-accent/40")}
+                  className={cn("flex items-start gap-2 px-3 py-1.5 select-text", rowAside && "flex-wrap @3xl:flex-nowrap", focusIndex === v.index && "outline outline-2 outline-ring", isSel && "bg-accent/40")}
                   onClick={() => setFocusIndex(v.index)}
                 >
                   <input
@@ -510,6 +518,11 @@ export function StreamList({
                     extra={rowExtra?.(row)}
                     onOpenRecord={onOpenRecord}
                   />
+                  {rowAside && (
+                    <div className="min-w-0 basis-full border-t border-dashed pt-1 @3xl:basis-[42%] @3xl:shrink-0 @3xl:self-stretch @3xl:border-t-0 @3xl:border-l @3xl:border-solid @3xl:pt-5 @3xl:pl-3" data-testid="row-aside">
+                      {rowAside(row)}
+                    </div>
+                  )}
                 </div>
               )
             }
@@ -522,7 +535,7 @@ export function StreamList({
                 {...corroAttrs("phone_record", row.record_uid, row.body ? row.body.slice(0, 120) : undefined)}
                 style={style}
                 data-density={density}
-                className={cn("flex flex-wrap border-b px-3 select-text @md:flex-nowrap", density === "compact" ? "gap-2 py-0.5 text-xs" : "gap-3 py-2 text-sm", focusIndex === v.index && "outline outline-2 outline-ring", isSel && "bg-accent/40")}
+                className={cn("flex flex-wrap border-b px-3 select-text", rowAside ? "@3xl:flex-nowrap" : "@md:flex-nowrap", density === "compact" ? "gap-2 py-0.5 text-xs" : "gap-3 py-2 text-sm", focusIndex === v.index && "outline outline-2 outline-ring", isSel && "bg-accent/40")}
                 onClick={() => setFocusIndex(v.index)}
               >
                 <input
@@ -577,6 +590,11 @@ export function StreamList({
                   <Button size="sm" variant="ghost" onClick={() => onOpenRecord(row)} aria-label="Open the record behind this">
                     Record
                   </Button>
+                )}
+                {rowAside && (
+                  <div className="min-w-0 basis-full border-t border-dashed pt-1 @3xl:basis-[42%] @3xl:shrink-0 @3xl:border-t-0 @3xl:border-l @3xl:border-solid @3xl:pt-0 @3xl:pl-3" data-testid="row-aside">
+                    {rowAside(row)}
+                  </div>
                 )}
               </div>
             )

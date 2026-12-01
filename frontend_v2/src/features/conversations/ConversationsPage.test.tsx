@@ -27,6 +27,8 @@ const api = vi.hoisted(() => ({
   getSavedView: vi.fn(),
   getReaderSettings: vi.fn(),
   saveReaderSettings: vi.fn(),
+  getTranslationView: vi.fn(),
+  setTranslationView: vi.fn(),
 }))
 const screenWide = vi.hoisted(() => ({ value: true }))
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? !screenWide.value : screenWide.value) }))
@@ -110,6 +112,7 @@ describe("Conversations", () => {
     api.getThreads.mockResolvedValue({ case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { threads: 2, threads_total: 2, reviewed: 0, not_reviewed: 2 }, items: [thread("t1", "Synthetic A"), thread("t2", "Synthetic B")], sort: "recent" })
     api.markReviewed.mockResolvedValue({ thread_key: "t1", review: { by: "x", at: "y", record_count: 3, added_since: 0, words: "w" } })
     api.undoReviewed.mockResolvedValue({ thread_key: "t1", restored: false })
+    api.getTranslationView.mockResolvedValue({ shown: false, basis: "case", case: { shown: false, set_by: null, set_at: null }, set_by: null, set_at: null })
   })
   afterEach(() => {
     vi.clearAllMocks()
@@ -404,18 +407,25 @@ describe("Conversations", () => {
     )
   })
 
-  it("shows no English under the messages until a person asks for it (notes of 1 Dec: inline translations were noise)", async () => {
+  it("shows no English until a person turns it on for the conversation, then the English sits beside each message (lx-transview)", async () => {
     page()
     await waitFor(() => expect(seen.search).toContain("thread=t1"))
     await screen.findByTestId("stream")
+    const props = () => listProps.last as unknown as { rowExtra: (r: unknown) => React.ReactNode; rowAside?: (r: unknown) => React.ReactNode }
     const row = { event_uid: "m1", record_uid: "r1", kind: "message", body: "Hola", copies: { count: 1, record_uids: [] },
-      translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation" } }
-    // the English sits in the translation slot of each message (lx-chatreader E); with the box unticked there is none
-    const slot = () => (listProps.last as unknown as { translationSlot?: (r: unknown) => React.ReactNode }).translationSlot
-    const extra = () => render(<QueryClientProvider client={new QueryClient()}>{slot()?.(row)}</QueryClientProvider>)
-    expect(slot()).toBeUndefined()
+      translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation", stale: false, origin: { state: "machine", words: "Not confirmed", confirmed: false } } }
+    const wrap = (n: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>{n}</TooltipProvider></QueryClientProvider>)
+    const under = wrap(props().rowExtra(row))
+    expect(under.queryByText("Hello")).toBeNull() // nothing under the message, ever
+    under.unmount()
+    expect(props().rowAside).toBeUndefined()
+    expect((listProps.last as unknown as { translationSlot?: unknown }).translationSlot).toBeUndefined() // never inside the bubble
+    api.setTranslationView.mockResolvedValue({})
+    api.getTranslationView.mockResolvedValue({ shown: true, basis: "conversation", case: { shown: false, set_by: null, set_at: null }, set_by: "x", set_at: "y" })
     fireEvent.click(screen.getByRole("checkbox", { name: "Show English translations" }))
-    await waitFor(() => expect(extra().getByTestId("message-translation")).toHaveTextContent("Hello"))
+    await waitFor(() => expect(api.setTranslationView).toHaveBeenCalledWith("case-1", "t1", true))
+    await waitFor(() => expect(props().rowAside).toBeDefined())
+    expect(wrap(props().rowAside!(row)).getByRole("textbox", { name: "English translation of this message" })).toHaveValue("Hello")
   })
 
   it("quick-find narrows the threads and says how many are shown", async () => {

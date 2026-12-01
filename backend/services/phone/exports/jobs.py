@@ -168,6 +168,24 @@ def machine_texts(conn, case_id, file_uids) -> dict:
     return out
 
 
+def english_words(n: int, corrected: int, confirmed: int) -> str:
+    """The cover's sentence on translations: where the English is printed, and how many a person corrected or
+    checked; the rest are machine translations nobody has checked."""
+    machine = n - corrected - confirmed
+    parts = []
+    if corrected:
+        parts.append("%s corrected by a person" % "{:,}".format(corrected))
+    if confirmed:
+        parts.append("%s checked by a person and left as made" % "{:,}".format(confirmed))
+    if machine:
+        parts.append("%s machine %s made on this server and not checked by a person" % (
+            "{:,}".format(machine), "translation" if machine == 1 else "translations"))
+    return ("%s English %s %s printed beside %s original: %s. Each says who made it; a corrected one also shows the "
+            "machine translation as it was made." % (
+                "{:,}".format(n), "translation" if n == 1 else "translations", "is" if n == 1 else "are",
+                "its" if n == 1 else "their", ", ".join(parts)))
+
+
 def printable_translation(t):
     """A finished translation to print, or None: what was made, with its label, or its stale words."""
     if not t or t["state"] != "done" or t["outcome"] != "translated":
@@ -506,7 +524,8 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
     texts = machine_texts(conn, e.case_id, [a.get("file_uid") for _, rows in out_days for r in rows
                                             for a in r.get("attachments") or []])
     machine = {"total": 0, "unconfirmed": 0}
-    translations = {"total": 0, "stale": 0, "stale_message": 0, "stale_derived_text": 0}
+    translations = {"total": 0, "stale": 0, "stale_message": 0, "stale_derived_text": 0, "corrected": 0,
+                    "confirmed": 0}
     for _, rows in out_days:
         for r in rows:
             # a message's machine translation prints under the original with its label (05 17.5)
@@ -515,6 +534,9 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
                                            for m in texts.get(a.get("file_uid") or "", [])]:
                 if t:
                     translations["total"] += 1
+                    state = (t.get("origin") or {}).get("state")
+                    if state in ("corrected", "confirmed"):
+                        translations[state] += 1
                     if t["stale"]:
                         translations["stale"] += 1
                         translations["stale_" + t["source_type"]] += 1
@@ -600,11 +622,8 @@ def _contains(e, options, g, fmt) -> list:
                                 "is" if n == 1 else "are", "it is" if n == 1 else "they are"))
     elif translations["total"]:
         n = translations["total"]
-        contains.insert(-1, "%s machine %s made on this server %s printed under %s original%s, each labelled and "
-                            "not checked by a person.%s" % (
-                                "{:,}".format(n), "translation" if n == 1 else "translations",
-                                "is" if n == 1 else "are", "its" if n == 1 else "their", "" if n == 1 else "s",
-                                _stale_words(translations["stale_message"], translations["stale_derived_text"])))
+        contains.insert(-1, english_words(n, translations["corrected"], translations["confirmed"])
+                        + _stale_words(translations["stale_message"], translations["stale_derived_text"]))
     if lens:
         # the lens's kinds of entry, and the device events and sensor readings it is not showing (T-7)
         from services.phone import timeline_lens as TL

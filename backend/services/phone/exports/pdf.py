@@ -94,6 +94,10 @@ h3.day { font-size: 10.5pt; margin: 12pt 0 4pt 0; border-bottom: 0.5pt solid #99
 .badges { font-size: 8pt; color: #333; }
 .rid { font-size: 7pt; color: #666; }
 .origin { font-size: 8pt; font-weight: 700; }
+.machine { font-size: 8pt; color: #333; white-space: pre-wrap; overflow-wrap: anywhere; }
+table.pair { width: 100%%; border-collapse: collapse; table-layout: fixed; }
+table.pair td { width: 50%%; vertical-align: top; padding: 0 6pt 0 0; }
+table.pair td.en { border-left: 0.5pt solid #999; padding: 0 0 0 6pt; }
 table.appendix { border-collapse: collapse; font-size: 8.5pt; } table.appendix td { padding: 1pt 6pt 1pt 0; }
 """
 
@@ -104,17 +108,42 @@ def font_faces() -> str:
         % (fam, os.path.join(FONT_DIR, name), weight) for fam, name, weight in FONTS)
 
 
-def _translation_html(t, missing) -> list:
-    """A machine translation under its original (05 17.5): the language it was translated from, the text, and its
-    label; a translation of a text corrected since says so."""
-    if not t:
-        return []
-    out = ['<div class="body">%s</div>' % _e("Machine translation from %s: %s" % (
-        t.get("detected_language_name") or "another language", t.get("text") or ""), missing),
-        '<div class="origin">%s</div>' % _e(t.get("label") or "", missing)]
+def _english_html(t, missing) -> list:
+    """A translation as printed beside its original (05 17.5, lx-transview): the English in use (a person's correction
+    when there is one, else the machine's), and one mark saying who made it. A corrected translation also prints the
+    machine translation as it was made, so both stay visible; a translation of a text corrected since says so."""
+    used = t.get("effective_text") if t.get("effective_text") is not None else t.get("text")
+    mark = (t.get("origin") or {})
+    out = ['<div class="body">%s</div>' % _e(used or "", missing)]
+    if mark.get("state") == "corrected":
+        out.append('<div class="origin">%s</div>' % _e(mark.get("words") or "Corrected by a person", missing))
+        out.append('<div class="machine">%s</div>' % _e("Machine translation from %s, as made: %s" % (
+            t.get("detected_language_name") or "another language", t.get("text") or ""), missing))
+        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
+    elif mark.get("state") == "confirmed":
+        out.append('<div class="origin">%s</div>' % _e("Machine translation from %s. %s" % (
+            t.get("detected_language_name") or "another language", mark.get("words") or ""), missing))
+        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
+    else:
+        out.append('<div class="origin">%s</div>' % _e("Machine translation from %s, not checked by a person." % (
+            t.get("detected_language_name") or "another language"), missing))
+        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
     if t.get("stale"):
         out.append('<div class="origin">%s</div>' % _e(t.get("stale_words") or "", missing))
     return out
+
+
+def _translation_html(t, missing) -> list:
+    """A translation under a transcript or text read from an image, marked as in ``_english_html``."""
+    if not t:
+        return []
+    return ['<div class="body">English:</div>'] + _english_html(t, missing)
+
+
+def _side_by_side(original_html: str, t, missing) -> str:
+    """The original and its English in two columns, the English column marked once per page by its header."""
+    return ('<table class="pair"><tr><td class="orig">%s</td><td class="en">%s</td></tr></table>'
+            % (original_html, "".join(_english_html(t, missing))))
 
 
 def chat_side(r) -> str:
@@ -145,8 +174,8 @@ def _row_html(r, missing) -> str:
     if r.get("kind") == "call" and r.get("call"):
         parts.append('<div class="body">%s</div>' % _e(r["call"].get("words") or "Call", missing))
     if r.get("body"):
-        parts.append('<div class="body">%s</div>' % _e(r["body"], missing))
-        parts += _translation_html(r.get("translation"), missing)
+        body = '<div class="body">%s</div>' % _e(r["body"], missing)
+        parts.append(_side_by_side(body, r["translation"], missing) if r.get("translation") else body)
     for word in r.get("link_notes") or []:
         parts.append('<div class="body"><i>%s</i></div>' % _e(word, missing))
     for v in r.get("sensitive") or []:  # only when Include sensitive fields was ticked (03 section 3.10)

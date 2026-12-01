@@ -1135,6 +1135,120 @@ def phone_translation_confirm(translation_id: UUID, body: ConfirmBody, db: Sessi
                                                                   note=body.note))
 
 
+class TranslationViewBody(BaseModel):
+    """Show English beside the conversations: for the case (no thread_key), or one conversation (null: follow the
+    case)."""
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    thread_key: str = Field(default="", max_length=2000)
+    shown: Optional[bool] = None
+
+
+@router.get("/translations/view")
+def phone_translation_view(case_id: UUID = Query(...), thread_key: str = Query("", max_length=2000),
+                           db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """Whether English is shown beside this conversation, and why (its own switch, or the case setting)."""
+    from services.phone import translation_view as TV
+    authorize_case(db, case_id, user, ("case", "view"))
+    return TV.view(db.connection(), case_id, thread_key)
+
+
+@router.put("/translations/view")
+def phone_translation_view_set(body: TranslationViewBody, db: Session = Depends(get_db),
+                               user: User = Depends(get_current_db_user)):
+    """Turn English on or off for the case or one conversation. Translating goes on in the background either way."""
+    from services.phone import translation_view as TV
+    from services.system_log_service import LogOrigin, LogType, system_log_service
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    if not body.thread_key and body.shown is None:
+        raise HTTPException(status_code=422, detail="Say whether English is shown for this case: on or off.")
+    conn = db.connection()
+    old = TV.view(conn, body.case_id, body.thread_key)
+    TV.set_view(conn, body.case_id, body.thread_key, body.shown, user.id)
+    system_log_service.log(log_type=LogType.CASE_OPERATION, origin=LogOrigin.BACKEND,
+                           action="Set English translations shown",
+                           details={"case_id": str(body.case_id), "thread_key": body.thread_key or None,
+                                    "changes": {"shown": {"from": old["shown"], "to": body.shown}}},
+                           user=user.email, success=True, db=db)
+    db.commit()
+    return TV.view(db.connection(), body.case_id, body.thread_key)
+
+
+class TranslationEditBody(BaseModel):
+    """A correction typed in place in the English panel: the reason is optional there (one is recorded for it)."""
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    text: str = Field(max_length=20000)
+    reason: str = Field(default="", max_length=2000)
+
+
+@router.post("/translations/{translation_id}/edit")
+def phone_translation_edit(translation_id: UUID, body: TranslationEditBody, db: Session = Depends(get_db),
+                           user: User = Depends(get_current_db_user)):
+    """Save one line edited in place in the English panel, with no dialog. The machine translation stays as made."""
+    from services.phone import translate
+    from services.phone import translation_view as TV
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    typed = body.reason.strip()
+    return _translation_review_call(db, lambda: translate.correct(
+        db, case_id=body.case_id, translation_id=translation_id, text=body.text, reason=typed or TV.EDIT_REASON,
+        user=user, reason_kind="typed" if typed else "standard"))
+
+
+class TranslationReplaceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    thread_key: str = Field(min_length=1, max_length=2000)
+    find: str = Field(min_length=1, max_length=200)
+    replacement: str = Field(default="", max_length=2000)
+    match_case: bool = False
+    reason: str = Field(default="", max_length=2000)
+    apply: bool = False
+
+
+@router.post("/threads/translations/replace")
+def phone_translation_replace(body: TranslationReplaceBody, db: Session = Depends(get_db),
+                              user: User = Depends(get_current_db_user)):
+    """Find and replace across one conversation's English: first every change, then (apply) each saved as a
+    correction, the machine translation kept."""
+    from services.phone import translation_view as TV
+    authorize_case(db, body.case_id, user, ("case", "edit" if body.apply else "view"))
+    try:
+        out = TV.replace(db, case_id=body.case_id, thread_key=body.thread_key, find=body.find,
+                         replacement=body.replacement, match_case=body.match_case, user=user, apply=body.apply,
+                         reason=body.reason)
+    except TV.ViewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    if body.apply:
+        db.commit()
+    return out
+
+
+class TranslationReviewedBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    translation_ids: list[UUID] = Field(default_factory=list, max_length=5000)
+    thread_key: str = Field(default="", max_length=2000)  # every translation shown in it, when no ids are given
+
+
+@router.post("/translations/reviewed")
+def phone_translations_reviewed(body: TranslationReviewedBody, db: Session = Depends(get_db),
+                                user: User = Depends(get_current_db_user)):
+    """Mark a stretch of translations reviewed: each checked against its original and it stands."""
+    from services.phone import translation_view as TV
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    if not body.translation_ids and not body.thread_key:
+        raise HTTPException(status_code=422, detail="Choose the messages whose English you checked.")
+
+    def run():
+        ids = body.translation_ids or [m["translation"]["id"] for m in TV.thread_translations(
+            db.connection(), body.case_id, body.thread_key) if m["translation"]]
+        return TV.confirm_many(db, case_id=body.case_id, translation_ids=ids, user=user)
+    return _translation_review_call(db, run)
+
+
 @router.get("/media/derive-batches")
 def phone_media_batch_status(case_id: UUID = Query(...), db: Session = Depends(get_db),
                              user: User = Depends(get_current_db_user)):

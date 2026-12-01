@@ -890,6 +890,47 @@ export async function correctTranslation(caseId: string, translationId: string, 
 export async function confirmTranslation(caseId: string, translationId: string, note = "") {
   return fetchAPI<{ id: string; decision_id: string }>(`/api/phones/translations/${encodeURIComponent(translationId)}/confirm`, { method: "POST", body: { case_id: caseId, note } })
 }
+/** Whether English shows beside a conversation (lx-transview): its own switch, else the case setting; off by default. */
+export interface TranslationView {
+  shown: boolean
+  basis: "conversation" | "case"
+  case: { shown: boolean; set_by: string | null; set_at: string | null }
+  set_by: string | null
+  set_at: string | null
+}
+export async function getTranslationView(caseId: string, threadKey = "") {
+  return fetchAPI<TranslationView>(`/api/phones/translations/view?case_id=${encodeURIComponent(caseId)}&thread_key=${encodeURIComponent(threadKey)}`)
+}
+/** `threadKey` empty sets the case; for a conversation `shown` null follows the case again. */
+export async function setTranslationView(caseId: string, threadKey: string, shown: boolean | null) {
+  return fetchAPI<TranslationView>("/api/phones/translations/view", { method: "PUT", body: { case_id: caseId, thread_key: threadKey, shown } })
+}
+/** One line corrected in place in the English panel; the machine translation stays as made. */
+export async function editTranslation(caseId: string, translationId: string, text: string) {
+  return fetchAPI<{ id: string; decision_id: string }>(`/api/phones/translations/${encodeURIComponent(translationId)}/edit`, { method: "POST", body: { case_id: caseId, text } })
+}
+export interface ReplacePreview {
+  find: string
+  replacement: string
+  messages: number
+  hits: number
+  left_out_out_of_date: number
+  items: { translation_id: string; event_uid: string; before: string; after: string; hits: number }[]
+  saved?: number
+}
+export async function replaceInThread(caseId: string, threadKey: string, find: string, replacement: string, matchCase: boolean, apply: boolean) {
+  return fetchAPI<ReplacePreview>("/api/phones/threads/translations/replace", { method: "POST", body: { case_id: caseId, thread_key: threadKey, find, replacement, match_case: matchCase, apply } })
+}
+export interface ReviewedCounts {
+  asked: number
+  marked: number
+  left_out: { not_in_case: number; not_current: number; out_of_date: number }
+}
+/** Mark translations reviewed: the given ones, or every one shown in a conversation. */
+export async function markTranslationsReviewed(caseId: string, target: { ids: string[] } | { threadKey: string }) {
+  const body = "ids" in target ? { case_id: caseId, translation_ids: target.ids } : { case_id: caseId, thread_key: target.threadKey }
+  return fetchAPI<ReviewedCounts>("/api/phones/translations/reviewed", { method: "POST", body })
+}
 /** The automatic pass for one case (lx-mediaauto): true counts from the server. */
 export interface AutomaticReading {
   case_id: string

@@ -20,6 +20,8 @@ import {
   markNotACopy,
   markReviewed,
   translateThread,
+  getTranslationView,
+  setTranslationView,
   undoReviewed,
   type ThreadSort,
   StaleSnapshotError,
@@ -27,7 +29,7 @@ import {
   streamIndex,
 } from "@/features/phones/api"
 import { liveCollectClient, undoCollect, type CollectLink, type CollectResult, type CollectTarget } from "@/features/phones/collect.api"
-import { MessageTranslation } from "@/features/phones/components/MessageTranslation"
+import { EnglishCell, EnglishPanelHeader } from "@/features/phones/components/EnglishPanel"
 import { LeadMark } from "@/features/leads/LeadMark"
 import { AcrossBadges, AcrossBadgesSource } from "@/features/phones/AcrossBadges"
 import { useAcrossBadges } from "@/features/phones/across-badges"
@@ -167,8 +169,6 @@ export function ConversationsPage() {
   const [railOpen, setRailOpen] = useState(false)
   const railed = !wide && !railOpen
   const { density, setDensity, saveFailed } = useStreamDensity()
-  // Translations stay off the messages unless a person asks for them (notes of 1 Dec: inline English was noise).
-  const [showEnglish, setShowEnglish] = useState(false)
   // lx-chatreader A/B: one conversation reads as a chat; the filters and the less used actions fold to one line once
   // a conversation or a person is chosen, and open again on a click.
   const [layout, setLayout] = useChatLayout()
@@ -234,6 +234,15 @@ export function ConversationsPage() {
   useEffect(() => { readRow.current = null }, [view.thread])
   const onFocusRead = useCallback((row: StreamRow | null) => { setFocused(row); if (row) onReadRow(row) }, [onReadRow])
   const onSelectionChange = useCallback((rows: StreamRow[], all: boolean) => setSelection({ rows, all }), [])
+  // English beside the messages is a choice (lx-transview): the conversation's own switch, else the case setting, off
+  // unless a person turns it on. Translating goes on in the background either way.
+  const englishThread = view.thread ?? ""
+  const englishQ = useQuery({ queryKey: ["translation-view", caseId, englishThread], queryFn: () => getTranslationView(caseId, englishThread), enabled: !!caseId })
+  const showEnglish = englishQ.data?.shown ?? false
+  const setEnglish = useMutation({
+    mutationFn: ({ thread, shown }: { thread: string; shown: boolean | null }) => setTranslationView(caseId, thread, shown),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["translation-view", caseId] }),
+  })
   const [exporting, setExporting] = useState(false)
   const [splitting, setSplitting] = useState(false)
   const [jump, setJump] = useState<{ day: string | null; seq: number; offset?: number } | null>(null)
@@ -591,9 +600,10 @@ export function ConversationsPage() {
                 </Button>
               )}
               <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
+                <input type="checkbox" checked={showEnglish} disabled={setEnglish.isPending || englishQ.isLoading} onChange={(e) => setEnglish.mutate({ thread: englishThread, shown: e.target.checked })} />
                 Show English translations
               </label>
+              {setEnglish.isError && <span role="alert" className="text-xs">{failureText(setEnglish.error, setEnglish.error instanceof Error && setEnglish.error.message ? setEnglish.error.message : "The choice could not be saved.")}</span>}
               {view.thread && (
                 <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
                   Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
@@ -989,7 +999,16 @@ export function ConversationsPage() {
               onGoToOriginal={(target, row) => void goToOriginal(target, row)}
               layout={layout}
               showSource={!view.thread}
-              translationSlot={showEnglish ? (row) => <MessageTranslation caseId={caseId} row={row} /> : undefined}
+              rowAside={showEnglish ? (row) => <EnglishCell caseId={caseId} row={row} /> : undefined}
+              asideHeader={
+                <EnglishPanelHeader
+                  caseId={caseId}
+                  threadKey={view.thread ?? null}
+                  caseShown={englishQ.data?.case.shown ?? false}
+                  onCaseShown={(on) => setEnglish.mutate({ thread: "", shown: on })}
+                  selection={selection}
+                />
+              }
               rowExtra={(row) => (
                 <>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
