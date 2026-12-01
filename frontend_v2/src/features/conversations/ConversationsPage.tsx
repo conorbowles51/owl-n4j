@@ -164,6 +164,8 @@ export function ConversationsPage() {
   const [railOpen, setRailOpen] = useState(false)
   const railed = !wide && !railOpen
   const { density, setDensity, saveFailed } = useStreamDensity()
+  // Translations stay off the messages unless a person asks for them (notes of 1 Dec: inline English was noise).
+  const [showEnglish, setShowEnglish] = useState(false)
 
   // D-38: the first thread opens on arrival, so j, r, m and c act at once (07 J-8b, J-12, J-13). A saved selection
   // opens whole: its frozen total and the list's total agree until a thread is picked.
@@ -757,6 +759,10 @@ export function ConversationsPage() {
                 Show every copy
               </label>
               <label className="inline-flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
+                Show English translations
+              </label>
+              <label className="inline-flex items-center gap-1 text-xs">
                 Density
                 <select className="rounded border bg-card px-1 py-0.5" value={density} onChange={(e) => setDensity(e.target.value as "comfortable" | "compact")}>
                   <option value="comfortable">Comfortable</option>
@@ -922,7 +928,7 @@ export function ConversationsPage() {
               onGoToOriginal={(target, row) => void goToOriginal(target, row)}
               rowExtra={(row) => (
                 <>
-                <MessageTranslation caseId={caseId} row={row} />
+                {showEnglish && <MessageTranslation caseId={caseId} row={row} />}
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <LeadMark recordUid={row.record_uid} />
                   {usedIn[row.record_uid] && <span className="text-muted-foreground">{usedIn[row.record_uid]}</span>}

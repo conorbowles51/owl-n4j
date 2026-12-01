@@ -386,6 +386,20 @@ describe("Conversations", () => {
     )
   })
 
+  it("shows no English under the messages until a person asks for it (notes of 1 Dec: inline translations were noise)", async () => {
+    page()
+    await waitFor(() => expect(seen.search).toContain("thread=t1"))
+    await screen.findByTestId("stream")
+    const row = { event_uid: "m1", record_uid: "r1", kind: "message", body: "Hola", copies: { count: 1, record_uids: [] },
+      translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation" } }
+    const extra = () => render(<QueryClientProvider client={new QueryClient()}>{(listProps.last as unknown as { rowExtra: (r: unknown) => React.ReactNode }).rowExtra(row)}</QueryClientProvider>)
+    const first = extra()
+    expect(first.queryByTestId("message-translation")).toBeNull()
+    first.unmount()
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show English translations" }))
+    await waitFor(() => expect(extra().getByTestId("message-translation")).toHaveTextContent("Hello"))
+  })
+
   it("quick-find narrows the threads and says how many are shown", async () => {
     page()
     await threadOptions()
