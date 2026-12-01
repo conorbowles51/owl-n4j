@@ -23,6 +23,7 @@ import sys
 from lxml import etree
 
 from app.phone.counts import CountSink, local_name
+from app.phone.forbidden_refs import ForbiddenRefs
 
 CHUNK = 1 << 20
 
@@ -115,6 +116,7 @@ def count_stream(fh) -> dict:
     md5 = hashlib.md5()
     nbytes = 0
     parser = _parser()
+    refs = ForbiddenRefs()
 
     def drain():
         for ev, el in parser.read_events():
@@ -136,8 +138,9 @@ def count_stream(fh) -> dict:
             sha.update(b)
             md5.update(b)
             nbytes += len(b)
-            parser.feed(b)
+            parser.feed(refs.feed(b))
             drain()
+        parser.feed(refs.close())
         parser.close()
         drain()
     except etree.XMLSyntaxError as e:
@@ -157,7 +160,8 @@ def count_stream(fh) -> dict:
             nbytes += len(b)
     document = {"sha256": sha.hexdigest(), "md5": md5.hexdigest(), "bytes": nbytes,
                 "parser": "lxml " + ".".join(map(str, etree.LXML_VERSION)),
-                "parse_state": "complete" if error is None else "truncated", "error": error}
+                "parse_state": "complete" if error is None else "truncated", "error": error,
+                "forbidden_refs": refs.summary()}
     return sink.result(document)
 
 

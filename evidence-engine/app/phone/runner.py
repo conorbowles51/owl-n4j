@@ -399,6 +399,12 @@ def _run_root(conn, rep, source, members, case_id, container_id, root, job_id, c
             merge_flags(conn, extraction_id, {"incomplete_source": {
                 "document": d["path"].rsplit("/", 1)[-1], "line": res["truncation"]["line"],
                 "column": res["truncation"]["column"], "open_path": res["truncation"]["open_path"]}})
+        if res.get("forbidden_refs"):
+            # the report writes characters XML forbids; each is kept exactly as written (forbidden_refs.py)
+            with conn.transaction():  # one entry per document; a second document adds to the first
+                _exec(conn, "UPDATE phone_extractions SET flags = jsonb_set(flags, '{characters_kept_as_written}', "
+                            "COALESCE(flags->'characters_kept_as_written', '{}'::jsonb) || %s::jsonb) WHERE id = %s",
+                      (json.dumps({d["path"].rsplit("/", 1)[-1]: res["forbidden_refs"]}), extraction_id))
         ctx.setdefault("peak_rss", 0)
         ctx["peak_rss"] = max(ctx["peak_rss"], res["peak_rss"])
         done += d["size"]

@@ -12,6 +12,7 @@ import sys
 from xml.parsers import expat
 
 from app.phone.counts import CountSink
+from app.phone.forbidden_refs import ForbiddenRefs
 
 CHUNK = 1 << 20
 SEP = "\x1f"  # namespace separator: names arrive as "uri<SEP>local"
@@ -83,6 +84,7 @@ def count_stream(fh) -> dict:
     sha = hashlib.sha256()
     md5 = hashlib.md5()
     nbytes = 0
+    refs = ForbiddenRefs()
     error = None
     try:
         while True:
@@ -92,8 +94,8 @@ def count_stream(fh) -> dict:
             sha.update(b)
             md5.update(b)
             nbytes += len(b)
-            p.Parse(b, False)
-        p.Parse(b"", True)
+            p.Parse(refs.feed(b), False)
+        p.Parse(refs.close(), True)
     except expat.ExpatError as e:
         error = {"line": e.lineno, "column": e.offset, "message": expat.ErrorString(e.code),
                  "open_path": sink.open_path()}
@@ -106,7 +108,8 @@ def count_stream(fh) -> dict:
             nbytes += len(b)
     document = {"sha256": sha.hexdigest(), "md5": md5.hexdigest(), "bytes": nbytes,
                 "parser": "expat " + ".".join(map(str, expat.version_info)),
-                "parse_state": "complete" if error is None else "truncated", "error": error}
+                "parse_state": "complete" if error is None else "truncated", "error": error,
+                "forbidden_refs": refs.summary()}
     return sink.result(document)
 
 

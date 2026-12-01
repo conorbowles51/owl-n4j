@@ -28,6 +28,8 @@ import json
 import resource
 import xml.etree.ElementTree as ET
 
+from app.phone.forbidden_refs import ForbiddenRefs
+
 PA_NS = "http://pa.cellebrite.com/report/2.0"
 CHUNK = 1 << 20
 XML_WS = " \t\r\n"
@@ -268,6 +270,7 @@ class Capture:
     # -- the pass ------------------------------------------------------------------------------------
     def run(self, stream) -> dict:
         parser = ET.XMLPullParser(events=("start", "end"))
+        refs = ForbiddenRefs()
         error = None
         try:
             while True:
@@ -275,10 +278,11 @@ class Capture:
                 if not b:
                     break
                 self.bytes_read += len(b)
-                parser.feed(b)
+                parser.feed(refs.feed(b))
                 self._drain(parser)
                 if self.on_progress is not None:
                     self.on_progress(self)
+            parser.feed(refs.close())
             parser.close()
             self._drain(parser)
         except ET.ParseError as e:
@@ -299,7 +303,7 @@ class Capture:
         return {"parse_state": "complete" if error is None else "truncated", "truncation": error,
                 "skeleton": skeleton, "root_element": split_name(self.root.tag)[1] if self.root is not None else None,
                 "counts": dict(self.ordinal), "emitted": dict(self.emitted), "bytes_read": self.bytes_read,
-                "peak_rss": max(self.peak_rss, rss_bytes())}
+                "peak_rss": max(self.peak_rss, rss_bytes()), "forbidden_refs": refs.summary()}
 
     def _drain(self, parser):
         for ev, el in parser.read_events():
