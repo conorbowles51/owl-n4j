@@ -19,7 +19,7 @@ from services.neo4j.graph_response_cache import cached_json, keys_digest, warm a
 from services.neo4j.timeline_service import TimelineTooLarge
 from services.significant_service import get_significant_entity_keys
 from services.photo_data import photo_events
-from services.timeline_entries import TimelineAddition, preview_addition, save_addition, list_entries
+from services.timeline_entries import TimelineAddition, preview_addition, save_addition, list_entries, remove_entry
 from services.timeline_view_service import (
     TimelineViewNotFound,
     batch_update_view_events,
@@ -400,6 +400,20 @@ def add_timeline_entries(request: TimelineAddition, case_id: UUID = Query(...),
     try:
         check_case_access(db=db, case_id=case_id, user=current_user, required_permission=("case", "edit"))
         return save_addition(db, case_id=case_id, request=request, actor=current_user.email)
+    except Exception as exc:
+        _handle_error(exc)
+
+
+@router.delete("/entries")
+@records('timeline_event_remove', 'change', subject_type='timeline_event', subject=lambda c: (c['result'] or {}).get('source_id') or '', field='phone_record')
+def remove_timeline_entry(case_id: UUID = Query(...), event_key: str = Query(..., max_length=200),
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_db_user)):
+    """Take a phone record a person added off the case Timeline, in one step."""
+    try:
+        check_case_access(db=db, case_id=case_id, user=current_user, required_permission=("case", "edit"))
+        return remove_entry(db, case_id=case_id, event_key=event_key)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         _handle_error(exc)
 

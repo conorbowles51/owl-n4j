@@ -170,6 +170,7 @@ existed on the 6 financial cases (recorded as historic by the backfill; automate
 | `attention_dismiss` | PUT /api/workspace/{case}/attention/{key} | set aside (not a lesson) | no | attention item → dismissed or snoozed for that person | – |
 | `attention_clear` | DELETE /api/workspace/{case}/attention/{key} | change (not a lesson) | no | dismissal → cleared | – |
 | `timeline_event_add` | POST /api/timeline/entries | confirm | no | generated event → added to the timeline | – |
+| `timeline_event_remove` | DELETE /api/timeline/entries | change (not a lesson) | no | phone record a person added → taken off the timeline | – |
 
 The 6 financial cases hold 1,134 historic records by people. Kinds marked "–" leave no stored decision with its person
 that the backfill can read (for example category rules, graph property edits, insight decisions, the timeline and

@@ -7,10 +7,13 @@ import { liveCollectClient } from "../collect.api"
 import { useCollectTargets } from "../collect-targets"
 import type { RecordDetail } from "../schemas"
 import { AddToMenu } from "../ui/AddToMenu"
+import { dayHref } from "../chronology/day-link"
+import { addedWords, addToCaseTimeline, chronoError, removeFromCaseTimeline } from "../chronology/chrono-api"
 
 /**
  * The record panel's actions and its Used in this case block (03 section 3.6 items 7 and 8): Show on Timeline (when
- * the record has a timeline entry), Show on Map (only when positioned), Add to… through the one collect menu, and
+ * the record has a time: it opens this phone's day at the record, lx-phonechrono), Add to case timeline (or, once
+ * added, Remove from case timeline), Show on Map (only when positioned), Add to… through the one collect menu, and
  * Correct this value (typed reason; the original is kept and shown beside the corrected value, and only the corrected
  * value is used). Used in this case is the reverse lookup of the record's collections, the same one the row badges
  * read, so the two always agree (CO-7).
@@ -27,10 +30,11 @@ export function RecordActions({ detail, caseId }: { detail: RecordDetail; caseId
     <>
       <div className="flex flex-wrap gap-2" aria-label="More actions">
         {detail.on_timeline && (
-          <Button size="sm" variant="outline" onClick={() => navigate(`/cases/${encodeURIComponent(caseId)}/timeline?phone_record=${encodeURIComponent(uid)}`)}>
+          <Button size="sm" variant="outline" onClick={() => navigate(dayHref(caseId, detail.extraction.id, { record: uid }))}>
             Show on Timeline
           </Button>
         )}
+        {detail.on_timeline && <CaseTimelineButton caseId={caseId} recordUid={uid} eventKey={detail.on_case_timeline ?? null} />}
         {detail.position ? (
           <Button size="sm" variant="outline" onClick={() => navigate(`/cases/${encodeURIComponent(caseId)}/map?phone_point=${detail.position!.lon},${detail.position!.lat}`)}>
             Show on Map
@@ -60,6 +64,35 @@ export function RecordActions({ detail, caseId }: { detail: RecordDetail; caseId
       {t.note && <p className="text-xs text-muted-foreground">{t.note}</p>}
       {correcting && <CorrectValue caseId={caseId} detail={detail} onDone={() => setCorrecting(false)} />}
       <UsedInThisCase caseId={caseId} recordUid={uid} />
+    </>
+  )
+}
+
+/** Add to case timeline, a named choice apart from Show on Timeline; once added, Remove from case timeline. */
+function CaseTimelineButton({ caseId, recordUid, eventKey }: { caseId: string; recordUid: string; eventKey: string | null }) {
+  const qc = useQueryClient()
+  const [words, setWords] = useState<string | null>(null)
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["phone-record", caseId, recordUid] })
+    void qc.invalidateQueries({ queryKey: ["phone-chrono-day", caseId] })
+    void qc.invalidateQueries({ queryKey: ["timeline", caseId] })
+  }
+  const add = useMutation({ mutationFn: () => addToCaseTimeline(caseId, [recordUid]), onSuccess: (r) => { setWords(addedWords(r)); done() } })
+  const remove = useMutation({ mutationFn: () => removeFromCaseTimeline(caseId, eventKey!), onSuccess: () => { setWords("Taken off the case timeline."); done() } })
+  const err = add.error ?? remove.error
+  return (
+    <>
+      {eventKey ? (
+        <Button size="sm" variant="outline" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          Remove from case timeline
+        </Button>
+      ) : (
+        <Button size="sm" variant="outline" disabled={add.isPending} onClick={() => add.mutate()}>
+          Add to case timeline
+        </Button>
+      )}
+      {words && !err && <span role="status" className="self-center text-xs">{words}</span>}
+      {err && <span role="alert" className="self-center text-xs">{chronoError(err, "The case timeline could not be changed. Try again.")}</span>}
     </>
   )
 }

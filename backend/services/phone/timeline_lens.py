@@ -212,8 +212,9 @@ def _lane_key_other(f, other):
             "ANY(t.identity_keys) ORDER BY n LIMIT 1), 'others')")
 
 
-def _union(conn, f, zone, extra_comm=(), extra_other=(), cols=("uid", "src", "instant", "lane")):
-    """SQL of the matching entries of both sources with a common shape, and its parameters."""
+def _union(conn, f, zone, extra_comm=(), extra_other=(), cols=("uid", "src", "instant", "lane"), other_lane=None):
+    """SQL of the matching entries of both sources with a common shape, and its parameters. ``other_lane``: an SQL
+    expression on ``t`` to use as the lane of the non-communication entries instead of the filter's own."""
     sf, other = _parts(conn, f)
     sels, params = [], {}
     if sf is not None:
@@ -229,7 +230,7 @@ def _union(conn, f, zone, extra_comm=(), extra_other=(), cols=("uid", "src", "in
                     % (inner.replace("SELECT ev.*,", "SELECT ev.*, %s AS lane," % lane, 1), streams._shown(sf)))
         params.update(q.params)
     if other is not None:
-        lane = _lane_key_other(f, other)
+        lane = other_lane or _lane_key_other(f, other)
         w = other.where + "".join(" AND " + x for x in extra_other)
         sels.append("SELECT t.entry_uid AS uid, 'other' AS src, t.instant, %s AS lane FROM pv_timeline_entry t WHERE %s"
                     % (lane, w))

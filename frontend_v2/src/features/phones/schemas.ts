@@ -354,6 +354,8 @@ export const RecordDetailSchema = lazySchema(() => z.object({
   // 03 section 3.6 item 7: Show on Map only when positioned; Show on Timeline only when it has an entry
   position: z.object({ point_uid: z.string(), lat: z.number(), lon: z.number() }).nullable().optional(),
   on_timeline: z.boolean().optional(),
+  /** The case Timeline event key once a person has added this record to the case timeline (lx-phonechrono). */
+  on_case_timeline: z.string().nullable().optional(),
   message_dated: z.boolean().optional(),
   // the values Correct this value accepts (02 section 10.4), each with the machine text kept
   correctable: z

@@ -195,6 +195,71 @@ def phones_moment(case_id: UUID = Query(...), from_at: str = Query(..., alias="f
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+def _chrono_args(phones: str, kinds: Optional[str]):
+    from services.phone import chronology as CH
+    ph = [x for x in phones.split(",") if x]
+    if not ph:
+        raise HTTPException(status_code=422, detail="Choose a phone.")
+    try:
+        ph = [str(UUID(x)) for x in ph]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="A phone in the address is not a phone of this case.")
+    ks = [x for x in (kinds or "").split(",") if x] or list(CH.DEFAULT_KINDS)
+    return ph, ks
+
+
+def _chrono_phones_in_case(db, case_id, phones):
+    from sqlalchemy import text as _t
+    found = {str(r[0]) for r in db.execute(_t("SELECT extraction_id FROM pv_extraction WHERE case_id = :c AND "
+                                              "extraction_id = ANY(CAST(:p AS uuid[]))"), {"c": str(case_id), "p": phones})}
+    if set(phones) - found:
+        raise HTTPException(status_code=404, detail="A phone in the address is not a phone of this case.")
+
+
+@router.get("/chronology/days")
+def phones_chronology_days(case_id: UUID = Query(...), phones: str = Query(..., max_length=4000),
+                           kinds: Optional[str] = Query(None, max_length=400),
+                           db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """A phone's chronology (or several phones'): every day with records of the chosen kinds, in the case time zone,
+    with each kind's count."""
+    from services.phone import chronology as CH
+    authorize_case(db, case_id, user, ("case", "view"))
+    ph, ks = _chrono_args(phones, kinds)
+    _chrono_phones_in_case(db, case_id, ph)
+    try:
+        return CH.days(db.connection(), case_id, ph, ks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/chronology/day")
+def phones_chronology_day(case_id: UUID = Query(...), phones: str = Query(..., max_length=4000),
+                          day: Optional[str] = Query(None, max_length=10), kinds: Optional[str] = Query(None, max_length=400),
+                          db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """Every record of one day (no day: the records with no time) of the chosen kinds, in time order, with who, what
+    and where, whether each is on the case Timeline, and the day's places."""
+    from services.phone import chronology as CH
+    authorize_case(db, case_id, user, ("case", "view"))
+    ph, ks = _chrono_args(phones, kinds)
+    _chrono_phones_in_case(db, case_id, ph)
+    try:
+        return CH.day(db.connection(), case_id, ph, day, ks)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.get("/chronology/locate")
+def phones_chronology_locate(case_id: UUID = Query(...), record_uid: UUID = Query(...),
+                             db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """The phone and day of a record, for Show on Timeline."""
+    from services.phone import chronology as CH
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        return CH.locate(db.connection(), case_id, str(record_uid))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 class ReplacedLinksBody(BaseModel):
     case_id: UUID
     record_uids: list[str] = Field(default_factory=list)

@@ -57,25 +57,42 @@ def phone_source_uuid(record_id: str) -> UUID:
 
 
 def _phone_event(db, case_id, record_id, key):
-    """A phone record as a Timeline event: its instant and zone, and the date and time as recorded in that zone.
-    A record without an instant is undated. The record is checked against the case by the phone build's resolver."""
+    """A phone record as a Timeline event: its instant, and the date and time in the case time zone. A record without
+    an instant is undated. The record is checked against the case by the phone build's resolver; its time, phone and
+    words come from the phone views (``chronology.record_facts``) when the resolver does not give them."""
     from postgres import link_types
 
     target = link_types.resolve_phone_target(db, case_id, "phone_record", record_id)
     facts = dict(target.metadata or {})
+    if not str(facts.get("instant") or "").strip() and facts.get("extraction_id"):
+        # The phone build's resolver names the record's first time "first_instant" and gives no zone or words; the
+        # record's own time (a message's time when it is one) and the case zone come from the phone views.
+        from services.phone.chronology import record_facts
+        read = record_facts(db.connection(), case_id, record_id)
+        facts.update({k: v for k, v in read.items() if v is not None})
     instant = str(facts.get("instant") or "").strip()
     if not instant:
         return None, target
     moment = datetime.fromisoformat(instant.replace("Z", "+00:00"))
     if moment.tzinfo is None:
         raise ValueError(f"The phone record {record_id} has a time without its offset; it cannot be placed on the Timeline")
-    zone = str(facts.get("zone") or "").strip() or moment.strftime("%z")
+    zone = str(facts.get("zone") or "").strip()
+    try:
+        from zoneinfo import ZoneInfo
+        shown = moment.astimezone(ZoneInfo(zone)) if zone else moment
+    except Exception:  # noqa: BLE001 - a zone text that is not a zone name: the record's own offset is kept
+        shown = moment
+    zone = zone or moment.strftime("%z")
     label = target.label or facts.get("type") or "Phone record"
-    return dict(key=key, name=label, type=str(facts.get("type") or "Phone record"),
-        date=moment.date().isoformat(), time=moment.strftime("%H:%M"), instant=moment.isoformat(), zone=zone,
-        amount=None, summary=facts.get("summary"), notes=None, connections=[], source_references=[label],
-        source=dict(kind="phone_record", id=record_id, date_basis=f"Recorded time on the phone ({zone})", label=label,
-                    state="current", mapping_versions=dict(target.mapping_versions))), target
+    phone = facts.get("phone_label")
+    source = dict(kind="phone_record", id=record_id, date_basis=f"Recorded time on the phone ({zone})", label=label,
+                  state="current", mapping_versions=dict(target.mapping_versions))
+    if facts.get("extraction_id"):
+        source.update(extraction_id=str(facts["extraction_id"]), phone_label=phone)
+    return dict(key=key, name=label, type=str(facts.get("type") or facts.get("model_type") or "Phone record"),
+        date=shown.date().isoformat(), time=shown.strftime("%H:%M"), instant=moment.isoformat(), zone=zone,
+        amount=None, summary=facts.get("summary"), notes=None, connections=[],
+        source_references=[f"{label} · {phone}" if phone else label], source=source), target
 
 
 def _key(case_id, kind, source_id):
@@ -294,6 +311,31 @@ def save_addition(db: Session, *, case_id: UUID, request: TimelineAddition, acto
     except Exception:
         db.rollback()
         raise
+
+
+def remove_entry(db: Session, *, case_id: UUID, event_key: str) -> dict:
+    """Take a phone record a person added off the case Timeline. Only phone records are removed here: the other kinds
+    have their own ways off (a finding's date, a payment's exclusion), so their entries are refused. The phone record
+    itself is not touched; adding it again gives the same event key."""
+    if not event_key.startswith(PREFIX):
+        raise ValueError("This event was not added to the Timeline by a person, so there is nothing to remove.")
+    try:
+        entry_id = UUID(event_key[len(PREFIX):])
+    except ValueError:
+        raise ValueError("This event was not added to the Timeline by a person, so there is nothing to remove.")
+    entry = db.get(TimelineEntry, entry_id)
+    if entry is None or entry.case_id != case_id:
+        raise LookupError("This event is no longer on the case Timeline. Refresh the page.")
+    if entry.source_kind != "phone_record":
+        raise ValueError("Only phone records can be taken off the Timeline here.")
+    record_id = (entry.event_snapshot.get("source") or {}).get("id")
+    try:
+        db.delete(entry)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return dict(case_id=str(case_id), removed=1, event_key=event_key, source_id=str(entry.source_id), record_id=record_id)
 
 
 def resolve_entry(db, entry):

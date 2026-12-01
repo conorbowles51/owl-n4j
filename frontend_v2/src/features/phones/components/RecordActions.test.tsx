@@ -53,17 +53,41 @@ function show(detail: RecordDetail) {
 }
 
 describe("Record panel actions (03 section 3.6)", () => {
-  it("Show on Timeline opens the lens on the record; Show on Map appears only when the record is positioned", () => {
+  it("Show on Timeline opens this phone's day at the record, not the case timeline; Show on Map appears only when positioned", () => {
     api.getRecordUses.mockResolvedValue({ target_id: "r-1", summary: null, counts: {}, uses: [] })
     const { unmount } = show(base)
     expect(screen.queryByRole("button", { name: "Show on Map" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Show on Timeline" }))
-    expect(screen.getByTestId("where")).toHaveTextContent("/cases/case-1/timeline?phone_record=r-1")
+    expect(screen.getByTestId("where")).toHaveTextContent("/cases/case-1/phones/e1/day?record=r-1")
     unmount()
     show({ ...base, on_timeline: false, position: { point_uid: "p", lat: 38.9, lon: -77.03 } } as RecordDetail)
     expect(screen.queryByRole("button", { name: "Show on Timeline" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Show on Map" }))
     expect(screen.getByTestId("where")).toHaveTextContent("/cases/case-1/map?phone_point=-77.03,38.9")
+  })
+
+  it("Add to case timeline is a separate choice; once added the record offers Remove from case timeline", async () => {
+    api.getRecordUses.mockResolvedValue({ target_id: "r-1", summary: null, counts: {}, uses: [] })
+    const calls: { url: string; method: string; body?: string }[] = []
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input)
+      calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined })
+      const body = url.includes("/entries/preview") ? { revision: "rv", ready: 1, already_added: 0, undated: 0 }
+        : url.includes("/api/timeline/entries") ? (init?.method === "DELETE" ? { removed: 1 } : { added: 1, already_added: 0, undated: 0, event_keys: ["timeline-entry:k"] })
+        : {}
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
+    })
+    const { unmount } = show(base)
+    fireEvent.click(screen.getByRole("button", { name: "Add to case timeline" }))
+    expect(await screen.findByText("1 added to the case timeline.")).toBeInTheDocument()
+    const save = calls.find((c) => c.method === "POST" && /\/api\/timeline\/entries\?/.test(c.url))!
+    expect(JSON.parse(save.body!)).toEqual({ source_kind: "phone_record", source_ids: ["r-1"], expected_revision: "rv" })
+    unmount()
+    show({ ...base, on_case_timeline: "timeline-entry:k" } as RecordDetail)
+    expect(screen.queryByRole("button", { name: "Add to case timeline" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Remove from case timeline" }))
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url.includes("event_key=timeline-entry%3Ak"))).toBe(true))
+    fetchMock.mockRestore()
   })
 
   it("Used in this case reads the reverse lookup, and says so when the record is in nothing (CO-7)", async () => {

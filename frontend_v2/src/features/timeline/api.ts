@@ -22,11 +22,14 @@ export interface TimelineEvent {
   summary: string | null
   notes: string | null
   source?: {
-    kind: "transaction" | "workspace_entry" | "money_trail" | "evidence_file"
+    kind: "transaction" | "workspace_entry" | "money_trail" | "evidence_file" | "phone_record"
     id: string
     date_basis: string
     label: string
     state: "current" | "snapshot"
+    /** A phone record's phone (lx-phonechrono). */
+    extraction_id?: string
+    phone_label?: string | null
   }
   source_references?: string[]
   /** The files the document model read this event from; set on the model's events, never on a ledger row. */

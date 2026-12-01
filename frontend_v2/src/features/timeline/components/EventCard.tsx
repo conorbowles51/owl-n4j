@@ -8,6 +8,7 @@ import { getEventTypeColor, hasAmount, modelReadingFile } from "../api"
 import type { EventFile, TimelineEvent } from "../api"
 import { displayEventTime, getEventTimeValue } from "../lib/timeline-utils"
 import { CheckTag, DirectionMark, MONEY } from "@/lib/data-colour"
+import { PhoneEventSource } from "@/features/phones/chronology/PhoneEventSource"
 
 interface EventCardProps {
   event: TimelineEvent
@@ -221,7 +222,14 @@ export const EventCard = memo(function EventCard({
               ))}
             </div>
           )}
-          {event.source && (
+          {event.source?.kind === "phone_record" && (
+            <p className="mt-1 text-xs text-muted-foreground" data-phone-source="">
+              {event.source.date_basis}
+              {event.source.state === "snapshot" ? " · Saved copy; the record changed or was removed" : ""}
+              <PhoneEventSource eventKey={event.key} recordUid={event.source.id} extractionId={event.source.extraction_id} phoneLabel={event.source.phone_label} date={event.date} />
+            </p>
+          )}
+          {event.source && event.source.kind !== "phone_record" && (
             <p className="mt-1 text-xs text-muted-foreground">
               {event.source.date_basis} ·{" "}
               {event.source.state === "snapshot"

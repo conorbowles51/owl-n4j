@@ -10,7 +10,7 @@ export function ScopeCrossings({ caseId, scope, here }: { caseId: string; scope:
   const base = `/cases/${encodeURIComponent(caseId)}`
   const links: { to: Screen; words: string; href: string }[] = [
     { to: "conversations", words: "Conversations", href: scopeHref(`${base}/conversations`, scope) },
-    { to: "timeline", words: "Show on Timeline", href: scopeHref(`${base}/timeline`, scope) },
+    { to: "timeline", words: "Case timeline", href: scopeHref(`${base}/timeline`, scope) },
     { to: "map", words: "Show on Map", href: scopeHref(`${base}/map`, scope) },
     { to: "graph", words: "Open in Graph", href: scopeHref(`${base}/graph`, scope, { scope: "phones" }) },
   ]

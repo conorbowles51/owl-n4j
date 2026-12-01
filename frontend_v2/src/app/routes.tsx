@@ -75,6 +75,7 @@ const MediaPage = lazy(() => import("@/features/phones/media/MediaPage"))
 const MediaSpreadPage = lazy(() => import("@/features/phones/media/MediaSpreadPage"))
 const PhoneAskPage = lazy(() => import("@/features/phones/ask/AskPage"))
 const PersonAcrossPage = lazy(() => import("@/features/phones/person/PersonAcrossPage").then((m) => ({ default: m.PersonAcrossPage })))
+const PhoneDayPage = lazy(() => import("@/features/phones/chronology/PhoneDayPage"))
 const MomentPage = lazy(() => import("@/features/phones/moment/MomentPage").then((m) => ({ default: m.MomentPage })))
 const PhonesIndexPage = lazy(() => import("@/features/conversations/PhoneRoutes").then((m) => ({ default: m.PhonesIndexPage })))
 const PhoneRecordsRoute = lazy(() => import("@/features/conversations/PhoneRoutes").then((m) => ({ default: m.PhoneRecordsRoute })))
@@ -246,6 +247,7 @@ export function AppRoutes() {
             <Route path="phones/person" element={<LazyPage><PersonAcrossPage /></LazyPage>} />
             <Route path="phones/moment" element={<LazyPage><MomentPage /></LazyPage>} />
             <Route path="phones/:extraction" element={<LazyPage><PhoneSummaryPage /></LazyPage>} />
+            <Route path="phones/:extraction/day" element={<LazyPage><PhoneDayPage /></LazyPage>} />
             <Route path="phones/:extraction/records/conversations" element={<LazyPage><ConversationsPage /></LazyPage>} />
             <Route path="phones/:extraction/records/media" element={<LazyPage><MediaPage /></LazyPage>} />
             <Route path="phones/:extraction/records/media/spread" element={<LazyPage><MediaSpreadPage /></LazyPage>} />

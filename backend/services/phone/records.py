@@ -186,6 +186,7 @@ def record_detail(conn, case_id, record_uid, zone="UTC") -> dict:
         # Correct this value over exactly the values the correction route accepts (02 section 10.4)
         "position": _position(conn, case_id, record_uid),
         "on_timeline": _on_timeline(conn, case_id, record_uid),
+        "on_case_timeline": _on_case_timeline(conn, case_id, record_uid),
         "message_dated": _message_dated(conn, case_id, record_uid),
         "correctable": correctable_values(conn, record_uid),
         "readings": _open_readings(conn, case_id, ext, loc.model_type, label),
@@ -220,6 +221,15 @@ def _on_timeline(conn, case_id, record_uid) -> bool:
         "SELECT EXISTS (SELECT 1 FROM pv_comm_event WHERE case_id = :c AND record_uid = CAST(:u AS uuid)) OR EXISTS "
         "(SELECT 1 FROM pv_timeline_entry WHERE case_id = :c AND record_uid = CAST(:u AS uuid))"),
         {"c": case_id, "u": str(record_uid)}).scalar() is True
+
+
+def _on_case_timeline(conn, case_id, record_uid):
+    """The case Timeline event key when a person has added this record to the case Timeline, else None."""
+    from services.timeline_entries import PREFIX, phone_source_uuid
+    row = conn.execute(text(
+        "SELECT id FROM timeline_entries WHERE case_id = :c AND source_kind = 'phone_record' AND source_id = CAST(:s AS uuid)"),
+        {"c": str(case_id), "s": str(phone_source_uuid(str(record_uid)))}).first()
+    return PREFIX + str(row.id) if row else None
 
 
 def _message_dated(conn, case_id, record_uid) -> bool:

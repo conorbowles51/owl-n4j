@@ -40,7 +40,7 @@ describe("Map phone layer (03 13.3, G-2)", () => {
     expect(screen.getByText(/never sent to a lookup service/)).toBeInTheDocument()
   })
 
-  it("offers Show on Timeline for a dated point only", () => {
+  it("offers Show on Timeline for a dated point only, opening that phone's day at the record", () => {
     const undated = { ...point("b", 25), instant: null, time: null }
     render(
       <MemoryRouter>
@@ -49,7 +49,7 @@ describe("Map phone layer (03 13.3, G-2)", () => {
     )
     const links = screen.getAllByRole("link", { name: "Show on Timeline" })
     expect(links).toHaveLength(1)
-    expect(links[0]).toHaveAttribute("href", "/cases/c/timeline?phone_record=r-a")
+    expect(links[0]).toHaveAttribute("href", "/cases/c/phones/e/day?record=r-a")
   })
 
   it("steps through the list with the arrow keys and the buttons, and moves the map", async () => {

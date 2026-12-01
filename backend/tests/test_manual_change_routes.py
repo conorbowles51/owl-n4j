@@ -39,7 +39,7 @@ ROUTE_KINDS = {
     'entity_restore', 'transcript_speaker_correct', 'evidence_relevance_set',
     'significant_entity_add', 'significant_entity_remove', 'significant_entity_clear', 'significant_relationship_add',
     'significant_relationship_remove', 'workspace_ai_accept',
-    'workspace_ai_reject', 'attention_dismiss', 'attention_clear', 'timeline_event_add', 'statement_draft_edit',
+    'workspace_ai_reject', 'attention_dismiss', 'attention_clear', 'timeline_event_add', 'timeline_event_remove', 'statement_draft_edit',
     'security_row_correct', 'security_row_confirm', 'glossary_term_withdraw', 'monitoring_app_list_edit',
 }
 

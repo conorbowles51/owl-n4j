@@ -40,7 +40,8 @@ DELIVERED_ELSEWHERE = {'judgement_correct': 'judgement-lessons',
                        'page_review_undo': 'not a lesson: undoes a person\'s decision',
                        'phone_money_match_undo': 'not a lesson: undoes a person\'s decision',
                        'attention_dismiss': 'not a lesson: a personal view setting',
-                       'attention_clear': 'not a lesson: a personal view setting'}
+                       'attention_clear': 'not a lesson: a personal view setting',
+                       'timeline_event_remove': 'not a lesson: undoes a person\'s decision'}
 # Phone lines carry ids, kinds, counts and links only (CB-INDEX rule 3): no values, names or message text.
 PHONE_SOURCES = {'phone'}
 _CLIP = 600

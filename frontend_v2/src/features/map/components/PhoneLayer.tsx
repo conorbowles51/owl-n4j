@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { dayHref } from "@/features/phones/chronology/day-link"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import type { PhoneMapItem, PhoneMapPoints, PhoneMapSummary } from "@/features/phones/api"
@@ -105,7 +106,7 @@ export function PhoneLayerPanel({ caseId, summary, points, addDisabled }: { case
               <span className="flex flex-wrap gap-x-3">
                 <Link className="underline" to={recordPath(caseId, p.record_uid)}>Open the record behind this</Link>
                 {p.instant && (
-                  <Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/timeline?phone_record=${encodeURIComponent(p.record_uid)}`}>Show on Timeline</Link>
+                  <Link className="underline" to={dayHref(caseId, p.extraction_id, { record: p.record_uid })}>Show on Timeline</Link>
                 )}
               </span>
               <TypedDossierAdd caseId={caseId} type="address" origin="Added from the Map" suggestedName={`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`} disabledReason={addDisabled}
