@@ -70,7 +70,14 @@ describe("phone readiness card (07 J-1a)", () => {
       "21,643 files are empty placeholders for files the production did not include",
     ])
     render(<PhoneReadinessCard job={job({ status: "failed", error_message: "Reading stopped at the step shown.", pipeline_state: { phone: { stage: "capturing", failure_stage: "capturing", reference: "ref-1" } } })} onResume={() => {}} />)
-    expect(screen.getByText(/Reference ref-1/)).toBeTruthy()
+    expect(screen.getByText(/Reference for support: ref-1/)).toBeTruthy()
     expect(screen.getByText("Try again")).toBeTruthy()
+  })
+
+  it("says a technical fault in one plain sentence and keeps the raw text for support", () => {
+    const raw = "OperationalError: (psycopg.errors.DeadlockDetected) deadlock detected DETAIL: Process 1 waits"
+    render(<PhoneReadinessCard job={job({ status: "failed", error_message: raw, pipeline_state: { phone: { stage: "capturing", failure_stage: "capturing", reference: "ref-2" } } })} onResume={() => {}} />)
+    expect(screen.getByText(/It stopped on a technical fault/)).toBeTruthy()
+    expect(screen.getByText("Technical details, for support")).toBeTruthy()
   })
 })

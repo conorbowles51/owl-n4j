@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { plainError, plainRunError } from "@/lib/plain-error"
 import { InfoTip } from "@/components/ui/info-tip"
 import { AlertCircle, CheckCircle2, Circle, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -118,7 +119,20 @@ export function PhoneReadinessCard({ job, onPause, onResume, onCancel, onClear, 
         </p>
       ) : null}
 
-      {!isActive && message ? <p className="mt-2 text-xs">{message}</p> : null}
+      {!isActive && message ? (
+        isFailed && plainError(message) === null ? (
+          // a technical fault: one plain sentence, the raw text kept for support (lx-guidequiet D)
+          <div className="mt-2 text-xs">
+            <p>{plainRunError(message)}</p>
+            <details className="mt-1 text-muted-foreground">
+              <summary className="cursor-pointer">Technical details, for support</summary>
+              <p className="mt-1 break-words">{message}</p>
+            </details>
+          </div>
+        ) : (
+          <p className="mt-2 text-xs">{message}</p>
+        )
+      ) : null}
       {isCompleted && !notReadable
         ? outcomeLines(phone.file_outcomes).map((line) => (
             <p key={line} className="text-[11px] text-muted-foreground">
@@ -128,7 +142,8 @@ export function PhoneReadinessCard({ job, onPause, onResume, onCancel, onClear, 
         : null}
       {isFailed && !cancelled ? (
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {phone.failure_stage ? `Stopped at: ${stepWord}. ` : ""}Reference {phone.reference || job.id}
+          {phone.failure_stage ? `Stopped at: ${stepWord}. ` : ""}
+          <span title="Give this to support if you ask about this report.">Reference for support: {phone.reference || job.id}</span>
         </p>
       ) : null}
 
