@@ -203,6 +203,32 @@ def deepseek_published_cost(model_id: str, *, prompt_tokens: int | None, cache_h
                      + Decimal(int(completion_tokens or 0)) * rates[2]) / million
 
 
+def deepseek_published_cost_by_call(model_id: str, steps: list | None, times: list | None) -> Decimal | None:
+    """A run of DeepSeek calls priced call by call, each at the hour its answer came back: ``steps`` holds each call's
+    [prompt tokens, of them cache hits (None: not reported, priced as misses), completion tokens] and ``times`` when
+    it came back (ISO, UTC; None: not marked, priced at the current hour). None when no call is marked or the lists
+    do not line up, so the caller prices the run's totals as before. A run recorded once at its end, priced at that
+    hour, overstated a run that started off-peak and ended in peak hours (17 Nov 2026: $9.74 at peak for two runs
+    from 00:23 to 01:25 UTC), and understated one the other way round."""
+    if not steps or not times or len(steps) != len(times) or not any(times):
+        return None
+    total = Decimal(0)
+    for step, when in zip(steps, times):
+        at = None
+        if when:
+            try:
+                at = datetime.fromisoformat(str(when))
+            except ValueError:
+                at = None
+        prompt, hit, completion = (list(step) + [None, None, None])[:3]
+        cost = deepseek_published_cost(model_id, prompt_tokens=prompt, cache_hit_tokens=hit, cache_miss_tokens=None,
+                                       completion_tokens=completion, at=at)
+        if cost is None:
+            return None
+        total += cost
+    return total
+
+
 def calculate_cost(rate: AIPricingRate | None, usage: UsageMetrics) -> Decimal:
     if rate is None:
         return Decimal("0")
@@ -248,13 +274,18 @@ def record_cost(
     pricing_version: str | None = None,
     prompt_cache_hit_tokens: int | None = None,
     prompt_cache_miss_tokens: int | None = None,
+    call_steps: list | None = None,
+    call_times: list | None = None,
 ) -> CostRecord:
     """``priced_usd``: the caller's own price for this call, with its ``pricing_version``, for spend priced outside the
     rate table (the statement page reader's). Without it the rate table prices the call.
 
     ``prompt_cache_hit_tokens`` / ``prompt_cache_miss_tokens``: what DeepSeek reported of the prompt as read from its
     cache. Kept on the record (extra_metadata); a DeepSeek chat call that reports them is priced at DeepSeek's
-    published rates, hits and misses apart (DEEPSEEK_PUBLISHED_VERSION)."""
+    published rates, hits and misses apart (DEEPSEEK_PUBLISHED_VERSION).
+
+    ``call_steps`` / ``call_times``: a record for several calls (an agent run) with each call's tokens and when it
+    came back; a DeepSeek run is then priced call by call at each call's hour (deepseek_published_cost_by_call)."""
     usage = _normalize_usage(
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
@@ -271,10 +302,12 @@ def record_cost(
     published = None
     if (priced_usd is None and provider == "deepseek" and operation_kind == CostOperationKind.CHAT_COMPLETION
             and prompt_cache_hit_tokens is not None):
-        published = deepseek_published_cost(model_id, prompt_tokens=usage.prompt_tokens,
-                                            cache_hit_tokens=prompt_cache_hit_tokens,
-                                            cache_miss_tokens=prompt_cache_miss_tokens,
-                                            completion_tokens=usage.completion_tokens)
+        published = deepseek_published_cost_by_call(model_id, call_steps, call_times)
+        if published is None:
+            published = deepseek_published_cost(model_id, prompt_tokens=usage.prompt_tokens,
+                                                cache_hit_tokens=prompt_cache_hit_tokens,
+                                                cache_miss_tokens=prompt_cache_miss_tokens,
+                                                completion_tokens=usage.completion_tokens)
         if published is not None:
             cost_usd = published
 

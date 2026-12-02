@@ -106,6 +106,57 @@ class RunUsageTests(unittest.TestCase):
         self.assertIsNone(usage["prompt_cache_hit_tokens"])
 
 
+class PricedAtEachCallsHourTests(unittest.TestCase):
+    """A run is recorded once, at its end. 17 Nov 2026: two runs from 00:23 to 01:25 UTC were priced at peak in
+    full ($9.74), while DeepSeek billed their off-peak calls at half; each call is now priced at its own hour."""
+
+    def _run(self):
+        before = OFFPEAK.replace(day=10, hour=0, minute=50)   # Tuesday 00:50, off-peak
+        first = AIMessage(content="x", usage_metadata={"input_tokens": 1_000_000, "output_tokens": 0,
+                                                       "total_tokens": 1_000_000, "input_token_details": {"cache_read": 0}},
+                          response_metadata={"answered_at": before.isoformat()})
+        second = AIMessage(content="x", usage_metadata={"input_tokens": 1_000_000, "output_tokens": 0,
+                                                        "total_tokens": 1_000_000, "input_token_details": {"cache_read": 0}},
+                           response_metadata={"answered_at": PEAK.isoformat()})
+        return AgentGraphRunner._extract_usage([HumanMessage(content="q"), first, second])
+
+    def test_the_model_answer_is_marked_with_its_time(self):
+        from services.agent.graph import invoke_model
+        model = mock.Mock()
+        model.invoke.return_value = AIMessage(content="x")
+        answer = invoke_model(model, [HumanMessage(content="q")])
+        self.assertTrue(datetime.fromisoformat(answer.response_metadata["answered_at"]).tzinfo)
+
+    def test_a_run_that_crosses_into_peak_pays_peak_only_for_its_peak_calls(self):
+        usage = self._run()
+        self.assertEqual(usage["step_times"], [OFFPEAK.replace(day=10, hour=0, minute=50).isoformat(), PEAK.isoformat()])
+        db = _Db()
+        with mock.patch.object(costs, "resolve_pricing_rate", return_value=None):
+            row = costs.record_cost(db=db, job_type=costs.CostJobType.AI_ASSISTANT, provider="deepseek",
+                                    model_id="deepseek-v4-pro", operation_kind=costs.CostOperationKind.CHAT_COMPLETION,
+                                    prompt_tokens=usage["prompt_tokens"], completion_tokens=0,
+                                    prompt_cache_hit_tokens=usage["prompt_cache_hit_tokens"],
+                                    prompt_cache_miss_tokens=usage["prompt_cache_miss_tokens"],
+                                    call_steps=usage["steps"], call_times=usage["step_times"])
+        # 1M misses off-peak at 0.66 + 1M misses at peak at 1.32; priced at the end's hour it was 2.64.
+        self.assertAlmostEqual(row.cost_usd, 1.98)
+        self.assertEqual(row.pricing_version, costs.DEEPSEEK_PUBLISHED_VERSION)
+
+    def test_the_agent_record_passes_each_calls_time_on(self):
+        from services.agent.service import AgentService
+        seen = {}
+        request = mock.Mock(case_id=None, message="q", artifact_preference=None)
+        with mock.patch("services.agent.service.record_cost", side_effect=lambda **kw: seen.update(kw)):
+            AgentService._record_usage(db=object(), usage=self._run(), provider="deepseek",
+                                       model_id="deepseek-v4-pro", request=request, user=mock.Mock(id=None),
+                                       thread_id="t", run_id="r")
+        self.assertEqual(len(seen["call_times"]), 2)
+        self.assertEqual(seen["call_steps"], [[1_000_000, 0, 0], [1_000_000, 0, 0]])
+
+    def test_unmarked_calls_keep_the_old_pricing(self):
+        self.assertIsNone(costs.deepseek_published_cost_by_call("deepseek-v4-pro", [[1, 0, 0]], [None]))
+
+
 class DeepSeekTextCallTests(unittest.TestCase):
     def test_the_text_call_keeps_the_cache_counts(self):
         from services.llm_service import LLMExecutionContext

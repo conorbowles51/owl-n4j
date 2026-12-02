@@ -1089,6 +1089,8 @@ class AgentService:
             total_tokens=usage.get("total_tokens"),
             prompt_cache_hit_tokens=usage.get("prompt_cache_hit_tokens"),
             prompt_cache_miss_tokens=usage.get("prompt_cache_miss_tokens"),
+            call_steps=usage.get("steps"),
+            call_times=usage.get("step_times"),
             case_id=request.case_id,
             user_id=user.id,
             agent_run_id=run_id,

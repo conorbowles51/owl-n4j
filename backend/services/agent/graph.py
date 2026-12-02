@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 import logging
+from datetime import datetime, timezone
 from typing import Annotated, Any, TypedDict
 from collections.abc import Callable
 
@@ -84,6 +85,17 @@ def _model_failure_reason(exc: BaseException) -> str | None:
     return None
 
 
+def _stamp_answered_at(response: Any) -> Any:
+    """Marks a model answer with the UTC time it came back (``response_metadata["answered_at"]``). DeepSeek prices a
+    call by the hour it is made (peak hours cost double), and a run's cost is recorded once, when the run ends, so
+    without the mark a run that starts off-peak and ends in peak hours was priced at peak in full (17 Nov 2026:
+    two runs from 00:23 to 01:25 UTC recorded $9.74 at peak)."""
+    meta = getattr(response, "response_metadata", None)
+    if isinstance(meta, dict):
+        meta.setdefault("answered_at", datetime.now(timezone.utc).isoformat())
+    return response
+
+
 def invoke_model(model: Any, messages: list[Any], *, note: Callable[[dict[str, Any]], None] | None = None,
                  step: int = 0, should_cancel: Callable[[], bool] | None = None,
                  sleep: Callable[[float], None] = time.sleep, attempts: int = MODEL_ATTEMPTS) -> Any:
@@ -92,7 +104,7 @@ def invoke_model(model: Any, messages: list[Any], *, note: Callable[[dict[str, A
     from services.agent import live_runs
     for attempt in range(1, attempts + 1):
         try:
-            return model.invoke(messages)
+            return _stamp_answered_at(model.invoke(messages))
         except AgentRunCancelled:
             raise
         except Exception as exc:  # noqa: BLE001 - sorted below: only service failures are tried again
@@ -1839,13 +1851,15 @@ class AgentGraphRunner:
     def _extract_usage(messages: list[AnyMessage]) -> dict[str, Any] | None:
         """The run's billed tokens, summed over its model calls, with what DeepSeek read from its prompt cache
         (``prompt_cache_hit_tokens``; None when no call reported it) and each call's (prompt, cache hit, completion)
-        in ``steps``, so the cost record prices hits apart and the hit share per step can be read back."""
+        in ``steps``, so the cost record prices hits apart and the hit share per step can be read back, and when each
+        answer came back in ``step_times``, so each call is priced at its own hour."""
         prompt_tokens = 0
         completion_tokens = 0
         total_tokens = 0
         hit_tokens = miss_tokens = 0
         cache_reported = False
         steps: list[list[int | None]] = []
+        step_times: list[str | None] = []
         seen = False
 
         for message in messages:
@@ -1877,6 +1891,7 @@ class AgentGraphRunner:
                     hit_tokens += int(hit)
                     miss_tokens += int(miss) if miss is not None else max(int(input_tokens or 0) - int(hit), 0)
                 steps.append([int(input_tokens or 0), None if hit is None else int(hit), int(output_tokens or 0)])
+                step_times.append(response_metadata.get("answered_at"))
 
         if not seen:
             return None
@@ -1887,4 +1902,6 @@ class AgentGraphRunner:
             "prompt_cache_hit_tokens": hit_tokens if cache_reported else None,
             "prompt_cache_miss_tokens": miss_tokens if cache_reported else None,
             "steps": steps,
+            # When each step's answer came back (UTC, ISO), None for one not marked: each call is priced at its hour.
+            "step_times": step_times,
         }
