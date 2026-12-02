@@ -34,12 +34,12 @@ export function CaseZonePicker({ caseId, onChanged, className }: { caseId: strin
   const mark = zoneMark(z)
   const others = otherZones(ZONES(), z.name)
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-1.5 text-xs", className)} data-testid="case-zone">
+    <span className={cn("inline-flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-xs", className)} data-testid="case-zone">
       <label className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <span className="text-muted-foreground">Times in</span>
         <select
           aria-label="Time zone for this case"
-          className="min-w-0 max-w-[min(14rem,60vw)] rounded border bg-background px-1.5 py-0.5 text-xs font-medium disabled:opacity-100"
+          className="min-w-0 max-w-[9.5rem] sm:max-w-56 rounded border bg-background px-1.5 py-0.5 text-xs font-medium disabled:opacity-100"
           value={z.name}
           disabled={!canEdit || save.isPending}
           title={canEdit ? undefined : "Someone who can edit this case chooses the time zone."}
