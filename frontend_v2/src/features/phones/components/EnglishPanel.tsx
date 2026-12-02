@@ -37,7 +37,9 @@ function shownTranslation(qc: ReturnType<typeof useQueryClient>, caseId: string,
 function Mark({ t }: { t: Translation }) {
   const state = t.stale ? "stale" : t.origin?.state === "corrected" ? "corrected" : t.origin?.state === "confirmed" ? "confirmed" : "machine"
   const word = { stale: "Out of date", corrected: "Corrected", confirmed: "Reviewed", machine: "Machine" }[state]
-  const detail = [t.stale ? t.stale_words : t.origin?.words, t.label].filter(Boolean).join(" ")
+  // the model, not the screen label: that one says the original is "above", and here it is beside
+  const madeBy = `Made by ${[t.model ?? "a translation model", t.model_version].filter(Boolean).join(" ")} on this server.`
+  const detail = [t.stale ? t.stale_words : t.origin?.words, madeBy].filter(Boolean).join(" ")
   return (
     <Tooltip>
       <TooltipTrigger asChild>

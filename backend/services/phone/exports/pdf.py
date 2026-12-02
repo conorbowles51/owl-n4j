@@ -119,18 +119,24 @@ def _english_html(t, missing) -> list:
         out.append('<div class="origin">%s</div>' % _e(mark.get("words") or "Corrected by a person", missing))
         out.append('<div class="machine">%s</div>' % _e("Machine translation from %s, as made: %s" % (
             t.get("detected_language_name") or "another language", t.get("text") or ""), missing))
-        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
+        out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
     elif mark.get("state") == "confirmed":
         out.append('<div class="origin">%s</div>' % _e("Machine translation from %s. %s" % (
             t.get("detected_language_name") or "another language", mark.get("words") or ""), missing))
-        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
+        out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
     else:
         out.append('<div class="origin">%s</div>' % _e("Machine translation from %s, not checked by a person." % (
             t.get("detected_language_name") or "another language"), missing))
-        out.append('<div class="origin">%s</div>' % _e(t.get("label") or "", missing))
+        out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
     if t.get("stale"):
         out.append('<div class="origin">%s</div>' % _e(t.get("stale_words") or "", missing))
     return out
+
+
+def _made_by(t) -> str:
+    """Which model made the machine translation, beside the original (the screen label says "above")."""
+    return ("Made by %s %s on this server." % (t.get("model") or "a translation model",
+                                                t.get("model_version") or "")).replace(" .", ".").replace("  ", " ")
 
 
 def _translation_html(t, missing) -> list:

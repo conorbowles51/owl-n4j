@@ -64,6 +64,13 @@ describe("English panel", () => {
     expect(api.editTranslation).not.toHaveBeenCalled()
   })
 
+  it("a line's mark names the model on hover, never that the original is above", async () => {
+    mount(<EnglishCell caseId="c1" row={row("m1", "Hola", tr("t1", "Hello"))} />)
+    fireEvent.focus(screen.getByText("Machine"))
+    expect((await screen.findAllByText(/Made by m 1 on this server\./)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/above/)).toBeNull()
+  })
+
   it("a translation of an earlier text is not editable and says so", () => {
     mount(<EnglishCell caseId="c1" row={row("m1", "Hola", tr("t1", "Hello", { stale: true, stale_words: "Made from an earlier text." }))} />)
     expect(screen.queryByRole("textbox")).toBeNull()

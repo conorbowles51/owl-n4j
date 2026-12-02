@@ -435,7 +435,8 @@ def test_the_export_prints_the_translation_beside_the_original_with_its_label_an
     original = words.index("Nos vemos mañana")
     assert words.index(" ".join(ES_EN)) > original  # beside the original, after it in reading order
     assert "Machine translation from Spanish, not checked by a person." in words
-    assert ("Machine translation (local, opus-mt-es-en c96e2c5, transformers 5.3.0), not checked by a person.") in words
+    assert "Made by opus-mt-es-en c96e2c5, transformers 5.3.0 on this server" in words  # the stop can wrap alone
+    assert "original is above" not in words  # the original is beside it, on the left
     assert ("1 English translation is printed beside its original: 1 machine translation made on this server and "
             "not checked by a person.") in words
     assert (state["counts"]["machine_translations"], state["counts"]["machine_translations_stale"]) == (1, 0)
