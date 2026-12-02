@@ -196,3 +196,45 @@ def test_texts_kept_with_no_app_count_as_text_messages_not_as_no_app():
             counts = {x["key"]: x for x in overview.build(c, case, ext)["counts"]}
     assert counts["messages"]["count"] == 1 and counts["sms"]["count"] == 1 and counts["sms"]["part"]
     assert "app:" not in counts
+
+
+def test_the_overview_reads_by_uuid_so_its_counts_use_the_indexes():
+    """``extraction_id::text = :e`` cannot use an index: on a 3,000-record phone the counts took 2.4-9 s warm on the
+    live box, against 2-12 ms per query with ``extraction_id = CAST(:e AS uuid)`` (same rows)."""
+    import inspect
+    from services.phone import overview
+    assert "::text = :e" not in inspect.getsource(overview)
+
+
+@needs_template
+def test_counts_are_kept_for_a_phone_read_in_full_until_it_is_read_again(api):
+    from services.phone import overview
+    c, case, ext, engine = api["client"], api["case"], api["ext"], api["engine"]
+    overview._COUNTS.clear()
+    first = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["counts"]
+    assert len(overview._COUNTS) == 1
+    key = next(iter(overview._COUNTS))
+    overview._COUNTS[key] = [{"key": "kept", "words": "Kept", "count": 7, "link": "/kept"}]
+    again = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["counts"]
+    assert [x["key"] for x in again] == ["kept"]  # the second opening is answered from what was kept
+    with engine.begin() as conn:  # the phone is read again: its interpretation state moves
+        conn.execute(text("UPDATE phone_interpretation_state SET updated_at = now() + interval '1 second' "
+                          "WHERE extraction_id = CAST(:e AS uuid)"), {"e": ext})
+    fresh = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["counts"]
+    assert fresh == first
+    overview._COUNTS.clear()
+
+
+@needs_template
+def test_the_screen_reads_the_overview_at_once_and_its_counts_apart(api):
+    c, case, ext = api["client"], api["case"], api["ext"]
+    head = c.get(f"/api/phones/{ext}/overview", params={"case_id": case, "counts": "false"})
+    assert head.status_code == 200, head.text
+    assert head.json()["counts"] is None and head.json()["name"]["label"]
+    r = c.get(f"/api/phones/{ext}/overview/counts", params={"case_id": case})
+    assert r.status_code == 200, r.text
+    whole = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["counts"]
+    assert r.json()["counts"] == whole and any(x["key"] == "messages" for x in whole)
+    other = c.get(f"/api/phones/{uuid.uuid4()}/overview/counts", params={"case_id": case})
+    assert other.status_code == 404
+

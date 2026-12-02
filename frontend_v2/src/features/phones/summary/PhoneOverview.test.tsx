@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { describe, expect, it, vi, beforeEach } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-const ov = vi.hoisted(() => ({ getOverview: vi.fn(), renamePhone: vi.fn(), setPhoneOwner: vi.fn() }))
+const ov = vi.hoisted(() => ({ getOverview: vi.fn(), getOverviewCounts: vi.fn(), renamePhone: vi.fn(), setPhoneOwner: vi.fn() }))
 vi.mock("./overview-api", async (orig) => ({ ...(await orig<object>()), ...ov }))
 const api = vi.hoisted(() => ({ getProfile: vi.fn() }))
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }))
@@ -33,6 +33,7 @@ describe("Opening a phone (lx-phoneopen)", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ov.getOverview.mockResolvedValue(OVERVIEW)
+    ov.getOverviewCounts.mockResolvedValue(OVERVIEW.counts)
   })
 
   it("opens on the overview: name, owner marked as Loupe's suggestion, device, counts; no full summary until asked", async () => {
@@ -46,7 +47,7 @@ describe("Opening a phone (lx-phoneopen)", () => {
     expect(within(device).getByText("Cellebrite Physical Analyzer 7.17.1.1")).toBeTruthy()
     expect(within(device).getByText("Advanced Logical")).toBeTruthy()
     const holds = screen.getByRole("region", { name: "What it holds" })
-    expect(within(holds).getByRole("link", { name: "Text messages (SMS): 344" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/SMS?placement=top")
+    expect((await within(holds).findByRole("link", { name: "Text messages (SMS): 344" })).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/SMS?placement=top")
     expect(within(holds).getByRole("link", { name: "Pictures: 1,200" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/media?category=Image")
     expect(api.getProfile).not.toHaveBeenCalled()
     expect(screen.queryByTestId("phone-full-summary")).toBeNull()
@@ -132,6 +133,14 @@ describe("Opening a phone (lx-phoneopen)", () => {
     page()
     await screen.findByRole("region", { name: "Whose phone" })
     expect(screen.queryByTestId("phone-zone-wait")).toBeNull()
+  })
+
+  it("shows the name, owner and device at once while a large phone is still being counted", async () => {
+    ov.getOverviewCounts.mockReturnValue(new Promise(() => {}))
+    page()
+    expect(await screen.findByRole("heading", { level: 1, name: "iPhone 5s (A1533) · June 2019 extraction" })).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: "Whose phone" })).getByText("Suggested by Loupe")).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: "What it holds" })).getByRole("status").textContent).toMatch(/^Counting what this phone holds/)
   })
 
   it("says plainly how whole the reading is", () => {

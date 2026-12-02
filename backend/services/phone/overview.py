@@ -162,9 +162,25 @@ def device_block(conn, case_id, extraction_id, x, items, container, report_file)
             "report_file": report_file, "received_as": container}
 
 
-def counts_block(conn, case_id, extraction_id, conv, base) -> list:
+# Counts of a phone read in full change only when it is read again (a new generation) or a file is added: kept per
+# (case, phone, reading, files) so a second opening does not count half a million records again (2.5-3 s on the
+# largest live phone). A phone still being read is never kept.
+_COUNTS: dict = {}
+_COUNTS_MAX = 256
+
+
+def counts_block(conn, case_id, extraction_id, conv, base, *, complete: bool = False) -> list:
     """Counts by kind, messages first (split by app, then texts), each with the list it opens."""
     ext = str(extraction_id)
+    st = conn.execute(text("SELECT generation, interpreted_at, updated_at FROM phone_interpretation_state WHERE "
+                           "extraction_id = CAST(:e AS uuid)"), {"e": ext}).first()
+    gen = st.generation if st else None
+    # the same reads the summary's change stamp uses for these tables: a new reading or a file added moves the key
+    held = tuple(conn.execute(text("SELECT count(*), max(verified_at) FROM phone_files WHERE extraction_id = "
+                                   "CAST(:e AS uuid)"), {"e": ext}).one())
+    key = (str(case_id), ext, tuple(st) if st else None, held)
+    if complete and gen is not None and key in _COUNTS:
+        return [dict(c) for c in _COUNTS[key]]
     out = []
     phone = "%s/phones/%s" % (base, ext)
 
@@ -173,7 +189,7 @@ def counts_block(conn, case_id, extraction_id, conv, base) -> list:
     apps: dict = {}
     texts: dict = {}
     for app, model, n in conn.execute(text(
-            "SELECT app, model_type, count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = 'message' "
+            "SELECT app, model_type, count(*) FROM pv_comm_event WHERE extraction_id = CAST(:e AS uuid) AND kind = 'message' "
             "GROUP BY app, model_type"), {"e": ext}):
         if not app and model in ("SMS", "MMS"):  # a text the phone kept with no app: its own line, not "no app"
             texts[model] = texts.get(model, 0) + int(n)
@@ -194,13 +210,11 @@ def counts_block(conn, case_id, extraction_id, conv, base) -> list:
         if texts.get(model):
             out.append({"key": model.lower(), "words": words, "count": texts[model], "group": "messages", "part": True,
                         "link": "%s/records/%s?placement=top" % (phone, model)})
-    gen = conn.execute(text("SELECT generation FROM phone_interpretation_state WHERE extraction_id::text = :e"),
-                       {"e": ext}).scalar()
     by_type = {m: int(n) for m, n in conn.execute(text(
-        "SELECT model_type, count(*) FROM phone_record_summaries WHERE extraction_id::text = :e AND generation = :g AND "
+        "SELECT model_type, count(*) FROM phone_record_summaries WHERE extraction_id = CAST(:e AS uuid) AND generation = :g AND "
         "is_top_level GROUP BY model_type"), {"e": ext, "g": gen})}
     in_events = {m for (m,) in conn.execute(text(
-        "SELECT DISTINCT model_type FROM pv_comm_event WHERE extraction_id::text = :e AND model_type IN ('SMS', 'MMS')"),
+        "SELECT DISTINCT model_type FROM pv_comm_event WHERE extraction_id = CAST(:e AS uuid) AND model_type IN ('SMS', 'MMS')"),
         {"e": ext})}
     # Text messages a phone keeps as SMS or MMS records: counted here from the records themselves when they are not
     # among the messages above, so the overview never shows a phone of hundreds of texts as holding a handful.
@@ -209,13 +223,13 @@ def counts_block(conn, case_id, extraction_id, conv, base) -> list:
             out.append({"key": model.lower(), "words": words, "count": by_type[model], "link": records(model),
                         "group": "messages", "apart": True})
     for kind, words in (("call", "Calls"), ("email", "E-mails")):
-        n = conn.execute(text("SELECT count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = :k"),
+        n = conn.execute(text("SELECT count(*) FROM pv_comm_event WHERE extraction_id = CAST(:e AS uuid) AND kind = :k"),
                          {"e": ext, "k": kind}).scalar() or 0
         if n or kind == "call":
             out.append({"key": kind, "words": words, "count": int(n), "link": "%s?kinds=%s" % (conv, kind)})
     out.append({"key": "contacts", "words": "Contacts", "count": by_type.get("Contact", 0), "link": records("Contact")})
     files = {c: int(n) for c, n in conn.execute(text(
-        "SELECT category, count(*) FROM pv_file WHERE extraction_id::text = :e GROUP BY category"), {"e": ext})}
+        "SELECT category, count(*) FROM pv_file WHERE extraction_id = CAST(:e AS uuid) GROUP BY category"), {"e": ext})}
     for cat, words in (("Image", "Pictures"), ("Video", "Videos"), ("Audio", "Audio files, voice notes included")):
         out.append({"key": cat.lower(), "words": words, "count": files.get(cat, 0),
                     "link": "%s/records/media?category=%s" % (phone, cat)})
@@ -226,10 +240,17 @@ def counts_block(conn, case_id, extraction_id, conv, base) -> list:
             out.append({"key": model.lower(), "words": words, "count": n, "link": records(model)})
     out.append({"key": "files", "words": "Files of every kind", "count": sum(files.values()),
                 "link": "%s/records/media" % phone})
+    if complete and gen is not None:
+        while len(_COUNTS) >= _COUNTS_MAX:
+            try:
+                _COUNTS.pop(next(iter(_COUNTS)))
+            except (StopIteration, KeyError, RuntimeError):  # another request emptied it first
+                break
+        _COUNTS[key] = [dict(c) for c in out]
     return out
 
 
-def overview(conn, case_id, extraction_id, x, own, shown, day, conv) -> dict:
+def overview(conn, case_id, extraction_id, x, own, shown, day, conv, with_counts: bool = True) -> dict:
     ext = str(extraction_id)
     items = identities.header_items(conn, ext)
     row = conn.execute(text(
@@ -253,20 +274,35 @@ def overview(conn, case_id, extraction_id, x, own, shown, day, conv) -> dict:
         "folder": folder_path(conn, row.evidence_file_id),
         # the folders the report sat in on the uploader's computer, when it was uploaded as part of a folder
         "uploaded_from": " / ".join(p for p in (row.relative_path or "").replace("\\", "/").split("/")[:-1] if p) or None,
-        "counts": counts_block(conn, case_id, ext, conv, base),
+        "counts": counts_block(conn, case_id, ext, conv, base, complete=x.state == "ingested") if with_counts else None,
     }
 
 
-def build(conn, case_id, extraction_id) -> dict:
+def _extraction(conn, case_id, ext):
+    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id = CAST(:e AS uuid)"),
+                     {"c": case_id, "e": ext}).first()
+    if x is None:
+        raise LookupError(ext)
+    return x
+
+
+def counts(conn, case_id, extraction_id) -> list:
+    """The counts by kind alone (GET /api/phones/<id>/overview/counts). Raises ``LookupError`` for a phone not in
+    the case."""
+    ext = str(extraction_id)
+    x = _extraction(conn, case_id, ext)
+    base = "/cases/%s" % case_id
+    conv = "%s/phones/%s/records/conversations" % (base, ext)
+    return counts_block(conn, case_id, ext, conv, base, complete=x.state == "ingested")
+
+
+def build(conn, case_id, extraction_id, with_counts: bool = True) -> dict:
     """The overview of one phone (GET /api/phones/<id>/overview): read on its own, so opening a phone does not wait
     for the full summary. Raises ``LookupError`` for a phone not in the case."""
     from services.phone import records, streams
     from services.phone import time_display as T
     ext = str(extraction_id)
-    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id::text = :e"),
-                     {"c": case_id, "e": ext}).first()
-    if x is None:
-        raise LookupError(ext)
+    x = _extraction(conn, case_id, ext)
     zname = streams.case_zone(conn, case_id)["name"]
 
     def day(v):
@@ -277,7 +313,7 @@ def build(conn, case_id, extraction_id) -> dict:
         "SELECT identity_key, value_display FROM phone_identities WHERE case_id = :c AND identity_key = ANY(:k)"),
         {"c": case_id, "k": keys})} if keys else {}
     conv = "/cases/%s/phones/%s/records/conversations" % (case_id, ext)
-    out = overview(conn, case_id, ext, x, own, shown, day, conv)
+    out = overview(conn, case_id, ext, x, own, shown, day, conv, with_counts)
     out["extraction_id"] = ext
     out["standing"] = x.standing
     out["state"] = x.state

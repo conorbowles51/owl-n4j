@@ -2,6 +2,12 @@ import { z } from "zod"
 import { fetchAPI } from "@/lib/api-client"
 import { lazySchema } from "@/lib/lazy-schema"
 
+const CountsSchema = () => z.array(z.object({
+  key: z.string(), words: z.string(), count: z.number(), link: z.string(),
+  group: z.string().optional(), part: z.boolean().optional(), apart: z.boolean().optional(),
+}))
+const CountsReply = lazySchema(() => z.object({ counts: CountsSchema() }))
+
 /** A phone's overview (lx-phoneopen): its name, whose it is with the clues, the device and extraction, and counts. */
 export const OverviewSchema = lazySchema(() => z.object({
   extraction_id: z.string(),
@@ -31,15 +37,19 @@ export const OverviewSchema = lazySchema(() => z.object({
   }),
   folder: z.string().nullable(),
   uploaded_from: z.string().nullable().optional(),
-  counts: z.array(z.object({
-    key: z.string(), words: z.string(), count: z.number(), link: z.string(),
-    group: z.string().optional(), part: z.boolean().optional(), apart: z.boolean().optional(),
-  })),
+  counts: CountsSchema().nullable(),
 }))
 export type Overview = z.infer<typeof OverviewSchema>
+export type Counts = z.infer<ReturnType<typeof CountsSchema>>
 
+/** The overview without its counts: answers at once; the counts come from getOverviewCounts. */
 export async function getOverview(caseId: string, extraction: string) {
-  return OverviewSchema.parse(await fetchAPI(`/api/phones/${encodeURIComponent(extraction)}/overview?case_id=${encodeURIComponent(caseId)}`, { read: true }))
+  return OverviewSchema.parse(await fetchAPI(`/api/phones/${encodeURIComponent(extraction)}/overview?case_id=${encodeURIComponent(caseId)}&counts=false`, { read: true }))
+}
+
+/** Counts by kind: seconds on a large phone the first time it is opened, so read apart from the overview. */
+export async function getOverviewCounts(caseId: string, extraction: string) {
+  return CountsReply.parse(await fetchAPI(`/api/phones/${encodeURIComponent(extraction)}/overview/counts?case_id=${encodeURIComponent(caseId)}`, { read: true })).counts
 }
 
 /** Name a phone in one step; the reason is optional (the record says when none was given). */

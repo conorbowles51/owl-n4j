@@ -1867,14 +1867,28 @@ _PROFILE_CACHE_LIMIT = 32
 
 
 @router.get("/{extraction_id}/overview")
-def phone_overview(extraction_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
-                   user: User = Depends(get_current_db_user)):
+def phone_overview(extraction_id: UUID, case_id: UUID = Query(...), counts: bool = Query(True),
+                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
     """What a person needs first on opening a phone (lx-phoneopen): its name, whose it is with the clues, the device
-    and extraction, and counts by kind, each with the list it opens. A phone of another case is 404."""
+    and extraction, and counts by kind, each with the list it opens (``counts=false`` leaves them out; the screen
+    reads them from /overview/counts). A phone of another case is 404."""
     from services.phone import overview as phone_overview_service
     authorize_case(db, case_id, user, ("case", "view"))
     try:
-        return phone_overview_service.build(db.connection(), case_id, extraction_id)
+        return phone_overview_service.build(db.connection(), case_id, extraction_id, with_counts=counts)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="This phone is not in this case.")
+
+
+@router.get("/{extraction_id}/overview/counts")
+def phone_overview_counts(extraction_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                          user: User = Depends(get_current_db_user)):
+    """The overview's counts by kind on their own: counting a large phone takes seconds the first time, so the
+    screen shows the name, owner and device at once and fills in the counts when they arrive."""
+    from services.phone import overview as phone_overview_service
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        return {"counts": phone_overview_service.counts(db.connection(), case_id, extraction_id)}
     except LookupError:
         raise HTTPException(status_code=404, detail="This phone is not in this case.")
 

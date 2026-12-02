@@ -31,7 +31,7 @@ const share = vi.hoisted(() => ({
     reviewed: [{ thread_key: "t2", title: "Other", phone: "C3", messages: 5, review: "Reviewed by A Reviewer on Tuesday, March 14 (5 messages)", added_since: 0 }],
   }),
 }))
-vi.mock("./overview-api", async (orig) => ({ ...(await orig<object>()), getOverview: vi.fn().mockResolvedValue((await import("./overview-fixture")).OVERVIEW) }))
+vi.mock("./overview-api", async (orig) => ({ ...(await orig<object>()), getOverview: vi.fn().mockResolvedValue((await import("./overview-fixture")).OVERVIEW), getOverviewCounts: vi.fn().mockResolvedValue((await import("./overview-fixture")).OVERVIEW.counts) }))
 vi.mock("../review-share", async (orig) => ({ ...(await orig<object>()), ...share }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: "editor" } }) }))
 vi.mock("../review/readings.api", () => ({ readingsAPI: { progress: vi.fn().mockResolvedValue({ phones: [{ extraction_id: "e1", phone: "C2", state: "waiting", records_total: 0, records_done: 0, seconds_left: null }] }) } }))

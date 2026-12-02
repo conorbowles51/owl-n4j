@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { InfoTip } from "@/components/ui/info-tip"
 import { failureText } from "../api"
-import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
+import { folderWords, getOverview, getOverviewCounts, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 
 const n = (x: number) => x.toLocaleString("en-US")
 /** lx-phonechrono's day-by-day view of one phone, linked once it is in this build (its page lives at .../day). */
@@ -186,12 +186,16 @@ function DeviceBlock({ o }: { o: Overview }) {
   )
 }
 
-function HoldsBlock({ o }: { o: Overview }) {
+function HoldsBlock({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const q = useQuery({ queryKey: ["phone-overview", caseId, extraction, "counts"], queryFn: () => getOverviewCounts(caseId, extraction), enabled: !!caseId && !!extraction })
+  const counts = q.data
   return (
     <section aria-label="What it holds" className="rounded-lg border bg-card p-4 text-sm">
       <h2 className="mb-2 font-semibold">What it holds</h2>
-      <ul className="flex flex-col gap-0.5">
-        {o.counts.map((c) => (
+      {q.isPending && <p role="status" className="text-muted-foreground">Counting what this phone holds. A large phone takes up to a minute the first time it is opened.</p>}
+      {q.isError && <p role="alert">{failureText(q.error, "The counts could not be read. Reload the page to try again.")}</p>}
+      {counts && <ul className="flex flex-col gap-0.5">
+        {counts.map((c) => (
           <li key={c.key} className={c.part ? "pl-4 text-[13px]" : undefined}>
             <Link className="flex justify-between gap-3 rounded px-1 py-0.5 hover:bg-muted" to={c.link} aria-label={`${c.words}: ${n(c.count)}`}>
               <span className="underline-offset-2 hover:underline">{c.words}</span>
@@ -199,8 +203,8 @@ function HoldsBlock({ o }: { o: Overview }) {
             </Link>
           </li>
         ))}
-      </ul>
-      {o.counts.some((c) => c.apart) && (
+      </ul>}
+      {counts?.some((c) => c.apart) && (
         <p className="mt-2 text-xs text-muted-foreground">Text and picture messages are listed apart: Loupe does not show them in Conversations yet. Each count opens the messages themselves.</p>
       )}
     </section>
@@ -262,7 +266,7 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
       <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
         <WhoseBlock caseId={caseId} extraction={extraction} o={o} canEdit={canEdit} />
         <DeviceBlock o={o} />
-        <HoldsBlock o={o} />
+        <HoldsBlock caseId={caseId} extraction={extraction} />
       </div>
       {CellebriteTable && <CompareWithReader caseId={caseId} extraction={extraction} />}
       {children}
