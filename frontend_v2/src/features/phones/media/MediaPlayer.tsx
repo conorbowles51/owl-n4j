@@ -6,7 +6,15 @@ export const CONVERTED_WORDS = "Playing a converted copy. The original file is u
 /** Plays a phone audio or video file. When the browser cannot play the original (an error, or a video that loads
  * with no picture: 03 20.5 measured H.263, MPEG-4 Part 2 and HEVC playing sound only), it asks once for a
  * converted copy made on the server and says so; the original stays the one saved and hashed. */
-export function MediaPlayer({ caseId, fileUid, original, autoPlay = false }: { caseId: string; fileUid: string; original: { url: string; type: string }; autoPlay?: boolean }) {
+export function MediaPlayer({ caseId, fileUid, original, autoPlay = false, preload, label }: {
+  caseId: string
+  fileUid: string
+  original: { url: string; type: string }
+  autoPlay?: boolean
+  /** "none": nothing is fetched until the person presses play (a conversation with many voice notes). */
+  preload?: "none" | "metadata" | "auto"
+  label?: string
+}) {
   const [wantConverted, setWantConverted] = useState(false)
   const converted = useObjectUrl(caseId, fileUid, wantConverted, "converted")
   const shown = wantConverted && converted && "url" in converted ? converted : wantConverted ? null : original
@@ -20,13 +28,15 @@ export function MediaPlayer({ caseId, fileUid, original, autoPlay = false }: { c
             key={shown.url}
             src={shown.url}
             controls
-            autoPlay={autoPlay}
+            autoPlay={autoPlay && shown !== original}
+            preload={preload}
+            aria-label={label}
             className="max-h-80"
             onError={shown === original ? fallBack : undefined}
             onLoadedData={shown === original ? (e) => { if (e.currentTarget.videoWidth === 0) fallBack() } : undefined}
           />
         ) : (
-          <audio key={shown.url} src={shown.url} controls autoPlay={autoPlay} onError={shown === original ? fallBack : undefined} />
+          <audio key={shown.url} src={shown.url} controls autoPlay={autoPlay && shown !== original} preload={preload} aria-label={label} onError={shown === original ? fallBack : undefined} />
         )
       ) : converted && "error" in converted ? (
         <p role="alert">This browser cannot play the original. {converted.error}</p>

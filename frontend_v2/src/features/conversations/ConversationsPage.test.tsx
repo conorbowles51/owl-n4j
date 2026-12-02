@@ -29,7 +29,7 @@ const api = vi.hoisted(() => ({
   saveReaderSettings: vi.fn(),
 }))
 const screenWide = vi.hoisted(() => ({ value: true }))
-vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => screenWide.value }))
+vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? !screenWide.value : screenWide.value) }))
 vi.mock("@/features/phones/api", async (orig) => ({ ...(await orig<object>()), ...api }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { title: "Synthetic case" } }) }))
 vi.mock("@/features/phones/hooks/use-collect", () => ({

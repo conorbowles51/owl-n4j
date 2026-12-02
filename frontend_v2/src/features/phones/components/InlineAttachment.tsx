@@ -1,5 +1,4 @@
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { attachmentKind, contentHref } from "../lib/chat-side"
@@ -97,29 +96,19 @@ function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: stri
 }
 
 function PlayInPlace({ caseId, fileUid, name, kind }: { caseId: string; fileUid: string; name: string; kind: "audio" | "video" }) {
-  const [on, setOn] = useState(false)
-  const file = useObjectUrl(caseId, fileUid, on, "content")
-  const what = kind === "audio" ? "the voice note or sound" : "the video"
-  if (!on) {
-    return (
-      <span className="flex flex-wrap items-center gap-2 text-xs">
-        <Button size="sm" variant="outline" className="h-7" onClick={(e) => (e.stopPropagation(), setOn(true))} aria-label={`Play ${name}`}>
-          {kind === "audio" ? "Play voice note" : "Play video"}
-        </Button>
+  // The player reads the original straight from the server (sent in byte ranges, so it can be skipped through), and
+  // nothing is fetched until play is pressed. When the browser cannot play it, the player asks for the copy made on
+  // this server, says so, and starts it, since the person already pressed play.
+  const original = { url: contentHref(caseId, fileUid), type: kind === "audio" ? "audio/ogg" : "video/mp4" }
+  return (
+    <div className="flex flex-col gap-1 text-xs" onClick={(e) => e.stopPropagation()}>
+      <MediaPlayer caseId={caseId} fileUid={fileUid} original={original} preload="none" autoPlay label={`${kind === "audio" ? "Listen to" : "Watch"} ${name}`} />
+      <span className="flex flex-wrap items-center gap-2">
         <span className="break-all text-muted-foreground">{name}</span>
-        <a className="underline underline-offset-2" href={contentHref(caseId, fileUid)} download={name} onClick={(e) => e.stopPropagation()}>
+        <a className="underline underline-offset-2" href={contentHref(caseId, fileUid)} download={name}>
           Download
         </a>
       </span>
-    )
-  }
-  if (file && "error" in file) return <p role="alert" className="text-xs">{file.error}</p>
-  if (!file) return <p role="status" className="text-xs text-muted-foreground">Loading {what}</p>
-  // the type the server sent decides audio or video; an unknown type is tried as the kind the report names
-  const original = file.type.startsWith("audio/") || file.type.startsWith("video/") ? file : { ...file, type: kind === "audio" ? "audio/ogg" : "video/mp4" }
-  return (
-    <div className="text-xs" onClick={(e) => e.stopPropagation()}>
-      <MediaPlayer caseId={caseId} fileUid={fileUid} original={original} autoPlay />
     </div>
   )
 }

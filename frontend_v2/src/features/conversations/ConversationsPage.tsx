@@ -174,6 +174,7 @@ export function ConversationsPage() {
   const [layout, setLayout] = useChatLayout()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const narrow = useMediaQuery("(max-width: 767px)")
 
   // D-38: the first thread opens on arrival, so j, r, m and c act at once (07 J-8b, J-12, J-13). A saved selection
   // opens whole: its frozen total and the list's total agree until a thread is picked.
@@ -578,6 +579,48 @@ export function ConversationsPage() {
     )
   }
 
+  // On a phone screen every action waits under More actions, so the messages start near the top (lx-chatreader B).
+  const primaryActions = (
+    <>
+              <Button size="sm" variant="outline" disabled={!streamFilter} onClick={() => setExporting(true)}>
+                Export…
+              </Button>
+              {view.thread && (
+                <Button size="sm" variant="outline" disabled={translate.isPending} onClick={() => translate.mutate(view.thread!)}>
+                  Translate this conversation
+                </Button>
+              )}
+              <label className="inline-flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
+                Show English translations
+              </label>
+              {view.thread && (
+                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
+                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
+                </Button>
+              )}
+              {stream.index && (
+                <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this thread" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
+                  onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
+              )}
+              {streamFilter && (
+                <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl}
+                  onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
+              )}
+              <AddToMenu
+                caseId={caseId}
+                links={links}
+                noun={addNoun}
+                targets={targets.data ?? []}
+                client={liveCollectClient}
+                origin="Added from Conversations"
+                onAdded={onAdded}
+                onUndo={onUndoAdd}
+                disabledReason={addDisabled}
+              />
+    </>
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2">
@@ -790,47 +833,13 @@ export function ConversationsPage() {
               <span>Pick a person to read every message with them.</span>
             ) : null}
             <span className="ml-auto flex flex-wrap items-center gap-1" data-guide="conversations-actions">
-              <Button size="sm" variant="outline" disabled={!streamFilter} onClick={() => setExporting(true)}>
-                Export…
-              </Button>
-              {view.thread && (
-                <Button size="sm" variant="outline" disabled={translate.isPending} onClick={() => translate.mutate(view.thread!)}>
-                  Translate this conversation
-                </Button>
-              )}
-              <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={showEnglish} onChange={(e) => setShowEnglish(e.target.checked)} />
-                Show English translations
-              </label>
-              {view.thread && (
-                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
-                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
-                </Button>
-              )}
-              {stream.index && (
-                <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this thread" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
-                  onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
-              )}
-              {streamFilter && (
-                <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl}
-                  onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
-              )}
-              <AddToMenu
-                caseId={caseId}
-                links={links}
-                noun={addNoun}
-                targets={targets.data ?? []}
-                client={liveCollectClient}
-                origin="Added from Conversations"
-                onAdded={onAdded}
-                onUndo={onUndoAdd}
-                disabledReason={addDisabled}
-              />
+              {!narrow && primaryActions}
               <Button size="sm" variant="outline" aria-expanded={moreOpen} aria-controls="conversation-more" onClick={() => setMoreOpen((o) => !o)}>
                 {moreOpen ? "Fewer actions" : "More actions"}
               </Button>
             </span>
             <span id="conversation-more" data-folded={!moreOpen} className={moreOpen ? "flex w-full flex-wrap items-center justify-end gap-1" : "hidden"}>
+              {narrow && primaryActions}
               <label className="inline-flex items-center gap-1 text-xs">
                 Show messages as
                 <select className="rounded border bg-card px-1 py-0.5" value={layout} onChange={(e) => setLayout(e.target.value as "chat" | "rows")}>

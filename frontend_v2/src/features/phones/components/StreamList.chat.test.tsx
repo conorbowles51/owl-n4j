@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 
@@ -66,13 +66,20 @@ describe("StreamList as a chat", () => {
     show("chat")
     expect(screen.queryByText("Mapped by the system, not yet confirmed")).toBeNull()
     expect(screen.getAllByTestId("reading-mark")).toHaveLength(4)
+    // a tap shows the words, for a touch screen with no hover
+    fireEvent.click(screen.getAllByTestId("reading-mark")[0])
+    expect(screen.getByRole("note")).toHaveTextContent(/No person has checked that rule for this phone yet/)
   })
 
   it("plays a voice note in place, marks a deleted message and says when a file is not in the extraction", () => {
     show("chat")
-    expect(screen.getByRole("button", { name: "Play PTT-20240609-0001.opus" })).toBeInTheDocument()
+    // one press on the player itself; nothing is fetched before it
+    const player = screen.getByLabelText("Listen to PTT-20240609-0001.opus")
+    expect(player.tagName).toBe("AUDIO")
+    expect(player).toHaveAttribute("preload", "none")
+    expect(player.getAttribute("src")).toBe("/api/phones/media/f1/content?case_id=c")
     expect(screen.queryByText(/\[attachment:/)).toBeNull()
-    expect(screen.getByTestId("bubble-deleted")).toHaveTextContent("Deleted message")
+    expect(screen.getByTestId("bubble-deleted")).toHaveTextContent("Deleted on the phone, recovered by the extraction")
     expect(within(screen.getByTestId("attachment-missing")).getByText(/IMG-1\.jpg\), but that file is not in the extraction/)).toBeInTheDocument()
   })
 

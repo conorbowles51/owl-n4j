@@ -24,7 +24,7 @@ export const READING_FLAGS: Record<string, string> = {
 }
 
 export const READING_NOTE =
-  "A small ring beside a message means Loupe read who sent it, to whom and when by rule, and no person has checked that rule for this phone yet. Point at a ring for more. Nothing for you to do while reading."
+  "A small ring beside a message means Loupe read who sent it, to whom and when by rule, and no person has checked that rule for this phone yet. Nothing for you to do while reading. Point at or tap a ring for more."
 
 export interface ChatMarks {
   /** The quiet marker's explanation, or null when the message carries no reading mark. */
@@ -34,9 +34,10 @@ export interface ChatMarks {
   badges: Badge[]
 }
 
+// Deleted means deleted on the phone and found again by the extraction, not a message its sender withdrew.
 const DELETED_WORDS: Record<string, string> = {
-  Deleted: "Deleted message",
-  "In trash": "Message in the trash",
+  Deleted: "Deleted on the phone, recovered by the extraction",
+  "In trash": "In the phone's trash, recovered by the extraction",
   "Deletion state unknown": "The report does not say whether this was deleted",
 }
 

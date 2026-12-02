@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { chatMarks, chatSide } from "../lib/chat-side"
@@ -40,6 +41,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
   const side = chatSide(row)
   const s = SIDE[side]
   const marks = chatMarks(row)
+  const [readingOpen, setReadingOpen] = useState(false)
   return (
     <div className={cn("flex min-w-0 flex-1", s.row)} data-side={side}>
       <div className={cn("flex min-w-0 max-w-[85%] flex-col gap-0.5 @2xl:max-w-[70%]", s.align)}>
@@ -76,7 +78,11 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <TimeCell caseId={caseId} recordUid={row.record_uid} time={row.time} zone={zone} zoneBasis={zoneBasis} />
           {marks.reading && (
-            <span role="img" className="inline-block h-2.5 w-2.5 rounded-full border border-current" title={marks.reading} aria-label={marks.reading} data-testid="reading-mark" />
+            // a tap shows the words too: a touch screen has no hover
+            <button type="button" className="inline-flex h-4 w-4 items-center justify-center" title={marks.reading} aria-label={marks.reading} aria-expanded={readingOpen}
+              data-testid="reading-mark" onClick={(e) => (e.stopPropagation(), setReadingOpen((o) => !o))}>
+              <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full border border-current" />
+            </button>
           )}
           <StateBadges badges={marks.badges} />
           {row.kind !== "call" && <MentionMark caseId={caseId} recordUid={row.record_uid} />}
@@ -86,6 +92,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
             </Button>
           )}
         </div>
+        {readingOpen && marks.reading && <p className="max-w-prose text-xs text-muted-foreground" role="note">{marks.reading}</p>}
         {extra}
       </div>
     </div>

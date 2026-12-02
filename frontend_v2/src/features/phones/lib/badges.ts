@@ -46,13 +46,13 @@ export function rowBadges(row: StreamRow): Badge[] {
   const out: Badge[] = []
   for (const f of row.flags) {
     if (f === "No time recorded") continue // the time cell says it
-    out.push({ words: f, hover: f === "Deleted" || f === "In trash" || f === "Deletion state unknown" ? `deleted_state as captured` : undefined, tone: tone(f) })
+    out.push({ words: f, hover: f === "Deleted" || f === "In trash" || f === "Deletion state unknown" ? "As the phone report records it" : undefined, tone: tone(f) })
   }
   if (row.copies.count > 1) out.push({ words: `Found ${row.copies.count} times`, hover: row.copies.apps.filter(Boolean).join(", "), tone: "plain" })
   const outcomes = new Set(row.attachments.map((a) => a.verification).filter((v): v is string => !!v))
   for (const v of outcomes) {
     const w = FILE_OUTCOME_BADGE[v]
-    if (w) out.push({ words: w, hover: `verification: ${v}`, tone: "deleted" })
+    if (w) out.push({ words: w, tone: "deleted" })
   }
   if (row.owner_read.date_read) out.push({ words: "Read by owner", tone: "plain" })
   if (row.owner_read.date_played) out.push({ words: "Played by owner", tone: "plain" })
