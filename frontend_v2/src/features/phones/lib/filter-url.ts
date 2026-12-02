@@ -211,7 +211,7 @@ export interface FilterChip {
 /** What the view narrows by beyond people, phones and kinds (the scope bar's own chips), in words, each removable. */
 export function filterChips(v: ConversationView): FilterChip[] {
   const out: FilterChip[] = []
-  for (const a of v.apps) out.push({ key: `app:${a}`, text: a === NO_APP ? "App not recorded" : a, clear: { apps: v.apps.filter((x) => x !== a) } })
+  for (const a of v.apps) out.push({ key: `app:${a}`, text: a === NO_APP ? "App not named in the report" : a, clear: { apps: v.apps.filter((x) => x !== a) } })
   for (const d of v.directions) out.push({ key: `dir:${d}`, text: DIRECTION_WORDS[d] ?? d, clear: { directions: v.directions.filter((x) => x !== d) } })
   // both dates are one chip in the scope bar; one date alone is a chip here, or it would narrow the list unseen
   if (v.from && !v.to) out.push({ key: "from", text: `From ${v.from}`, clear: { from: null } })

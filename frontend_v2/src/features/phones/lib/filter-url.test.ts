@@ -18,7 +18,7 @@ describe("Conversations filters (03 6.4)", () => {
   it("says every filter as a chip that removes it, one date alone included", () => {
     const v = viewFromSearch("apps=SyntheticApp,not-recorded&directions=outgoing&from=2023-03-01&unreadable=exclude&attachment=only&q=cafe&exact=1&deleted=only")
     expect(filterChips(v).map((c) => c.text)).toEqual([
-      "SyntheticApp", "App not recorded", "Outgoing", "From 2023-03-01", "Deleted or in trash only", "Without unreadable", "Has an attachment", 'Contains "cafe", exact characters',
+      "SyntheticApp", "App not named in the report", "Outgoing", "From 2023-03-01", "Deleted or in trash only", "Without unreadable", "Has an attachment", 'Contains "cafe", exact characters',
     ])
     for (const c of filterChips(v)) {
       const left = filterChips({ ...v, ...c.clear })

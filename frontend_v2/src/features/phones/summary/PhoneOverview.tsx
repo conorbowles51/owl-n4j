@@ -212,6 +212,7 @@ function HoldsBlock({ caseId, extraction }: { caseId: string; extraction: string
               <span className="underline-offset-2 hover:underline">{c.words}</span>
               <span className="font-mono tabular-nums">{n(c.count)}</span>
             </Link>
+            {c.note && <p className="px-1 text-xs text-muted-foreground" data-testid={`count-note-${c.key}`}>{c.note}</p>}
           </li>
         ))}
       </ul>}

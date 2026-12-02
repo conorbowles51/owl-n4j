@@ -63,7 +63,7 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
                 <span className="block truncate font-medium">{t.title}</span>
                 <span className="block text-xs text-muted-foreground">
                   {multiPhone ? `${t.phone.label} · ` : ""}
-                  {t.app ?? "app not recorded"} · {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
+                  {t.app ?? "app not named in the report"} · {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
                   {t.deleted_count ? ` · ${fmt(t.deleted_count)} deleted` : ""}
                   {t.has_unreadable ? " · has unreadable content" : ""}
                 </span>

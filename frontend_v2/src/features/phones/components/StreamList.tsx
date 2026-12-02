@@ -566,7 +566,7 @@ export function StreamList({
                 <div className="min-w-0 flex-1 basis-full @md:basis-0" data-testid="message-body">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>
-                      {row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not recorded"}`}
+                      {row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not named in the report"}`}
                     </span>
                     {marks.reading && <ReadingMark words={marks.reading} />}
                     <StateBadges badges={marks.badges} />

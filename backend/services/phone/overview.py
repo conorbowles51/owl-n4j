@@ -40,6 +40,15 @@ def _uniq(values):
     return out
 
 
+# Sources the report names by an internal word, in words a person can follow; the report's own word stays in
+# brackets so the line can be found in Cellebrite Reader (lx-walkfix E).
+APP_SOURCE_WORDS = {
+    "IdentityServices": "Apple iMessage and FaceTime contact records (IdentityServices)",
+    "iPhoneRecentsLog": "The phone's list of recent contacts (iPhoneRecentsLog)",
+}
+NO_APP_WORDS = "App not named in the report"
+
+
 def _app_base(app: str | None) -> str | None:
     """"iMessage: someone@icloud.com" and "iMessage" are one app to a reader; the part after the colon is the
     account, shown among the accounts."""
@@ -245,7 +254,10 @@ def counts_block(conn, case_id, extraction_id, conv, base, *, complete: bool = F
     for app, model, n in conn.execute(text(
             "SELECT app, model_type, count(*) FROM pv_comm_event WHERE extraction_id = CAST(:e AS uuid) AND kind = 'message' "
             "GROUP BY app, model_type"), {"e": ext}):
-        if not app and model in ("SMS", "MMS"):  # a text the phone kept with no app: its own line, not "no app"
+        # A text the phone kept as an SMS or MMS record is counted on the text line whatever source it names, as
+        # Cellebrite counts it: 12 SMS of the walked iPhone name iPhoneRecentsLog, so the overview said 1,121 SMS
+        # against Cellebrite's 1,133 (lx-walkfix E). The messages total is unchanged.
+        if model in ("SMS", "MMS"):
             texts[model] = texts.get(model, 0) + int(n)
             continue
         b = _app_base(app)
@@ -254,11 +266,20 @@ def counts_block(conn, case_id, extraction_id, conv, base, *, complete: bool = F
         if app not in a["raw"]:
             a["raw"].append(app)
     messages = sum(a["n"] for a in apps.values()) + sum(texts.values())
-    out.append({"key": "messages", "words": "Messages", "count": messages, "link": "%s?kinds=message" % conv,
-                "group": "messages"})
+    entry = {"key": "messages", "words": "Messages", "count": messages, "link": "%s?kinds=message" % conv,
+             "group": "messages"}
+    # The overview counts the report's records, as Cellebrite does; lists show a message found twice once. Said here
+    # so the two numbers are never a puzzle (lx-walkfix E: 7,251 here, 7,250 on the phone's day, one copy).
+    copies = messages - int(conn.execute(text(
+        "SELECT count(DISTINCT coalesce(dup_group_uid, event_uid::text)) FROM pv_comm_event WHERE extraction_id = "
+        "CAST(:e AS uuid) AND kind = 'message'"), {"e": ext}).scalar() or 0)
+    if copies > 0:
+        entry["note"] = ("%s of them %s a copy of another message the report records twice; lists show %s once." % (
+            format(copies, ","), "is" if copies == 1 else "are", "it" if copies == 1 else "each"))
+    out.append(entry)
     for b, a in sorted(apps.items(), key=lambda kv: (-kv[1]["n"], kv[0] or "")):
         raw = ",".join(quote(r, safe="") if r else "not-recorded" for r in a["raw"])
-        out.append({"key": "app:%s" % (b or ""), "words": b or "App not recorded", "count": a["n"],
+        out.append({"key": "app:%s" % (b or ""), "words": APP_SOURCE_WORDS.get(b or "", b) or NO_APP_WORDS, "count": a["n"],
                     "link": "%s?kinds=message&apps=%s" % (conv, raw), "group": "messages", "part": True})
     for model, words in (("SMS", "Text messages (SMS)"), ("MMS", "Picture messages (MMS)")):
         if texts.get(model):

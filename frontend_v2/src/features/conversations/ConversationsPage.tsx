@@ -760,7 +760,7 @@ export function ConversationsPage() {
                     >
                       <span className="block truncate font-medium">{labelText(p.label)}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {fmt(p.events)} {p.events === 1 ? "message" : "messages"} · {p.apps.join(", ") || "app not recorded"}
+                        {fmt(p.events)} {p.events === 1 ? "message" : "messages"} · {p.apps.join(", ") || "app not named in the report"}
                       </span>
                     </div>
                   </li>

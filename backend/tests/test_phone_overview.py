@@ -198,6 +198,33 @@ def test_texts_kept_with_no_app_count_as_text_messages_not_as_no_app():
     assert "app:" not in counts
 
 
+def test_every_sms_record_counts_on_the_text_line_and_a_copy_is_explained():
+    """lx-walkfix E: 12 SMS of a real iPhone name the source iPhoneRecentsLog, so the overview said 1,121 SMS against
+    Cellebrite's 1,133 and showed "iPhoneRecentsLog" as an app. A message the report records twice is counted twice,
+    as Cellebrite does, and the line says lists show it once."""
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, events=[msg(at(2019, 3, 14), ANA, [OWNER]), msg(at(2019, 3, 15), ANA, [OWNER]),
+                                            msg(at(2019, 3, 16), ANA, [OWNER]), msg(at(2019, 3, 17), ANA, [OWNER])])
+            uids = [r[0] for r in c.execute(text(
+                "SELECT event_uid FROM phone_comm_events WHERE extraction_id = :e ORDER BY sort_instant"), {"e": ext})]
+            c.execute(text("UPDATE phone_comm_events SET app = 'iPhoneRecentsLog', model_type = 'SMS' WHERE event_uid = :u"),
+                      {"u": uids[0]})
+            c.execute(text("UPDATE phone_comm_events SET app = NULL, model_type = 'SMS' WHERE event_uid = :u"), {"u": uids[1]})
+            c.execute(text("UPDATE phone_comm_events SET app = 'IdentityServices' WHERE event_uid = :u"), {"u": uids[2]})
+            c.execute(text("UPDATE phone_comm_events SET dup_group_uid = 'g1' WHERE event_uid = ANY(:u)"),
+                      {"u": [uids[1], uids[3]]})
+        from services.phone import overview
+        with engine.connect() as c:
+            counts = {x["key"]: x for x in overview.build(c, case, ext)["counts"]}
+    assert counts["messages"]["count"] == 4 and counts["sms"]["count"] == 2
+    assert "app:iPhoneRecentsLog" not in counts
+    assert counts["app:IdentityServices"]["words"] == "Apple iMessage and FaceTime contact records (IdentityServices)"
+    assert counts["messages"]["note"] == ("1 of them is a copy of another message the report records twice; lists "
+                                          "show it once.")
+
+
 def test_the_overview_reads_by_uuid_so_its_counts_use_the_indexes():
     """``extraction_id::text = :e`` cannot use an index: on a 3,000-record phone the counts took 2.4-9 s warm on the
     live box, against 2-12 ms per query with ``extraction_id = CAST(:e AS uuid)`` (same rows)."""

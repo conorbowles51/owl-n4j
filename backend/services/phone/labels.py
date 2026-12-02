@@ -134,10 +134,25 @@ class LabelContext:
             self._all_names[key].append((str(r.extraction_id), r.name))
 
 
+def is_system_party(label: dict) -> bool:
+    """The messaging app's own sender of notices ("System Message" in WhatsApp's records): not a person, so it never
+    names a conversation (lx-walkfix E: 17 of the walked case's threads were titled "app id System Message, ...")."""
+    identifier = (label or {}).get("identifier") or {}
+    return identifier.get("kind") == "app_user" and (identifier.get("display") or "").strip().lower() == "system message"
+
+
+def thread_title_names(labels) -> list:
+    """The names a thread's title is made of: every member but the phone's owner and the app's system sender."""
+    return [lab["name"] or identifier_text(lab["identifier"]) or NO_NAME for lab in labels
+            if not lab["is_owner"] and not is_system_party(lab)]
+
+
 def identifier_text(identifier) -> str | None:
     if not identifier:
         return None
     display = identifier["display"]
+    if identifier["kind"] == "app_user" and (display or "").strip().lower() == "system message":
+        return "The app's system messages"
     if identifier["kind"] == "app_user":
         app = APP_WORDS.get((identifier.get("subkind") or "").split("_")[0].lower(), None)
         return "%s id %s" % (app, display) if app else "app id %s" % display

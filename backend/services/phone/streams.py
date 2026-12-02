@@ -828,9 +828,9 @@ def thread_titles(conn, case_id, keys, ctx=None) -> dict:
     for t in rows:
         ext = str(t.extraction_id)
         labels = [ctx.label(ext, identity_key=k) for k in (t.party_identity_keys or [])[:5]]
-        names = [lab["name"] or L.identifier_text(lab["identifier"]) or L.NO_NAME for lab in labels
-                 if not lab["is_owner"]]
-        out[t.thread_key] = {"title": t.title_in_record or ", ".join(n for n in names if n) or "(untitled)",
+        names = L.thread_title_names(labels)
+        out[t.thread_key] = {"title": t.title_in_record or ", ".join(n for n in names if n) or (
+                                 "The app's system messages" if any(L.is_system_party(x) for x in labels) else "(untitled)"),
                              "extraction_id": ext, "phone": ctx.phone_label(ext)}
     loose = [k[len(NO_THREAD_PREFIX):] for k in keys if k.startswith(NO_THREAD_PREFIX)]
     if loose:
@@ -883,12 +883,12 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
         t = None if loose else meta.get(r.tk)
         members = list(t.party_identity_keys or []) if t else []
         labels = [ctx.label(ext, identity_key=k) for k in members[:5]]
-        names = [lab["name"] or L.identifier_text(lab["identifier"]) or L.NO_NAME for lab in labels
-                 if not lab["is_owner"]]
+        names = L.thread_title_names(labels)
         if loose:
             title = NO_THREAD_TITLE
         else:
-            title = (t.title_in_record if t and t.title_in_record else ", ".join(n for n in names if n)) or "(untitled)"
+            title = (t.title_in_record if t and t.title_in_record else ", ".join(n for n in names if n)) or (
+                "The app's system messages" if any(L.is_system_party(x) for x in labels) else "(untitled)")
         total = loose_totals.get(ext, int(r.n)) if loose else (int(t.event_count) if t else int(r.n))
         mark = marks.get(r.tk)
         items.append({"thread_key": r.tk, "phone": {"extraction_id": ext, "label": ctx.phone_label(ext)},

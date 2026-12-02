@@ -434,6 +434,22 @@ def test_an_attachment_the_report_records_without_a_file_reference_is_shown_not_
     assert got == [("image-1", "image/", "record_only", "https://cdn.example/1.jpg")]
 
 
+def test_the_apps_system_sender_never_names_a_conversation(db):
+    """lx-walkfix E: WhatsApp's "System Message" party titled 17 threads of the walked case "app id System Message,
+    ..."; the title is the people, and a thread of notices alone says what it is."""
+    case = make_case(db)
+    sysm = "app:whatsapp:id:System Message"
+    ext, _ = phone(db, case, threads={"w": {"chat_type": "Group", "title": None, "members": [OWNER, sysm, ANA]},
+                                      "n": {"chat_type": "Group", "title": None, "members": [OWNER, sysm]}},
+                   events=[msg(at(2023, 3, 1), sysm, [OWNER, ANA], thread="w"),
+                           msg(at(2023, 3, 2), sysm, [OWNER], thread="n")])
+    titles = sorted(t["title"] for t in S.thread_list(db, F(case))["items"])
+    assert not any("System Message" in t for t in titles)
+    assert "The app's system messages" in titles and len(titles) == 2
+    other = [t for t in titles if t != "The app's system messages"][0]
+    assert other and "app id" not in other
+
+
 def test_a_report_zone_that_is_not_a_zone_name_shows_utc_and_says_so(db):
     """Review of 03-1: capture keeps the report's zone text when it is not a zone name; lists still load."""
     case = make_case(db)

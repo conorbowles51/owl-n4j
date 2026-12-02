@@ -4,7 +4,7 @@ import { lazySchema } from "@/lib/lazy-schema"
 
 const CountsSchema = () => z.array(z.object({
   key: z.string(), words: z.string(), count: z.number(), link: z.string(),
-  group: z.string().optional(), part: z.boolean().optional(), apart: z.boolean().optional(),
+  group: z.string().optional(), part: z.boolean().optional(), apart: z.boolean().optional(), note: z.string().optional(),
 }))
 const CountsReply = lazySchema(() => z.object({ counts: CountsSchema() }))
 

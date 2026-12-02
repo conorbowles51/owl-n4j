@@ -121,8 +121,8 @@ export function ConversationFilters({ view, setView, listFilter, zoneWords, thre
           {apps.data && (
             <Checks
               options={[
-                ...apps.data.items.map((a) => [a.app ?? NO_APP, `${a.app ?? "App not recorded"} (${fmt(a.count)})`] as const),
-                ...view.apps.filter((a) => !apps.data.items.some((i) => (i.app ?? NO_APP) === a)).map((a) => [a, `${a === NO_APP ? "App not recorded" : a} (0)`] as const),
+                ...apps.data.items.map((a) => [a.app ?? NO_APP, `${a.app ?? "App not named in the report"} (${fmt(a.count)})`] as const),
+                ...view.apps.filter((a) => !apps.data.items.some((i) => (i.app ?? NO_APP) === a)).map((a) => [a, `${a === NO_APP ? "App not named in the report" : a} (0)`] as const),
               ]}
               chosen={view.apps}
               onChange={(x, on) => setView((v) => ({ apps: toggled(v.apps, x, on) }))}
