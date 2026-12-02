@@ -137,23 +137,23 @@ function WhoseBlock({ caseId, extraction, o, canEdit }: { caseId: string; extrac
       {setting && <SetOwnerForm caseId={caseId} extraction={extraction} o={o} onDone={() => setSetting(false)} />}
 
       <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Clues on the phone</h3>
-      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[max-content_minmax(0,1fr)]">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
         {c.accounts.map((a) => (
           <div key={`${a.what}:${a.value}`} className="contents">
             <dt className="text-muted-foreground">{a.what}</dt>
-            <dd className="break-all">{a.value} <span className="text-xs text-muted-foreground">({a.where})</span></dd>
+            <dd className="[overflow-wrap:anywhere]">{a.value} <span className="text-xs text-muted-foreground">({a.where})</span></dd>
           </div>
         ))}
         {c.accounts_total > c.accounts.length && (
           <><dt /><dd className="text-xs text-muted-foreground">{n(c.accounts_total - c.accounts.length)} more accounts are in the full summary.</dd></>
         )}
         {c.device_names.map((d) => (
-          <div key={`${d.what}:${d.value}`} className="contents"><dt className="text-muted-foreground">{d.what}</dt><dd className="break-all">{d.value}</dd></div>
+          <div key={`${d.what}:${d.value}`} className="contents"><dt className="text-muted-foreground">{d.what}</dt><dd className="[overflow-wrap:anywhere]">{d.value}</dd></div>
         ))}
         {c.numbers.length > 0 && <><dt className="text-muted-foreground">Numbers in the device information</dt><dd>{c.numbers.join(", ")}</dd></>}
         {c.imei.length > 0 && <><dt className="text-muted-foreground">IMEI</dt><dd>{c.imei.join(", ")}</dd></>}
-        {c.file_name && <><dt className="text-muted-foreground">File name as received</dt><dd className="break-all">{c.file_name}</dd></>}
-        <dt className="text-muted-foreground">Production folder</dt><dd className="break-all">{folderWords(o)}</dd>
+        {c.file_name && <><dt className="text-muted-foreground">File name as received</dt><dd className="[overflow-wrap:anywhere]">{c.file_name}</dd></>}
+        <dt className="text-muted-foreground">Production folder</dt><dd className="[overflow-wrap:anywhere]">{folderWords(o)}</dd>
         {c.accounts.length + c.device_names.length + c.numbers.length === 0 && (
           <><dt /><dd className="text-muted-foreground">The report names no account, device name or number for this phone.</dd></>
         )}
@@ -177,9 +177,9 @@ function DeviceBlock({ o }: { o: Overview }) {
   return (
     <section aria-label="Device and extraction" className="rounded-lg border bg-card p-4 text-sm">
       <h2 className="mb-2 font-semibold">Device and extraction</h2>
-      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[max-content_minmax(0,1fr)]">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
         {rows.map(([k, v]) => (
-          <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-all">{v ?? "Not in the report"}</dd></div>
+          <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="[overflow-wrap:anywhere]">{v ?? "Not in the report"}</dd></div>
         ))}
       </dl>
     </section>

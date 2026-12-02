@@ -104,9 +104,10 @@ describe("Opening a phone (lx-phoneopen)", () => {
     for (const name of ["Whose phone", "Device and extraction"]) {
       const dl = screen.getByRole("region", { name }).querySelector("dl")!
       expect(dl.className).toContain("grid-cols-1")
-      expect(dl.className).toContain("sm:grid-cols-[max-content_minmax(0,1fr)]")
+      expect(dl.className).toContain("sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]")
     }
     expect(screen.getByRole("region", { name: "Whose phone" }).parentElement!.className).toContain("[&>*]:min-w-0")
+    for (const dd of screen.getByRole("region", { name: "Whose phone" }).querySelectorAll("dd")) expect(dd.className).not.toContain("break-all")
   })
 
   it("says plainly how whole the reading is", () => {
