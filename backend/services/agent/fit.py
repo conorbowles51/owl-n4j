@@ -48,6 +48,9 @@ MEASURED: dict[str, tuple[str, str, str]] = {
     "DC": ("2026-11-23", "not accepted: 8 of 8 questions outside the base range",
            "23 answers: cited 171/288, key found 18/23 (lost Q2-2, Q4-2, Q1 x3 as base), 15 other-side gaps (base 12)"),
 }
+# Items whose 1 Dec date passed unmeasured: their owner (lx-deepinvest) finished on 23 Nov first. Measuring one
+# takes a 3-run gate of paid DeepSeek agent runs, which waits on Neil (asked 2 Dec); the item stays off until then.
+_MISSED = "; not measured by 1 Dec (owner finished first), measuring waits on Neil's go for DeepSeek runs"
 OFF_ITEMS: dict[str, tuple[str, str, str]] = {
     # item: (owner, reason, next measurement date)
     "S": ("lx-agentquick", _UNMEASURED + "; case briefing: failed the 3-run gate 23 Nov (see MEASURED)", "2026-12-14"),
@@ -57,16 +60,16 @@ OFF_ITEMS: dict[str, tuple[str, str, str]] = {
     "N": ("lx-agentquick", _UNMEASURED + "; free re-reads: failed the 3-run gate 23 Nov (see MEASURED)", "2026-12-14"),
     "D": ("lx-agentquick", _UNMEASURED + "; hidden tools check_statements, get_period_activity: failed the 3-run gate 23 Nov (see MEASURED)", "2026-12-14"),
     "C": ("lx-agentquick", _UNMEASURED + "; hidden tool get_phone_company: failed the 3-run gate 23 Nov (see MEASURED)", "2026-12-14"),
-    "F": ("lx-deepinvest", _UNMEASURED + "; other-side test of fact questions", "2026-12-01"),
-    "R": ("lx-deepinvest", _UNMEASURED + "; compact tool results for the model", "2026-12-01"),
-    "T": ("lx-deepinvest", "its Cypher parts are on for everyone since 17 Nov (lx-agentquick D); the tool error and page-path "
-                           "parts stay off, never measured alone", "2026-12-01"),
-    "M": ("lx-deepinvest", _UNMEASURED + "; several names or searches in one call", "2026-12-01"),
-    "G": ("lx-deepinvest", _UNMEASURED + "; graph tools for several entities", "2026-12-01"),
-    "X": ("lx-deepinvest", _UNMEASURED + "; a step's tool calls side by side", "2026-12-01"),
-    "K": ("lx-deepinvest", _UNMEASURED + "; cache-stable history", "2026-12-01"),
-    "A": ("lx-deepinvest", _UNMEASURED + "; answer requirements in the final request", "2026-12-01"),
-    "V": ("lx-deepinvest", _UNMEASURED + "; figure check before the answer is stored", "2026-12-01"),
+    "F": ("followups", _UNMEASURED + "; other-side test of fact questions" + _MISSED, "2026-12-14"),
+    "R": ("followups", _UNMEASURED + "; compact tool results for the model" + _MISSED, "2026-12-14"),
+    "T": ("followups", "its Cypher parts are on for everyone since 17 Nov (lx-agentquick D); the tool error and page-path "
+                           "parts stay off, never measured alone" + _MISSED, "2026-12-14"),
+    "M": ("followups", _UNMEASURED + "; several names or searches in one call" + _MISSED, "2026-12-14"),
+    "G": ("followups", _UNMEASURED + "; graph tools for several entities" + _MISSED, "2026-12-14"),
+    "X": ("followups", _UNMEASURED + "; a step's tool calls side by side" + _MISSED, "2026-12-14"),
+    "K": ("followups", _UNMEASURED + "; cache-stable history" + _MISSED, "2026-12-14"),
+    "A": ("followups", _UNMEASURED + "; answer requirements in the final request" + _MISSED, "2026-12-14"),
+    "V": ("followups", _UNMEASURED + "; figure check before the answer is stored" + _MISSED, "2026-12-14"),
 }
 # The tools each item adds; not offered to the model while the item is off.
 TOOLS = {"B": ("record_working_notes",), "C": ("get_phone_company",), "D": ("check_statements", "get_period_activity")}
