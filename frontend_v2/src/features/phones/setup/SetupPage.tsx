@@ -63,7 +63,7 @@ function PhoneRow({ label, index, owner, profile, readings, chosen, onChoose }: 
           {profile?.verdict.word === "Still reading" && progress != null && (
             <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full bg-status-info" style={{ width: `${Math.round(progress * 100)}%` }} /></span>
           )}
-          {!mark.checked && <span className="mt-0.5 block text-xs text-muted-foreground">{readings.filter((r) => r.status === "open").length.toLocaleString("en-US")} readings not checked yet.</span>}
+          {!mark.checked && <span className="mt-0.5 block text-xs text-muted-foreground">{readings.filter((r) => r.status === "open").length.toLocaleString("en-US")} readings for the system owner to check. Nothing for investigators to do.</span>}
         </span>
         {status && <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", PILL[status.tone])}>{status.word}</span>}
       </button>
