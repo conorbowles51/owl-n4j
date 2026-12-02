@@ -73,7 +73,7 @@ import { useUIStore } from "@/stores/ui.store"
 import { TimeStrip, type StripDay } from "@/features/phones/ui/TimeStrip"
 import { GoToDate } from "@/features/phones/components/GoToDate"
 import { useNotebookStore } from "@/features/notebook/notebook.store"
-import { READING_FLAGS, READING_NOTE } from "@/features/phones/lib/chat-side"
+import { READING_NOTE, streamReadingMarked } from "@/features/phones/lib/chat-side"
 import { TranslationPanelSlot } from "@/features/phones/components/translation-panel-slot"
 import { useChatLayout } from "./use-chat-layout"
 
@@ -568,15 +568,7 @@ export function ConversationsPage() {
   const counts = threadsQ.data?.counts
   const strip = useMemo(() => daysOf(stream.index?.items ?? []), [stream.index])
   // The reading marks' one explanation shows only when a message on screen carries one.
-  const readingMarked = useMemo(() => {
-    for (let i = 0, seen = 0; i < stream.count && seen < 200; i++) {
-      const it = stream.item(i)
-      if (it.type !== "row" || !it.row) continue
-      seen++
-      if (it.row.flags.some((f) => f in READING_FLAGS)) return true
-    }
-    return false
-  }, [stream])
+  const readingMarked = useMemo(() => streamReadingMarked(stream), [stream])
   const chosen = !!view.thread || view.people.length > 0 || !!view.record || !!view.selection
   const folded = chosen && !filtersOpen
   const phoneWords = fixedPhone

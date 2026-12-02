@@ -87,9 +87,14 @@ describe("StreamList as a chat", () => {
     expect(within(screen.getByTestId("attachment-missing")).getByText(/IMG-1\.jpg\), but that file is not in the extraction/)).toBeInTheDocument()
   })
 
-  it("keeps the rows layout as it was for Search and the Timeline lens", () => {
+  it("shows the reading label as a ring on Search and Timeline rows too, explained once, other labels in words", () => {
     show()
-    expect(screen.getAllByText("Mapped by the system, not yet confirmed").length).toBeGreaterThan(0)
     expect(document.querySelector("[data-side]")).toBeNull()
+    expect(screen.queryByText("Mapped by the system, not yet confirmed")).toBeNull()
+    expect(screen.getAllByTestId("reading-mark")).toHaveLength(4)
+    expect(screen.getAllByTestId("reading-note")).toHaveLength(1)
+    expect(screen.getByText("Deleted")).toBeInTheDocument()
+    fireEvent.click(screen.getAllByTestId("reading-mark")[0])
+    expect(screen.getByRole("note")).toHaveTextContent(/No person has checked that rule for this phone yet/)
   })
 })

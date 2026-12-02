@@ -26,6 +26,29 @@ export const READING_FLAGS: Record<string, string> = {
 export const READING_NOTE =
   "A small ring beside a message means Loupe read who sent it, to whom and when by rule, and no person has checked that rule for this phone yet. Nothing for you to do while reading. Point at or tap a ring for more."
 
+/** A list row's labels with the reading flag taken out as one quiet marker (Search and the Timeline lens show every
+ * other label in words, as before, file outcomes and deletion included). */
+export function rowMarks(row: StreamRow): { reading: string | null; badges: Badge[] } {
+  let reading: string | null = null
+  const badges: Badge[] = []
+  for (const b of rowBadges(row)) {
+    if (READING_FLAGS[b.words]) reading = reading ?? READING_FLAGS[b.words]
+    else badges.push(b)
+  }
+  return { reading, badges }
+}
+
+/** Whether any of the first 200 loaded rows carries a reading flag, so the screen explains the ring once. */
+export function streamReadingMarked(stream: { count: number; item: (i: number) => { type: string; row?: StreamRow | null } }): boolean {
+  for (let i = 0, seen = 0; i < stream.count && seen < 200; i++) {
+    const it = stream.item(i)
+    if (it.type !== "row" || !it.row) continue
+    seen++
+    if (it.row.flags.some((f) => f in READING_FLAGS)) return true
+  }
+  return false
+}
+
 export interface ChatMarks {
   /** The quiet marker's explanation, or null when the message carries no reading mark. */
   reading: string | null

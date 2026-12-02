@@ -15,7 +15,8 @@ import type { ReplyTarget, StreamRow } from "../schemas"
 import { ReplyBlock } from "./ReplyBlock"
 import { Arrow } from "./ParticipantLabel"
 import { ParticipantMenu } from "./ParticipantMenu"
-import { rowBadges } from "../lib/badges"
+import { READING_NOTE, rowMarks, streamReadingMarked } from "../lib/chat-side"
+import { ReadingMark } from "./ReadingMark"
 import { StateBadges } from "./StateBadges"
 import { MentionMark } from "../mentions/MentionMark"
 import { TimeCell } from "./TimeCell"
@@ -145,6 +146,14 @@ export function StreamList({
   useEffect(() => {
     if (streamCount) ensure(first, last)
   }, [first, last, ensure, streamCount, rowsVersion])
+
+  // Rows show the reading flag as a ring; the list explains it once (the chat screen explains it itself). Read again
+  // when the loaded rows change, not on each render of the page (it passes a new stream object each time).
+  const { item: streamItem } = stream
+  const readingMarked = useMemo(
+    () => layout !== "chat" && rowsVersion >= 0 && streamReadingMarked({ count: streamCount, item: streamItem }),
+    [layout, streamCount, streamItem, rowsVersion],
+  )
 
   // Focus is tracked by event, so it stays on the same message when windows load or the list refreshes.
   const focusedRow = useMemo(() => {
@@ -421,6 +430,9 @@ export function StreamList({
           ))}
         </div>
       )}
+      {readingMarked && (
+        <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
+      )}
       {rowAside && asideHeader}
       <div ref={parentRef} className="min-h-0 flex-1 overflow-auto" data-testid="stream-scroll" tabIndex={0} aria-label="Messages">
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }} data-testid="stream-sizer">
@@ -526,6 +538,7 @@ export function StreamList({
                 </div>
               )
             }
+            const marks = rowMarks(row)
             return (
               <div
                 key={row.event_uid}
@@ -555,7 +568,8 @@ export function StreamList({
                     <span>
                       {row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not recorded"}`}
                     </span>
-                    <StateBadges badges={rowBadges(row)} />
+                    {marks.reading && <ReadingMark words={marks.reading} />}
+                    <StateBadges badges={marks.badges} />
                     {row.kind !== "call" && <MentionMark caseId={caseId} recordUid={row.record_uid} />}
                   </div>
                   {row.kind !== "record" && <div className={density === "compact" ? "text-xs" : "text-sm"}>
