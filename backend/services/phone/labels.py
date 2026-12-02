@@ -152,7 +152,7 @@ def identifier_text(identifier) -> str | None:
         return None
     display = identifier["display"]
     if identifier["kind"] == "app_user" and (display or "").strip().lower() == "system message":
-        return "The app's system messages"
+        return "System Message (the app's own notices)"
     if identifier["kind"] == "app_user":
         app = APP_WORDS.get((identifier.get("subkind") or "").split("_")[0].lower(), None)
         return "%s id %s" % (app, display) if app else "app id %s" % display

@@ -14,6 +14,8 @@ const APP_WORDS: Record<string, string> = {
 
 export function identifierText(id: ParticipantLabelData["identifier"]): string | null {
   if (!id) return null
+  // the messaging app's own sender of notices, as the server writes it (labels.identifier_text)
+  if (id.kind === "app_user" && (id.display ?? "").trim().toLowerCase() === "system message") return "System Message (the app's own notices)"
   if (id.kind === "app_user") {
     const app = APP_WORDS[(id.subkind ?? "").split("_")[0].toLowerCase()]
     return app ? `${app} id ${id.display}` : `app id ${id.display}`
