@@ -10,7 +10,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "20261201_translation_views"
-down_revision = "20261130_phone_media_auto"
+down_revision = "20261201_phone_read_again"
 branch_labels = None
 depends_on = None
 
