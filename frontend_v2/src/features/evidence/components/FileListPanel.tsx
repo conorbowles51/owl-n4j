@@ -38,6 +38,7 @@ import { FileRow } from "./FileRow"
 import { FolderRow } from "./FolderRow"
 import { InlineDropZone } from "./InlineDropZone"
 import { ProcessHoldDialog } from "./ProcessHoldDialog"
+import { WaitingFilesBar } from "./WaitingFilesBar"
 import type { EvidenceFile } from "@/types/evidence.types"
 import { AddEvidenceToDossierDialog } from "@/features/dossiers/components/AddEvidenceToDossierDialog"
 import { FileAddActions } from "./FileAddActions"
@@ -289,6 +290,7 @@ export function FileListPanel({
       onDrop={handleDrop}
     >
       <ProcessHoldDialog gate={gate} />
+      <WaitingFilesBar caseId={caseId} canEdit={canEdit} gate={gate} />
 
       {/* Breadcrumbs */}
       <div className="border-b border-border px-4 py-2">

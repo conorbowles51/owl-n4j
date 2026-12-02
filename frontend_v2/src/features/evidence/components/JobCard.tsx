@@ -276,6 +276,14 @@ export function JobCard({
         </p>
       )}
 
+      {/* Held by the engine itself (a spending limit, or an AI service out of credit): its plain sentence says why
+          and what to do (evidence-engine credit_refusal.py, ai_budget.py). */}
+      {paused && !job.pause_requested && job.error_message?.startsWith("Held:") && (
+        <p className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300 break-words">
+          {job.error_message.replace(/^Held: (no credit\. )?/, "")}
+        </p>
+      )}
+
       {job.pause_requested && !isCancelled && !isCancelling && (
         <p className="mt-2 text-xs text-muted-foreground">
           {paused

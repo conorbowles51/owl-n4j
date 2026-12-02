@@ -58,6 +58,8 @@ export interface AICostSummaryResponse {
   billable_calls: number
   top_models: AICostSummaryBreakdownItem[]
   top_users: AICostSummaryBreakdownItem[]
+  /** Every record in one group: people's work, tests by the build jobs, background work, not tied to a case. */
+  by_origin?: AICostSummaryBreakdownItem[]
 }
 
 export interface AICostTimeseriesPoint {

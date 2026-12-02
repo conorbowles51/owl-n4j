@@ -187,6 +187,10 @@ export const evidenceAPI = {
       { method: "DELETE" }
     ),
 
+  /** Files waiting to be processed, their estimated cost and any AI service out of credit (services/evidence_waiting.py). */
+  waiting: (caseId: string) =>
+    fetchAPI<WaitingEvidenceResponse>(`/api/evidence/waiting?case_id=${caseId}`),
+
   listDeleted: (caseId: string) =>
     fetchAPI<DeletedEvidenceResponse>(`/api/evidence/deleted?case_id=${caseId}`),
 
@@ -388,4 +392,15 @@ export interface PurgeResult {
   label: string | null
   purged: boolean
   counts: Record<string, number>
+}
+
+export interface WaitingEvidenceResponse {
+  count: number
+  file_ids: string[]
+  stopped_for_credit: number
+  never_processed: number
+  kinds: { kind: string; count: number }[]
+  estimated_cost_usd: number
+  estimate_basis: { files_measured: number; days: number }
+  credit: { provider: string; since: string | null; message: string }[]
 }

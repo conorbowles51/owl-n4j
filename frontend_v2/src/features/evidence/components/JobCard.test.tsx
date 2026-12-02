@@ -145,3 +145,23 @@ it("a release pause reads as paused, never as cancelled", () => {
   expect(screen.getByText("Paused")).toBeVisible()
   expect(screen.queryByText("Cancelled")).not.toBeInTheDocument()
 })
+
+it("a batch held because an AI service ran out of credit says so in plain words and offers Resume", () => {
+  // 1 Dec 2026: 50 files showed "Failed" with only the raw HTTP text under Technical details (lx-credits)
+  const held =
+    "Held: no credit. DeepSeek, the writing service that reads documents and writes summaries, has run out of " +
+    "credit. Nothing is lost and nothing failed: these files wait. Add credit to the DeepSeek account; the files " +
+    "start again by themselves within 10 minutes, or press Resume."
+  const onResume = vi.fn()
+  render(
+    <JobCard
+      job={{ ...running, batch_id: "b", status: "pending", paused: true, error_message: held }}
+      onResume={onResume}
+      onPause={vi.fn()}
+    />,
+  )
+  expect(screen.getByText(/^DeepSeek, the writing service .* has run out of credit\. Nothing is lost/)).toBeVisible()
+  expect(screen.queryByText("Failed")).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: /Resume/ }))
+  expect(onResume).toHaveBeenCalled()
+})

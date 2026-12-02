@@ -284,6 +284,28 @@ export function AICostsPage() {
             </Card>
           </div>
 
+          {(summary?.by_origin?.length ?? 0) > 0 && (
+            <Card data-testid="spend-by-origin">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Where the money went</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="grid gap-2 text-sm md:grid-cols-2 xl:grid-cols-4">
+                  {summary?.by_origin?.map((item) => (
+                    <li key={item.key} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
+                      <span>{item.label}</span>
+                      <CostBadge amount={item.cost_usd} className="text-sm" />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Each call is counted once. A view of one case shows only the money spent in that case, so work
+                  with no case and the build jobs&apos; tests appear only here.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           <div className="grid gap-4 xl:grid-cols-2">
             <Card>
               <CardHeader>
