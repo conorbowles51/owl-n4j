@@ -16,6 +16,7 @@ export function MediaPlayer({ caseId, fileUid, original, autoPlay = false, prelo
   label?: string
 }) {
   const [wantConverted, setWantConverted] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
   const converted = useObjectUrl(caseId, fileUid, wantConverted, "converted")
   const shown = wantConverted && converted && "url" in converted ? converted : wantConverted ? null : original
   const fallBack = () => setWantConverted(true)
@@ -32,18 +33,19 @@ export function MediaPlayer({ caseId, fileUid, original, autoPlay = false, prelo
             preload={preload}
             aria-label={label}
             className="max-h-80"
-            onError={shown === original ? fallBack : undefined}
+            onError={shown === original ? fallBack : () => setCopyFailed(true)}
             onLoadedData={shown === original ? (e) => { if (e.currentTarget.videoWidth === 0) fallBack() } : undefined}
           />
         ) : (
-          <audio key={shown.url} src={shown.url} controls autoPlay={autoPlay && shown !== original} preload={preload} aria-label={label} onError={shown === original ? fallBack : undefined} />
+          <audio key={shown.url} src={shown.url} controls autoPlay={autoPlay && shown !== original} preload={preload} aria-label={label} onError={shown === original ? fallBack : () => setCopyFailed(true)} />
         )
       ) : converted && "error" in converted ? (
         <p role="alert">This browser cannot play the original. {converted.error}</p>
       ) : (
         <p role="status">This browser cannot play the original; making a converted copy.</p>
       )}
-      {shown && shown !== original && <p role="note">{CONVERTED_WORDS}</p>}
+      {shown && shown !== original && !copyFailed && <p role="note">{CONVERTED_WORDS}</p>}
+      {copyFailed && <p role="alert">This browser could not play this file or the copy made of it. Save the original to play it on this computer.</p>}
       {wantConverted && <a className="underline" href={original.url} download>Save the original</a>}
     </div>
   )
