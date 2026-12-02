@@ -83,6 +83,8 @@ describe("English panel", () => {
       items: [{ translation_id: "t1", event_uid: "m1", before: "the packet", after: "the package", hits: 1 }, { translation_id: "t2", event_uid: "m2", before: "packet packet", after: "package package", hits: 2 }] }
     api.replaceInThread.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, saved: 2 })
     mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: false }} />)
+    expect(screen.queryByRole("textbox", { name: "Find in the English" })).toBeNull() // folded until asked for
+    fireEvent.click(screen.getByRole("button", { name: "Find and replace" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "packet" } })
     fireEvent.change(screen.getByRole("textbox", { name: "Replace with" }), { target: { value: "package" } })
     fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
@@ -111,6 +113,13 @@ describe("English panel", () => {
     mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={on} selection={{ rows: [], all: false }} />)
     fireEvent.click(screen.getByRole("checkbox", { name: "Show English in every conversation of this case" }))
     expect(on).toHaveBeenCalledWith(true)
-    expect(screen.getByRole("button", { name: "Tick messages to mark their English reviewed" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: /reviewed/ })).toBeNull() // shown once messages are ticked
+  })
+
+  it("a person who can only view reads the English, is told there is nothing to do, and has no tools", () => {
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: true }} canEdit={false} />)
+    expect(screen.getByText(/Nothing for you to do/)).toBeInTheDocument()
+    expect(screen.getByRole("checkbox", { name: "Show English in every conversation of this case" })).toBeDisabled()
+    expect(screen.queryByRole("button")).toBeNull()
   })
 })

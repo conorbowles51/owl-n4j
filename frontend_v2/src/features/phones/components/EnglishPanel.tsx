@@ -180,6 +180,7 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
   const [replacement, setReplacement] = useState("")
   const [matchCase, setMatchCase] = useState(false)
   const [preview, setPreview] = useState<ReplacePreview | null>(null)
+  const [finding, setFinding] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const refresh = () => qc.invalidateQueries({ queryKey: ["phone-translation", caseId] })
@@ -206,38 +207,48 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
   return (
     <div className="flex flex-col gap-1 border-b bg-muted/30 px-3 py-1.5 text-xs" role="region" aria-label="English panel" data-testid="english-header">
       <p>
-        English on the right is a machine translation unless marked Corrected or Reviewed. Click a line to correct it and press Enter for the next; the machine translation is kept, and your correction is the one searched and exported.
+        {canEdit
+          ? "English on the right is a machine translation unless marked Corrected or Reviewed. Click a line to correct it, Enter for the next; the machine translation is kept. Tick messages to mark their English reviewed."
+          : "English on the right is a machine translation unless marked Corrected or Reviewed. Nothing for you to do: people who can edit this case correct it."}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-1">
+        <label className="inline-flex items-center gap-1" title={canEdit ? undefined : "Only people who can edit this case change this."}>
           <input type="checkbox" checked={caseShown} disabled={!canEdit} onChange={(e) => onCaseShown(e.target.checked)} />
           Show English in every conversation of this case
         </label>
-        {canEdit && threadKey && (
-          <form
-            className="flex flex-wrap items-center gap-1"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void run(async () => setPreview(await replaceInThread(caseId, threadKey, find, replacement, matchCase, false)))
-            }}
-          >
-            <input aria-label="Find in the English" placeholder="Find in the English" className="w-36 rounded border bg-background px-1 py-0.5" value={find} onChange={(e) => (setFind(e.target.value), setPreview(null))} />
-            <input aria-label="Replace with" placeholder="Replace with" className="w-36 rounded border bg-background px-1 py-0.5" value={replacement} onChange={(e) => (setReplacement(e.target.value), setPreview(null))} />
-            <label className="inline-flex items-center gap-1">
-              <input type="checkbox" checked={matchCase} onChange={(e) => (setMatchCase(e.target.checked), setPreview(null))} />
-              Match case
-            </label>
-            <Button size="sm" variant="outline" type="submit" disabled={busy || !find.trim()}>
-              Show the changes
-            </Button>
-          </form>
+        {canEdit && threadKey && !finding && (
+          <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
+            Find and replace
+          </Button>
         )}
-        {canEdit && threadKey && (
-          <Button size="sm" variant="outline" disabled={busy || (n !== null && n === 0)} onClick={() => void markReviewed()} title="Tick messages on the left (Shift for a stretch), then mark their English reviewed.">
-            {n === null ? "Mark all English here reviewed" : n === 0 ? "Tick messages to mark their English reviewed" : `Mark the English of ${plural(n, "message", "messages")} reviewed`}
+        {canEdit && threadKey && (n === null || n > 0) && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void markReviewed()}>
+            {n === null ? "Mark all English here reviewed" : `Mark the English of ${plural(n, "message", "messages")} reviewed`}
           </Button>
         )}
       </div>
+      {canEdit && threadKey && finding && (
+        <form
+          className="flex flex-wrap items-center gap-1"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void run(async () => setPreview(await replaceInThread(caseId, threadKey, find, replacement, matchCase, false)))
+          }}
+        >
+          <input aria-label="Find in the English" placeholder="Find in the English" className="w-36 rounded border bg-background px-1 py-0.5" value={find} onChange={(e) => (setFind(e.target.value), setPreview(null))} />
+          <input aria-label="Replace with" placeholder="Replace with" className="w-36 rounded border bg-background px-1 py-0.5" value={replacement} onChange={(e) => (setReplacement(e.target.value), setPreview(null))} />
+          <label className="inline-flex items-center gap-1">
+            <input type="checkbox" checked={matchCase} onChange={(e) => (setMatchCase(e.target.checked), setPreview(null))} />
+            Match case
+          </label>
+          <Button size="sm" variant="outline" type="submit" disabled={busy || !find.trim()}>
+            Show the changes
+          </Button>
+          <Button size="sm" variant="ghost" type="button" onClick={() => (setFinding(false), setPreview(null))}>
+            Close
+          </Button>
+        </form>
+      )}
       <div className="hidden font-semibold @3xl:flex" aria-hidden>
         <span className="flex-1">Original</span>
         <span className="w-[42%] shrink-0 pl-3">English</span>
