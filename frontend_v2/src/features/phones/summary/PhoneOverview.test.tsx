@@ -98,6 +98,17 @@ describe("Opening a phone (lx-phoneopen)", () => {
     await waitFor(() => expect(api.getProfile).toHaveBeenCalled())
   })
 
+  it("fits a phone-width screen: label and value stack until there is room, and no block is wider than its column", async () => {
+    page()
+    await screen.findByRole("region", { name: "Whose phone" })
+    for (const name of ["Whose phone", "Device and extraction"]) {
+      const dl = screen.getByRole("region", { name }).querySelector("dl")!
+      expect(dl.className).toContain("grid-cols-1")
+      expect(dl.className).toContain("sm:grid-cols-[max-content_minmax(0,1fr)]")
+    }
+    expect(screen.getByRole("region", { name: "Whose phone" }).parentElement!.className).toContain("[&>*]:min-w-0")
+  })
+
   it("says plainly how whole the reading is", () => {
     expect(readWords({ state: "partial", reconciliation: null, reading_progress: null })).toMatch(/^Only part of this report could be read/)
     expect(readWords({ state: "ingested", reconciliation: "exact", reading_progress: null })).toBe("Read in full, and every part matches the report's own counts.")

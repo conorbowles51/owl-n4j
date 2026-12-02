@@ -137,7 +137,7 @@ function WhoseBlock({ caseId, extraction, o, canEdit }: { caseId: string; extrac
       {setting && <SetOwnerForm caseId={caseId} extraction={extraction} o={o} onDone={() => setSetting(false)} />}
 
       <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Clues on the phone</h3>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[max-content_minmax(0,1fr)]">
         {c.accounts.map((a) => (
           <div key={`${a.what}:${a.value}`} className="contents">
             <dt className="text-muted-foreground">{a.what}</dt>
@@ -177,7 +177,7 @@ function DeviceBlock({ o }: { o: Overview }) {
   return (
     <section aria-label="Device and extraction" className="rounded-lg border bg-card p-4 text-sm">
       <h2 className="mb-2 font-semibold">Device and extraction</h2>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[13px]">
+      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[max-content_minmax(0,1fr)]">
         {rows.map(([k, v]) => (
           <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-all">{v ?? "Not in the report"}</dd></div>
         ))}
@@ -253,7 +253,7 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
         {HAS_DAY && <Button asChild size="sm" variant="outline"><Link to={`${phone}/day`}>Day by day</Link></Button>}
         <Button asChild size="sm" variant="outline"><Link to={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}>All phones together</Link></Button>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
         <WhoseBlock caseId={caseId} extraction={extraction} o={o} canEdit={canEdit} />
         <DeviceBlock o={o} />
         <HoldsBlock o={o} />
