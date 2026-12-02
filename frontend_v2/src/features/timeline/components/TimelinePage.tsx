@@ -159,7 +159,8 @@ export function TimelinePage() {
         window.open(textWorkbenchHref(caseId ?? "", financial.id), "_blank", "noopener")
         return
       }
-      if (kind === "evidence_file") return
+      // a phone record a person added: its card carries its own links (the phone's day, Remove), not a ledger source
+      if (kind === "evidence_file" || kind === "phone_record") return
       if (financial && kind) {
         setSource({ kind, id: financial.id })
         return
