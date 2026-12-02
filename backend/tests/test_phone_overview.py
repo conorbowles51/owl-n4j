@@ -128,6 +128,7 @@ def test_the_phone_list_and_overview_name_the_device_not_phone_1(api):
     assert counts["app:WhatsApp"]["link"].endswith("?kinds=message&apps=WhatsApp")
     assert counts["call"]["count"] == 0 and "contacts" in counts and "image" in counts
     assert o["owner"]["set_by_person"] is None
+    assert o["times_without_zone"] == 0
 
 
 @needs_template

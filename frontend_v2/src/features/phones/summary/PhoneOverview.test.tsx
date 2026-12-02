@@ -119,6 +119,21 @@ describe("Opening a phone (lx-phoneopen)", () => {
     for (const dd of screen.getByRole("region", { name: "Whose phone" }).querySelectorAll("dd")) expect(dd.className).not.toContain("break-all")
   })
 
+  it("points to Set up only when times wait for a zone", async () => {
+    ov.getOverview.mockResolvedValue({ ...OVERVIEW, times_without_zone: 4069 })
+    page()
+    const line = await screen.findByTestId("phone-zone-wait")
+    expect(line.textContent).toContain("4,069 times on this phone were written with no time zone")
+    expect(within(line).getByRole("link", { name: "Choose it on Set up" }).getAttribute("href")).toBe("/cases/case-1/phones/set-up?phone=e1")
+  })
+
+  it("says nothing about zones when every time has one", async () => {
+    ov.getOverview.mockResolvedValue({ ...OVERVIEW, times_without_zone: 0 })
+    page()
+    await screen.findByRole("region", { name: "Whose phone" })
+    expect(screen.queryByTestId("phone-zone-wait")).toBeNull()
+  })
+
   it("says plainly how whole the reading is", () => {
     expect(readWords({ state: "partial", reconciliation: null, reading_progress: null })).toMatch(/^Only part of this report could be read/)
     expect(readWords({ state: "ingested", reconciliation: "exact", reading_progress: null })).toBe("Read in full, and every part matches the report's own counts.")

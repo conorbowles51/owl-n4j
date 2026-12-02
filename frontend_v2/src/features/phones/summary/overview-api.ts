@@ -9,6 +9,7 @@ export const OverviewSchema = lazySchema(() => z.object({
   state: z.string(),
   reconciliation: z.string().nullable(),
   reading_progress: z.number().nullable(),
+  times_without_zone: z.number().optional(),
   name: z.object({ label: z.string().nullable(), set_by_person: z.boolean(), by: z.string().nullable(), at: z.string().nullable() }),
   owner: z.object({
     set_by_person: z.object({ name: z.string().nullable(), number: z.string().nullable(), by: z.string().nullable(), at: z.string().nullable(), reason: z.string().nullable() }).nullable(),
@@ -71,4 +72,13 @@ export function readWords(o: Pick<Overview, "state" | "reconciliation" | "readin
   if (o.reconciliation === "exact") return "Read in full, and every part matches the report's own counts."
   if (o.reconciliation === "failed") return "Read in full, but part of the report does not match its own counts. The full summary lists the differences."
   return "Read in full. The report's own counts have not been compared yet."
+}
+
+/** Times written with no offset wait for an investigator to choose a zone on Set up (null when none). */
+export function zoneWaitWords(count: number | undefined): string | null {
+  if (!count) return null
+  const n = count.toLocaleString("en-US")
+  return count === 1
+    ? "1 time on this phone was written with no time zone, so it has no place in time until you choose the zone the phone was in."
+    : `${n} times on this phone were written with no time zone, so they have no place in time until you choose the zone the phone was in.`
 }

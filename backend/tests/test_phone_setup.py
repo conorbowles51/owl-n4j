@@ -301,3 +301,12 @@ def test_a_case_tower_reference_is_chosen_with_a_reason_and_reads_the_phones_aga
     with engine.connect() as c:
         assert readings.decision_revision(c, ext) == before and \
             phone_setup.case_state(c, case)["cell_reference"]["in_use"] is None
+
+
+@needs_template
+def test_the_overview_counts_times_with_no_zone_so_it_can_point_to_set_up(phone):
+    """The overview links to Set up only when a time waits for an investigator's zone (lx-phonetimes' setup_guide)."""
+    from services.phone import overview
+    engine, case, ext, _ = phone
+    with engine.connect() as c:
+        assert overview.build(c, case, ext)["times_without_zone"] == 1

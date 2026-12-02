@@ -284,4 +284,10 @@ def build(conn, case_id, extraction_id) -> dict:
     out["reconciliation"] = x.reconciliation_state
     progress = None if x.state == "ingested" else records._progress(conn, ext)
     out["reading_progress"] = progress
+    # times written with no offset have no place in time until an investigator chooses a zone on Set up
+    # (setup_guide: the one waiting item the overview does not settle in place; the owner is set here)
+    out["times_without_zone"] = conn.execute(text(
+        "SELECT count(*) FROM phone_time_values t JOIN phone_interpretation_state s ON s.extraction_id = t.extraction_id "
+        "AND s.generation = t.generation WHERE t.case_id = :c AND t.extraction_id = CAST(:e AS uuid) AND "
+        "t.effective_instant IS NULL AND t.local_wall_time IS NOT NULL"), {"c": case_id, "e": ext}).scalar() or 0
     return out

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { InfoTip } from "@/components/ui/info-tip"
 import { failureText } from "../api"
-import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, type Overview } from "./overview-api"
+import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 
 const n = (x: number) => x.toLocaleString("en-US")
 /** lx-phonechrono's day-by-day view of one phone, linked once it is in this build (its page lives at .../day). */
@@ -247,6 +247,12 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
       <div className="text-sm" data-testid="phone-read-line">
         {PhoneCheckLine ? <Suspense fallback={<p>{readWords(o)}</p>}><PhoneCheckLine caseId={caseId} extraction={extraction} /></Suspense> : <p>{readWords(o)}</p>}
       </div>
+      {zoneWaitWords(o.times_without_zone) && (
+        <p className="text-sm" data-testid="phone-zone-wait">
+          {zoneWaitWords(o.times_without_zone)}{" "}
+          <Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/phones/set-up?phone=${encodeURIComponent(extraction)}`}>Choose it on Set up</Link>
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
         <Button asChild size="sm" variant="outline"><Link to={`${phone}/records/media`}>Pictures and files</Link></Button>
