@@ -13,6 +13,7 @@ vi.mock("../api", async (orig) => ({
 }))
 
 import { PhoneDayPage } from "./PhoneDayPage"
+import { zoneWords } from "./chrono-api"
 
 const zone = { name: "America/New_York", label: "Eastern Time", basis: "case_setting", note: null }
 const kinds = [
@@ -75,6 +76,11 @@ function show(path: string) {
 }
 
 describe("A phone's day", () => {
+  it("states the zone once: the case's chosen zone, or the zone in use with the reason", () => {
+    expect(zoneWords({ label: "Eastern Time", basis: "case_setting", note: null })).toBe("Times are Eastern Time, the case time zone.")
+    expect(zoneWords({ label: "UTC", basis: "utc_default", note: "No phone report states a time zone." })).toBe("Times are UTC. No phone report states a time zone.")
+  })
+
   it("opens on the day of the record Show on Timeline came from, in the case time zone, and marks the record", async () => {
     show("/cases/c1/phones/e1/day?record=r-b")
     expect(await screen.findByRole("heading", { name: /Tuesday, 14 March 2023/ })).toBeInTheDocument()

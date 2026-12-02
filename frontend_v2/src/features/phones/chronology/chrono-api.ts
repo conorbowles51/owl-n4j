@@ -107,3 +107,9 @@ export function addedWords(r: AddReceipt): string {
   if (r.undated) parts.push(`${r.undated} left off: no time recorded, so there is no place for ${r.undated === 1 ? "it" : "them"} on the timeline`)
   return parts.join("; ") + "."
 }
+
+/** The time zone in one sentence: the case's chosen zone, or the zone in use and why. */
+export function zoneWords(z: { label: string; basis: string; note: string | null }): string {
+  if (z.basis === "case_setting") return `Times are ${z.label}, the case time zone.`
+  return z.note ? `Times are ${z.label}. ${z.note}` : `Times are ${z.label}.`
+}

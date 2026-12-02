@@ -7,7 +7,7 @@ import { getPhones } from "../api"
 import { phoneMark } from "../lib/phone-palette"
 import {
   addedWords, addToCaseTimeline, CHRONO_KINDS, chronoDayQuery, chronoDaysQuery, chronoError, DEFAULT_CHRONO_KINDS,
-  locateRecord, removeFromCaseTimeline, type ChronoDay, type ChronoItem, type ChronoKind,
+  locateRecord, removeFromCaseTimeline, zoneWords, type ChronoDay, type ChronoItem, type ChronoKind,
 } from "./chrono-api"
 import { groupRows, runWords } from "./group"
 
@@ -120,7 +120,7 @@ export function PhoneDayPage() {
       <div className="flex flex-col gap-3 px-4 py-3">
         {daysQ.data && (
           <p className="text-sm text-muted-foreground">
-            Times are {daysQ.data.zone.label}, the case time zone.{daysQ.data.zone.note ? ` ${daysQ.data.zone.note}` : ""} Navigation means records from maps, ride and navigation apps, picked out by the app's name.
+            {zoneWords(daysQ.data.zone)} Navigation means searches and trips in maps, ride and navigation apps, picked out by the app's name.
           </p>
         )}
 
