@@ -87,9 +87,10 @@ def test_only_a_partly_read_reading_by_an_earlier_reader_without_person_decision
 
 
 @needs_template
-def test_a_ready_re_read_replaces_the_earlier_reading_which_is_kept():
+def test_a_ready_re_read_replaces_the_earlier_reading_which_is_kept(monkeypatch):
     from sqlalchemy.orm import Session
     from services.phone import read_again
+    monkeypatch.setattr(read_again, "interpreted", lambda conn, e: True)
     with fresh_engine() as engine:
         with engine.begin() as conn:
             case_id = make_case(conn)
@@ -99,7 +100,9 @@ def test_a_ready_re_read_replaces_the_earlier_reading_which_is_kept():
             before = conn.execute(text("SELECT count(*) FROM phone_records WHERE extraction_id = :e"),
                                   {"e": prev}).scalar()
         with Session(engine) as session:
-            assert read_again.retire_earlier(session) == [{"extraction_id": str(new), "replaced": str(prev)}]
+            none = {"machine_texts": 0, "machine_texts_left": 0, "translations": 0, "translations_left": 0}
+            assert read_again.retire_earlier(session) == [
+                {"extraction_id": str(new), "replaced": str(prev), "carried": none}]
         with engine.connect() as conn:
             rows = dict(conn.execute(text("SELECT id::text, standing::text FROM phone_extractions WHERE case_id = :c"),
                                      {"c": case_id}).fetchall())
@@ -138,3 +141,100 @@ def test_a_re_read_waits_when_the_earlier_reading_gained_a_person_decision():
             held = conn.execute(text("SELECT flags->'reads_again'->>'held' FROM phone_extractions WHERE id = :e"),
                                 {"e": new}).scalar()
             assert "Both readings are kept" in held
+
+
+@needs_template
+def test_a_re_read_stays_pending_until_it_is_interpreted():
+    # Made current before its interpretation, the phone would show no conversations for minutes and the automatic
+    # transcription pass would queue every voice note again.
+    from sqlalchemy.orm import Session
+    from services.phone import read_again
+    with fresh_engine() as engine:
+        with engine.begin() as conn:
+            case_id = make_case(conn)
+            prev = _reading(conn, case_id)
+            new = _reading(conn, case_id, state="captured", version="phone-capture-2", standing="pending",
+                           same_as=prev, flags={"reads_again": {"extraction_id": str(prev)}})
+        with Session(engine) as session:
+            assert read_again.retire_earlier(session) == []
+        with engine.connect() as conn:
+            assert read_again.interpreted(conn, new) is False
+            rows = dict(conn.execute(text("SELECT id::text, standing::text FROM phone_extractions WHERE case_id = :c"),
+                                     {"c": case_id}).fetchall())
+            assert rows == {str(prev): "active", str(new): "pending"}
+
+
+def _file_row(conn, ext, ordinal, sha):
+    from services.phone import ids
+    uid = ids.file_uid(ext, 0, ordinal)
+    conn.execute(text(
+        "INSERT INTO phone_files (extraction_id, document_index, ordinal, file_uid, local_path, tags, outcome, body, "
+        "disk_relpath, disk_sha256) VALUES (:e, 0, :o, :f, :lp, 'Audio', 'no_hash', '{}'::jsonb, :d, :s)"),
+        {"e": ext, "o": ordinal, "f": uid, "lp": "files/Audio/v%d.opus" % ordinal, "d": "v%d" % ordinal, "s": sha})
+    return uid
+
+
+def _event(conn, case_id, ext, ordinal, body):
+    from services.phone import ids
+    rec = ids.record_uid(ext, 0, ordinal)
+    ev = uuid.uuid5(rec, "comm")
+    conn.execute(text(
+        "INSERT INTO phone_comm_events (case_id, extraction_id, document_index, ordinal, record_uid, event_uid, "
+        "locator, model_type, kind, direction, interpretation_level, generation, body) VALUES (:c, :e, 0, :o, :r, :ev, "
+        "'x', 'InstantMessage', 'message', 'incoming', 'applied_unconfirmed', 1, :b)"),
+        {"c": case_id, "e": ext, "o": ordinal, "r": rec, "ev": ev, "b": body})
+    conn.execute(text("INSERT INTO phone_interpretation_state (case_id, extraction_id, generation, status) VALUES "
+                      "(:c, :e, 1, 'done') ON CONFLICT (extraction_id) DO NOTHING"), {"c": case_id, "e": ext})
+    return ev
+
+
+def _machine(conn, case_id, ext, file_uid, words):
+    i = uuid.uuid4()
+    conn.execute(text(
+        "INSERT INTO phone_derived_texts (id, case_id, extraction_id, file_uid, kind, state, text, model, "
+        "model_version, provider, created_at, finished_at) VALUES (:i, :c, :e, :f, 'transcript', 'done', :t, "
+        "'Whisper', 'base', 'local', now() - interval '2 days', now() - interval '2 days')"),
+        {"i": i, "c": case_id, "e": ext, "f": file_uid, "t": words})
+    return i
+
+
+def _translation(conn, case_id, ext, source_type, key, source_text):
+    from services.phone.translate import sha256_text
+    conn.execute(text(
+        "INSERT INTO phone_translations (id, case_id, extraction_id, source_type, source_key, state, outcome, "
+        "source_sha256, text, model, provider, automatic, created_at, finished_at) VALUES (:i, :c, :e, :st, :k, "
+        "'done', 'translated', :s, 'in English', 'opus-mt-es-en', 'local', true, now() - interval '2 days', "
+        "now() - interval '2 days')"),
+        {"i": uuid.uuid4(), "c": case_id, "e": ext, "st": source_type, "k": key, "s": sha256_text(source_text)})
+
+
+@needs_template
+def test_machine_texts_and_translations_carry_to_the_same_file_and_message_when_unchanged():
+    from services.phone import read_again
+    with fresh_engine() as engine, engine.begin() as conn:
+        case_id = make_case(conn)
+        prev = _reading(conn, case_id)
+        new = _reading(conn, case_id, state="captured", version="phone-capture-2", standing="pending", same_as=prev)
+        same_old, same_new = _file_row(conn, prev, 10, "a" * 64), _file_row(conn, new, 10, "a" * 64)
+        changed_old, _ = _file_row(conn, prev, 11, "b" * 64), _file_row(conn, new, 11, "c" * 64)
+        t_same = _machine(conn, case_id, prev, same_old, "hola")
+        _machine(conn, case_id, prev, changed_old, "otra")
+        _translation(conn, case_id, prev, "derived_text", t_same, "hola")
+        ev_old = _event(conn, case_id, prev, 1, "buenos dias")
+        ev_new = _event(conn, case_id, new, 1, "buenos dias")
+        moved_old = _event(conn, case_id, prev, 2, "adios")
+        _event(conn, case_id, new, 2, "something else")
+        _translation(conn, case_id, prev, "message", ev_old, "buenos dias")
+        _translation(conn, case_id, prev, "message", moved_old, "adios")
+        out = read_again.carry_machine_texts(conn, prev, new)
+        assert out == {"machine_texts": 1, "machine_texts_left": 1, "translations": 2, "translations_left": 1}
+        d = conn.execute(text("SELECT id, file_uid, text, model, created_at, parameters FROM phone_derived_texts "
+                              "WHERE extraction_id = :e"), {"e": new}).one()
+        assert (d.file_uid, d.text, d.model) == (same_new, "hola", "Whisper")
+        assert d.parameters["carried_from"] == {"derived_text_id": str(t_same), "extraction_id": str(prev)}
+        keys = dict(conn.execute(text("SELECT source_type, source_key FROM phone_translations WHERE extraction_id = "
+                                      ":e"), {"e": new}).fetchall())
+        assert keys == {"derived_text": d.id, "message": ev_new}
+        # the earlier reading's rows are kept as they were
+        assert conn.execute(text("SELECT count(*) FROM phone_derived_texts WHERE extraction_id = :e"),
+                            {"e": prev}).scalar() == 2
