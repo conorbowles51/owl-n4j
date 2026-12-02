@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { invalidMoveReason, type MoveSource } from "./move-targets"
+import { folderPathLabel, invalidMoveReason, type MoveSource } from "./move-targets"
 import { getDisplayStatus } from "./display-status"
 
 const folders = [
@@ -42,5 +42,18 @@ describe("evidence destinations", () => {
   it("ignores historical stale flags", () => {
     const file = { status: "processed" as const, processing_stale: true }
     expect(getDisplayStatus(file)).toBe("processed")
+  })
+})
+
+describe("folder shown by name", () => {
+  const tree = [
+    { id: "p", name: "Statements", parent_id: null, file_count: 0, subfolder_count: 1, has_profile: false,
+      children: [{ id: "c", name: "2024", parent_id: "p", file_count: 3, subfolder_count: 0, has_profile: false, children: [] }] },
+  ]
+  it("gives the path by name, never the id", () => {
+    expect(folderPathLabel(tree, "c")).toBe("Statements / 2024")
+    expect(folderPathLabel(tree, "p")).toBe("Statements")
+    expect(folderPathLabel(tree, "gone")).toBeNull()
+    expect(folderPathLabel(undefined, "c")).toBeNull()
   })
 })

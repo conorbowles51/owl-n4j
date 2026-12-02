@@ -46,6 +46,8 @@ import { useEvidenceStore } from "../evidence.store"
 import { useUIStore } from "@/stores/ui.store"
 import { hasUnfinishedJobs, useJobs } from "../hooks/use-jobs"
 import { useFolderContents } from "../hooks/use-folder-contents"
+import { useFolderTree } from "../hooks/use-folder-tree"
+import { folderPathLabel } from "../utils/move-targets"
 import { JobsPanel } from "./JobsPanel"
 import { FileSummaryPanel } from "./FileSummaryPanel"
 import { ProductionNumbersPanel } from "./ProductionNumbersPanel"
@@ -468,6 +470,7 @@ function DetailsPanelContent({
     file.transcription_speaker_merges || {}
   )
   const fileUrl = evidenceAPI.getFileUrl(file.id)
+  const { data: folderTree, isLoading: folderTreeLoading } = useFolderTree(caseId)
   const { canEdit } = useCasePermissions(useCase(caseId).data)
   const ext = getExt(file.original_filename)
   const mediaType = getMediaType(file.original_filename)
@@ -750,7 +753,10 @@ function DetailsPanelContent({
               <DetailRow
                 icon={FolderOpen}
                 label="Folder"
-                value={file.folder_id}
+                value={
+                  folderPathLabel(folderTree, file.folder_id) ??
+                  (folderTreeLoading ? "Loading…" : "Folder not found")
+                }
               />
             )}
             <DetailRow

@@ -18,6 +18,16 @@ export function flattenFolders(
   })
 }
 
+/** A folder's path by name ("Statements / 2024"), for showing where a file is; null while the tree has no such id. */
+export function folderPathLabel(
+  tree: FolderTreeNode[] | undefined,
+  folderId: string | null | undefined
+): string | null {
+  if (!tree || !folderId) return null
+  const found = flattenFolders(tree).find((folder) => folder.id === folderId)
+  return found ? found.path.replace(/^Evidence root \/ /, "") : null
+}
+
 export function invalidMoveReason(
   source: MoveSource,
   destination: string | null,
