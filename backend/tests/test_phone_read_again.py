@@ -257,3 +257,26 @@ def test_a_reading_never_interpreted_goes_before_readings_stale_only_from_a_rule
         got = [x for x in sweep.candidates(conn, limit=None) if x in (old, new)]
         assert got == [new, old]
         assert sweep.candidates(conn, limit=1) == [new]
+
+
+def test_the_sweep_retires_a_ready_re_read_after_each_phone_not_only_at_the_start_of_a_pass(monkeypatch):
+    # 2 Dec 2026: both re-read phones were interpreted first, then waited for the pass to work through 30 stale phones.
+    from services.phone import sweep
+    calls = []
+
+    class _Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class _Engine:
+        def connect(self):
+            return _Conn()
+
+    monkeypatch.setattr(sweep, "candidates", lambda conn, limit: ["a", "b"])
+    monkeypatch.setattr(sweep, "interpret_one", lambda engine, ext: calls.append("interpret " + ext) or {})
+    monkeypatch.setattr(sweep, "_retire_read_again", lambda engine: calls.append("retire"))
+    sweep.run_pass(_Engine())
+    assert calls == ["retire", "interpret a", "retire", "interpret b", "retire"]

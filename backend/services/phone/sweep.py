@@ -384,6 +384,9 @@ def run_pass(engine, limit=50) -> list:
             log.exception("phone interpretation failed for %s", ext)
             record_failure(engine, ext, exc)
             results.append((ext, {"status": "failed", "error": str(exc)}))
+        # a re-read this pass has just interpreted replaces its earlier reading now, not after the rest of the pass
+        # (2 Dec 2026: two re-read phones, interpreted first, would have waited behind 30 stale phones)
+        _retire_read_again(engine)
     return results
 
 
