@@ -56,9 +56,9 @@ export function WaitingFilesBar({
         <div
           key={item.provider}
           role="status"
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2"
+          className="flex items-start gap-2 rounded-md border border-status-warning/50 bg-status-warning-soft px-3 py-2"
         >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden />
           <span>
             {item.message} An administrator adds credit on the {item.provider} website.
           </span>

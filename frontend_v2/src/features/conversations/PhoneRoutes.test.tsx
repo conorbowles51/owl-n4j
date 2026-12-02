@@ -9,6 +9,10 @@ vi.mock("@/features/phones/api", () => ({ getPhones: mocks.phones, getRecord: vi
 vi.mock("@/features/phones/components/ComparePhones", () => ({ ComparePhones: () => null }))
 // the Phones page itself has its own tests (features/phones/home); here only what the route chooses to show
 vi.mock("@/features/phones/home/PhonesHome", () => ({ PhonesHome: ({ caseId }: { caseId: string }) => <p>Phones page of {caseId}</p> }))
+// a plain address with phones opens the list of cards (lx-phoneopen); the list and the first-phone card have their own tests
+vi.mock("@/features/phones/home/PhoneList", () => ({ PhoneList: ({ caseId }: { caseId: string }) => <p>Phone list of {caseId}</p> }))
+vi.mock("@/features/phones/summary/FirstPhoneCard", () => ({ FirstPhoneCard: () => null }))
+vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: false }) }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { title: "Case one" } }) }))
 
 const phone = (id: string, label: string, standing: string) => ({
@@ -62,27 +66,38 @@ describe("saved phone_view links (07 section 6)", () => {
 })
 
 describe("Phones list after a Replace (07 J-13b, 01 10.7)", () => {
-  it("lists a retired report apart, so two reports of one phone never share a link name", async () => {
+  function showPhones(path: string) {
     mocks.phones.mockResolvedValue({ phones: [phone("n", "C1", "active"), phone("b", "C2", "active"), phone("o", "C1", "superseded")], total: 3 })
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <MemoryRouter initialEntries={["/cases/case-1/phones"]}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/cases/:id/phones" element={<PhonesIndexPage />} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     )
-    // the active phones are the Phones page's cards; the retired report is listed apart, under its own words
-    expect(await screen.findByText("Phones page of case-1")).toBeInTheDocument()
+  }
+  function expectReplacedApart(page: HTMLElement) {
     const replaced = screen.getByRole("region", { name: "Replaced reports" })
     expect(replaced).toHaveTextContent("Replaced report: C1")
     expect(screen.getByRole("link", { name: "Replaced report: C1" })).toHaveAttribute("href", "/cases/case-1/phones/o")
     // the case layout clips rather than scrolls, so the page brings its own bounded scroll box (live it was cut off at 390 wide)
     const box = screen.getByTestId("phones-page-scroll")
     expect(box.className.split(" ")).toEqual(expect.arrayContaining(["h-full", "min-h-0", "overflow-y-auto", "flex", "flex-col"]))
-    expect(box).toContainElement(screen.getByText("Phones page of case-1"))
+    expect(box).toContainElement(page)
     expect(box).toContainElement(replaced)
+  }
+
+  it("lists a retired report apart from the phone cards, so two reports of one phone never share a link name", async () => {
+    showPhones("/cases/case-1/phones")
+    // a plain address opens the cards of the active phones; the retired report is listed apart, under its own words
+    expectReplacedApart(await screen.findByText("Phone list of case-1"))
+  })
+
+  it("lists a retired report apart on every phone together too", async () => {
+    showPhones("/cases/case-1/phones?all=1")
+    expectReplacedApart(await screen.findByText("Phones page of case-1"))
   })
 })
 
