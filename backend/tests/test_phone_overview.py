@@ -157,14 +157,14 @@ def test_an_owner_set_by_name_shows_as_set_by_a_person_and_keeps_the_chosen_numb
 @needs_template
 def test_naming_a_phone_takes_one_step_and_records_that_no_reason_was_given(api):
     c, case, ext = api["client"], api["case"], api["ext"]
-    r = c.post(f"/api/phones/{ext}/label", json={"case_id": case, "label": "Lalo's iPhone"})
+    r = c.post(f"/api/phones/{ext}/label", json={"case_id": case, "label": "Zeno's iPhone"})
     assert r.status_code == 200, r.text
     with api["engine"].connect() as conn:
         reason = conn.execute(text("SELECT reason FROM adjudications WHERE subject_id::text = :e AND decision = "
                                    "'set_phone_label'"), {"e": ext}).scalar()
     assert reason == "No reason given."
     o = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()
-    assert o["name"]["label"] == "Lalo's iPhone" and o["name"]["set_by_person"]
+    assert o["name"]["label"] == "Zeno's iPhone" and o["name"]["set_by_person"]
 
 
 @needs_template

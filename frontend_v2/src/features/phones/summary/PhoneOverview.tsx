@@ -41,12 +41,12 @@ function RenameInPlace({ caseId, extraction, label, canEdit }: { caseId: string;
     )
   return (
     <form aria-label="Rename this phone" className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => { e.preventDefault(); if (name.trim() && name.trim() !== label) save.mutate() }}>
+      onSubmit={(e) => { e.preventDefault(); if (name.trim() === label) setEditing(false); else if (name.trim()) save.mutate() }}>
       <label htmlFor="phone-name" className="sr-only">Phone name</label>
       <input id="phone-name" autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Escape") setEditing(false) }}
         className="min-w-[16rem] rounded border bg-background px-2 py-1 text-lg font-semibold" />
-      <Button type="submit" size="sm" disabled={!name.trim() || name.trim() === label || save.isPending}>Save name</Button>
+      <Button type="submit" size="sm" disabled={!name.trim() || save.isPending}>Save name</Button>
       <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
       {save.isPending && <span role="status" className="text-xs">Saving</span>}
       {save.isError && <p role="alert" className="w-full text-xs">{failureText(save.error, "The name could not be saved. Try again.")}</p>}

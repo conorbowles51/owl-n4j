@@ -61,13 +61,22 @@ describe("Opening a phone (lx-phoneopen)", () => {
   })
 
   it("renames in one step, in place", async () => {
-    ov.renamePhone.mockResolvedValue({ decision_id: "d1", label: "Lalo's iPhone", before: null })
+    ov.renamePhone.mockResolvedValue({ decision_id: "d1", label: "Zeno's iPhone", before: null })
     page()
     fireEvent.click(await screen.findByRole("button", { name: "Rename" }))
     const box = screen.getByLabelText("Phone name")
-    fireEvent.change(box, { target: { value: "Lalo's iPhone" } })
+    fireEvent.change(box, { target: { value: "Zeno's iPhone" } })
     fireEvent.submit(box.closest("form")!)
-    await waitFor(() => expect(ov.renamePhone).toHaveBeenCalledWith("case-1", "e1", "Lalo's iPhone"))
+    await waitFor(() => expect(ov.renamePhone).toHaveBeenCalledWith("case-1", "e1", "Zeno's iPhone"))
+  })
+
+  it("Enter on an unchanged name closes the box without saving", async () => {
+    page()
+    fireEvent.click(await screen.findByRole("button", { name: "Rename" }))
+    fireEvent.submit(screen.getByLabelText("Phone name").closest("form")!)
+    expect(await screen.findByRole("heading", { level: 1, name: "iPhone 5s (A1533) · June 2019 extraction" })).toBeTruthy()
+    expect(screen.queryByLabelText("Phone name")).toBeNull()
+    expect(ov.renamePhone).not.toHaveBeenCalled()
   })
 
   it("sets the owner by name with a reason; the number is optional", async () => {
