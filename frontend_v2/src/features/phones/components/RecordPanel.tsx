@@ -185,7 +185,7 @@ export function RecordDetailView({
       )}
       {d.attributes && Object.keys(d.attributes).length > 0 && (
         <details className="text-xs" data-testid="record-attributes">
-          <summary>Everything the report says about this record</summary>
+          <summary>How the report identifies this record</summary>
           <dl className="grid grid-cols-[auto_1fr] gap-x-2">
             {Object.entries(d.attributes).map(([k, v]) => (
               <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-all">{String(v)}</dd></div>
@@ -205,8 +205,11 @@ export function RecordDetailView({
         )}
       </section>
       {caseId && readings.length > 0 && (
-        <section aria-label="Readings to check" className="rounded border p-2 text-xs">
-          <p className="font-medium">How Loupe read this record. If you know whether a rule is right, say so; otherwise nothing for you to do.</p>
+        // Closed by default (lx-walkfix G, COMMON rules 2 and 5): one plain line; a person who knows a rule can open it.
+        <details aria-label="Readings to check" className="rounded border p-2 text-xs" data-testid="record-readings">
+          <summary className="cursor-pointer">
+            How Loupe read this record ({readings.length === 1 ? "1 rule" : `${readings.length} rules`}). Nothing for you to do; open it if you know whether a rule is right.
+          </summary>
           {readings.map((r) => {
             const href = `/cases/${caseId}/phone-review?reading=${encodeURIComponent(r.id)}`
             return (
@@ -225,7 +228,7 @@ export function RecordDetailView({
               </div>
             )
           })}
-        </section>
+        </details>
       )}
       {d.corrections.length > 0 && (
         <section aria-label="Corrections" className="rounded border p-2">
@@ -240,7 +243,8 @@ export function RecordDetailView({
           ))}
         </section>
       )}
-      <section aria-label="Fields">
+      <section aria-label="Fields" className="flex flex-col gap-1">
+        <h3 className="text-xs font-semibold">Everything the report says about this record</h3>
         <FieldList fields={d.fields} recordUid={d.record_uid} caseId={caseId} />
       </section>
       {d.times.length > 0 && (

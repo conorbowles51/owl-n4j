@@ -123,3 +123,23 @@ describe("Record panel: how Loupe read the record, in plain words (lx-chatreader
     expect(chip.getAttribute("title")).toMatch(/Nothing for you to do while reading/)
   })
 })
+
+describe("Record panel after the 2 Dec walk (lx-walkfix B, G)", () => {
+  it("folds the readings behind one closed line and heads the full field list as everything the report says", () => {
+    const readings = Array.from({ length: 5 }, (_, i) => ({ id: `rd${i}`, sentence: `Synthetic rule ${i}.` }))
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <RecordDetailView detail={{ ...detail, readings, attributes: { id: "x", type: "InstantMessage" } } as typeof detail} caseId="case-1" />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+    const folded = screen.getByTestId("record-readings")
+    expect(folded.tagName).toBe("DETAILS")
+    expect(folded).not.toHaveAttribute("open")
+    expect(folded.querySelector("summary")).toHaveTextContent("How Loupe read this record (5 rules). Nothing for you to do")
+    expect(screen.getByRole("heading", { name: "Everything the report says about this record" })).toBeInTheDocument()
+    expect(screen.getByText("How the report identifies this record")).toBeInTheDocument()
+    expect(screen.getByText("synthetic-bank.test")).toBeInTheDocument()
+  })
+})

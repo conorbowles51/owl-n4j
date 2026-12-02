@@ -17,12 +17,15 @@ type Attachment = StreamRow["attachments"][number]
 export function InlineAttachment({ caseId, attachment }: { caseId: string; attachment: Attachment }) {
   const name = attachment.filename ?? "File not named in the report"
   const outcome = attachment.verification ? FILE_OUTCOME_BADGE[attachment.verification] ?? null : null
+  if (!attachment.file_uid && attachment.verification === "record_only") return <RecordOnly attachment={attachment} />
   if (!attachment.file_uid) {
     return (
       <p className="rounded border border-dashed px-2 py-1 text-xs" data-testid="attachment-missing">
         {attachment.verification === "missing"
           ? `The message had a file attached (${name}), but that file is not in the extraction.`
-          : `The message names a file (${name}), but the report does not include it.`}
+          : attachment.verification === "in_folders"
+            ? `The message names a file (${name}). A file at that path is in the production's folders, but the report's list of files does not include it, so it cannot be shown here.`
+            : `The message names a file (${name}), but the report does not include it.`}
       </p>
     )
   }
@@ -107,6 +110,23 @@ function PlayInPlace({ caseId, fileUid, name, kind }: { caseId: string; fileUid:
           Download
         </a>
       </span>
+    </div>
+  )
+}
+
+/** An attachment the report records with no file at all: what it was, its name, and the web address the report
+ * gives, as text (the address is evidence; it is not opened from here). */
+function RecordOnly({ attachment }: { attachment: Attachment }) {
+  const what = (attachment.category ?? "").toLowerCase().includes("sticker")
+    ? "a sticker"
+    : { image: "a picture", audio: "a sound recording", video: "a video", file: "a file" }[attachmentKind(attachment)]
+  return (
+    <div className="rounded border border-dashed px-2 py-1 text-xs" data-testid="attachment-record-only">
+      <p>
+        {`The report records ${what}${attachment.filename ? ` (${attachment.filename})` : ""} but holds no copy of the file.`}
+        {attachment.url ? " It gives only where the file was online:" : ""}
+      </p>
+      {attachment.url && <p className="select-all break-all font-mono text-muted-foreground">{attachment.url}</p>}
     </div>
   )
 }

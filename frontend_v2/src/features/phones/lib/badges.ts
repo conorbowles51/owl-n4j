@@ -46,7 +46,10 @@ export function rowBadges(row: StreamRow): Badge[] {
   const out: Badge[] = []
   for (const f of row.flags) {
     if (f === "No time recorded") continue // the time cell says it
-    out.push({ words: f, hover: f === "Deleted" || f === "In trash" || f === "Deletion state unknown" ? "As the phone report records it" : undefined, tone: tone(f) })
+    // Nobody acts on "the report does not say whether this was deleted" (lx-walkfix B); the record panel still shows
+    // the report's deletion state for every record.
+    if (f === "Deletion state unknown") continue
+    out.push({ words: f, hover: f === "Deleted" || f === "In trash" ? "As the phone report records it" : undefined, tone: tone(f) })
   }
   if (row.copies.count > 1) out.push({ words: `Found ${row.copies.count} times`, hover: row.copies.apps.filter(Boolean).join(", "), tone: "plain" })
   const outcomes = new Set(row.attachments.map((a) => a.verification).filter((v): v is string => !!v))

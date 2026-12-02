@@ -374,6 +374,66 @@ def test_a_window_asks_for_its_attachments_by_record_and_each_stays_with_its_mes
     assert reads and not any("phone_record_summaries" in s for s in reads)
 
 
+def test_one_file_reached_by_three_references_is_listed_once_and_never_called_missing(db):
+    """lx-walkfix A: a WhatsApp voice note reaches one file by the message's jump target, its attachment record's
+    file field, and the path the report gives (resolved only to the production's folders). Listed three times, it
+    showed two players and a line saying the report did not include the file. A path found nowhere still shows."""
+    case = make_case(db)
+    ext, evs = phone(db, case, events=[msg(at(2023, 3, 14), ANA, [OWNER], body=None)])
+    parent = evs[0]["record_uid"]
+    ordinal = db.execute(text("SELECT ordinal FROM phone_record_summaries WHERE record_uid = :r"),
+                         {"r": parent}).scalar()
+    db.execute(text(
+        "INSERT INTO phone_record_summaries (case_id, extraction_id, document_index, ordinal, record_uid, "
+        "root_record_uid, parent_record_uid, locator, model_type, generation, is_top_level, title, has_time, "
+        "has_point) VALUES (:c, :e, 0, 900, '00000000-0000-0000-0000-0000000000a1', :p, :p, 'x/0/r900', "
+        "'Attachment', 1, false, 'synthetic', false, false)"), {"c": case, "e": ext, "p": parent})
+    db.execute(text(
+        "INSERT INTO phone_files (extraction_id, document_index, ordinal, file_uid, local_path, body) VALUES "
+        "(:e, 0, 50, '00000000-0000-0000-0000-0000000000f1', 'files\\Audio\\PTT-1.opus', '[]')"), {"e": ext})
+    db.execute(text(
+        "INSERT INTO phone_file_references (extraction_id, document_index, record_ordinal, body_path, mechanism, "
+        "reference_text, resolution, file_document_index, file_ordinal) VALUES "
+        "(:e, 0, :o, '17.0', 'jumptarget', 'id-1', 'tagged_file', 0, 50), "
+        "(:e, 0, 900, 'f', 'file_id_attribute', 'id-1', 'tagged_file', 0, 50), "
+        "(:e, 0, 900, '8.0', 'extracted_path_value', 'files\\Audio\\PTT-1.opus', 'container_entry', NULL, NULL), "
+        "(:e, 0, 900, '9.0', 'extracted_path_value', 'files\\Image\\IMG-2.jpg', 'container_entry', NULL, NULL), "
+        "(:e, 0, 900, '10.0', 'extracted_path_value', 'files\\Image\\IMG-3.jpg', 'unresolved', NULL, NULL)"),
+        {"e": ext, "o": ordinal})
+    _, rows = _all_rows(db, F(case))
+    got = [(a["filename"], a["file_uid"], a["verification"]) for a in rows[0]["attachments"]]
+    assert got == [("PTT-1.opus", "00000000-0000-0000-0000-0000000000f1", None),
+                   ("IMG-3.jpg", None, "missing"), ("IMG-2.jpg", None, "in_folders")]
+
+
+def test_an_attachment_the_report_records_without_a_file_reference_is_shown_not_an_empty_bubble(db):
+    """lx-walkfix B: a Messenger message with no text whose Attachment record holds only a name, a type and a web
+    address had no file reference, so its bubble was empty (1,683 Guillen messages, 2 Dec). It lists once."""
+    import json
+    case = make_case(db)
+    ext, evs = phone(db, case, events=[msg(at(2023, 3, 14), ANA, [OWNER], body=None)])
+    parent = evs[0]["record_uid"]
+
+    def field(name, value):
+        return ["field", {"name": name, "type": "String"}, None, [["value", {"type": "String"}, value, None]]]
+
+    body = json.dumps(["model", {"type": "Attachment"}, None, [
+        field("Filename", "image-1"), field("ContentType", "image/"), field("URL", "https://cdn.example/1.jpg"),
+        ["field", {"name": "Title", "type": "String"}, None, [["empty", None, None, None]]]]])
+    for n, ordinal in ((1, 900), (2, 901)):  # the same attachment recorded twice lists once
+        db.execute(text(
+            "INSERT INTO phone_record_summaries (case_id, extraction_id, document_index, ordinal, record_uid, "
+            "root_record_uid, parent_record_uid, locator, model_type, generation, is_top_level, title, has_time, "
+            "has_point) VALUES (:c, :e, 0, :o, :u, :p, :p, 'x/0/r900', 'Attachment', 1, false, 'synthetic', false, "
+            "false)"), {"c": case, "e": ext, "p": parent, "o": ordinal, "u": "00000000-0000-0000-0000-0000000000b%d" % n})
+        db.execute(text(
+            "INSERT INTO phone_records (extraction_id, document_index, ordinal, top_ordinal, depth, model_type, body) "
+            "VALUES (:e, 0, :o, 0, 1, 'Attachment', CAST(:b AS jsonb))"), {"e": ext, "o": ordinal, "b": body})
+    _, rows = _all_rows(db, F(case))
+    got = [(a["filename"], a["category"], a["verification"], a.get("url")) for a in rows[0]["attachments"]]
+    assert got == [("image-1", "image/", "record_only", "https://cdn.example/1.jpg")]
+
+
 def test_a_report_zone_that_is_not_a_zone_name_shows_utc_and_says_so(db):
     """Review of 03-1: capture keeps the report's zone text when it is not a zone name; lists still load."""
     case = make_case(db)

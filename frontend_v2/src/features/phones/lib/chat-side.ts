@@ -52,26 +52,27 @@ export function streamReadingMarked(stream: { count: number; item: (i: number) =
 export interface ChatMarks {
   /** The quiet marker's explanation, or null when the message carries no reading mark. */
   reading: string | null
-  deleted: string | null
+  /** A small mark ("Deleted", "In trash") and its explanation on hover or tap; null when the report records none. */
+  deleted: { mark: string; words: string } | null
   /** Every other label, in words, as the rows have always shown them. */
   badges: Badge[]
 }
 
 // Deleted means deleted on the phone and found again by the extraction, not a message its sender withdrew.
+// "Deletion state unknown" shows nothing (rowBadges drops it): nobody needs to act on it (lx-walkfix B).
 const DELETED_WORDS: Record<string, string> = {
-  Deleted: "Deleted on the phone, recovered by the extraction",
-  "In trash": "In the phone's trash, recovered by the extraction",
-  "Deletion state unknown": "The report does not say whether this was deleted",
+  Deleted: "Deleted on the phone, recovered by the extraction. The phone report records it this way; nothing for you to do.",
+  "In trash": "In the phone's trash, recovered by the extraction. The phone report records it this way; nothing for you to do.",
 }
 
 export function chatMarks(row: StreamRow): ChatMarks {
   let reading: string | null = null
-  let deleted: string | null = null
+  let deleted: ChatMarks["deleted"] = null
   const badges: Badge[] = []
   const fileWords = new Set(Object.values(FILE_OUTCOME_BADGE).filter(Boolean))
   for (const b of rowBadges(row)) {
     if (READING_FLAGS[b.words]) reading = reading ?? READING_FLAGS[b.words]
-    else if (DELETED_WORDS[b.words]) deleted = deleted ?? DELETED_WORDS[b.words]
+    else if (DELETED_WORDS[b.words]) deleted = deleted ?? { mark: b.words, words: DELETED_WORDS[b.words] }
     // each attachment states its own file outcome in the bubble, beside the file
     else if (fileWords.has(b.words)) continue
     else badges.push(b)

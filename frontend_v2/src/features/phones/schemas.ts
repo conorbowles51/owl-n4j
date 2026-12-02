@@ -39,6 +39,8 @@ export const AttachmentSchema = lazySchema(() => z.object({
   category: z.string().nullable(),
   verification: z.string().nullable(),
   mechanism: z.string(),
+  /** An attachment the report records with no file (verification "record_only"): the web address it gives, if any. */
+  url: z.string().nullable().optional(),
 }))
 
 /** A machine translation of a message or a machine text (05 17.5): made on the server, beside the original, never

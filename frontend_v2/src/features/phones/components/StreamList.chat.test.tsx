@@ -83,7 +83,11 @@ describe("StreamList as a chat", () => {
     expect(thumb).toHaveAttribute("src", "/api/phones/media/f2/thumbnail?case_id=c")
     expect(thumb).toHaveAttribute("loading", "lazy")
     expect(screen.queryByText(/\[attachment:/)).toBeNull()
-    expect(screen.getByTestId("bubble-deleted")).toHaveTextContent("Deleted on the phone, recovered by the extraction")
+    // deleted is a small mark explained on hover, and in words on a tap; never a line inside the bubble
+    const mark = screen.getByTestId("bubble-deleted")
+    expect(mark).toHaveTextContent(/^Deleted$/)
+    expect(mark.getAttribute("title")).toMatch(/^Deleted on the phone, recovered by the extraction/)
+    expect(within(screen.getAllByTestId("message-body")[2]).queryByText(/recovered by the extraction/)).toBeNull()
     expect(within(screen.getByTestId("attachment-missing")).getByText(/IMG-1\.jpg\), but that file is not in the extraction/)).toBeInTheDocument()
   })
 

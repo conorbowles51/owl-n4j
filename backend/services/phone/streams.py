@@ -623,6 +623,40 @@ def call_words(row) -> str | None:
     return ", ".join(parts)
 
 
+def _norm_path(path: str) -> str:
+    return path.replace("\\", "/").strip().lower()
+
+
+def distinct_attachments(items: list) -> list:
+    """Each distinct file once, in report order. One message can reach the same file by several references: the
+    message's jump target, its attachment record's file field, and the path the report gives for it (on Guillen's
+    Phone 1, 1,357 of 1,417 messages with attachments, 2 Dec). A reference with no file of its own is dropped when
+    another reference of the same message found a file at the same path, so a file that plays is never also called
+    missing (1,431 messages). A path found nowhere, or a second copy at another path, stays. An attachment record
+    with no reference at all shows once, unless another reference of the message names the same file."""
+    out, uids, paths, bare = [], set(), set(), set()
+    found = {a["_path"] for a in items if a["file_uid"] and a["_path"]}
+    named = {a["_path"].rsplit("/", 1)[-1] for a in items if a["_path"]}
+    for a in items:
+        key, path = a["file_uid"], a.pop("_path")
+        if a["verification"] == "record_only":
+            # an attachment record with no reference: once, and not when another reference of the message names it
+            ident = ((a["filename"] or "").lower(), a.get("url"), a["category"])
+            if ident in bare or (a["filename"] and a["filename"].lower() in named):
+                continue
+            bare.add(ident)
+        elif key:
+            if key in uids:
+                continue
+            uids.add(key)
+        elif path and (path in found or path in paths):
+            continue
+        if path:
+            paths.add(path)
+        out.append(a)
+    return out
+
+
 def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> list:
     """``StreamRow`` (03 section 4.5) for each event row, with labels, attachments, copies and badges."""
     if not rows:
@@ -644,7 +678,7 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
     # see how few they are and joins every file reference to every record of every phone: 222 ms for any window, of
     # about 270 ms of database time (lx-convspeed, 5 Nov); by id it is 4 ms.
     children = {c.record_uid: c for c in conn.execute(text(
-        "SELECT s.record_uid, s.parent_record_uid, s.document_index, s.ordinal FROM phone_record_summaries s JOIN "
+        "SELECT s.record_uid, s.parent_record_uid, s.document_index, s.ordinal, s.model_type FROM phone_record_summaries s JOIN "
         "phone_interpretation_state st ON st.extraction_id = s.extraction_id AND st.generation = s.generation WHERE "
         "s.parent_record_uid = ANY(:u)"), {"u": uids})}
 
@@ -655,19 +689,47 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
         return ((child.document_index, child.ordinal) if child is not None and a.record_uid not in shown else (-1, -1),
                 a.body_path or "", a.reference_text or "", str(a.file_uid))
 
+    linked = set()
     for a in sorted(conn.execute(text(
-            "SELECT a.record_uid, a.file_uid, a.mechanism, a.body_path, a.reference_text, a.resolved, f.local_path, "
+            "SELECT a.record_uid, a.file_uid, a.mechanism, a.body_path, a.reference_text, a.resolution, a.resolved, f.local_path, "
             "f.category, f.verification FROM pv_attachment_link a LEFT JOIN pv_file f ON f.file_uid = a.file_uid "
             # a jump target to another record is not a file, so it is not listed as an attachment
             "WHERE a.resolution <> 'model' AND a.record_uid = ANY(CAST(:w AS uuid[]))"),
             {"w": sorted({*uids, *children}, key=str)}), key=report_order):
+        linked.add(a.record_uid)
         path = a.local_path or a.reference_text or ""
         # a row in the list keeps its own attachments, even when it is also another row's child record
         child = children.get(a.record_uid)
         atts[child.parent_record_uid if child is not None and a.record_uid not in shown else a.record_uid].append({"file_uid": str(a.file_uid) if a.file_uid else None,
                                   "filename": path.replace("\\", "/").rsplit("/", 1)[-1] or None,
                                   "category": a.category, "verification": a.verification if a.file_uid else
-                                  ("missing" if not a.resolved else None), "mechanism": a.mechanism})
+                                  ("missing" if not a.resolved else
+                                   "in_folders" if a.resolution == "container_entry" else None),
+                                  "mechanism": a.mechanism, "_path": _norm_path(path)})
+    # An attachment the report records with no file reference at all (a picture known only by its name and its web
+    # address, a sticker): listed from the attachment record itself, after the message's files. Without it the
+    # message looked empty (lx-walkfix B: 1,683 Guillen messages on 3 phones hid such an attachment, 1,527 of them
+    # showed an empty bubble, 2 Dec).
+    bare = sorted((c for c in children.values() if c.model_type == "Attachment" and c.record_uid not in linked
+                   and c.record_uid not in shown), key=lambda c: (c.document_index, c.ordinal))
+    if bare:
+        fields = defaultdict(dict)
+        for x in conn.execute(text(
+                "SELECT s.record_uid, f -> 1 ->> 'name' AS name, f -> 3 -> 0 ->> 2 AS value FROM phone_record_summaries s "
+                "JOIN phone_records r ON r.extraction_id = s.extraction_id AND r.document_index = s.document_index AND "
+                "r.ordinal = s.ordinal CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(r.body -> 3) = "
+                "'array' THEN r.body -> 3 ELSE '[]'::jsonb END) f WHERE s.record_uid = ANY(CAST(:a AS uuid[])) AND "
+                "f -> 3 -> 0 ->> 0 = 'value' AND f -> 1 ->> 'name' IN ('Filename', 'Title', 'ContentType', 'URL')"),
+                {"a": [str(c.record_uid) for c in bare]}):
+            fields[x.record_uid].setdefault(x.name, x.value)
+        for c in bare:
+            fl = fields.get(c.record_uid, {})
+            atts[c.parent_record_uid].append({
+                "file_uid": None, "filename": (fl.get("Filename") or fl.get("Title") or "").strip() or None,
+                "category": fl.get("ContentType"), "verification": "record_only", "mechanism": "attachment_record",
+                "url": fl.get("URL"), "_path": ""})
+    for k in list(atts):
+        atts[k] = distinct_attachments(atts[k])
     copies = defaultdict(list)
     groups = sorted({(str(r.extraction_id), r.dup_group_uid) for r in rows if r.dup_group_uid})
     if groups:

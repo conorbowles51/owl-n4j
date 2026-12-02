@@ -31,6 +31,11 @@ export interface ChatBubbleProps {
   onOpenRecord?: (row: StreamRow) => void
 }
 
+/** A message whose report record holds no text, subject or attachment: said in words, never an empty bubble. */
+function holdsNothing(row: StreamRow) {
+  return row.kind !== "call" && !row.body?.trim() && !row.subject?.trim() && row.attachments.length === 0
+}
+
 const SIDE = {
   owner: { row: "justify-end", bubble: "bg-primary/10 border-primary/30", align: "items-end text-left" },
   other: { row: "justify-start", bubble: "bg-card", align: "items-start" },
@@ -42,6 +47,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
   const s = SIDE[side]
   const marks = chatMarks(row)
   const [readingOpen, setReadingOpen] = useState(false)
+  const [deletedOpen, setDeletedOpen] = useState(false)
   return (
     <div className={cn("flex min-w-0 flex-1", s.row)} data-side={side}>
       <div className={cn("flex min-w-0 max-w-[85%] flex-col gap-0.5 @2xl:max-w-[70%]", s.align)}>
@@ -57,15 +63,15 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
           {showSource && <span className="text-muted-foreground">{row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not recorded"}`}</span>}
         </div>
         <div className={cn("min-w-0 max-w-full rounded-lg border px-3 py-2 text-sm", s.bubble, marks.deleted && "border-status-deleted")} data-testid="message-body">
-          {marks.deleted && (
-            <p className="mb-1 text-xs font-semibold text-status-deleted" data-testid="bubble-deleted">
-              {marks.deleted}
-            </p>
-          )}
           <ReplyBlock row={row} onGo={onGoToOriginal} />
           {row.kind === "call" && <p>{row.call?.words}</p>}
           {row.subject && <p className="font-semibold">{row.subject}</p>}
           {body}
+          {holdsNothing(row) && (
+            <p className="text-xs italic text-muted-foreground" data-testid="bubble-nothing">
+              No text. The report records only who sent it and when.
+            </p>
+          )}
           {row.attachments.length > 0 && (
             <div className="mt-1 flex flex-col gap-2">
               {row.attachments.map((a, k) => (
@@ -84,6 +90,14 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
               <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full border border-current" />
             </button>
           )}
+          {marks.deleted && (
+            // a small mark, explained on hover; a tap shows the words too (COMMON rule 5)
+            <button type="button" className="rounded bg-status-deleted-soft px-1 font-medium text-status-deleted" title={marks.deleted.words}
+              aria-label={marks.deleted.words} aria-expanded={deletedOpen} data-testid="bubble-deleted"
+              onClick={(e) => (e.stopPropagation(), setDeletedOpen((o) => !o))}>
+              {marks.deleted.mark}
+            </button>
+          )}
           <StateBadges badges={marks.badges} />
           {row.kind !== "call" && <MentionMark caseId={caseId} recordUid={row.record_uid} />}
           {onOpenRecord && (
@@ -93,6 +107,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
           )}
         </div>
         {readingOpen && marks.reading && <p className="max-w-prose text-xs text-muted-foreground" role="note">{marks.reading}</p>}
+        {deletedOpen && marks.deleted && <p className="max-w-prose text-xs text-muted-foreground" role="note">{marks.deleted.words}</p>}
         {extra}
       </div>
     </div>

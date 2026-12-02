@@ -41,6 +41,26 @@ def test_thread_header_counts_and_the_thread_scoped_media_grid_agree(world):  # 
     assert sorted(i["file_uid"] for i in items) == sorted([LINKED, MISSING])
 
 
+def test_a_path_whose_file_the_thread_found_is_not_counted_again(world):  # noqa: F811
+    """lx-walkfix A: a voice note's path entry (resolved only to the production's folders) and its file are one
+    attachment. Counted as two, a 1,111-message thread said 1,617 attachments, 786 only in the folders; it has 839."""
+    from services.phone import media
+    engine, case, _, ext = world
+    with engine.begin() as c:
+        c.execute(text("UPDATE phone_comm_events SET thread_key = 'synthetic-thread' WHERE extraction_id = :e"), {"e": ext})
+        path = c.execute(text("SELECT local_path FROM phone_files WHERE file_uid = :f"), {"f": LINKED}).scalar()
+        assert path
+        for ref, res in ((path.replace("/", "\\").upper(), "container_entry"), (path, "unresolved"),
+                         ("chats/synthetic-loose.jpg", "container_entry")):
+            c.execute(text(
+                "INSERT INTO phone_file_references (extraction_id, document_index, record_ordinal, body_path, mechanism, "
+                "reference_text, resolution, ambiguous) VALUES (:e, 0, 0, :b, 'extracted_path_value', :r, :res, false)"),
+                {"e": ext, "b": "b-" + ref + res, "r": ref, "res": res})
+    with engine.connect() as c:
+        got = media.thread_attachments(c, case, "synthetic-thread")
+    assert (got["files"], got["in_folders_only"], got["not_in_report"]) == (1, 1, 0)
+
+
 def test_a_batch_reading_offered_on_the_thread_scoped_grid_takes_the_thread_scope(world):  # noqa: F811
     """The Media grid opened from a thread asks what a batch reading of its scope would read; the batch scope must
     take every key of the Media filter (it refuses unknown keys), and count only the thread's files."""

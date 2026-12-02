@@ -31,8 +31,15 @@ describe("chatMarks", () => {
     expect(m.reading).toBe(READING_FLAGS["Mapped by the system, not yet confirmed"])
     expect(m.badges.map((b) => b.words)).not.toContain("Mapped by the system, not yet confirmed")
   })
-  it("says a deleted message is deleted in words", () => {
-    expect(chatMarks(row({ flags: ["Deleted"] })).deleted).toBe("Deleted on the phone, recovered by the extraction")
+  it("marks a deleted message with a small mark explained in words", () => {
+    const d = chatMarks(row({ flags: ["Deleted"] })).deleted
+    expect(d?.mark).toBe("Deleted")
+    expect(d?.words).toMatch(/^Deleted on the phone, recovered by the extraction\..*nothing for you to do/)
+  })
+  it("shows nothing for a deletion state the report leaves unknown (lx-walkfix B)", () => {
+    const m = chatMarks(row({ flags: ["Deletion state unknown"] }))
+    expect(m.deleted).toBeNull()
+    expect(m.badges).toEqual([])
   })
   it("leaves file outcomes to the attachment and keeps other labels", () => {
     const m = chatMarks(row({ attachments: [{ file_uid: null, filename: "a.opus", category: "Audio", verification: "missing", mechanism: "x" }], copies: { count: 2, record_uids: ["r1", "r2"], apps: ["WhatsApp"] } }))

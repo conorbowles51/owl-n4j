@@ -70,12 +70,19 @@ def thread_attachments(conn, case_id, thread_key) -> dict:
     are files the report names that the production does not hold. References to other records (a jump target to a
     record) are not files and are not counted."""
     p = {"c": str(case_id), "tk": thread_key}
+    # A path whose file another reference of the thread found is that file again, not a second attachment (lx-walkfix
+    # A: on Guillen's 1,111-message WhatsApp thread, 786 of 1,617 "attachments" were the thread's own files counted
+    # again by their path, 2 Dec). Paths are compared as written, ignoring case and the slash direction.
+    norm = "lower(replace(%s, '\\', '/'))"
     r = conn.execute(text(
+        "WITH x AS (SELECT x.*, f.verification, f.local_path FROM (%s) x LEFT JOIN pv_file f ON f.file_uid = x.file_uid), "
+        "found AS (SELECT DISTINCT %s AS p FROM x WHERE x.file_uid IS NOT NULL AND x.local_path IS NOT NULL) "
         "SELECT count(DISTINCT x.file_uid) FILTER (WHERE x.file_uid IS NOT NULL) AS files, "
-        "count(DISTINCT x.reference_text) FILTER (WHERE x.resolution = 'container_entry' AND x.file_uid IS NULL) AS folders, "
-        "count(DISTINCT (x.record_uid, x.reference_text)) FILTER (WHERE NOT x.resolved) AS unresolved, "
-        "count(DISTINCT x.file_uid) FILTER (WHERE f.verification = 'missing') AS missing "
-        "FROM (%s) x LEFT JOIN pv_file f ON f.file_uid = x.file_uid" % _THREAD_REFS), p).one()
+        "count(DISTINCT %s) FILTER (WHERE x.resolution = 'container_entry' AND x.file_uid IS NULL AND NOT f) AS folders, "
+        "count(DISTINCT (x.record_uid, x.reference_text)) FILTER (WHERE NOT x.resolved AND NOT f) AS unresolved, "
+        "count(DISTINCT x.file_uid) FILTER (WHERE x.verification = 'missing') AS missing "
+        "FROM x CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM found WHERE found.p = %s) AS f) k"
+        % (_THREAD_REFS, norm % "x.local_path", norm % "x.reference_text", norm % "x.reference_text")), p).one()
     files, folders, unresolved, missing = (int(v or 0) for v in r)
     referenced = files + folders + unresolved
     parts = ["%s %s referenced" % ("{:,}".format(referenced), "attachment" if referenced == 1 else "attachments")]
