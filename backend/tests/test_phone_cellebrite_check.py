@@ -11,9 +11,11 @@ from sqlalchemy import text
 from tests.phone_pg import fld, fresh_engine, make_case, make_extraction, model, needs_template
 
 
-def _counts(conn, ext, per_type, files):
+def _counts(conn, ext, per_type, files, nested=0):
     paths = {"project/decodedData/modelType[%s]/model[%s]" % (t, t): {"elements": n} for t, n in per_type.items()}
     paths["project/taggedFiles/file"] = {"elements": files}
+    if nested:
+        paths["project/taggedFiles/file/RelatedNodes/file"] = {"elements": nested}
     conn.execute(text("UPDATE phone_extraction_documents SET source_counts = CAST(:s AS jsonb) WHERE extraction_id = "
                       ":e"), {"e": ext, "s": json.dumps({"paths": paths})})
 
@@ -34,8 +36,9 @@ def _records():
 
 
 @needs_template
-def test_each_record_type_has_the_reader_name_the_report_count_and_loupes_with_a_reason():
+def test_each_record_type_has_the_reader_name_the_report_count_and_loupes_with_a_reason(monkeypatch):
     from services.phone import cellebrite_check as C
+    monkeypatch.setattr(C, "_queued", lambda conn, e: False)
     with fresh_engine() as engine, engine.begin() as conn:
         case = make_case(conn)
         ext = make_extraction(conn, case, _records())
@@ -89,3 +92,38 @@ def test_a_reading_that_stopped_part_way_says_so_with_the_line():
         assert out["line"].startswith("Not complete: the report was read only part way at line 1,553,474.")
         assert all("in the part of the report that was read" in r["reason"] for r in out["rows"])
         assert C.table(conn, make_case(conn), ext) is None  # another case's reading is not shown
+
+
+@needs_template
+def test_files_a_file_holds_are_counted_with_the_report_s_files():
+    # A real reference phone: 234,377 files in taggedFiles and 337 more inside them (RelatedNodes); Loupe holds all
+    # 234,714, and the table called it a difference.
+    from services.phone import cellebrite_check as C
+    with fresh_engine() as engine, engine.begin() as conn:
+        case = make_case(conn)
+        ext = make_extraction(conn, case, _records())
+        _counts(conn, ext, {"SMS": 3, "Contact": 1, "SomethingNew": 1}, 2, nested=1)
+        for i, t in enumerate(["Image", "Image", "Audio"]):
+            _file(conn, ext, 100 + i, t)
+        out = C.table(conn, case, ext)
+        assert (out["files"]["report"], out["files"]["kept"], out["files"]["same"]) == (3, 3, True)
+        assert out["differences"] == 0
+
+
+@needs_template
+def test_a_phone_waiting_for_the_current_rules_says_so_instead_of_no_rule(monkeypatch):
+    from services.phone import cellebrite_check as C
+    monkeypatch.setattr(C, "_queued", lambda conn, e: True)
+    with fresh_engine() as engine, engine.begin() as conn:
+        case = make_case(conn)
+        ext = make_extraction(conn, case, _records())
+        _counts(conn, ext, {"SMS": 3, "Contact": 1, "SomethingNew": 1}, 0)
+        out = C.table(conn, case, ext)
+        sms = [r for r in out["rows"] if r["model_type"] == "SMS"][0]
+        assert "waiting to be read again under the current rules" in sms["reason"]
+        assert "no rule yet" not in sms["reason"]
+        assert "This phone is waiting to be read again under the current rules." in out["line"]
+        _counts(conn, ext, {"SMS": 4, "Contact": 2, "SomethingNew": 1}, 0)
+        assert C.table(conn, case, ext)["line"].startswith("Not complete: 2 record types differ from the report.")
+        _counts(conn, ext, {"SMS": 4, "Contact": 1, "SomethingNew": 1}, 5)
+        assert C.table(conn, case, ext)["line"].startswith("Not complete: 1 record type and the files differ")
