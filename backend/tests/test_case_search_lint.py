@@ -47,6 +47,8 @@ ALLOWED: dict[str, tuple[int, str]] = {
     "services/evidence_db_storage.py": (5, IDENT),
     "services/evidence_file_check.py": (3, IDENT),
     "services/evidence_signature.py": (1, IDENT),
+    "services/evidence_waiting.py": (3, "fixed provider error texts (402, insufficient balance or quota) and the "
+                                        "'credit:' service key: " + IDENT),
     "services/financial/auto_read.py": (3, IDENT),
     "services/financial/closing_only_period.py": (3, IDENT),
     "services/financial/correlation.py": (4, IDENT),
