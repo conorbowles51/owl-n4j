@@ -1,6 +1,7 @@
 import "@/styles/globals.css"
 import { page, userEvent } from "vitest/browser"
 import { render, screen } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { expect, it, vi } from "vitest"
 import { FilePreviewPanel } from "./FilePreviewPanel"
 import type { EvidenceFile } from "@/types/evidence.types"
@@ -16,8 +17,10 @@ it("explains one PDF and opens each retained reading without changing the origin
     { id: "reading-1", status: "processed", created_at: "2026-09-21T10:00:00Z" },
     { id: "reading-2", status: "processed", created_at: "2026-09-22T10:00:00Z" },
   ] } as EvidenceFile
-  render(<main className="p-5 bg-background text-foreground"><h1 className="text-xl mb-4">Example statement.pdf</h1>
-    <FilePreviewPanel file={file} caseId="case" /></main>)
+  // The app renders the panel inside QueryClientProvider; FileCheckNotice needs it.
+  render(<QueryClientProvider client={new QueryClient()}><main className="p-5 bg-background text-foreground">
+    <h1 className="text-xl mb-4">Example statement.pdf</h1>
+    <FilePreviewPanel file={file} caseId="case" /></main></QueryClientProvider>)
   await userEvent.click(screen.getByText("Reading history · one original PDF"))
   expect(screen.getByText(/not additional uploads/)).toBeVisible()
   await userEvent.selectOptions(screen.getByLabelText("PDF reading version"), "reading-1")
