@@ -148,3 +148,26 @@ def test_the_pdf_page_style_formats_so_an_export_is_drawn_at_all():
     from services.phone.exports import pdf
     css = pdf.CSS % {"page": "letter", "chain": pdf.FAMILY_CHAIN}
     assert "margin-left: 18%;" in css and "width: 100%;" in css
+
+
+def test_the_export_thread_starts_with_the_worker_not_after_its_first_pass(monkeypatch):
+    """An export asked for after a restart waited for the first pass to end (over 45 minutes on 2 Dec)."""
+    import threading
+
+    from services.phone import sweep
+    from services.phone.exports import jobs
+    order, stop = [], threading.Event()
+    monkeypatch.setitem(sweep._hooks, "at_start", [])
+    monkeypatch.setitem(sweep._hooks, "after_pass", [])
+    monkeypatch.setattr(jobs, "start_worker", lambda engine: order.append("exports"))
+    jobs.install()
+    monkeypatch.setattr(sweep, "seed_registry", lambda engine: order.append("seed"))
+    monkeypatch.setattr(sweep, "purge_leftovers", lambda engine: None)
+
+    def one_pass(engine):
+        order.append("pass")
+        stop.set()
+        return []
+    monkeypatch.setattr(sweep, "run_pass", one_pass)
+    sweep.sweep_forever(stop, lambda: object())
+    assert order[:3] == ["exports", "seed", "pass"]

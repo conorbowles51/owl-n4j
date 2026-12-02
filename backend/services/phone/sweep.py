@@ -33,7 +33,7 @@ BACKOFF_SECONDS = (30, 60, 120, 300, 600)
 FAILED_RETRY_SECONDS = 3600
 FAILED_RETRY_MAX_SECONDS = 86400
 _hooks = {"mapping_set": None, "apply": [], "decision_revision": None, "sensitive": None, "planner": None,
-          "after_pass": []}
+          "after_pass": [], "at_start": []}
 
 
 def interpreter_version() -> str:
@@ -66,6 +66,13 @@ def register_applier(fn):
 def register_decision_revision(fn):
     """``fn(conn, extraction_id) -> str`` (8.8: sha256 over the extraction's phone decisions)."""
     _hooks["decision_revision"] = fn
+
+
+def register_at_start(fn):
+    """``fn(engine)`` runs once when the sweep starts, before the first pass: a thread of its own that must not wait
+    for a pass (the first pass after a restart can take an hour), such as the one drawing exports."""
+    if fn not in _hooks["at_start"]:
+        _hooks["at_start"].append(fn)
 
 
 def register_after_pass(fn):
@@ -422,6 +429,11 @@ def sweep_forever(stop: threading.Event, engine_factory):
         try:
             engine = engine_factory()
             if not seeded:
+                for fn in _hooks["at_start"]:
+                    try:
+                        fn(engine)
+                    except Exception:  # noqa: BLE001
+                        log.exception("phone sweep start step %s failed", getattr(fn, "__name__", fn))
                 seed_registry(engine)
                 purge_leftovers(engine)
                 seeded = True

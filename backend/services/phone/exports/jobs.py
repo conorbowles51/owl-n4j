@@ -776,6 +776,9 @@ def _kinds_words(facts) -> str:
 
 
 def install():
-    """Called by the sweep worker: queued exports are drawn after each pass (one writer)."""
+    """Called by the sweep worker: the thread drawing queued exports starts with the worker, before its first pass, so
+    an export asked for after a restart is not held until that pass ends (measured 2 Dec: over 45 minutes); the
+    after-pass hook starts it again if it has stopped."""
     from services.phone import sweep
+    sweep.register_at_start(start_worker)
     sweep.register_after_pass(start_worker)
