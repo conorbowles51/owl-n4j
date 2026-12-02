@@ -11,6 +11,7 @@ Every value is read from the report header, the read views or a person's decisio
 """
 from __future__ import annotations
 
+import re
 from urllib.parse import quote
 
 from sqlalchemy import text
@@ -108,38 +109,91 @@ def owner_block(conn, case_id, extraction_id, own, shown, day) -> dict:
     return {"set_by_person": person, "suggested": suggested, "suggested_number": suggested_number}
 
 
+_GUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+# a system name rather than a person's (vnd.sec.contact.phone, primary.sim.account_name)
+_SYSTEM_NAME = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+){2,}$")
+APP_ENTRY_LIMIT = 200
+
+
+def _service_words(service):
+    """The service an account belongs to, as the report names it; a device's internal code for it says nothing."""
+    s = (service or "").strip()
+    return None if not s or _GUID.match(s) or re.match(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$", s) else s
+
+
+def named_accounts(conn, extraction_id) -> list:
+    """Accounts set up on the phone with a user name or a name (the report's UserAccount records), once per value:
+    the account a person signed in with (Instagram, Snapchat, Gmail), with its service where the report names one."""
+    out, seen = [], {}
+    for value, service in conn.execute(text(
+            "SELECT t.effective_value, sv.effective_value FROM phone_texts t JOIN phone_interpretation_state st ON "
+            "st.extraction_id = t.extraction_id AND st.generation = t.generation LEFT JOIN phone_texts sv ON "
+            "sv.record_uid = t.record_uid AND sv.generation = t.generation AND sv.field_name = 'ServiceType' AND "
+            "sv.value_index = 0 WHERE t.extraction_id = :e AND t.model_type = 'UserAccount' AND t.field_name IN "
+            "('Username', 'Name') ORDER BY t.record_uid, t.field_name DESC, t.value_index"), {"e": str(extraction_id)}):
+        v = (value or "").strip()
+        if not v or not any(ch.isalpha() for ch in v) or _SYSTEM_NAME.match(v):
+            continue
+        words = _service_words(service)
+        if v.lower() in seen:
+            if words and not seen[v.lower()]["services"].count(words):
+                seen[v.lower()]["services"].append(words)
+            continue
+        seen[v.lower()] = {"value": v, "services": [words] if words else []}
+        out.append(seen[v.lower()])
+    return [{"what": ("%s account" % ", ".join(a["services"][:3])) if a["services"] else
+             ("E-mail address" if "@" in a["value"] else "Account"),
+             "value": a["value"], "where": "An account set up on the phone"} for a in out]
+
+
 def clues(conn, case_id, extraction_id, items, container) -> dict:
-    """The facts a person weighs to decide whose phone this is."""
+    """The facts a person weighs to decide whose phone this is, those that point to a person first (lx-walkfix C):
+    the Apple ID, accounts set up on the phone with a user name, e-mail addresses and numbers. Entries the phone's
+    apps saved in its keychain (keys, tokens, saved Wi-Fi and device names), seen only in the report's saved-password
+    records, are counted apart: on the 2 Dec walk they filled the first 40 lines of a phone's clues."""
     ext = str(extraction_id)
     accounts = []
     for name, words in HEADER_ACCOUNT_ITEMS:
         for v in _uniq(items.get(name) or ()):
             accounts.append({"what": words, "value": v, "where": "Device information in the report"})
-    rows = conn.execute(text(
-        "SELECT i.kind, i.subkind, i.value_display, o.basis_detail FROM pv_owner_candidate o JOIN phone_identities i ON "
-        "i.id = o.identity_id WHERE o.extraction_id = :e AND o.candidate_kind = 'account' ORDER BY o.occurrences DESC, "
-        "i.value_display"), {"e": ext}).fetchall()
-    total_accounts = len(rows) + len(accounts)
     have = {a["value"].lower() for a in accounts}
+    for a in named_accounts(conn, ext):
+        if a["value"].lower() not in have:
+            have.add(a["value"].lower())
+            accounts.append(a)
+    rows = conn.execute(text(
+        "SELECT i.kind, i.subkind, i.value_display, o.basis_detail, NOT EXISTS (SELECT 1 FROM phone_identity_sightings g "
+        "JOIN phone_record_summaries s ON s.record_uid = g.record_uid AND s.generation = g.generation WHERE "
+        "g.extraction_id = o.extraction_id AND g.identity_id = o.identity_id AND g.generation = st.generation AND "
+        "NOT (g.context = 'account_field' AND s.model_type = 'Password')) AS keychain_only FROM pv_owner_candidate o "
+        "JOIN phone_identities i ON i.id = o.identity_id JOIN phone_interpretation_state st ON st.extraction_id = "
+        "o.extraction_id WHERE o.extraction_id = :e AND o.candidate_kind = 'account' ORDER BY o.occurrences DESC, "
+        "i.value_display"), {"e": ext}).fetchall()
+    from services.phone.labels import APP_WORDS
+    person, app_entries = [], []
     for r in rows:
-        if len(accounts) >= ACCOUNT_LIMIT:
-            break
-        if (r.value_display or "").lower() in have:
+        value = r.value_display or ""
+        if value.lower() in have:
             continue
-        have.add((r.value_display or "").lower())
+        have.add(value.lower())
+        if r.kind == "app_user" and r.keychain_only:
+            app_entries.append(value)
+            continue
         sub = (r.subkind or "").split("_")[0].lower()
-        from services.phone.labels import APP_WORDS
         what = SUB_WORDS.get(r.subkind or "") or ("E-mail address" if r.kind == "email" else
-                                                  "%s account" % APP_WORDS[sub] if sub in APP_WORDS else "Account")
+                                                  "%s account" % APP_WORDS[sub] if sub in APP_WORDS else
+                                                  "Number or account id" if r.kind == "other" else "Account")
         detail = r.basis_detail or {}
-        where = ("An account set up on the phone" if detail.get("account_field") else
+        where = ("An account set up on the phone" if detail.get("account_field") and not detail.get("owner_party") else
                  "Sends this phone's messages (%s)" % format(detail.get("owner_party") or 0, ","))
-        accounts.append({"what": what, "value": r.value_display, "where": where})
+        person.append({"what": what, "value": value, "where": where})
+    accounts += person
+    total = len(accounts)
     device_names = [{"what": words, "value": v} for name, words in DEVICE_NAME_WORDS for v in _uniq(items.get(name) or ())]
     numbers = _uniq([v for n in HEADER_NUMBER_ITEMS for v in items.get(n) or ()])
-    return {"accounts": accounts, "accounts_total": max(total_accounts, len(accounts)), "device_names": device_names,
-            "numbers": numbers, "imei": _uniq(items.get("IMEI") or ()),
-            "file_name": container}
+    return {"accounts": accounts[:ACCOUNT_LIMIT], "accounts_total": total, "device_names": device_names,
+            "numbers": numbers, "imei": _uniq(items.get("IMEI") or ()), "file_name": container,
+            "app_entries": app_entries[:APP_ENTRY_LIMIT], "app_entries_total": len(app_entries)}
 
 
 def device_block(conn, case_id, extraction_id, x, items, container, report_file) -> dict:

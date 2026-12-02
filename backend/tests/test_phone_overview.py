@@ -238,3 +238,62 @@ def test_the_screen_reads_the_overview_at_once_and_its_counts_apart(api):
     other = c.get(f"/api/phones/{uuid.uuid4()}/overview/counts", params={"case_id": case})
     assert other.status_code == 404
 
+
+
+@needs_template
+def test_clues_that_point_to_a_person_come_first_and_keychain_entries_fold():
+    """lx-walkfix C: on a real iPhone the clues opened with 40 keychain entries (FlurryAPIKey, secretKey, tokens)
+    and said "71 more accounts", while the Instagram and Snapchat accounts set up on the phone were not listed.
+    Accounts set up on the phone with a user name come first; an entry seen only in saved-password records folds."""
+    import uuid
+
+    from services.phone import overview as O
+    from tests.phone_streams_fixture import GEN, ensure_identity
+    with fresh_engine() as engine, engine.begin() as c:
+        case = make_case(c)
+        ext, _ = phone(c, case, events=[msg(at(2019, 3, 14), ANA, [OWNER])])
+        ns = uuid.UUID(str(ext))
+
+        def record(ordinal, model_type):
+            uid = uuid.uuid5(ns, "r%d" % ordinal)
+            c.execute(text(
+                "INSERT INTO phone_record_summaries (case_id, extraction_id, document_index, ordinal, record_uid, "
+                "root_record_uid, locator, model_type, generation, is_top_level, title, has_time, has_point) VALUES "
+                "(:c, :e, 0, :o, :u, :u, 'x', :m, :g, true, 'synthetic', false, false)"),
+                {"c": case, "e": ext, "o": ordinal, "u": uid, "m": model_type, "g": GEN})
+            return uid
+
+        def field(uid, ordinal, name, value):
+            c.execute(text(
+                "INSERT INTO phone_texts (case_id, extraction_id, document_index, ordinal, record_uid, root_record_uid, "
+                "locator, model_type, generation, text_uid, body_path, field_name, field_path, value_index, value, "
+                "value_folded, effective_value) VALUES (:c, :e, 0, :o, :u, :u, 'x', 'UserAccount', :g, :t, '0', :f, :fp, "
+                "0, :v, :vf, :ve)"), {"c": case, "e": ext, "o": ordinal, "u": uid, "g": GEN, "t": uuid.uuid5(uid, name),
+                                        "f": name, "fp": name, "v": value, "vf": value, "ve": value})
+
+        acct = record(900, "UserAccount")
+        field(acct, 900, "Username", "synthetic_handle")
+        field(acct, 900, "ServiceType", "Instagram")
+        guid = record(901, "UserAccount")
+        field(guid, 901, "Username", "vnd.sec.contact.phone")
+        for n, (key, model_type, occ) in enumerate((("app:FlurryAPIKey", "Password", 12),
+                                                    ("app:synthetic_user", "InstantMessage", 1))):
+            rec = record(910 + n, model_type)
+            iid = ensure_identity(c, case, key)
+            c.execute(text(
+                "INSERT INTO phone_owner_candidates (case_id, extraction_id, candidate_kind, identity_id, identity_key, "
+                "occurrences, basis, basis_detail, generation) VALUES (:c, :e, 'account', :i, :k, :n, 'extracted', "
+                "CAST(:d AS jsonb), :g)"), {"c": case, "e": ext, "i": iid, "k": key, "n": occ, "g": GEN,
+                                            "d": '{"account_field": %d}' % occ})
+            c.execute(text(
+                "INSERT INTO phone_identity_sightings (sighting_uid, case_id, extraction_id, identity_id, identity_key, "
+                "record_uid, root_record_uid, field_path, identifier_raw, context, generation) VALUES (:s, :c, :e, :i, "
+                ":k, :r, :r, 'Account', :k, 'account_field', :g)"),
+                {"s": uuid.uuid5(rec, "s"), "c": case, "e": ext, "i": iid, "k": key, "r": rec, "g": GEN})
+        got = O.clues(c, case, ext, {"DeviceInfoAppleID": ["synthetic.owner@example.com"]}, None)
+    values = [a["value"] for a in got["accounts"]]
+    assert values[:2] == ["synthetic.owner@example.com", "synthetic_handle"]
+    assert got["accounts"][1]["what"] == "Instagram account"
+    assert "vnd.sec.contact.phone" not in values and "FlurryAPIKey" not in values
+    assert got["app_entries"] == ["FlurryAPIKey"] and got["app_entries_total"] == 1
+    assert got["accounts_total"] == len(values) == 3

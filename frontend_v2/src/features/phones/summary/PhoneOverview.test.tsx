@@ -148,4 +148,18 @@ describe("Opening a phone (lx-phoneopen)", () => {
     expect(readWords({ state: "ingested", reconciliation: "exact", reading_progress: null })).toBe("Read in full, and every part matches the report's own counts.")
     expect(readWords({ state: "reading", reconciliation: null, reading_progress: 0.42 })).toBe("Still being read: 42% done. Counts will grow.")
   })
+
+  it("lists clues that point to a person first and folds the apps' own entries behind one line (lx-walkfix C)", async () => {
+    ov.getOverview.mockResolvedValue({
+      ...OVERVIEW,
+      clues: { ...OVERVIEW.clues, accounts: [...OVERVIEW.clues.accounts, { what: "Instagram account", value: "synthetic_handle", where: "An account set up on the phone" }],
+        accounts_total: 2, app_entries: ["FlurryAPIKey", "secretKey"], app_entries_total: 2 },
+    })
+    page()
+    expect(await screen.findByText("synthetic_handle")).toBeInTheDocument()
+    const fold = screen.getByTestId("clues-app-entries")
+    expect(fold).not.toHaveAttribute("open")
+    expect(within(fold).getByText(/^2 entries the phone's apps saved for themselves/)).toBeInTheDocument()
+    expect(screen.getByText("FlurryAPIKey · secretKey")).not.toBeVisible()
+  })
 })

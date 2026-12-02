@@ -158,6 +158,17 @@ function WhoseBlock({ caseId, extraction, o, canEdit }: { caseId: string; extrac
           <><dt /><dd className="text-muted-foreground">The report names no account, device name or number for this phone.</dd></>
         )}
       </dl>
+      {(c.app_entries_total ?? 0) > 0 && (
+        <details className="mt-2 text-xs text-muted-foreground" data-testid="clues-app-entries">
+          <summary className="cursor-pointer">
+            {n(c.app_entries_total ?? 0)} {c.app_entries_total === 1 ? "entry" : "entries"} the phone's apps saved for themselves (keys, tokens, Wi-Fi and device names). They rarely point to a person.
+          </summary>
+          <p className="mt-1 [overflow-wrap:anywhere]">
+            {(c.app_entries ?? []).join(" · ")}
+            {(c.app_entries_total ?? 0) > (c.app_entries ?? []).length ? ` · and ${n((c.app_entries_total ?? 0) - (c.app_entries ?? []).length)} more` : ""}
+          </p>
+        </details>
+      )}
     </section>
   )
 }

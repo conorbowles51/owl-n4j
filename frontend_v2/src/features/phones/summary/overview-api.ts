@@ -25,6 +25,9 @@ export const OverviewSchema = lazySchema(() => z.object({
   clues: z.object({
     accounts: z.array(z.object({ what: z.string(), value: z.string(), where: z.string() })),
     accounts_total: z.number(),
+    /** Entries the phone's apps saved in its keychain (keys, tokens, saved Wi-Fi and device names), folded apart. */
+    app_entries: z.array(z.string()).optional(),
+    app_entries_total: z.number().optional(),
     device_names: z.array(z.object({ what: z.string(), value: z.string() })),
     numbers: z.array(z.string()),
     imei: z.array(z.string()),
