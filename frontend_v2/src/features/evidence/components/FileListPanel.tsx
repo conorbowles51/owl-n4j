@@ -290,6 +290,9 @@ export function FileListPanel({
       onDrop={handleDrop}
     >
       <ProcessHoldDialog gate={gate} />
+      {/* On a phone the controls above the list wrap to ~300 px: they and the list scroll together, and the list keeps
+          at least 18rem, so a file can always be reached. Wide screens keep the fixed controls (md:contents). */}
+      <div data-testid="file-list-scroller" className="flex min-h-0 flex-1 flex-col overflow-y-auto md:contents">
       <WaitingFilesBar caseId={caseId} canEdit={canEdit} gate={gate} />
 
       {/* Breadcrumbs */}
@@ -336,7 +339,7 @@ export function FileListPanel({
         </span>
       </div>
       {/* Content */}
-      <div className="flex-1 overflow-auto">
+      <div data-testid="file-list-content" className="flex-1 overflow-auto max-md:min-h-72 max-md:shrink-0">
         {isLoading ? (
           <div className="py-6">
             <LoadProgress caseId={caseId} page="case/evidence" />
@@ -537,6 +540,8 @@ export function FileListPanel({
           </div>
         </div>
       )}
+      </div>
+
 
       {/* Floating selection action bar */}
       {selectedFileIds.size > 0 && (

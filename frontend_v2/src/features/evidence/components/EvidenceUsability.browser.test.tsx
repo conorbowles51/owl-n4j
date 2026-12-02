@@ -52,6 +52,7 @@ vi.mock("@/features/workspace/hooks/use-workspace", () => ({
 vi.mock("./CreateFolderDialog", () => ({ CreateFolderDialog: () => null }))
 vi.mock("./DeleteFolderDialog", () => ({ DeleteFolderDialog: () => null }))
 vi.mock("./DeleteEvidenceDialog", () => ({ DeleteEvidenceDialog: () => null }))
+vi.mock("./DeletedEvidenceDialog", () => ({ DeletedEvidenceDialog: () => null }))
 vi.mock("./FolderContextDialog", () => ({ FolderContextDialog: () => null }))
 vi.mock("./CaseProcessingProfileDialog", () => ({
   CaseProcessingProfileDialog: () => null,
@@ -761,5 +762,27 @@ describe("Evidence usability in Chromium", () => {
       { sort_by: "name", sort_direction: "desc" }
     )
     expect(useEvidenceStore.getState().filePage).toBe(0)
+  })
+
+  it("keeps the file list reachable on a 390 px phone screen (followups m120201521627010)", async () => {
+    await act(async () => {
+      await page.viewport(390, 844)
+    })
+    mount()
+    const zulu = await screen.findByRole("button", { name: "Zulu.pdf" })
+    // live 2 Dec: the wrapped controls took the whole files pane and the list got no height, so no row was visible.
+    // The list now keeps at least 18rem on a phone, however tall the controls above it wrap (old code here: 186 px).
+    const list = fileRow("Zulu.pdf").closest("table")!.parentElement!.parentElement!
+    expect(list.clientHeight).toBeGreaterThanOrEqual(287)
+    await act(async () => {
+      zulu.scrollIntoView({ block: "center" })
+    })
+    const row = fileRow("Zulu.pdf")
+    const r = row.getBoundingClientRect()
+    expect(r.height).toBeGreaterThan(20)
+    const hit = document.elementFromPoint(r.left + 60, r.top + r.height / 2)
+    expect(hit && row.contains(hit)).toBe(true)
+    await click(screen.getByRole("checkbox", { name: "Select Zulu.pdf" }))
+    expect(useEvidenceStore.getState().selectedFileIds.has("b")).toBe(true)
   })
 })
