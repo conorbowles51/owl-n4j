@@ -91,6 +91,17 @@ class Phone:
         self._stamp(o, 1, "InstantMessage", when)
         self.o += 2
 
+    def text(self, mt, other, body, folder, when=WHEN, deleted="Intact"):
+        """An SMS or MMS as newer reports write it: it lists only the other person, and its folder says who sent it."""
+        o = self.o
+        self.records += [(o, None, o, model(mt, [fld("TimeStamp", ("TimeStamp", when.isoformat())),
+                                                 fld("Folder", ("String", folder)), fld("Body", ("String", body)),
+                                                 refs("Parties", o + 1)], deleted_state=deleted)),
+                         (o + 1, o, o, model("Party", [fld("Identifier", ("String", other))]))]
+        self._stamp(o, 0, mt, when)
+        self.o += 2
+        return o
+
     def simple(self, mt, **fields):
         self.records.append((self.o, None, self.o, model(mt, [fld(k, ("String", v)) for k, v in fields.items()])))
         self.o += 1
@@ -722,3 +733,69 @@ def test_a_merge_that_cannot_be_read_stays_unresolved(monkeypatch):
         case = _merged_case(engine, [(*JAN, 100000, 90000)], [(*FEB, 90000, 80000), (*MAR, 80000, 70000)])
         m = _reading(_run(engine, case)[1])["measures"]
         assert m["outcome"] == "unresolved", m
+
+
+# ---- SMS and MMS are messages ---------------------------------------------------------------------------------------
+
+def test_an_sms_or_mms_from_the_bank_is_read_and_one_the_phone_sent_is_not():
+    """Newer reports keep texts as SMS and MMS records (2,852 on a real case, 0 of them read before)."""
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+        p = Phone()
+        p.text("SMS", "72345", "Synthetic Bank: you sent $15.00", "Inbox")
+        p.text("MMS", "72345", "Synthetic Bank: you received $22.00", "Inbox")
+        p.text("SMS", "72345", "I paid $40.00 already", "Sent")
+        p.text("SMS", "72345", "draft about $41.00", "Drafts")
+        p.make(engine, case)
+        _, items = _run(engine, case)
+        sms = _reading(items, amount=1500)["measures"]
+        assert sms["institution"]["id"] == "inst:synthbank" and sms["signal"] == "S2"
+        assert _reading(items, amount=2200)["measures"]["signal"] == "S2"
+        amounts = {i["measures"]["amount_minor"] for i in items if i["kind"] == "money_reading"}
+        assert 4000 not in amounts and 4100 not in amounts  # the phone's own texts are not notices
+
+
+def test_a_bank_change_notice_by_sms_is_an_event_and_the_phones_own_text_is_not():
+    from services.phone_analysis import monitoring_apps as MA
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+        p = Phone()
+        got = p.text("SMS", "72345", "Synthetic Bank: a new payee was added to your account", "Inbox")
+        p.text("SMS", "72345", "a new payee was added to your bank account?", "Sent")
+        ext = p.make(engine, case)
+        with engine.connect() as c:
+            events = MA.bank_control_events(c, case)
+            uid = str(c.execute(text("SELECT record_uid FROM pv_record WHERE extraction_id = :e AND ordinal = :o"),
+                                {"e": ext, "o": got}).scalar())
+        assert [(e["record_uid"], e["model_type"], e["institution"]) for e in events] == [
+            (uid, "SMS", "Synthetic Bank")]
+
+
+def test_a_value_in_an_sms_is_found_elsewhere_on_the_phone():
+    from services.phone_analysis import vocabulary as V
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+        p = Phone()
+        p.text("SMS", "611", "Thanks for your payment on Acc 441996637", "Inbox")
+        p.text("MMS", "+12025550177", "pay to 441996637", "Sent")
+        ext = p.make(engine, case)
+        with engine.connect() as c:
+            n, uids = V.elsewhere(c, ext, "441996637")
+        assert n == 2 and len(uids) == 2
+
+
+def test_a_one_time_code_by_sms_from_the_accounts_bank_is_a_strand():
+    from datetime import timedelta
+    from services.agent import phone_cross_tools as X
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+        p = Phone()
+        p.text("SMS", "72345", "Synthetic Bank: your verification code is 482913", "Inbox")
+        ext = p.make(engine, case)
+        with engine.connect() as c:
+            out = X._code_strands(c, case, "Synthetic Bank", [ext], WHEN - timedelta(days=1), WHEN + timedelta(days=1))
+        assert len(out) == 1 and "482913" not in out[0]["quote"]

@@ -344,3 +344,26 @@ def test_hole_without_a_counterpart_copy_stays_unconfirmed(engine):
     holes = [r for r in res if r["kind"] in ("hole", "hole_confirmed_by_counterpart") and
              r["measures"]["phone_label"] == "C1"]
     assert [(r["kind"], r["strength"]) for r in holes] == [("hole", "unconfirmed")]
+
+
+@needs_template
+def test_a_deleted_sms_is_a_message_whose_deletion_is_unexplained(engine):
+    """An SMS or MMS is a message: its deletion is weighed as one ("unexplained" with no reason recorded), never
+    counted as a record that is not a message."""
+    from services.phone import sweep
+    from tests.phone_pg import fld, make_extraction, model, refs
+    t = at(2023, 3, 2, 9)
+    with engine.begin() as c:
+        case = make_case(c)
+        recs = []
+        for o, mt in ((0, "SMS"), (2, "MMS")):
+            recs += [(o, None, o, model(mt, [fld("TimeStamp", ("TimeStamp", t.isoformat())),
+                                             fld("Folder", ("String", "Inbox")), fld("Body", ("String", "hola")),
+                                             refs("Parties", o + 1)], deleted_state="Deleted")),
+                     (o + 1, o, o, model("Party", [fld("Identifier", ("String", "+12025550143"))]))]
+        ext = make_extraction(c, case, recs)
+    assert sweep.interpret_one(engine, ext)["status"] == "done"
+    res, counts = _run(engine, case)
+    got = sorted((r["measures"]["model_type"], r["measures"]["explanation"]) for r in _kind(res, "deleted_record"))
+    assert got == [("MMS", "unexplained"), ("SMS", "unexplained")]
+    assert counts["by_explanation"].get("not_a_message", 0) == 0

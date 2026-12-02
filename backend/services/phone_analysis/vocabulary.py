@@ -373,7 +373,7 @@ def tokens_of(value, vocab) -> list:
     return sorted({t for _, t in matches(value, vocab)})
 
 
-ELSEWHERE_TYPES = ("InstantMessage", "Email", "Note", "SearchedItem", "CalendarEntry", "ReplyMessageData")
+ELSEWHERE_TYPES = ("InstantMessage", "SMS", "MMS", "Email", "Note", "SearchedItem", "CalendarEntry", "ReplyMessageData")
 
 
 def elsewhere(conn, extraction_id, token, limit=20, whole=False) -> tuple:

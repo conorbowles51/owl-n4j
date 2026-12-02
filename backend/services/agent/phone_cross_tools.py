@@ -1767,7 +1767,7 @@ def _code_strands(conn, case_id, institution, exts, a, b):
     rows = conn.execute(text(
         "SELECT DISTINCT r.record_uid, r.extraction_id, r.model_type, r.first_instant FROM pv_record r JOIN pv_text t "
         "ON t.record_uid = r.record_uid AND t.case_id = r.case_id WHERE r.case_id = :c AND r.extraction_id = "
-        "ANY(CAST(:e AS uuid[])) AND r.model_type IN ('Notification', 'InstantMessage', 'Email') AND "
+        "ANY(CAST(:e AS uuid[])) AND r.model_type IN ('Notification', 'InstantMessage', 'SMS', 'MMS', 'Email') AND "
         "r.parent_record_uid IS NULL AND r.first_instant >= :a AND r.first_instant < :b AND NOT t.is_sensitive AND "
         "t.value ~* :otp"), {"c": str(case_id), "e": list(exts), "a": a, "b": b, "otp": OTP_SQL}).fetchall()
     if not rows:

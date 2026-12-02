@@ -189,10 +189,11 @@ def bank_control_events(conn, case_id) -> list:
     phones = MS._phone_context(conn, case_id)
     out = []
     for s in MS.read_signals(conn, case_id):
-        if s["model_type"] not in ("Notification", "InstantMessage", "Email"):
+        if s["model_type"] not in ("Notification", "Email") + MS.FV.MESSAGE_TYPES:
             continue
         phone = phones.get(s["extraction_id"]) or {}
-        if s["model_type"] == "InstantMessage" and MS._is_owner(s.get("sender"), phone.get("owners", ())):
+        if s["model_type"] in MS.FV.MESSAGE_TYPES and (s.get("outgoing") or MS._is_owner(s.get("sender"),
+                                                                                         phone.get("owners", ()))):
             continue  # the phone's own outgoing message is not a notice
         body = " ".join(str(v) for k, v in s["fields"].items() if k in ("Body", "Subject", "Snippet", "Title"))
         if not body.strip():

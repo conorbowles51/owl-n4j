@@ -48,7 +48,7 @@ from services.phone_analysis import fields as FV
 from services.phone_analysis.conversation_gaps import holes_in  # noqa: F401 - the rule's public name here
 
 CODE = "deletion_timeline"
-VERSION = "3.3"  # 3.3: holes confirmed by the counterpart phone (19.S6-c)
+VERSION = "3.4"  # 3.4: a deleted SMS or MMS is weighed as a message. 3.3: holes confirmed by the counterpart phone (19.S6-c)
 VERSION_SOURCES = ("conversation_gaps",)
 PARAMETERS = {
     "clearing_min_messages": {"default": 20, "min": 5, "max": 1000},
@@ -216,7 +216,7 @@ def analyse_phone(conn, ext, label, params, counts, counterpart=None) -> list:
         latest, basis = (r["date_deleted"], "date_deleted") if r["date_deleted"] else (start, "extraction_start")
         if latest is None:
             basis = "unknown"
-        ex = explained.get(uid, "unexplained") if r["model_type"] == "InstantMessage" else None
+        ex = explained.get(uid, "unexplained") if r["model_type"] in FV.MESSAGE_TYPES else None
         supports = [_d("deleted_state_recorded", "The phone report marks this record %s." % r["deleted_state"], [uid])]
         undercuts = [_d("carving_partial", "Recovery finds only some deleted records, so this is a lower bound.")]
         if basis == "date_deleted":

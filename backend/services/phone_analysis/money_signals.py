@@ -37,13 +37,14 @@ from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import text
 
+from services.phone_analysis import fields as FV
 from services.phone_analysis import institutions as INST
 from services.phone_analysis import money_pairings as MP
 from services.phone_analysis import money_parse as P
 
 log = logging.getLogger(__name__)
 CODE = "money_signals"
-VERSION = "1a.3"  # 1a.3: a copy from another source repeating its owner is one reading (02 decision 39)
+VERSION = "1a.4"  # 1a.4: SMS and MMS are messages: read as texts, the sent ones skipped by folder. 1a.3: a copy from another source repeating its owner is one reading (02 decision 39)
 # the pairing strengths (05 4.3.8) live in money_pairings: a change there is a change of this approach
 VERSION_SOURCES = ("money_pairings",)
 PARAMETERS = {
@@ -69,7 +70,7 @@ CLASS_RANK = {"transactional": 3, "account": 2, "presence": 1}
 SOURCE_WORDS = {"S1": "notification", "S2": "text message", "S3": "email", "S9": "message"}
 SIGNALS = [
     {"code": "notifications", "label": "Notifications", "types": ("Notification",)},
-    {"code": "texts", "label": "Text messages", "types": ("InstantMessage",)},
+    {"code": "texts", "label": "Text messages", "types": FV.MESSAGE_TYPES},
     {"code": "emails", "label": "Emails", "types": ("Email",)},
     {"code": "apps", "label": "Installed apps", "types": ("InstalledApplication",)},
     {"code": "web", "label": "Cookies and visited pages", "types": ("Cookie", "VisitedPage", "WebBookmark")},
@@ -182,7 +183,7 @@ def read_signals(conn, case_id, record_uids=None) -> list:
             {"c": str(case_id), "t": list(TYPES), "u": [str(u) for u in record_uids or []]}):
         rows[str(r.record_uid)] = {"record_uid": str(r.record_uid), "extraction_id": str(r.extraction_id),
                                    "model_type": r.model_type, "instant": r.first_instant, "deleted": r.deleted_state,
-                                   "fields": {}, "sensitive": {}, "sender": None, "url": None}
+                                   "fields": {}, "sensitive": {}, "sender": None, "url": None, "outgoing": False}
     if not rows:
         return []
     for r in conn.execute(text(
@@ -205,6 +206,20 @@ def read_signals(conn, case_id, record_uids=None) -> list:
         x = rows.get(str(r.parent_record_uid))
         if x is not None and x["sender"] is None:
             x["sender"] = r.value
+    # an SMS or MMS names only the other person (Parties); the phone's own is the one its folder says it sent
+    texts = defaultdict(dict)
+    for r in conn.execute(text(
+            "SELECT p.parent_record_uid, x.field_path, x.value FROM pv_text x JOIN pv_record p ON p.record_uid = "
+            "x.record_uid JOIN pv_record m ON m.record_uid = p.parent_record_uid AND m.model_type IN ('SMS', 'MMS') "
+            "WHERE x.case_id = :c AND x.model_type = 'Party' AND x.field_path ~ '^Parties\\[\\d+\\]\\.Identifier$' AND "
+            "x.value_index = 0"), {"c": str(case_id)}):
+        if str(r.parent_record_uid) in rows and r.value:
+            texts[str(r.parent_record_uid)][int(re.search(r"\d+", r.field_path).group())] = r.value
+    for uid, x in rows.items():
+        if x["model_type"] in ("SMS", "MMS"):
+            x["outgoing"] = x["fields"].get("Folder") in FV.OUTGOING_FOLDERS
+            if not x["outgoing"] and texts.get(uid) and x["sender"] is None:
+                x["sender"] = texts[uid][min(texts[uid])]
     from services.phone import body as B
     for r in conn.execute(text(
             "SELECT p.record_uid, b.body FROM pv_record p JOIN phone_records b ON b.extraction_id = p.extraction_id AND "
@@ -266,7 +281,7 @@ def _institution_for(sig, directory, country):
     f = sig["fields"]
     if mt == "Notification":
         return directory.by_package(f.get("ServiceIdentifier"))
-    if mt == "InstantMessage":
+    if mt in FV.MESSAGE_TYPES:
         return directory.by_sms_sender(sig["sender"], country)
     if mt == "Email":
         return directory.by_domain(sig["sender"], "email_domain")
@@ -288,7 +303,7 @@ def _signal_code(sig, match):
         return "S1"
     if mt == "Email":
         return "S3"
-    if mt == "InstantMessage" and (match is not None or INST.sender_kind(sig["sender"])):
+    if mt in FV.MESSAGE_TYPES and (match is not None or INST.sender_kind(sig["sender"])):
         return "S2"
     return "S9"
 
@@ -308,14 +323,14 @@ def _is_owner(sender, owners) -> bool:
 def readings(signals, directory, phones) -> list:
     out = []
     for sig in signals:
-        if sig["model_type"] not in ("Notification", "InstantMessage", "Email"):
+        if sig["model_type"] not in ("Notification", "Email") + FV.MESSAGE_TYPES:
             continue
         phone = phones.get(sig["extraction_id"]) or {}
-        if sig["model_type"] == "InstantMessage" and _is_owner(sig["sender"], phone.get("owners", ())):
+        if sig["model_type"] in FV.MESSAGE_TYPES and (sig.get("outgoing") or _is_owner(sig["sender"],
+                                                                                          phone.get("owners", ()))):
             continue  # the phone's own outgoing message
         match = _institution_for(sig, directory, phone.get("country"))
-        tmpl = _template(match, {"Notification": "notification", "InstantMessage": "sms", "Email": "email"}
-                         [sig["model_type"]])
+        tmpl = _template(match, {"Notification": "notification", "Email": "email"}.get(sig["model_type"], "sms"))
         reading, field_path = None, None
         for fp in ("Body", "Subject", "Snippet"):
             value = sig["fields"].get(fp)

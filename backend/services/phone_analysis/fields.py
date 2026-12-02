@@ -13,6 +13,11 @@ from sqlalchemy import text
 
 from services.phone import ids
 
+# A message is an app chat (InstantMessage) or a text or picture message the phone kept as its own record (SMS, MMS).
+MESSAGE_TYPES = ("InstantMessage", "SMS", "MMS")
+# An SMS or MMS lists only the other person; its folder says whether the phone sent it (the SMS mapping's rule).
+OUTGOING_FOLDERS = ("Sent", "Outbox", "Drafts")
+
 _FIELDS_SQL = (
     "SELECT r.document_index, r.ordinal, r.parent_ordinal, r.model_type, r.deleted_state, f->1->>'name' AS name, "
     "v->>2 AS value, r.body->1->>'isrelated' AS related FROM phone_records r "
