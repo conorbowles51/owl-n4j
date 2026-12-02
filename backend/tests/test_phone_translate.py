@@ -279,10 +279,21 @@ def test_translate_this_conversation_queues_one_row_per_message_with_text_and_co
         with pytest.raises(LookupError):
             translate.request_thread(c, world["other"], world["thread"])
     assert got == {"in_conversation": 5, "queued": 2,
-                   "left_out": {"no_text": 1, "already_translated": 1, "already_waiting": 1}}
+                   "left_out": {"no_text": 1, "already_translated": 1, "already_waiting": 1, "call_or_system": 0}}
     assert again["queued"] == 0 and again["left_out"]["already_waiting"] == 3
     # one child for the three waiting messages
     assert sorted(d["state"] for d in translate.run_pending(world["engine"])) == ["done", "done", "failed"]
+
+
+def test_translate_this_conversation_leaves_out_call_notices(world):
+    """lx-walkfix F: a WhatsApp call written as a message ("Incoming Call") is not words a person wrote; it is never
+    queued for translation, and the count says so."""
+    from services.phone import translate
+    with world["engine"].begin() as c:
+        c.execute(text("UPDATE phone_comm_events SET body = 'Incoming Call' WHERE event_uid = :u"),
+                  {"u": world["evs"][0]["event_uid"]})
+        got = translate.request_thread(c, world["case"], world["thread"], user_id=world["user"])
+    assert got["left_out"]["call_or_system"] == 1 and got["queued"] == 3
 
 
 def test_requests_from_another_case_or_with_no_text_are_refused(world):

@@ -954,7 +954,7 @@ export async function translateDerivedText(caseId: string, derivedId: string, la
 export interface ThreadTranslateCounts {
   in_conversation: number
   queued: number
-  left_out: { no_text: number; already_translated: number; already_waiting: number }
+  left_out: { no_text: number; already_translated: number; already_waiting: number; call_or_system?: number }
 }
 export async function translateThread(caseId: string, threadKey: string) {
   return fetchAPI<ThreadTranslateCounts>("/api/phones/threads/translate", { method: "POST", body: { case_id: caseId, thread_key: threadKey } })

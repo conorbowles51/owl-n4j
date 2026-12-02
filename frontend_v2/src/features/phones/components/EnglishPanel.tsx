@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { editTranslation, failureText, getTranslations, markTranslationsReviewed, replaceInThread, translateMessage, type ReplacePreview } from "../api"
 import { translationKey } from "../lib/translation-key"
+import { offersTranslation } from "../lib/translation-offer"
 import { TranslateFrom } from "./TranslateFrom"
 import type { StreamRow, Translation } from "../schemas"
 
@@ -15,7 +16,7 @@ import type { StreamRow, Translation } from "../schemas"
  */
 
 const waiting = (t: Translation | null | undefined) => t?.state === "queued" || t?.state === "running"
-const hasText = (row: StreamRow) => !!row.body && row.kind !== "call" && row.kind !== "record"
+const hasText = offersTranslation
 
 /** The translation shown for a row, kept in the same cache as the rest of the screen. */
 function useRowTranslation(caseId: string, row: StreamRow) {

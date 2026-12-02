@@ -12,6 +12,7 @@ export function translateWords(c: ThreadTranslateCounts): string {
     c.left_out.already_translated ? `${n(c.left_out.already_translated)} already translated` : null,
     c.left_out.already_waiting ? `${n(c.left_out.already_waiting)} already waiting` : null,
     c.left_out.no_text ? `${n(c.left_out.no_text)} with no text` : null,
+    c.left_out.call_or_system ? `${n(c.left_out.call_or_system)} call notices and app system lines` : null,
   ].filter(Boolean)
   return out.length ? `${head} Left out: ${out.join(", ")}.` : head
 }

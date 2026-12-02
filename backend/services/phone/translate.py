@@ -20,6 +20,8 @@ not on disk is refused with words, never downloaded (``translate_models`` instal
 """
 from __future__ import annotations
 
+import re
+
 import hashlib
 import json
 import logging
@@ -187,6 +189,12 @@ def reusable(outcome, parameters) -> bool:
     return outcome != "unsure" or (parameters or {}).get("min_confidence") == MIN_CONFIDENCE
 
 
+# A call the app writes as a message ("Incoming Call"), and the app's own system lines: not words a person wrote, so
+# never queued for translation (lx-walkfix F: 205 such lines on one phone of the walked case).
+CALL_NOTICE = re.compile(r"^(incoming|outgoing|missed|cancell?ed|rejected|declined|unanswered)( voice| video)? call$",
+                         re.IGNORECASE)
+
+
 def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
     """Queue every message with text in one conversation, one row each. Returns true counts: queued, and left out by
     reason (already translated, already waiting, no text)."""
@@ -204,11 +212,18 @@ def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
     if not rows:
         raise LookupError("This conversation is not in this case.")
     counts = {"in_conversation": len(rows), "queued": 0,
-              "left_out": {"no_text": 0, "already_translated": 0, "already_waiting": 0}}
+              "left_out": {"no_text": 0, "already_translated": 0, "already_waiting": 0, "call_or_system": 0}}
+    system = {str(u) for (u,) in conn.execute(text(
+        "SELECT ev.event_uid FROM pv_comm_event ev JOIN phone_participations p ON p.record_uid = ev.record_uid JOIN "
+        "phone_interpretation_state st ON st.extraction_id = p.extraction_id AND st.generation = p.generation WHERE "
+        "ev.case_id = CAST(:c AS uuid) AND ev.thread_key = :k AND p.role = 'sender' AND p.identity_key LIKE 'app:%' "
+        "AND lower(p.identifier_raw) = 'system message'"), {"c": str(case_id), "k": thread_key})}
     for r in rows:
         body = r.body or ""
         if not body.strip():
             counts["left_out"]["no_text"] += 1
+        elif CALL_NOTICE.match(body.strip()) or str(r.event_uid) in system:
+            counts["left_out"]["call_or_system"] += 1
         elif r.open_id is not None:
             counts["left_out"]["already_waiting"] += 1
         elif r.done_sha == sha256_text(body) and reusable(r.done_outcome, r.done_parameters):
