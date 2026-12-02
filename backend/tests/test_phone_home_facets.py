@@ -124,3 +124,33 @@ def test_the_facets_route_takes_a_part():
     from routers import phones
     route = next(r for r in phones.router.routes if getattr(r, "path", "").endswith("/home/facets"))
     assert "POST" in route.methods
+
+
+def _file(c, ext, ordinal, tags):
+    import json
+    import uuid
+    from sqlalchemy import text
+    c.execute(text(
+        "INSERT INTO phone_files (extraction_id, document_index, ordinal, file_uid, local_path, tags, outcome, body) "
+        "VALUES (:e, 0, :o, :f, :lp, :t, 'no_hash', CAST(:b AS jsonb))"),
+        {"e": ext, "o": ordinal, "f": uuid.uuid4(), "lp": "files/%s/f%d" % (tags, ordinal), "t": tags,
+         "b": json.dumps({})})
+
+
+def test_the_media_group_says_how_many_files_the_phones_hold_beside_its_record_count(world):
+    # A phone's pictures, videos and sound files are its files; the "Media records" group counts records only. A real
+    # case showed "Files and media 0" beside 94,960 pictures (lx-phonecheck): the facets now carry the files.
+    from services.phone import phone_home as H
+    with world["engine"].begin() as c:
+        for i, t in enumerate(["Image", "Image", "Video", "Audio", "Configuration"]):
+            _file(c, world["p1"], 9000 + i, t)
+        _file(c, world["p2"], 9100, "Image")
+    with world["engine"].connect() as c:
+        out = H._facets(c, _f(world), "kinds")
+        assert {k["key"]: k["count"] for k in out["kinds"]}["media"] == 0
+        files = out["files"]
+        assert files["total"] == 6
+        assert {k["key"]: k["count"] for k in files["by_kind"]} == {"image": 3, "video": 1, "audio": 1}
+        assert files["words"] == ("Files on the phones: 6, of them 3 pictures, 1 video, 1 sound file. Each is on "
+                                  "the Media page.")
+        assert H._facets(c, _f(world, phones=[world["p2"]]), "kinds")["files"]["total"] == 1

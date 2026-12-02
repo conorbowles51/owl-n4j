@@ -16,7 +16,7 @@ export const WHAT_GROUPS: { key: string; label: string; kinds: LensKind[] }[] = 
   { key: "places", label: "Places", kinds: ["locations"] },
   { key: "apps", label: "Apps and accounts", kinds: ["apps", "accounts"] },
   { key: "web", label: "Web and searches", kinds: ["web"] },
-  { key: "media", label: "Files and media", kinds: ["media"] },
+  { key: "media", label: "Media records", kinds: ["media"] },
   { key: "device", label: "Device events", kinds: ["device", "sensor"] },
   { key: "other", label: "Everything else", kinds: ["other"] },
 ]
@@ -30,6 +30,8 @@ export function whatGroup(key: string | null) {
 export interface HomeFacets {
   case_id: string
   kinds?: { key: LensKind; label: string; count: number; on: boolean }[]
+  /** The phones' files as the Media page lists them; "Media records" counts records, not these. */
+  files?: { total: number; by_kind: { key: string; label: string; count: number }[]; words: string }
   people?: { key: string; label: string; count: number; phones: string[]; on: boolean }[]
   people_total?: number
   people_applies?: boolean

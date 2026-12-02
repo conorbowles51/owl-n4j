@@ -194,6 +194,12 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             {[...WHAT_GROUPS, ALL_GROUP].map((g) => (
               <Facet key={g.key} label={g.label} count={facets.kinds ? groupCount(facets.kinds, g.kinds) : undefined} on={what.key === g.key} onClick={() => set("what", g.key === DEFAULT_WHAT ? null : g.key)} />
             ))}
+            {facets.files && on[0] && (
+              <p className="px-2 pt-1 text-xs leading-snug text-muted-foreground" data-testid="phones-home-files">
+                {facets.files.words} <Link className="underline" to={scopeHref(`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(on[0])}/records/media`, scope)}>Open Media</Link>
+                {" "}(Media records counts the records that carry a time of their own, not the files.)
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-0.5" role="group" aria-label="Who">
             <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Who</p>

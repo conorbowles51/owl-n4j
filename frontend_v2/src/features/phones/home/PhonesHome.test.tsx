@@ -61,7 +61,7 @@ const lastFilter = () => m.stream.mock.calls.filter((c) => c[0]).at(-1)![0]
 beforeEach(() => {
   vi.clearAllMocks()
   m.facets.mockImplementation(async (_f: unknown, part: string) => ({
-    kinds: { kinds: [{ key: "messages", count: 244 }, { key: "calls", count: 31 }, { key: "emails", count: 0 }, { key: "locations", count: 719 }, { key: "device", count: 402 }, { key: "sensor", count: 0 }] },
+    kinds: { kinds: [{ key: "messages", count: 244 }, { key: "calls", count: 31 }, { key: "emails", count: 0 }, { key: "locations", count: 719 }, { key: "device", count: 402 }, { key: "sensor", count: 0 }, { key: "media", count: 0 }], files: { total: 1250, by_kind: [{ key: "image", label: "pictures", count: 900 }], words: "Files on the phones: 1,250, of them 900 pictures. Each is on the Media page." } },
     people: { people: [{ key: "phone:+17175550261", label: "Nell", count: 80, phones: ["Phone 1"], on: false }], people_total: 3, people_applies: true },
     states: { states: [{ key: "deleted", label: "Deleted or in trash", count: 4 }, { key: "one", label: "On one phone only", count: 241, applies: true }, { key: "many", label: "On more than one phone", count: 34, applies: true }], states_note: "Copies on other phones are judged for messages and calls only." },
     phones: { phones: [{ extraction_id: "p1", first_day: "2024-01-01", last_day: "2024-05-20" }] },
@@ -113,6 +113,17 @@ describe("the Phones page", () => {
     await waitFor(() => expect(lastFilter().copies_on).toBe("many"))
     fireEvent.click(within(st).getByRole("button", { name: /Deleted or in trash/ }))
     await waitFor(() => expect(lastFilter().deleted_states).toEqual(["Deleted", "Trash"]))
+  })
+
+  it("Media records counts records, and beside it the phones' files are counted with a link to Media", async () => {
+    // A real case showed "Files and media 0" beside 94,960 pictures: the group counted dated media records only.
+    show()
+    const what = await screen.findByRole("group", { name: "What" })
+    await waitFor(() => expect(within(what).getByRole("button", { name: /Media records/ })).toHaveTextContent("0"))
+    expect(within(what).queryByRole("button", { name: /Files and media/ })).toBeNull()
+    const files = await within(what).findByTestId("phones-home-files")
+    expect(files).toHaveTextContent("Files on the phones: 1,250, of them 900 pictures. Each is on the Media page.")
+    expect(within(files).getByRole("link", { name: "Open Media" })).toHaveAttribute("href", "/cases/c1/phones/p1/records/media")
   })
 
   it("the list never takes its full content height: a set height when narrow, the rest of the page when wide", async () => {

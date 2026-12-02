@@ -44,6 +44,34 @@ def kind_counts(conn, f: TL.TimelineLensFilter) -> list:
             for k in ALL_KINDS]
 
 
+# The "Media records" group counts the media records that carry a time of their own (Photo, Video, Recording...). A
+# phone's pictures, videos and sound files are its files, listed on the Media page, so the group says how many of
+# those there are beside its count (lx-phonecheck, 2 Dec 2026: a real case showed "Files and media 0" beside 94,960
+# pictures).
+FILE_CATEGORIES = (("Image", "picture", "pictures"), ("Video", "video", "videos"),
+                   ("Audio", "sound file", "sound files"))
+
+
+def file_counts(conn, f: TL.TimelineLensFilter) -> dict:
+    """The files of the phones in scope, as the Media page lists them (``pv_file``): every file, and the pictures,
+    videos and sound files among them."""
+    row = conn.execute(text(
+        "SELECT count(*) AS total, %s FROM pv_file f WHERE f.case_id = :c AND (CAST(:phones AS uuid[]) IS NULL OR "
+        "f.extraction_id = ANY(CAST(:phones AS uuid[])))" % ", ".join(
+            "count(*) FILTER (WHERE f.category = '%s') AS %s" % (c, c.lower()) for c, _, _ in FILE_CATEGORIES)),
+        {"c": f.case_id, "phones": f.phones or None}).mappings().one()
+    out = {"total": int(row["total"]), "by_kind": [
+        {"key": c.lower(), "label": one if row[c.lower()] == 1 else many, "count": int(row[c.lower()])}
+        for c, one, many in FILE_CATEGORIES]}
+    shown = [x for x in out["by_kind"] if x["count"]]
+    out["words"] = ("Files on the phones: %s, of them %s. Each is on the Media page." % (
+        format(out["total"], ","), ", ".join("%s %s" % (format(x["count"], ","), x["label"]) for x in shown))
+        if shown else "Files on the phones: %s. Each is on the Media page." % format(out["total"], ","))
+    if out["total"] == 1:
+        out["words"] = out["words"].replace("Each is", "It is")
+    return out
+
+
 def _owner_keys(conn, f) -> set:
     from services.phone import labels as L
     ctx = L.LabelContext(conn, f.case_id, f.names.mode)
@@ -142,6 +170,7 @@ def _facets(conn, f: TL.TimelineLensFilter, part: str | None = None) -> dict:
     out = {"case_id": f.case_id}
     if part in (None, "kinds"):
         out["kinds"] = kind_counts(conn, f)
+        out["files"] = file_counts(conn, f)
     if part in (None, "people"):
         people = people_counts(conn, f)
         out.update(people=people["people"], people_total=people["people_total"], people_applies=people["applies"])
