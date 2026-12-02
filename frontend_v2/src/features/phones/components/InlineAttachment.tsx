@@ -1,9 +1,8 @@
 import { useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
-import { attachmentKind, contentHref } from "../lib/chat-side"
+import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
 import { MediaPlayer } from "../media/MediaPlayer"
-import { useObjectUrl } from "../media/use-object-url"
 import type { StreamRow } from "../schemas"
 
 type Attachment = StreamRow["attachments"][number]
@@ -51,9 +50,12 @@ export function InlineAttachment({ caseId, attachment }: { caseId: string; attac
 }
 
 function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: string; name: string }) {
+  // The browser loads the small preview itself (lazily, decoded off the main thread, kept in its cache for five
+  // minutes by the server), so scrolling past many pictures stays smooth. Measured live (2 Dec) on a 6,920-message
+  // thread: fetching each preview by script made the chat scroll about three times slower than without pictures.
   const [open, setOpen] = useState(false)
-  const thumb = useObjectUrl(caseId, fileUid, true, "thumbnail")
-  const full = useObjectUrl(caseId, fileUid, open, "content")
+  const [failed, setFailed] = useState(false)
+  const [bigFailed, setBigFailed] = useState(false)
   return (
     <>
       <button
@@ -65,12 +67,10 @@ function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: stri
         }}
         aria-label={`Open the picture ${name}`}
       >
-        {thumb && "url" in thumb ? (
-          <img src={thumb.url} alt={name} className="h-full w-full object-contain" />
-        ) : thumb && "error" in thumb ? (
-          <span className="px-2">{thumb.error}</span>
+        {failed ? (
+          <span className="px-2">No preview could be shown. Open it to try the original.</span>
         ) : (
-          <span className="px-2 text-muted-foreground">Loading the picture</span>
+          <img src={thumbnailHref(caseId, fileUid)} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setFailed(true)} />
         )}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -79,12 +79,10 @@ function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: stri
             <DialogTitle className="break-all">{name}</DialogTitle>
             <DialogDescription>The picture as it is in the extraction.</DialogDescription>
           </DialogHeader>
-          {full && "url" in full ? (
-            <img src={full.url} alt={name} className="max-h-[75vh] w-full object-contain" />
-          ) : full && "error" in full ? (
-            <p role="alert">{full.error}</p>
+          {bigFailed ? (
+            <p role="alert">This picture could not be shown. Download it to open it on this computer.</p>
           ) : (
-            <p role="status">Loading the picture</p>
+            <img src={contentHref(caseId, fileUid)} alt={name} className="max-h-[75vh] w-full object-contain" onError={() => setBigFailed(true)} />
           )}
           <a className="text-sm underline underline-offset-2" href={contentHref(caseId, fileUid)} download={name}>
             Download the picture

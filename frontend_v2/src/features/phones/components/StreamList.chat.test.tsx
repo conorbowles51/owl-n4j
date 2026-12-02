@@ -31,7 +31,7 @@ const row = (i: number, over: Partial<StreamRow>): StreamRow =>
 
 const ROWS = [
   row(0, { direction: "outgoing", from: owner, to: [other], body: "Synthetic hello from the owner" }),
-  row(1, { from: other, to: [owner], body: "Synthetic reply", attachments: [{ file_uid: "f1", filename: "PTT-20240609-0001.opus", category: "Audio", verification: "match", mechanism: "m" }] }),
+  row(1, { from: other, to: [owner], body: "Synthetic reply", attachments: [{ file_uid: "f1", filename: "PTT-20240609-0001.opus", category: "Audio", verification: "match", mechanism: "m" }, { file_uid: "f2", filename: "IMG-2.jpg", category: "Image", verification: "match", mechanism: "m" }] }),
   row(2, { from: other, to: [owner], body: null, flags: ["Mapped by the system, not yet confirmed", "Deleted"], attachments: [{ file_uid: null, filename: "IMG-1.jpg", category: "Image", verification: "missing", mechanism: "m" }] }),
   row(3, { from: null, to: [], body: "Synthetic orphan" }),
 ]
@@ -78,6 +78,10 @@ describe("StreamList as a chat", () => {
     expect(player.tagName).toBe("AUDIO")
     expect(player).toHaveAttribute("preload", "none")
     expect(player.getAttribute("src")).toBe("/api/phones/media/f1/content?case_id=c")
+    // a picture's preview is loaded by the browser, lazily, and opens large on a press
+    const thumb = screen.getByAltText("IMG-2.jpg")
+    expect(thumb).toHaveAttribute("src", "/api/phones/media/f2/thumbnail?case_id=c")
+    expect(thumb).toHaveAttribute("loading", "lazy")
     expect(screen.queryByText(/\[attachment:/)).toBeNull()
     expect(screen.getByTestId("bubble-deleted")).toHaveTextContent("Deleted on the phone, recovered by the extraction")
     expect(within(screen.getByTestId("attachment-missing")).getByText(/IMG-1\.jpg\), but that file is not in the extraction/)).toBeInTheDocument()

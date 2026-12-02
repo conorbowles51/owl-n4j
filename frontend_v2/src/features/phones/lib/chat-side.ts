@@ -72,3 +72,8 @@ export function attachmentKind(a: { category: string | null; filename: string | 
 export function contentHref(caseId: string, fileUid: string) {
   return `/api/phones/media/${encodeURIComponent(fileUid)}/content?case_id=${encodeURIComponent(caseId)}`
 }
+
+/** A small preview of a phone picture, made on the server; a small file is sent whole. */
+export function thumbnailHref(caseId: string, fileUid: string) {
+  return `/api/phones/media/${encodeURIComponent(fileUid)}/thumbnail?case_id=${encodeURIComponent(caseId)}`
+}
