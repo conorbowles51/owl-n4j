@@ -207,6 +207,21 @@ function HoldsBlock({ o }: { o: Overview }) {
   )
 }
 
+/** lx-phonecheck's comparison with Cellebrite Reader, one click away: a long table is a detail a person chooses. */
+function CompareWithReader({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const [open, setOpen] = useState(false)
+  if (!CellebriteTable) return null
+  return (
+    <section aria-label="Compare with Cellebrite Reader" className="rounded-lg border bg-card p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold">Compare with Cellebrite Reader</h2>
+        <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide the comparison" : "Show the counts beside Reader's"}</Button>
+      </div>
+      {open && <div className="mt-3"><Suspense fallback={<p role="status">Loading the comparison</p>}><CellebriteTable caseId={caseId} extraction={extraction} /></Suspense></div>}
+    </section>
+  )
+}
+
 /** The overview of one phone (lx-phoneopen A): name, whose it is, the device and extraction, and what it holds.
  * Everything else comes after a choice: Conversations, Media, and the full summary. */
 export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseId: string; extraction: string; canEdit: boolean; children?: React.ReactNode }) {
@@ -229,9 +244,9 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
           {o.name.set_by_person ? `Named by ${o.name.by ?? "a person"}${o.name.at ? ` on ${o.name.at}` : ""}.` : "Named from the report: the device model and when it was extracted."}
         </p>
       </div>
-      <p className="text-sm" data-testid="phone-read-line">
-        {PhoneCheckLine ? <Suspense fallback={readWords(o)}><PhoneCheckLine caseId={caseId} extraction={extraction} /></Suspense> : readWords(o)}
-      </p>
+      <div className="text-sm" data-testid="phone-read-line">
+        {PhoneCheckLine ? <Suspense fallback={<p>{readWords(o)}</p>}><PhoneCheckLine caseId={caseId} extraction={extraction} /></Suspense> : <p>{readWords(o)}</p>}
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
         <Button asChild size="sm" variant="outline"><Link to={`${phone}/records/media`}>Pictures and files</Link></Button>
@@ -243,11 +258,7 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
         <DeviceBlock o={o} />
         <HoldsBlock o={o} />
       </div>
-      {CellebriteTable && (
-        <section aria-label="Compare with Cellebrite" className="rounded-lg border bg-card p-4 text-sm">
-          <Suspense fallback={<p role="status">Loading the comparison</p>}><CellebriteTable caseId={caseId} extraction={extraction} /></Suspense>
-        </section>
-      )}
+      {CellebriteTable && <CompareWithReader caseId={caseId} extraction={extraction} />}
       {children}
     </div>
   )

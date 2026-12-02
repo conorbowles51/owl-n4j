@@ -8,6 +8,7 @@ const ov = vi.hoisted(() => ({ getOverview: vi.fn(), renamePhone: vi.fn(), setPh
 vi.mock("./overview-api", async (orig) => ({ ...(await orig<object>()), ...ov }))
 const api = vi.hoisted(() => ({ getProfile: vi.fn() }))
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...api }))
+vi.mock("../check/PhoneCheck", () => ({ PhoneCheckLine: () => <p>Synthetic check line</p>, CellebriteTable: () => <p>Synthetic Reader table</p> }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: "editor" } }) }))
 vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: true }) }))
 
@@ -49,6 +50,14 @@ describe("Opening a phone (lx-phoneopen)", () => {
     expect(within(holds).getByRole("link", { name: "Pictures: 1,200" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/media?category=Image")
     expect(api.getProfile).not.toHaveBeenCalled()
     expect(screen.queryByTestId("phone-full-summary")).toBeNull()
+  })
+
+  it("places lx-phonecheck's line at once and its Reader comparison one click away", async () => {
+    page()
+    expect(await screen.findByText("Synthetic check line")).toBeTruthy()
+    expect(screen.queryByText("Synthetic Reader table")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Show the counts beside Reader's" }))
+    expect(await screen.findByText("Synthetic Reader table")).toBeTruthy()
   })
 
   it("renames in one step, in place", async () => {

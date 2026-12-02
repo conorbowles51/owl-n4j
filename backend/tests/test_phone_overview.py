@@ -179,3 +179,19 @@ def test_two_devices_of_one_model_and_month_are_told_apart_by_imei():
             labels = readings.phone_labels(c, case)
     assert labels[str(a)] == "iPhone backup · June 2019 extraction · IMEI ending 4241"
     assert labels[str(b)] == "iPhone backup · June 2019 extraction · IMEI ending 1573"
+
+
+@needs_template
+def test_texts_kept_with_no_app_count_as_text_messages_not_as_no_app():
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, events=[msg(at(2019, 3, 14), ANA, [OWNER])])
+            # one of the phone's messages is an SMS the phone kept with no app
+            c.execute(text("UPDATE phone_comm_events SET app = NULL, model_type = 'SMS' WHERE extraction_id = :e"),
+                      {"e": ext})
+        from services.phone import overview
+        with engine.connect() as c:
+            counts = {x["key"]: x for x in overview.build(c, case, ext)["counts"]}
+    assert counts["messages"]["count"] == 1 and counts["sms"]["count"] == 1 and counts["sms"]["part"]
+    assert "app:" not in counts

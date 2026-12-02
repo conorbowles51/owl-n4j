@@ -171,20 +171,29 @@ def counts_block(conn, case_id, extraction_id, conv, base) -> list:
     def records(model):
         return "%s/records/%s?placement=top" % (phone, quote(model, safe=""))
     apps: dict = {}
-    for app, n in conn.execute(text(
-            "SELECT app, count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = 'message' GROUP BY app"),
-            {"e": ext}):
+    texts: dict = {}
+    for app, model, n in conn.execute(text(
+            "SELECT app, model_type, count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = 'message' "
+            "GROUP BY app, model_type"), {"e": ext}):
+        if not app and model in ("SMS", "MMS"):  # a text the phone kept with no app: its own line, not "no app"
+            texts[model] = texts.get(model, 0) + int(n)
+            continue
         b = _app_base(app)
         a = apps.setdefault(b, {"n": 0, "raw": []})
         a["n"] += int(n)
-        a["raw"].append(app)
-    messages = sum(a["n"] for a in apps.values())
+        if app not in a["raw"]:
+            a["raw"].append(app)
+    messages = sum(a["n"] for a in apps.values()) + sum(texts.values())
     out.append({"key": "messages", "words": "Messages", "count": messages, "link": "%s?kinds=message" % conv,
                 "group": "messages"})
     for b, a in sorted(apps.items(), key=lambda kv: (-kv[1]["n"], kv[0] or "")):
         raw = ",".join(quote(r, safe="") if r else "not-recorded" for r in a["raw"])
         out.append({"key": "app:%s" % (b or ""), "words": b or "App not recorded", "count": a["n"],
                     "link": "%s?kinds=message&apps=%s" % (conv, raw), "group": "messages", "part": True})
+    for model, words in (("SMS", "Text messages (SMS)"), ("MMS", "Picture messages (MMS)")):
+        if texts.get(model):
+            out.append({"key": model.lower(), "words": words, "count": texts[model], "group": "messages", "part": True,
+                        "link": "%s/records/%s?placement=top" % (phone, model)})
     gen = conn.execute(text("SELECT generation FROM phone_interpretation_state WHERE extraction_id::text = :e"),
                        {"e": ext}).scalar()
     by_type = {m: int(n) for m, n in conn.execute(text(
