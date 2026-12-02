@@ -39,7 +39,7 @@ export function CaseZonePicker({ caseId, onChanged, className }: { caseId: strin
         <span className="text-muted-foreground">Times in</span>
         <select
           aria-label="Time zone for this case"
-          className="rounded border bg-background px-1.5 py-0.5 text-xs font-medium disabled:opacity-100"
+          className="max-w-56 rounded border bg-background px-1.5 py-0.5 text-xs font-medium disabled:opacity-100"
           value={z.name}
           disabled={!canEdit || save.isPending}
           title={canEdit ? undefined : "Someone who can edit this case chooses the time zone."}

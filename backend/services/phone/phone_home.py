@@ -118,8 +118,8 @@ def phone_spans(conn, f: TL.TimelineLensFilter) -> list:
     rows = conn.execute(text(
         "WITH x AS (SELECT extraction_id, sort_instant AS i FROM pv_comm_event WHERE case_id = :c AND sort_instant IS "
         "NOT NULL UNION ALL SELECT extraction_id, instant FROM pv_timeline_entry WHERE case_id = :c AND is_event_time "
-        "AND instant IS NOT NULL) SELECT x.extraction_id::text AS e, (min(i) AT TIME ZONE :z)::date AS a, "
-        "(max(i) AT TIME ZONE :z)::date AS b FROM x JOIN phone_extractions p ON p.id = x.extraction_id AND "
+        "AND instant IS NOT NULL) SELECT x.extraction_id::text AS e, ((CASE WHEN min(i) < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN min(i) >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE min(i) AT TIME ZONE :z END))::date AS a, "
+        "((CASE WHEN max(i) < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN max(i) >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE max(i) AT TIME ZONE :z END))::date AS b FROM x JOIN phone_extractions p ON p.id = x.extraction_id AND "
         "p.standing = 'active' GROUP BY 1"), {"c": f.case_id, "z": zn}).fetchall()
     return [{"extraction_id": r.e, "first_day": r.a.isoformat(), "last_day": r.b.isoformat()} for r in rows]
 

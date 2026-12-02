@@ -140,6 +140,13 @@ describe("Conversations", () => {
     expect(document.getElementById("conversation-more")).toHaveAttribute("data-folded", "false")
   })
 
+  it("names the case zone the date filter's days are in as people say it, not as a zone code", async () => {
+    api.getSettings.mockResolvedValue({ case_id: "case-1", time_zone: null, effective: { name: "America/New_York", basis: "proposed_from_reports", note: null }, updated_at: null, updated_by: null })
+    api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 1 }, no_time_count: 0, items: [], zone: { label: "Eastern Time" } })
+    page("/cases/case-1/conversations?thread=t1&directions=outgoing")
+    await waitFor(() => expect(screen.getByTestId("filter-zone")).toHaveTextContent("Days in Eastern Time"))
+  })
+
   it("sets a filter into the URL, shows it as a removable chip and says the true total over every conversation (03 6.4)", async () => {
     api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 1234 }, no_time_count: 7, items: [], zone: { label: "UTC" } })
     page("/cases/case-1/conversations?thread=t1&directions=outgoing&from=2023-03-01")

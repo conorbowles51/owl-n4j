@@ -442,7 +442,7 @@ def index_comm_events(conn, f: StreamFilter) -> dict:
     zone = resolve_zone(conn, f)
     q.params["zone"] = "UTC" if T.is_utc(zone["name"]) else zone["name"]
     rows = conn.execute(text(
-        "WITH m AS (%s) SELECT CASE WHEN sort_instant IS NULL THEN NULL ELSE (sort_instant AT TIME ZONE :zone)::date "
+        "WITH m AS (%s) SELECT CASE WHEN sort_instant IS NULL THEN NULL ELSE ((CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :zone END))::date "
         "END AS day, count(*) FILTER (WHERE %s) AS n, count(*) FILTER (WHERE %s AND kind = 'call') AS calls, "
         "count(*) FILTER (WHERE %s AND kind = 'message') AS messages, count(*) AS records FROM m GROUP BY 1"
         % (q.matched_sql(), _shown(f), _shown(f), _shown(f))), q.params).fetchall()
@@ -586,7 +586,7 @@ def find_in_results(conn, f: StreamFilter, *, snapshot_token, query, exact=False
     params = dict(q.params, zone=zn, **{re.sub(r"^p(\d+)$", r"fx\1", k): v for k, v in qx.params.items()
                                          if re.fullmatch(r"p\d+", k)})
     d = "DESC" if f.sort == "newest_first" else "ASC"
-    day = "CASE WHEN sort_instant IS NULL THEN NULL ELSE (sort_instant AT TIME ZONE :zone)::date END"
+    day = "CASE WHEN sort_instant IS NULL THEN NULL ELSE ((CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :zone END))::date END"
     order = "CASE WHEN sort_instant IS NULL THEN NULL ELSE sort_instant END %s, CASE WHEN sort_instant IS NULL THEN " \
             "event_uid END ASC, CASE WHEN sort_instant IS NOT NULL THEN event_uid END %s" % (d, d)
     # with copies collapsed a row stands for its whole copy group, so a match in any copy finds the row shown (the

@@ -287,7 +287,7 @@ def index(conn, f: TimelineLensFilter) -> dict:
     sql, p = _union(conn, f, zone)
     p["zone"] = zn
     rows = conn.execute(text(
-        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE (instant AT TIME ZONE :zone)::date END AS "
+        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS "
         "day, lane, src, count(*) AS n FROM u GROUP BY 1, 2, 3" % sql), p).fetchall()
     days, lanes, no_time, comm = {}, {}, 0, 0
     for r in rows:
@@ -484,7 +484,7 @@ def buckets(conn, f: TimelineLensFilter, *, snapshot_token, start: datetime, end
     sql, p = _union(conn, f, zone, ec, eo)
     p.update({"b0": b0, "b1": b1, "zone": zn})
     rows = conn.execute(text(
-        "WITH u AS (%s) SELECT lane, date_trunc('%s', instant AT TIME ZONE :zone) AS b, count(*) AS n FROM u GROUP BY "
+        "WITH u AS (%s) SELECT lane, date_trunc('%s', (CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END)) AS b, count(*) AS n FROM u GROUP BY "
         "1, 2" % (sql, bucket)), p).fetchall()
     counts = {}
     for r in rows:

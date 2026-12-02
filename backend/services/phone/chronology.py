@@ -81,7 +81,7 @@ def days(conn, case_id, phones, kinds=DEFAULT_KINDS) -> dict:
     sql, p = TL._union(conn, every, zone, other_lane=_kind_sql())
     p["zone"] = zn
     rows = conn.execute(text(
-        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE (instant AT TIME ZONE :zone)::date END AS day,"
+        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS day,"
         " lane, count(*) AS n FROM u GROUP BY 1, 2" % sql), p).fetchall()
     totals = {k: 0 for k in KINDS}
     by_day, no_time = {}, 0

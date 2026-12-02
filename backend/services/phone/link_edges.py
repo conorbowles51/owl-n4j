@@ -127,7 +127,7 @@ def communication(conn, case_id, a_keys, b_keys, *, from_instant=None, to_instan
     # column of the matched set, so both directions are counted over the one set of shown copies Conversations shows.
     a_sent = "(%s OR (NOT %s AND %s))" % (q.party(q._sides[0], "a"), q.party(q._sides[1], "a"), q.party(q._sides[0], "s"))
     q.params["zone"] = zone
-    bucket = ("date_trunc('%s', sort_instant AT TIME ZONE :zone)::date" % slice_by) if slice_by else "NULL::date"
+    bucket = ("date_trunc('%s', (CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :zone END))::date" % slice_by) if slice_by else "NULL::date"
     for r in conn.execute(text(
             "WITH m AS (%s) SELECT kind, %s AS slice, count(*) FILTER (WHERE a_sent) AS n_ab, count(*) FILTER (WHERE "
             "NOT a_sent) AS n_ba, min(sort_instant) AS first, max(sort_instant) AS last, count(*) FILTER (WHERE "

@@ -1,4 +1,5 @@
 import { CorroborateRows } from "@/features/corroborate/CorroborateRows"
+import { zoneName as zoneDisplayName } from "@/lib/evidence-time"
 import { PHONE_LIST_COLUMN, PHONE_LIST_SIZE } from "@/features/phones/lib/phone-list-size"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -821,7 +822,7 @@ export function ConversationsPage() {
               />
             )}
             <SignificantNote caseId={caseId} on={view.significant} onChange={(on) => setView({ significant: on })} hiddenWords={significantHidden} />
-            <ConversationFilters view={view} setView={setView} listFilter={listFilter} zoneWords={dayZoneOf(view, zoneName)} threadCounts={threadsQ.data?.counts}
+            <ConversationFilters view={view} setView={setView} listFilter={listFilter} zoneWords={zoneDisplayName(dayZoneOf(view, zoneName))} threadCounts={threadsQ.data?.counts}
               phones={fixedPhone ? undefined : phones.map((p) => ({ id: p.extraction_id, label: p.label }))} />
             <ScopeCrossings caseId={caseId} scope={scope} here="conversations" />
           </ScopeBar>

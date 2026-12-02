@@ -393,7 +393,7 @@ def profile(conn, case_id, extraction_id) -> dict:
     # ---- months, people, continue -------------------------------------------------------------------------------
     months = {}
     for m, k, n in conn.execute(text(
-            "SELECT to_char(sort_instant AT TIME ZONE :z, 'YYYY-MM') AS m, kind, count(*) FROM pv_comm_event WHERE "
+            "SELECT to_char((CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :z END), 'YYYY-MM') AS m, kind, count(*) FROM pv_comm_event WHERE "
             "extraction_id::text = :e AND sort_instant IS NOT NULL GROUP BY 1, 2"),
             {"e": ext, "z": "UTC" if T.is_utc(zname) else zname}):
         months.setdefault(m, {"month": m, "messages": 0, "calls": 0, "other": 0})
@@ -411,7 +411,7 @@ def profile(conn, case_id, extraction_id) -> dict:
     from datetime import timedelta
     week_rows = []
     for (wk,) in conn.execute(text(
-            "SELECT date_trunc('week', sort_instant AT TIME ZONE :z)::date AS w FROM pv_comm_event WHERE "
+            "SELECT date_trunc('week', (CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :z END))::date AS w FROM pv_comm_event WHERE "
             "extraction_id::text = :e AND sort_instant IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT :n"),
             {"e": ext, "z": "UTC" if T.is_utc(zname) else zname, "n": BUSIEST_WEEKS * 2}):
         last = wk + timedelta(days=6)

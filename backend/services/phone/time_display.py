@@ -74,13 +74,15 @@ def offset_text(minutes: int) -> str:
 
 
 def _offset_minutes(instant: datetime, zone: str) -> int:
+    if at_edge(instant):
+        return 0
     off = instant.astimezone(tz(zone)).utcoffset() or timedelta(0)
     return int(off.total_seconds() // 60)
 
 
 def abbreviation(instant: datetime, zone: str) -> str:
-    """``EDT`` / ``EST`` for a listed zone; ``UTC+5:30`` otherwise; ``UTC`` for UTC."""
-    if is_utc(zone):
+    """``EDT`` / ``EST`` for a listed zone; ``UTC+5:30`` otherwise; ``UTC`` for UTC (and for an edge instant)."""
+    if is_utc(zone) or at_edge(_aware(instant)):
         return "UTC"
     off = _offset_minutes(instant, zone)
     entry = _table().get(zone)
@@ -107,9 +109,24 @@ def _clock(dt: datetime, seconds: bool) -> str:
     return s + (" AM" if dt.hour < 12 else " PM")
 
 
+# Instants at the edge of the calendar (a report's empty date written as 0001-01-01, or 9999-12-31) cannot be moved
+# into a zone that would carry them past year 1 or year 9999. They are shown in UTC, and every day-grouping query puts
+# them on 0001-01-01 or 9999-12-31 whatever the zone (the CASE in the queries; ``day_bounds`` agrees).
+EDGE_LOW = datetime(1, 1, 2, tzinfo=timezone.utc)
+EDGE_HIGH = datetime(9999, 12, 30, tzinfo=timezone.utc)
+
+
+def at_edge(instant: datetime) -> bool:
+    return instant < EDGE_LOW or instant >= EDGE_HIGH
+
+
 def local(instant, zone: str) -> datetime | None:
     i = _aware(instant)
-    return i.astimezone(tz(zone)) if i is not None else None
+    if i is None:
+        return None
+    if at_edge(i):
+        return i.astimezone(timezone.utc)
+    return i.astimezone(tz(zone))
 
 
 def format_row(instant, zone: str, seconds: bool = False) -> str:
@@ -152,9 +169,13 @@ def day_bounds(day: date | str, zone: str) -> tuple[datetime, datetime]:
     """The instants where ``day`` starts and the next day starts, in ``zone``, as UTC."""
     if isinstance(day, str):
         day = date.fromisoformat(day)
+    if day <= date(1, 1, 1):
+        return datetime.min.replace(tzinfo=timezone.utc), EDGE_LOW
+    if day >= date(9999, 12, 31):
+        return EDGE_HIGH, datetime.max.replace(tzinfo=timezone.utc)
     z = tz(zone)
-    start = datetime.combine(day, time(0), tzinfo=z).astimezone(timezone.utc)
-    end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=z).astimezone(timezone.utc)
+    start = max(datetime.combine(day, time(0), tzinfo=z).astimezone(timezone.utc), EDGE_LOW)
+    end = min(datetime.combine(day + timedelta(days=1), time(0), tzinfo=z).astimezone(timezone.utc), EDGE_HIGH)
     return start, end
 
 
@@ -185,8 +206,10 @@ def day_offsets(day: date | str, zone: str) -> str:
 
 
 def zone_label(day: date | str, zone: str) -> str:
-    """``Eastern Time (UTC-4)``; ``UTC`` for UTC."""
-    if is_utc(zone):
+    """``Eastern Time (UTC-4)``; ``UTC`` for UTC, and for the edge days whose times are shown in UTC."""
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    if is_utc(zone) or day <= date(1, 1, 1) or day >= date(9999, 12, 31):
         return "UTC"
     return "%s (%s)" % (zone_name(zone), day_offsets(day, zone))
 

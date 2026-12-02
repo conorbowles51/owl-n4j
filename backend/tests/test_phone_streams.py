@@ -535,3 +535,21 @@ def test_case_zone_proposes_the_zone_most_phones_state_until_a_person_chooses(db
                     "'America/Chicago', :u)"), {"c": case, "u": uid})
     z = S.case_zone(db, case)
     assert z == {"name": "America/Chicago", "basis": "case_setting", "note": None, "confirmed": True, "proposal": None}
+
+
+def test_a_report_date_left_as_year_one_lists_under_a_case_zone_west_of_utc(db):
+    """Live 2 Dec: with a case zone west of UTC, 0001-01-01T00:00Z (a report's empty date) moved before year 1 and the
+    conversation list failed (OverflowError, and 'date too small' in the day query). It is kept, shown in UTC, on
+    0001-01-01."""
+    from datetime import datetime, timezone as tzm
+    case = make_case(db)
+    edge = datetime(1, 1, 1, tzinfo=tzm.utc)
+    phone(db, case, device_zone="America/New_York", events=[msg(edge, ANA, [OWNER]), msg(at(2023, 3, 14), ANA, [OWNER])])
+    f = F(case)
+    idx = S.index_comm_events(db, f)
+    assert idx["zone"]["name"] == "America/New_York" and idx["counts"]["events"] == 2
+    days = {d["day"]: d for d in idx["items"]}
+    assert days["0001-01-01"]["count"] == 1 and days["0001-01-01"]["zone_label"] == "UTC"
+    w = S.window_comm_events(db, f, snapshot_token=idx["snapshot"], day="0001-01-01", offset=0, limit=10)
+    assert len(w["items"]) == 1 and w["items"][0]["time"]["row"] == "12:00 AM"
+    assert S.thread_list(db, f)["items"]
