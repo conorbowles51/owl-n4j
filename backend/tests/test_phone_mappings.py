@@ -497,3 +497,58 @@ def test_email_drafts_and_app_summaries_take_the_measured_rows():
     assert row("ApplicationUsage", "LastLaunch", {"ActiveTime": ["00:04:10"]}) == "appusage-lastlaunch-active"
     assert row("InstantMessage", "TimeStamp", {"Folder": ["Draft"]}, direction="unknown") == "im-draft"
     assert row("InstantMessage", "TimeStamp", {"Folder": ["Draft"]}, direction="outgoing") == "im-out-noplatform"
+
+
+# ---- lx-phonecheck: text and picture messages (SMS, MMS) ---------------------------------------------------------
+
+def _shipped_type(name):
+    with open(os.path.join(loader.DATA_DIR, "type", "%s.json" % name)) as fh:
+        return json.load(fh)
+
+
+@needs_template
+def test_sms_and_mms_records_are_messages_with_the_direction_their_folder_gives(hooks):
+    """Newer reports write texts as SMS and MMS records. Before these mappings they were kept but were in no
+    conversation and no message count (one real phone: 344 SMS and 6 MMS records, 14 messages shown)."""
+    write(str(hooks), _shipped_type("SMS"))
+    write(str(hooks), _shipped_type("MMS"))
+    ts = ("TimeStamp", "2019-05-01T10:00:00-04:00")
+    them = lambda role=None: model("Party", [fld("Identifier", ("String", "+12025550143"))] +  # noqa: E731
+                                   ([fld("Role", ("PartyRole", role))] if role else []))
+    records = [
+        (0, None, 0, model("SMS", [fld("TimeStamp", ts), fld("Folder", ("String", "Inbox")),
+                                   fld("Body", ("String", "hola")), refs("Parties", 1)])),
+        (1, 0, 0, them("From")),
+        (2, None, 2, model("SMS", [fld("TimeStamp", ts), fld("Folder", ("String", "Sent")),
+                                   fld("Body", ("String", "ok")), refs("Parties", 3)])),
+        (3, 2, 2, them("To")),
+        (4, None, 4, model("MMS", [fld("TimeStamp", ts), fld("Folder", ("String", "Sent")),
+                                   refs("To", 5)])),
+        (5, 4, 4, them()),
+        (6, None, 6, model("SMS", [fld("TimeStamp", ts), fld("Folder", ("String", "Drafts")),
+                                   fld("Body", ("String", "draft")), refs("Parties", 7)])),
+        (7, 6, 6, them("To")),
+    ]
+    stamps = [stamp(o, "0.0", "TimeStamp", t) for o, t in ((0, "SMS"), (2, "SMS"), (4, "MMS"), (6, "SMS"))]
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            registry.apply_seed(c)
+            case = make_case(c)
+            ext = make_extraction(c, case, records, timestamps=stamps, label="Apple_iPhone")
+        out = sweep.interpret_one(engine, ext)
+        assert out["status"] == "done", out
+        with engine.connect() as c:
+            ev = c.execute(text("SELECT ordinal, model_type, kind, direction, direction_basis, body, thread_key IS NOT "
+                                "NULL FROM phone_comm_events WHERE extraction_id = :e ORDER BY ordinal"),
+                           {"e": ext}).fetchall()
+            assert [tuple(r) for r in ev] == [
+                (0, "SMS", "message", "incoming", "direction_field", "hola", True),
+                (2, "SMS", "message", "outgoing", "direction_field", "ok", True),
+                (4, "MMS", "message", "outgoing", "direction_field", None, True),
+                (6, "SMS", "message", "unknown", None, "draft", True)]
+            roles = c.execute(text("SELECT ordinal, role, implied_role FROM phone_participations WHERE extraction_id = "
+                                   ":e ORDER BY ordinal, role"), {"e": ext}).fetchall()
+            assert [tuple(r) for r in roles] == [(0, "owner_implicit", "recipient"), (0, "sender", None),
+                                                 (2, "owner_implicit", "sender"), (2, "recipient", None),
+                                                 (4, "owner_implicit", "sender"), (4, "recipient", None),
+                                                 (6, "owner_implicit", None), (6, "recipient", None)]

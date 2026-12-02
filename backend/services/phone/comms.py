@@ -225,6 +225,8 @@ def _events(conn, w, ext, case_id, gen, m, b, levels, chats, thread_of_record, s
         direction, basis = "unknown", None
         if b.participants.direction_field:
             d = (first(b.participants.direction_field) or "").lower()
+            if b.participants.direction_values:
+                d = {k.lower(): v for k, v in b.participants.direction_values.items()}.get(d, "")
             if d in ("incoming", "outgoing"):
                 direction, basis = d, "direction_field"
                 if kind == "call" and owner_roles:

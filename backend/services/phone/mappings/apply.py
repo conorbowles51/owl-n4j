@@ -145,8 +145,14 @@ def reading_status(m, d) -> str:
     return "confirmed" if m.status == "reviewed" else "open"
 
 
+# names that are abbreviations, read as a person says them
+_NAMED = {"SMS": "text message (SMS)", "MMS": "picture message (MMS)"}
+
+
 def words(name):
-    """``TimeStamp`` -> ``time stamp``; ``InstantMessage`` -> ``instant message``."""
+    """``TimeStamp`` -> ``time stamp``; ``InstantMessage`` -> ``instant message``; ``SMS`` -> ``text message (SMS)``."""
+    if name in _NAMED:
+        return _NAMED[name]
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|_", " ", name or "").lower().strip()
 
 
@@ -196,6 +202,16 @@ def rules_of(m):
         out.append({"rule_id": "%s.role.%s" % (m.name, key), "part": "role", "choice": role, "key": key,
                     "summary": "In each %s, the party marked %s is the %s." % (tw, words(key), words(role)),
                     "fields": list(b.participants.containers) or [key]})
+    if b.participants.direction_values:
+        ways = {}
+        for value, way in sorted(b.participants.direction_values.items()):
+            ways.setdefault(way, []).append(value)
+        out.append({"rule_id": "%s.direction" % m.name, "part": "direction",
+                    "choice": dict(b.participants.direction_values),
+                    "summary": "Each %s is %s." % (tw, " and ".join(
+                        "%s when its %s is %s" % (way, words(b.participants.direction_field), " or ".join(vals))
+                        for way, vals in sorted(ways.items()))),
+                    "fields": [b.participants.direction_field]})
     if b.text_fields:
         out.append({"rule_id": "%s.text" % m.name, "part": "text", "choice": list(b.text_fields),
                     "summary": "The words of each %s are its %s." % (tw, " and ".join(words(x) for x in b.text_fields)),
@@ -224,7 +240,7 @@ def rules_of(m):
 
 TABLE_OF_PART = {"event_time": "phone_time_values", "end_time": "phone_time_values", "role": "phone_participations",
                  "text": "phone_texts", "record": "phone_record_summaries", "thread": "phone_comm_events",
-                 "owner_implicit": "phone_participations"}
+                 "owner_implicit": "phone_participations", "direction": "phone_comm_events"}
 
 
 def _touched(conn, table, rule_id, extraction_id, generation, rule=None, type_name=None, version_id=None):

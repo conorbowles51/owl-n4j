@@ -1,13 +1,13 @@
 {
  "kind": "timestamp_meaning",
  "name": "catalogue",
- "version": 2,
+ "version": 3,
  "status": "applied_unconfirmed",
  "origin": "ai_draft",
  "review": {
   "reviewed_by": null,
   "reviewed_on": null,
-  "basis": "Spec 04 sections 2.3, 3.2 and 4.2; DeviceEvent values from cb-ground's M1 on the 14 server reports. Written by a build job: applied at once and shown as not yet confirmed until a person confirms each row. Version 2 (04 decision 51): M2 shows ApplicationUsage periods are whole hours, so they are summaries; a draft's time is not established as creation or last edit. A build job wrote these rows; no person has reviewed them yet.",
+  "basis": "Spec 04 sections 2.3, 3.2 and 4.2; DeviceEvent values from cb-ground's M1 on the 14 server reports. Written by a build job: applied at once and shown as not yet confirmed until a person confirms each row. Version 2 (04 decision 51): M2 shows ApplicationUsage periods are whole hours, so they are summaries; a draft's time is not established as creation or last edit. A build job wrote these rows; no person has reviewed them yet. Version 3 (lx-phonecheck, 1 Dec 2026): rows for text messages (SMS) and picture messages (MMS), which newer reports write as their own records, like the instant message rows.",
   "registry_requirements": []
  },
  "body": {
@@ -1389,6 +1389,62 @@
     "basis": "not_established",
     "reasoning": "As for a message draft: no field separates creation from last edit.",
     "would_change": "A Source documenting which time a draft stores."
+   },
+   {
+    "row_id": "tm-sms-timestamp",
+    "type": "SMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [],
+    "outputs": {
+     "semantics": "event_instant",
+     "meaning": "When the message was sent or received"
+    },
+    "basis": "field_name",
+    "reasoning": "Read from the field's own name.",
+    "would_change": "A measurement or vendor document shows the field records something else."
+   },
+   {
+    "row_id": "tm-sms-delivered",
+    "type": "SMS",
+    "field": "Delivered",
+    "predicates": [],
+    "context": [],
+    "outputs": {
+     "semantics": "event_instant",
+     "meaning": "When the message reached the recipient's device"
+    },
+    "basis": "field_name",
+    "reasoning": "Read from the field's own name.",
+    "would_change": "A measurement or vendor document shows the field records something else."
+   },
+   {
+    "row_id": "tm-sms-read",
+    "type": "SMS",
+    "field": "Read",
+    "predicates": [],
+    "context": [],
+    "outputs": {
+     "semantics": "event_instant",
+     "meaning": "When the message was read"
+    },
+    "basis": "field_name",
+    "reasoning": "Read from the field's own name.",
+    "would_change": "A measurement or vendor document shows the field records something else."
+   },
+   {
+    "row_id": "tm-mms-timestamp",
+    "type": "MMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [],
+    "outputs": {
+     "semantics": "event_instant",
+     "meaning": "When the message was sent or received"
+    },
+    "basis": "field_name",
+    "reasoning": "Read from the field's own name.",
+    "would_change": "A measurement or vendor document shows the field records something else."
    }
   ]
  }

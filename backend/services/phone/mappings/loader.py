@@ -65,6 +65,9 @@ class Participants(BaseModel):
     role_map: dict[str, str] = {}
     owner_flag: Optional[str] = None
     direction_field: Optional[str] = None
+    # values of direction_field read as "incoming" or "outgoing" (case ignored), for a field that names a folder
+    # (an SMS in Inbox or Sent) rather than a direction; empty: the field's value is the direction itself
+    direction_values: dict[str, Literal["incoming", "outgoing"]] = {}
 
 
 class Thread(BaseModel):
@@ -258,6 +261,12 @@ def registry_problems(conn, m, requirements=True) -> list:
                             problems.append("%s: %r is not a value of %s" % (r["row_id"], v, "/".join(sets)))
     if m.kind == "type":
         b = TypeBody.model_validate(m.body)
+        if conn.execute(text("SELECT 1 FROM phone_schema_types WHERE type_name = :t"), {"t": b.applies_to}).first() \
+                is None:
+            # No report in this database has held this type yet (SMS and MMS on a new server), so the mapping
+            # applies nowhere. Once records of it are read, its requirements suspend it per phone (6.7) until the
+            # registry holds them. Refusing here stopped every mapping from loading.
+            return problems
         for label, fname, want in (("event_time", b.event_time.field, "TimeStamp"),
                                    ("end_time", b.end_time.field, "TimeStamp"),
                                    ("duration", b.end_time.duration_field, "TimeSpan")):

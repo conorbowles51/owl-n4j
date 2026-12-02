@@ -1,13 +1,13 @@
 {
  "kind": "activity_strength",
  "name": "catalogue",
- "version": 4,
+ "version": 5,
  "status": "applied_unconfirmed",
  "origin": "ai_draft",
  "review": {
   "reviewed_by": null,
   "reviewed_on": null,
-  "basis": "Spec 04 sections 2.3, 3.2 and 4.2; DeviceEvent values from cb-ground's M1 on the 14 server reports. Written by a build job: applied at once and shown as not yet confirmed until a person confirms each row. Version 2 (04 decision 22): sensor records from a wearable are recorded by another device (3.2), from M9. Version 3 (04 decision 51): Email by Status and Folder, a message Draft whose direction is unknown, and ApplicationUsage with ActiveTime above zero, from M2 on the 14 server reports. A build job wrote these rows; no person has reviewed them yet. Version 4 (04 decision 54): Email by its direction when the direction is known, and by Status and Folder only when it is not.",
+  "basis": "Spec 04 sections 2.3, 3.2 and 4.2; DeviceEvent values from cb-ground's M1 on the 14 server reports. Written by a build job: applied at once and shown as not yet confirmed until a person confirms each row. Version 2 (04 decision 22): sensor records from a wearable are recorded by another device (3.2), from M9. Version 3 (04 decision 51): Email by Status and Folder, a message Draft whose direction is unknown, and ApplicationUsage with ActiveTime above zero, from M2 on the 14 server reports. A build job wrote these rows; no person has reviewed them yet. Version 4 (04 decision 54): Email by its direction when the direction is known, and by Status and Folder only when it is not. Version 5 (lx-phonecheck, 1 Dec 2026): rows for text messages (SMS) and picture messages (MMS), which newer reports write as their own records, like the instant message rows.",
   "registry_requirements": []
  },
  "body": {
@@ -1953,6 +1953,90 @@
     "basis": "corpus_measured",
     "reasoning": "M2 on the 14 server reports (measurements/m2-enums.json): 27 records carry LastLaunch and active time above zero; the app was opened and used.",
     "would_change": "A Source whose active time counts background work."
+   },
+   {
+    "row_id": "sms-out",
+    "type": "SMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [
+     {
+      "name": "direction",
+      "op": "eq",
+      "value": "outgoing"
+     }
+    ],
+    "outputs": {
+     "class": "interaction",
+     "actor": "owner",
+     "physical": false
+    },
+    "basis": "field_name",
+    "reasoning": "Composing and sending needs a person.",
+    "would_change": "Scheduled send or auto-reply evidence."
+   },
+   {
+    "row_id": "sms-in",
+    "type": "SMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [
+     {
+      "name": "direction",
+      "op": "eq",
+      "value": "incoming"
+     }
+    ],
+    "outputs": {
+     "class": "passive",
+     "actor": "owner",
+     "physical": false
+    },
+    "basis": "field_name",
+    "reasoning": "Receiving needs nobody at the phone.",
+    "would_change": "Evidence the message was opened at that time."
+   },
+   {
+    "row_id": "mms-out",
+    "type": "MMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [
+     {
+      "name": "direction",
+      "op": "eq",
+      "value": "outgoing"
+     }
+    ],
+    "outputs": {
+     "class": "interaction",
+     "actor": "owner",
+     "physical": false
+    },
+    "basis": "field_name",
+    "reasoning": "Composing and sending needs a person.",
+    "would_change": "Scheduled send or auto-reply evidence."
+   },
+   {
+    "row_id": "mms-in",
+    "type": "MMS",
+    "field": "TimeStamp",
+    "predicates": [],
+    "context": [
+     {
+      "name": "direction",
+      "op": "eq",
+      "value": "incoming"
+     }
+    ],
+    "outputs": {
+     "class": "passive",
+     "actor": "owner",
+     "physical": false
+    },
+    "basis": "field_name",
+    "reasoning": "Receiving needs nobody at the phone.",
+    "would_change": "Evidence the message was opened at that time."
    }
   ]
  }

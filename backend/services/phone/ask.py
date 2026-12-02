@@ -46,6 +46,7 @@ QUOTE = re.compile(r"[\"“]([^\"“”]{4,})[\"”]")
 # record kinds in plain words: (one, many)
 KIND_WORDS = {
     "InstantMessage": ("message", "messages"), "Call": ("call", "calls"), "Email": ("email", "emails"),
+    "SMS": ("text message", "text messages"), "MMS": ("picture message", "picture messages"),
     "Note": ("note", "notes"), "Contact": ("contact", "contacts"), "Location": ("place", "places"),
     "Coordinate": ("position", "positions"), "VisitedPage": ("web page visited", "web pages visited"),
     "SearchedItem": ("search typed", "searches typed"), "Notification": ("notification", "notifications"),
@@ -60,7 +61,7 @@ KIND_WORDS = {
     "ApplicationUsage": ("app use", "app uses"), "Party": ("participant", "participants"),
 }
 # kinds named in the "Searched ..." line, in this order (text the search reads)
-SEARCHED_KINDS = ("InstantMessage", "Call", "Email", "Note", "Contact", "SearchedItem", "VisitedPage",
+SEARCHED_KINDS = ("InstantMessage", "SMS", "MMS", "Call", "Email", "Note", "Contact", "SearchedItem", "VisitedPage",
                   "Notification", "CalendarEntry", "SocialMediaActivity")
 
 

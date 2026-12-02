@@ -13,6 +13,8 @@ import re
 # type -> (one, many, what the phone did). A type not listed reads as "records of one kind".
 NOUNS = {
     "InstantMessage": ("message", "messages", "sent or received a message"),
+    "SMS": ("text message", "text messages", "sent or received a text message"),
+    "MMS": ("picture message", "picture messages", "sent or received a picture message"),
     "Chat": ("chat", "chats", "took part in a chat"),
     "ChatActivity": ("chat event", "chat events", "recorded something happening in a chat"),
     "ForwardedMessageData": ("forwarded message", "forwarded messages", "forwarded a message"),

@@ -47,14 +47,14 @@ END_SEMANTICS = frozenset({"interval_end", "aggregate_bucket"})
 FAMILY = {
     "DeviceEvent": "device_events", "PoweringEvent": "power", "AppsUsageLog": "app_usage",
     "ApplicationUsage": "app_usage", "InstalledApplication": "app_usage", "NetworkUsage": "network_usage",
-    "InstantMessage": "messages", "Chat": "messages", "ChatActivity": "messages", "Call": "calls",
+    "InstantMessage": "messages", "SMS": "messages", "MMS": "messages", "Chat": "messages", "ChatActivity": "messages", "Call": "calls",
     "Voicemail": "calls", "VisitedPage": "web", "Cookie": "web", "WebBookmark": "web", "FileDownload": "web",
     "FileUpload": "web", "Autofill": "web", "Password": "web", "SearchedItem": "search", "Location": "locations",
     "Journey": "locations", "WirelessNetwork": "wifi", "CellTower": "cell", "DeviceConnectivity": "connectivity",
     "ActivitySensorData": "sensors", "ActivitySensorDataSample": "sensors", "Notification": "notifications",
     "LogEntry": "logs", "Email": "email", "SocialMediaActivity": "social",
 }
-COMM_TYPES = ("InstantMessage", "Call", "Email", "Voicemail", "ChatActivity")
+COMM_TYPES = ("InstantMessage", "SMS", "MMS", "Call", "Email", "Voicemail", "ChatActivity")
 
 ALWAYS_FACT_FIELDS = ("Source", "UserMapping")
 # a nested record takes its top-level record's Source, and the fields rows.INHERITED_FROM_ROOT names for its type

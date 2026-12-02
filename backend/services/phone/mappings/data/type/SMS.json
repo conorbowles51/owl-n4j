@@ -1,0 +1,58 @@
+{
+  "kind": "type",
+  "name": "SMS",
+  "version": 1,
+  "status": "applied_unconfirmed",
+  "origin": "ai_draft",
+  "review": {
+    "reviewed_by": null,
+    "reviewed_on": null,
+    "basis": "Written by a build job (lx-phonecheck, 1 Dec 2026): applied at once and shown as not yet confirmed until a person confirms each rule. Newer reports write text messages as their own SMS records, which no mapping read, so they were kept but were not messages anywhere (measured 1 Dec 2026 in one case: 1,556 SMS and 158 MMS records on 6 phones, 0 of them in the message counts). Fields from the live registry. In that case every SMS party leaves the owner mark empty and each lists only the other person; the folder gives the direction (917 Inbox, 745 Sent, 5 Outbox, 5 Drafts, 3 Unknown).",
+    "registry_requirements": [
+      [
+        "SMS",
+        "TimeStamp",
+        "field",
+        "TimeStamp"
+      ]
+    ]
+  },
+  "body": {
+    "applies_to": "SMS",
+    "comm_kind": "message",
+    "event_time": {
+      "field": "TimeStamp"
+    },
+    "end_time": {
+      "field": null,
+      "duration_field": null
+    },
+    "participants": {
+      "containers": [
+        "Parties"
+      ],
+      "role_map": {
+        "From": "sender",
+        "To": "recipient"
+      },
+      "owner_flag": "IsPhoneOwner",
+      "direction_field": "Folder",
+      "direction_values": {
+        "Inbox": "incoming",
+        "Sent": "outgoing",
+        "Outbox": "outgoing"
+      }
+    },
+    "thread": {
+      "strategy": "counterpart_set"
+    },
+    "text_fields": [
+      "Body"
+    ],
+    "status_fields": {
+      "status": "Status"
+    },
+    "app_field": "Source",
+    "account_field": null
+  }
+}
