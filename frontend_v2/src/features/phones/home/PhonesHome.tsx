@@ -135,6 +135,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
           <div>
             <p className="text-xs text-muted-foreground">{caseName}</p>
             <h1 className="mt-0.5 text-2xl font-bold tracking-tight">Phones</h1>
+            <Link className="text-xs underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones`}>One phone at a time</Link>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm"><Link to={`/cases/${encodeURIComponent(caseId)}/evidence?add=phone`}>Add a phone</Link></Button>

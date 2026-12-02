@@ -3,7 +3,10 @@ import { CorroborateAction } from "@/features/leads/CorroborateAction"
 import { AddOtherPhones } from "../ui/AddOtherPhones"
 import { useQuery } from "@tanstack/react-query"
 import { ReviewCoverage } from "./ReviewCoverage"
-import { Link, useParams } from "react-router-dom"
+import { Link, useLocation, useParams } from "react-router-dom"
+import { useState } from "react"
+import { PhoneOverview } from "./PhoneOverview"
+import { typeWords } from "./type-words"
 import { Button } from "@/components/ui/button"
 import { CopyButton } from "@/components/ui/copy-button"
 import { profileText } from "../lib/profile-text"
@@ -52,8 +55,34 @@ function Section({ name, children, className }: { name: string; children: React.
   )
 }
 
+/** Opening a phone (lx-phoneopen A): the overview first; the full summary below it only when a person asks for it,
+ * or when a link arrives at one of its controls (#set-owner, #set-zone, #set-offsetless) or with ?full=1. */
 export function PhoneSummaryPage() {
   const { id: caseId = "", extraction = "" } = useParams()
+  const location = useLocation()
+  const caseQuery = useCase(caseId)
+  const { canEdit } = useCasePermissions(caseQuery.data)
+  const asked = !!location.hash || new URLSearchParams(location.search).get("full") === "1"
+  const [full, setFull] = useState(asked)
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      <PhoneOverview key={extraction} caseId={caseId} extraction={extraction} canEdit={canEdit}>
+        <div>
+          <Button size="sm" variant="outline" aria-expanded={full || asked} onClick={() => setFull((v) => !v)}>
+            {full || asked ? "Hide the full summary" : "More about this phone: the full summary"}
+          </Button>
+          <p className="mt-1 text-xs text-muted-foreground">Months, people, apps, deleted items, what needs a decision, and how Loupe read each kind of record.</p>
+        </div>
+      </PhoneOverview>
+      {(full || asked) && <PhoneFullSummary />}
+    </div>
+  )
+}
+
+/** The full phone summary (03 section 7), unchanged, shown under the overview on request. */
+export function PhoneFullSummary() {
+  const { id: caseId = "", extraction = "" } = useParams()
+  const location = useLocation()
   const q = useQuery({ ...phoneProfileQuery(caseId, extraction), enabled: !!caseId && !!extraction })
   const caseQuery = useCase(caseId)
   const { canEdit } = useCasePermissions(caseQuery.data)
@@ -77,9 +106,9 @@ export function PhoneSummaryPage() {
   const targets = collect.data ?? []
   const ownerKey = p.owner.label?.identity_key
   return (
-    <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3 border-t pt-4" data-testid="phone-full-summary">
       <header className="flex flex-wrap items-baseline gap-3">
-        <h1 className="text-lg font-semibold">Phone summary: {p.phone.label}</h1>
+        <h2 className="text-lg font-semibold">Full summary: {p.phone.label}</h2>
         <span className="ml-auto flex gap-2">
           <CopyButton rows={1} noun="profile" label="Copy profile as text" build={() => ({ text: profileText(p) })} />
           <ExportProfile caseId={caseId} extraction={extraction} label={p.phone.label} />
@@ -113,6 +142,9 @@ export function PhoneSummaryPage() {
         <ScopeCrossings caseId={caseId} here="summary" scope={{ ...EMPTY_SCOPE, phones: [{ id: extraction, label: p.phone.label, index: 0 }] }} />
       </div>
 
+      {/* shown when something needs a person, or when a link arrives at one of its controls (lx-guidequiet's sweep:
+          an empty box on every visit was a repeated prompt) */}
+      {(p.needs.length > 0 || /^#set-/.test(location.hash)) && (
       <Section name="Needs a decision" className="rounded border border-status-review bg-status-review-soft p-3 text-sm">
         {p.needs.length === 0 ? (
           <p>Nothing needs a decision on this phone.</p>
@@ -152,6 +184,7 @@ export function PhoneSummaryPage() {
         )}
         <PhoneSetup caseId={caseId} extraction={extraction} />
       </Section>
+      )}
 
       <div className="grid gap-3 md:grid-cols-2">
         <Section name="Coverage by month">
@@ -242,7 +275,7 @@ export function PhoneSummaryPage() {
             {p.deleted.by_type.map((d) => (
               <li key={d.model_type}>
                 <Link className="underline underline-offset-2" to={recordListHref(caseId, extraction, d.model_type, { placement: "top", deleted: "only" })}>
-                  {d.model_type}: {fmt(d.deleted + d.trash)} deleted or in trash
+                  <span title={d.model_type}>{typeWords(d.model_type)}</span>: {fmt(d.deleted + d.trash)} deleted or in trash
                 </Link>
               </li>
             ))}
@@ -379,10 +412,10 @@ export function PhoneSummaryPage() {
           <tbody>
             {p.coverage.map((c) => (
               <tr key={c.model_type}>
-                <td className="pr-3">{c.model_type}</td>
+                <td className="pr-3" title={c.model_type}>{typeWords(c.model_type)}</td>
                 <td className="pr-3 text-right">
                   {c.records > 0 ? (
-                    <Link className="underline underline-offset-2" aria-label={`${fmt(c.records)} ${c.model_type} records`} to={recordListHref(caseId, extraction, c.model_type, { placement: "top" })}>
+                    <Link className="underline underline-offset-2" aria-label={`${fmt(c.records)} ${typeWords(c.model_type)}`} to={recordListHref(caseId, extraction, c.model_type, { placement: "top" })}>
                       {fmt(c.records)}
                     </Link>
                   ) : (
@@ -391,7 +424,7 @@ export function PhoneSummaryPage() {
                 </td>
                 <td className="pr-3 text-right">
                   {c.nested > 0 ? (
-                    <Link className="underline underline-offset-2" aria-label={`${fmt(c.nested)} ${c.model_type} records inside other records`} to={recordListHref(caseId, extraction, c.model_type, { placement: "nested" })}>
+                    <Link className="underline underline-offset-2" aria-label={`${fmt(c.nested)} ${typeWords(c.model_type)} inside other records`} to={recordListHref(caseId, extraction, c.model_type, { placement: "nested" })}>
                       {fmt(c.nested)}
                     </Link>
                   ) : (

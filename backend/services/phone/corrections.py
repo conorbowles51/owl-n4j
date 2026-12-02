@@ -331,51 +331,72 @@ def zone_time(wall, zone_name):
     return wall.replace(tzinfo=ZoneInfo(zone_name)).astimezone(timezone.utc)
 
 
-def set_owner(db, *, case_id, extraction_id, identity_key, reason, actor) -> dict:
-    """``set_phone_owner`` (8.8, 03 section 7.3): a person says whose phone this is. The number must be one this
-    phone shows (an owner candidate or a party to its messages and calls); the computed candidates stay visible."""
+OWNER_NAME_LIMIT = 120
+
+
+def set_owner(db, *, case_id, extraction_id, identity_key=None, reason, actor, owner_name=None) -> dict:
+    """``set_phone_owner`` (8.8, 03 section 7.3; lx-phoneopen C): a person says whose phone this is, by a number,
+    by a name, or both, with a reason. The number must be one this phone shows (an owner candidate or a party to
+    its messages and calls); a name is the person's own words, for a phone whose number is not in the extraction
+    or whose owner is known by name. Loupe's own suggestions stay visible beside it."""
     from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
     from postgres.models.phone_extraction import PhoneExtraction
     from services import manual_changes
     from services.financial import decisions
-    from services.phone import identities
+    from services.phone import identities, overview
     if not reason or not reason.strip():
         raise CorrectionError("Setting the owner needs a reason in your own words.")
+    identity_key = (identity_key or "").strip() or None
+    owner_name = " ".join((owner_name or "").split()) or None
+    if owner_name is not None and len(owner_name) > OWNER_NAME_LIMIT:
+        raise CorrectionError("An owner's name can be up to %d characters." % OWNER_NAME_LIMIT)
+    if identity_key is None and owner_name is None:
+        raise CorrectionError("Choose a number or type the owner's name.")
     ext = db.get(PhoneExtraction, extraction_id)
     if ext is None or str(ext.case_id) != str(case_id):
         raise CorrectionError("That phone is not in this case.")
     conn = db.connection()
-    seen = conn.execute(text(
-        "SELECT 1 FROM pv_owner_candidate WHERE extraction_id = :e AND identity_key = :k UNION ALL "
-        "SELECT 1 FROM pv_comm_party WHERE extraction_id = :e AND identity_key = :k LIMIT 1"),
-        {"e": extraction_id, "k": identity_key}).first()
-    if seen is None:
-        raise CorrectionError("That number does not appear on this phone.")
-    before = list(identities.owner(conn, extraction_id).get("owner_identity_keys") or [])
+    if identity_key is not None:
+        seen = conn.execute(text(
+            "SELECT 1 FROM pv_owner_candidate WHERE extraction_id = :e AND identity_key = :k UNION ALL "
+            "SELECT 1 FROM pv_comm_party WHERE extraction_id = :e AND identity_key = :k LIMIT 1"),
+            {"e": extraction_id, "k": identity_key}).first()
+        if seen is None:
+            raise CorrectionError("That number does not appear on this phone.")
+    before_keys = list(identities.owner(conn, extraction_id).get("owner_identity_keys") or [])
+    before_name = (overview.owner_name_decision(conn, extraction_id) or {}).get("name")
+    before, after = {}, {}  # the same fields on both sides, so the pair reads as a diff
+    if identity_key is not None:
+        before["owner_identity_keys"] = before_keys
+        after["owner_identity_keys"] = [identity_key]
+    if owner_name is not None:
+        before["owner_name"] = before_name
+        after["owner_name"] = owner_name
     row = decisions.record(db, case_id=case_id, subject=ext, subject_type=AdjudicationSubject.phone_extraction,
                            decision=AdjudicationDecision.set_phone_owner, reason=reason.strip(), actor=actor,
-                           before={"owner_identity_keys": before}, after={"owner_identity_keys": [identity_key]})
+                           before=before, after=after)
     manual_changes.record_change(db, "phone_owner", case_id, {"type": "phone_extraction", "id": str(extraction_id)},
-                                 {"owner_identity_keys": before}, {"owner_identity_keys": [identity_key]}, actor,
-                                 reason.strip(), link="/cases/%s/phones/%s" % (case_id, extraction_id),
+                                 before, after, actor, reason.strip(), link="/cases/%s/phones/%s" % (case_id, extraction_id),
                                  pattern_key=manual_changes.make_pattern_key("phone_owner"))
-    return {"decision_id": str(row.id), "owner_identity_keys": [identity_key]}
+    return {"decision_id": str(row.id), "owner_identity_keys": after.get("owner_identity_keys", before_keys),
+            "owner_name": owner_name if owner_name is not None else before_name}
 
 
 LABEL_LIMIT = 40
+NO_REASON = "No reason given."
 
 
 def set_label(db, *, case_id, extraction_id, label, reason, actor) -> dict:
     """``set_phone_label`` (02 section 12.3): a person names a phone. The name replaces the computed one (the
     ``C<digits>`` token in the report's file name, else ``Phone <n>``) everywhere the phone is named; the computed
-    name stays in the decision's ``before``."""
+    name stays in the decision's ``before``. Naming is one step (lx-phoneopen B): a name is how people refer to a
+    phone, not a finding, so the reason is optional and the record says when none was given."""
     from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
     from postgres.models.phone_extraction import PhoneExtraction
     from services import manual_changes
     from services.financial import decisions
     from services.phone import readings
-    if not reason or not reason.strip():
-        raise CorrectionError("Naming a phone needs a reason in your own words.")
+    reason = (reason or "").strip() or NO_REASON
     label = " ".join((label or "").split())
     if not label:
         raise CorrectionError("Type a name for this phone.")

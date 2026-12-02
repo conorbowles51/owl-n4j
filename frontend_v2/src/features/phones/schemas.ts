@@ -14,7 +14,7 @@ export const IdentifierSchema = lazySchema(() => z.object({
 export const ParticipantLabelSchema = lazySchema(() => z.object({
   identity_key: z.string().nullable(),
   name: z.string().nullable(),
-  name_basis: z.enum(["contact_on_this_phone", "name_in_record", "case_person", "none"]),
+  name_basis: z.enum(["contact_on_this_phone", "name_in_record", "case_person", "set_by_person", "none"]),
   identifier: IdentifierSchema.nullable(),
   is_owner: z.boolean(),
   owner_basis: z.string().nullable(),
@@ -206,7 +206,11 @@ export const PhoneSummarySchema = lazySchema(() => z.object({
     locations: z.number(),
     files: z.number(),
     timeline_entries: z.number(),
+    /** SMS and MMS records not among the messages (lx-phoneopen; lx-phonecheck D). */
+    texts_apart: z.number().optional(),
   }),
+  capture_state: z.string().nullable().optional(),
+  reconciliation: z.string().nullable().optional(),
 }))
 export type PhoneSummary = z.infer<typeof PhoneSummarySchema>
 

@@ -31,6 +31,7 @@ const share = vi.hoisted(() => ({
     reviewed: [{ thread_key: "t2", title: "Other", phone: "C3", messages: 5, review: "Reviewed by A Reviewer on Tuesday, March 14 (5 messages)", added_since: 0 }],
   }),
 }))
+vi.mock("./overview-api", async (orig) => ({ ...(await orig<object>()), getOverview: vi.fn().mockResolvedValue((await import("./overview-fixture")).OVERVIEW) }))
 vi.mock("../review-share", async (orig) => ({ ...(await orig<object>()), ...share }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: "editor" } }) }))
 vi.mock("../review/readings.api", () => ({ readingsAPI: { progress: vi.fn().mockResolvedValue({ phones: [{ extraction_id: "e1", phone: "C2", state: "waiting", records_total: 0, records_done: 0, seconds_left: null }] }) } }))
@@ -87,7 +88,7 @@ function page() {
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <MemoryRouter initialEntries={["/cases/case-1/phones/e1"]}>
+        <MemoryRouter initialEntries={["/cases/case-1/phones/e1?full=1"]}>
           <Routes>
             <Route path="/cases/:id/phones/:extraction" element={<PhoneSummaryPage />} />
           </Routes>
@@ -205,9 +206,9 @@ describe("Phone summary", () => {
     page()
     const box = await screen.findByRole("region", { name: "What Loupe reads" })
     const href = (name: string | RegExp) => within(box).getByRole("link", { name }).getAttribute("href")
-    expect(href("600 InstantMessage records")).toMatch(/\/records\/InstantMessage\?placement=top$/)
-    expect(href("90 Party records inside other records")).toMatch(/\/records\/Party\?placement=nested$/)
-    expect(href("20 SearchedItem records")).toMatch(/\/records\/SearchedItem\?placement=top$/)
+    expect(href("600 Messages in apps")).toMatch(/\/records\/InstantMessage\?placement=top$/)
+    expect(href("90 People named in records inside other records")).toMatch(/\/records\/Party\?placement=nested$/)
+    expect(href("20 Searches typed")).toMatch(/\/records\/SearchedItem\?placement=top$/)
     expect(href("(7 copies from another source)")).toMatch(/\/records\/SearchedItem\?copies=only$/)
   })
 
@@ -217,6 +218,14 @@ describe("Phone summary", () => {
     expect(await within(box).findByText("Not yet reviewed: 2 of 3 threads")).toBeInTheDocument()
     expect(within(box).getByText("Reviewed: 1. Partly reviewed: 1.")).toBeInTheDocument()
     expect(within(box).getByText(/\(12 messages\); 3 added since/)).toBeInTheDocument()
+  })
+
+  it("shows no Needs a decision box when nothing needs one (lx-guidequiet's sweep)", async () => {
+    api.getProfile.mockResolvedValue(profile({ needs: [] }))
+    page()
+    expect(await screen.findByText(/^Read in full: 659 records/)).toBeInTheDocument()
+    expect(screen.queryByRole("region", { name: "Needs a decision" })).toBeNull()
+    expect(screen.queryByText("Nothing needs a decision on this phone.")).toBeNull()
   })
 
   it("opens with the verdict, what needs a decision and the triage block (07 J-2)", async () => {
@@ -287,7 +296,7 @@ describe("Phone summary", () => {
       render(
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <TooltipProvider>
-            <MemoryRouter initialEntries={["/cases/case-1/phones/e1"]}>
+            <MemoryRouter initialEntries={["/cases/case-1/phones/e1?full=1"]}>
               <Routes>
                 <Route path="/cases/:id/phones/:extraction" element={<PhoneSummaryPage />} />
               </Routes>

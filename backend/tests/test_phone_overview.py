@@ -1,0 +1,181 @@
+"""lx-phoneopen: a phone's name until a person names it, its overview (whose phone, device and extraction, counts
+by kind), and an owner set by name. Synthetic phones and header values only."""
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import text
+
+from services.phone import readings
+
+OWNER, ANA = "phone:+12025550100", "phone:+12025550143"
+
+
+# ---- the computed name (no database) ---------------------------------------------------------------------------
+
+def test_a_phone_is_named_by_its_model_and_extraction_month_not_by_a_number():
+    items = {"DeviceInfoSelectedDeviceName": ["iPhone 5s (A1533)"],
+             "DeviceInfoExtractionStartDateTime": ["6/11/2019 10:02(UTC-4)"]}
+    # the date in the container's name is year-month-day, so it is read first and cannot be misread
+    assert readings.computed_label(items, "Apple_iPhone 5s (A1533)_2019-06-11_Report.zip") == \
+        "iPhone 5s (A1533) · June 2019 extraction"
+    # header only: 6/11 could be June 11 or 6 November, so only the year is said
+    assert readings.computed_label(items) == "iPhone 5s (A1533) · 2019 extraction"
+    assert readings.computed_label({"DeviceInfoSelectedDeviceName": ["SM-G900V Galaxy S5"],
+                                    "DeviceInfoExtractionStartDateTime": ["4/17/2018 12:53(UTC-4)"]},
+                                   "Samsung CDMA_SM-G900V Galaxy S5.zip") == "SM-G900V Galaxy S5 · April 2018 extraction"
+    assert readings.computed_label({}) is None
+
+
+def test_a_backup_or_profile_code_reads_as_words():
+    assert readings.device_words({"DeviceInfoSelectedDeviceName": ["IPHONE_BACKUP"]}) == "iPhone backup"
+    assert readings.device_words({"DeviceInfoSelectedDeviceName": ["IPHONE_BACKUP"],
+                                  "DeviceInfoDetectedPhoneModel": ["iPhone 7"]}) == "iPhone 7"
+    assert readings.device_words({"DeviceInfoSelectedDeviceName": ["APPLE_IOS_FULL_FILE_SYSTEM"]}) == \
+        "Apple ios full file system"
+
+
+def test_the_owner_prefix_leaves_the_vector_text_whatever_the_phone_is_called():
+    from services.embed_all import phone as phone_area
+    line = ("2019-06-11 10:02 | iPhone 5s (A1533) · June 2019 extraction | WhatsApp | "
+            "Owner of iPhone 5s (A1533) · June 2019 extraction: Ana (+1 202-555-0143) -> Ben (+1 202-555-0188) | hi")
+    assert phone_area.compact(line) == "Ana (+1 202-555-0143) -> Ben (+1 202-555-0188): hi"
+
+
+# ---- through the routes (scratch PostgreSQL) -------------------------------------------------------------------
+
+from tests.phone_pg import fresh_engine, make_case, needs_template  # noqa: E402
+from tests.phone_streams_fixture import at, phone  # noqa: E402
+
+HEADER = {"DeviceInfoSelectedManufacturer": "Apple", "DeviceInfoSelectedDeviceName": "iPhone 5s (A1533)",
+          "DeviceInfoOSType": "iOS", "DeviceInfoOSVersion": "10.3.3", "UFED_PA_Version": "7.17.1.1",
+          "DeviceInfoUnitVersion": "7.18.0.199", "ExtractionType": "Advanced Logical",
+          "DeviceInfoExtractionStartDateTime": "6/11/2019 10:02(UTC-4)", "DeviceInfoOwnerName": "Synthetic phone",
+          "DeviceInfoAppleID": "synthetic.owner@example.com", "IMEI": "013984008188922"}
+
+
+def msg(instant, sender, recips, body="hello"):
+    parties = [(sender, "sender", sender == OWNER, None, None)] + [(r, "recipient", r == OWNER, None, None)
+                                                                    for r in recips]
+    return dict(kind="message", instant=instant, body=body, parties=parties, app="WhatsApp",
+                direction="outgoing" if sender == OWNER else "incoming", thread="t")
+
+
+@pytest.fixture
+def api():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from postgres.models.enums import GlobalRole
+    from postgres.models.user import User
+    from postgres.session import get_db
+    from routers.phones import router
+    from routers.users import get_current_db_user
+    from services.phone import identities
+
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, label="Apple_iPhone 5s (A1533)_2019-06-11_Report.zip", metadata=HEADER,
+                           events=[msg(at(2019, 3, 14, 19, 7), ANA, [OWNER]), msg(at(2019, 3, 15, 3, 30), OWNER, [ANA])])
+            owner = c.execute(text("SELECT owner_user_id FROM cases WHERE id = :c"), {"c": case}).scalar()
+            email = c.execute(text("SELECT email FROM users WHERE id = :u"), {"u": owner}).scalar()
+        Session = sessionmaker(bind=engine)
+        app = FastAPI()
+        app.include_router(router)
+
+        def db():
+            s = Session()
+            try:
+                yield s
+            finally:
+                s.close()
+
+        app.dependency_overrides[get_db] = db
+        app.dependency_overrides[get_current_db_user] = lambda: User(
+            id=owner, email=email, name="synthetic", global_role=GlobalRole.user)
+        saved = identities._hooks["owner_decision"]
+        identities.register_owner_decision(readings.owner_decision)  # main.py installs it at start-up
+        try:
+            with TestClient(app, raise_server_exceptions=True) as client:
+                yield {"client": client, "case": str(case), "ext": str(ext), "engine": engine}
+        finally:
+            identities._hooks["owner_decision"] = saved
+
+
+@needs_template
+def test_the_phone_list_and_overview_name_the_device_not_phone_1(api):
+    c, case, ext = api["client"], api["case"], api["ext"]
+    phones = c.get("/api/phones", params={"case_id": case}).json()["phones"]
+    assert phones[0]["label"] == "iPhone 5s (A1533) · June 2019 extraction"
+    r = c.get(f"/api/phones/{ext}/overview", params={"case_id": case})
+    assert r.status_code == 200, r.text
+    o = r.json()
+    assert o["name"]["label"] == "iPhone 5s (A1533) · June 2019 extraction" and not o["name"]["set_by_person"]
+    d = o["device"]
+    assert d["make"] == "Apple" and d["model"] == "iPhone 5s (A1533)" and d["os"] == "iOS 10.3.3"
+    assert d["extraction_types"] == ["Advanced Logical"] and d["extraction_month"] == "June 2019"
+    assert d["tool"] == ["Cellebrite Physical Analyzer 7.17.1.1", "Cellebrite UFED 7.18.0.199"]
+    assert d["received_as"] == "Apple_iPhone 5s (A1533)_2019-06-11_Report.zip"
+    cl = o["clues"]
+    assert {"what": "Apple ID", "value": "synthetic.owner@example.com",
+            "where": "Device information in the report"} in cl["accounts"]
+    assert {"what": "Device name in its settings", "value": "Synthetic phone"} in cl["device_names"]
+    counts = {x["key"]: x for x in o["counts"]}
+    assert counts["messages"]["count"] == 2 and counts["app:WhatsApp"]["count"] == 2
+    assert counts["app:WhatsApp"]["link"].endswith("?kinds=message&apps=WhatsApp")
+    assert counts["call"]["count"] == 0 and "contacts" in counts and "image" in counts
+    assert o["owner"]["set_by_person"] is None
+
+
+@needs_template
+def test_an_owner_set_by_name_shows_as_set_by_a_person_and_keeps_the_chosen_number(api):
+    c, case, ext = api["client"], api["case"], api["ext"]
+    url = f"/api/phones/{ext}/owner"
+    assert c.post(url, json={"case_id": case, "reason": "synthetic"}).status_code == 422  # neither number nor name
+    assert c.post(url, json={"case_id": case, "owner_name": "Ana", "reason": " "}).status_code == 422
+    r = c.post(url, json={"case_id": case, "identity_key": ANA, "reason": "synthetic: the number first"})
+    assert r.status_code == 200, r.text
+    r = c.post(url, json={"case_id": case, "owner_name": "  Ana   Synthetic ", "reason": "synthetic: the folder label"})
+    assert r.status_code == 200, r.text
+    with api["engine"].connect() as conn:
+        rows = conn.execute(text("SELECT before, after FROM adjudications WHERE subject_id::text = :e AND decision = "
+                                 "'set_phone_owner' ORDER BY subject_sequence"), {"e": ext}).fetchall()
+    assert rows[-1].after == {"owner_name": "Ana Synthetic"} and rows[-1].before["owner_name"] is None
+    p = c.get(f"/api/phones/{ext}/profile", params={"case_id": case}).json()
+    # the name-only decision did not undo the number a person chose
+    assert p["owner"]["keys"] == [ANA]
+    person = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["owner"]["set_by_person"]
+    assert person["name"] == "Ana Synthetic" and person["reason"] == "synthetic: the folder label"
+    listed = c.get("/api/phones", params={"case_id": case}).json()["phones"][0]["owner"]
+    assert listed["name"] == "Ana Synthetic" and listed["name_basis"] == "set_by_person"
+    assert listed["owner_basis"] == "manual"
+
+
+@needs_template
+def test_naming_a_phone_takes_one_step_and_records_that_no_reason_was_given(api):
+    c, case, ext = api["client"], api["case"], api["ext"]
+    r = c.post(f"/api/phones/{ext}/label", json={"case_id": case, "label": "Lalo's iPhone"})
+    assert r.status_code == 200, r.text
+    with api["engine"].connect() as conn:
+        reason = conn.execute(text("SELECT reason FROM adjudications WHERE subject_id::text = :e AND decision = "
+                                   "'set_phone_label'"), {"e": ext}).scalar()
+    assert reason == "No reason given."
+    o = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()
+    assert o["name"]["label"] == "Lalo's iPhone" and o["name"]["set_by_person"]
+
+
+@needs_template
+def test_two_devices_of_one_model_and_month_are_told_apart_by_imei():
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            a, _ = phone(c, case, label="Apple iOS iTunes (Backup)_2019-06-13_Report.zip",
+                         metadata={"DeviceInfoSelectedDeviceName": "IPHONE_BACKUP", "IMEI": "356707085094241"})
+            b, _ = phone(c, case, label="Apple iOS iTunes (Backup) _2_2019-06-13_Report.zip",
+                         metadata={"DeviceInfoSelectedDeviceName": "IPHONE_BACKUP", "IMEI": "355418070051573"})
+            labels = readings.phone_labels(c, case)
+    assert labels[str(a)] == "iPhone backup · June 2019 extraction · IMEI ending 4241"
+    assert labels[str(b)] == "iPhone backup · June 2019 extraction · IMEI ending 1573"

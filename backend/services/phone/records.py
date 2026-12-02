@@ -325,7 +325,11 @@ def phones(conn, case_id) -> list:
         "x.extraction_id) AS locations, (SELECT count(*) FROM pv_file f WHERE f.extraction_id = x.extraction_id) AS "
         "files, (SELECT count(*) FROM pv_timeline_entry t WHERE t.extraction_id = x.extraction_id) AS "
         "timeline_entries, (SELECT path FROM phone_extraction_documents d WHERE d.extraction_id = x.extraction_id AND "
-        "d.document_index = 0) AS report_path FROM pv_extraction x WHERE x.case_id = :c ORDER BY x.standing <> "
+        "d.document_index = 0) AS report_path, (SELECT count(*) FROM phone_record_summaries r JOIN "
+        "phone_interpretation_state s ON s.extraction_id = r.extraction_id AND s.generation = r.generation WHERE "
+        "r.extraction_id = x.extraction_id AND r.is_top_level AND r.model_type IN ('SMS', 'MMS') AND NOT EXISTS (SELECT "
+        "1 FROM pv_comm_event ev WHERE ev.extraction_id = x.extraction_id AND ev.model_type = r.model_type)) AS "
+        "texts_apart FROM pv_extraction x WHERE x.case_id = :c ORDER BY x.standing <> "
         "'active', x.created_at, x.extraction_id"), {"c": case_id}).fetchall()
     out = []
     for r in rows:
@@ -341,7 +345,10 @@ def phones(conn, case_id) -> list:
                     "ingested_at": T.iso(r.ingested_at),
                     "counts": {"messages": int(r.messages), "calls": int(r.calls), "emails": int(r.emails),
                                "locations": int(r.locations), "files": int(r.files),
-                               "timeline_entries": int(r.timeline_entries)}})
+                               "timeline_entries": int(r.timeline_entries),
+                               # SMS and MMS records not among the messages (lx-phoneopen; lx-phonecheck D)
+                               "texts_apart": int(r.texts_apart or 0)},
+                    "capture_state": r.capture_state, "reconciliation": r.reconciliation_state})
     return out
 
 

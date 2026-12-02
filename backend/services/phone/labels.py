@@ -44,6 +44,13 @@ class LabelContext:
                                      "basis": o.get("owner_basis"),
                                      "names": [c["name"] for c in o.get("candidates", [])
                                                if c["candidate_kind"] == "name" and c.get("name")]}
+        # the owner's name a person set (lx-phoneopen C): it outranks every name the phone's records give
+        for ext, name in conn.execute(text(
+                "SELECT DISTINCT ON (subject_id) subject_id, after ->> 'owner_name' FROM adjudications WHERE case_id = :c "
+                "AND subject_type = 'phone_extraction' AND decision = 'set_phone_owner' AND after ? 'owner_name' "
+                "ORDER BY subject_id, subject_sequence DESC"), {"c": case_id}):
+            if name and str(ext) in self.owners:
+                self.owners[str(ext)]["person_name"] = name
         self._ident, self._names, self._all_names, self._persons = {}, {}, defaultdict(list), {}
 
     # ---- loading -------------------------------------------------------------------------------------------------
@@ -91,7 +98,9 @@ class LabelContext:
         ident = self._ident.get(key) if key else None
         phone_name = self._names.get((key, ext)) if key else None
         name, basis = None, "none"
-        if phone_name:
+        if is_owner and owner.get("person_name"):
+            name, basis = owner["person_name"], "set_by_person"
+        elif phone_name:
             name, basis = phone_name[0], "contact_on_this_phone" if phone_name[1] in ("contact", "contact_entry") \
                 else "name_in_record"
         elif name_in_record:
@@ -112,7 +121,8 @@ class LabelContext:
         else:
             identifier = None
         return {"identity_key": key, "name": name, "name_basis": basis, "identifier": identifier,
-                "is_owner": is_owner, "owner_basis": owner["basis"] if is_owner else None,
+                "is_owner": is_owner,
+                "owner_basis": ("manual" if owner.get("person_name") else owner["basis"]) if is_owner else None,
                 "phone_label": self.phone_label(ext) if is_owner else None, "case_names": case_names}
 
     def _load_all_names(self, key):

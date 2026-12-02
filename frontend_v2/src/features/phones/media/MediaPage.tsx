@@ -425,8 +425,9 @@ export function Detail({ caseId, fileUid, onClose, onPrev = null, onNext = null,
 export default function MediaPage() {
   const { id: caseId = "", extraction = "" } = useParams()
   const queryClient = useQueryClient()
-  const [category, setCategory] = useState("")
   const [params, setParams] = useSearchParams()
+  // a count on the phone's overview opens the files of its kind: pictures, videos, audio (lx-phoneopen A)
+  const [category, setCategory] = useState(() => params.get("category") ?? "")
   // a count on the Phone summary opens the files it counts (test P-4)
   const [state, setState] = useState(() => params.get("verification") ?? "")
   const open = params.get("file")

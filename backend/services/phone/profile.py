@@ -61,6 +61,8 @@ _STAMP_READS = (
     ("identities", "SELECT count(*), max(updated_at) FROM phone_identities WHERE case_id = :c"),
     ("reconciliations", "SELECT count(*), max(ran_at) FROM phone_reconciliations WHERE extraction_id::text = :e"),
     ("files", "SELECT count(*), max(verified_at) FROM phone_files WHERE extraction_id::text = :e"),
+    # the overview names the production folder the report arrived in (lx-phoneopen A): a rename or move shows at once
+    ("folders", "SELECT count(*), max(updated_at) FROM evidence_folders WHERE case_id = :c"),
     ("registry_flags", "SELECT count(*), max(raised_at), count(*) FILTER (WHERE state = 'mapping_needed') "
                        "FROM phone_schema_flags"),
 )

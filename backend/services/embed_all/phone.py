@@ -25,7 +25,8 @@ EMBED_BATCH = 64
 # measured on the demo case, the repeated "Phone 2 | Message | Owner of Phone 2" lead of every line drowned the words,
 # so "the other phone" matched every phone line. A new version stamp re-embeds the files made in the older form.
 FORMAT = "e2"
-_OWNER = re.compile(r"Owner of Phone \d+: ")
+# any phone label: "Phone 2", "C3", "iPhone 5s (A1533) · June 2019 extraction" or a name a person gave
+_OWNER = re.compile(r"Owner of [^:|]+: ")
 
 
 def compact(line: str) -> str:

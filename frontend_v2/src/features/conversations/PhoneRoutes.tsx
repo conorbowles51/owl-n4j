@@ -10,6 +10,9 @@ import { RecordListPage } from "@/features/phones/records/RecordListPage"
 import { FirstPhoneCard } from "@/features/phones/summary/FirstPhoneCard"
 import { AddPhoneReport } from "@/features/phones/AddPhoneReport"
 import { useCase } from "@/features/cases/hooks/use-cases"
+import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
+import { PhoneList } from "@/features/phones/home/PhoneList"
+import { PhoneOverview } from "@/features/phones/summary/PhoneOverview"
 
 const PhonesHome = lazy(() => import("@/features/phones/home/PhonesHome").then((m) => ({ default: m.PhonesHome })))
 
@@ -18,6 +21,22 @@ const PhonesHome = lazy(() => import("@/features/phones/home/PhonesHome").then((
  * on the screen that shows the item: a thread or record opens Conversations at it, a person opens Conversations on
  * the people tab with that person chosen.
  */
+
+function ReplacedReports({ caseId, replaced }: { caseId: string; replaced: { extraction_id: string; label: string }[] }) {
+  return (
+    <section aria-label="Replaced reports" className="flex flex-col gap-1 border-t px-4 py-3 text-sm md:px-7">
+      <h2 className="font-medium">Replaced reports</h2>
+      <p className="text-muted-foreground">Retired by a newer report of the same phone. Their records stay readable and are not counted.</p>
+      <ul className="flex flex-col gap-1">
+        {replaced.map((p) => (
+          <li key={p.extraction_id}>
+            <Link className="underline underline-offset-2" to={`/cases/${caseId}/phones/${p.extraction_id}`}>Replaced report: {p.label}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 export function PhonesIndexPage() {
   const { id: caseId = "" } = useParams()
@@ -32,6 +51,7 @@ export function PhonesIndexPage() {
   const saved = useQuery({ queryKey: ["phone-view", caseId, viewId], queryFn: () => getSavedView(caseId, viewId!), enabled: !!caseId && !!viewId && !target, retry: false })
   const phones = useQuery({ ...phonesQuery(caseId), enabled: !!caseId && !target })
   const caseQ = useCase(caseId)
+  const { canEdit } = useCasePermissions(caseQ.data)
   // a dossier's "Compare phones" names the two phones and the person (07 J-16)
   const comparePair = (q.get("compare") ?? "").split(",").filter(Boolean)
   const comparePerson = q.get("person")
@@ -47,6 +67,27 @@ export function PhonesIndexPage() {
   const active = (phones.data?.phones ?? []).filter((p) => p.standing !== "superseded")
   const replaced = (phones.data?.phones ?? []).filter((p) => p.standing === "superseded")
   const opening = (viewId && !saved.isError) || (fileUid && !file.isError)
+  // The Phones entry starts plain (lx-phoneopen A, D; COMMON rule 4): one phone opens on its overview, several on
+  // a list of cards. Every phone together is one choice away (?all=1); any address carrying a filter or a scope
+  // (?what=, ?q=, ?phones=, ...) still opens the stream across phones, so existing links land where they did.
+  const plain = !location.search || location.search === "?"
+  if (phones.data && active.length > 0 && !opening && plain && !comparing)
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="phones-page-scroll">
+        <div className="px-4 pt-3 md:px-7 empty:hidden"><FirstPhoneCard caseId={caseId} /></div>
+        {active.length === 1 ? (
+          <div className="px-4 pb-6 pt-3 md:px-7">
+            <p className="text-xs text-muted-foreground">{caseQ.data?.title ?? "This case"} · Phones</p>
+            <PhoneOverview caseId={caseId} extraction={active[0].extraction_id} canEdit={canEdit}>
+              <Link className="self-start text-sm underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(active[0].extraction_id)}?full=1`}>More about this phone: the full summary</Link>
+            </PhoneOverview>
+          </div>
+        ) : (
+          <PhoneList caseId={caseId} caseName={caseQ.data?.title ?? "This case"} phones={active} />
+        )}
+        {replaced.length > 0 && <ReplacedReports caseId={caseId} replaced={replaced} />}
+      </div>
+    )
   if (phones.data && active.length > 0 && !opening)
     return (
       // The case layout clips rather than scrolls: this box bounds the page and scrolls it when it is taller.
@@ -61,19 +102,7 @@ export function PhonesIndexPage() {
         <Suspense fallback={<p role="status" className="p-6 text-sm">Loading the phones</p>}>
           <PhonesHome caseId={caseId} caseName={caseQ.data?.title ?? "This case"} />
         </Suspense>
-        {replaced.length > 0 && (
-          <section aria-label="Replaced reports" className="flex flex-col gap-1 border-t px-4 py-3 text-sm md:px-7">
-            <h2 className="font-medium">Replaced reports</h2>
-            <p className="text-muted-foreground">Retired by a newer report of the same phone. Their records stay readable and are not counted.</p>
-            <ul className="flex flex-col gap-1">
-              {replaced.map((p) => (
-                <li key={p.extraction_id}>
-                  <Link className="underline underline-offset-2" to={`/cases/${caseId}/phones/${p.extraction_id}`}>Replaced report: {p.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        {replaced.length > 0 && <ReplacedReports caseId={caseId} replaced={replaced} />}
       </div>
     )
   return (

@@ -42,7 +42,7 @@ def ensure_identity(c, case, key, subkind=None):
 
 
 def phone(c, case, *, label="C3", owner="phone:+12025550100", device_zone=None, events=(), contacts=None,
-          threads=None, capture_state="captured", interpreted=True):
+          threads=None, capture_state="captured", interpreted=True, metadata=None):
     """``events``: dicts with kind, instant, direction, app, body, subject, thread, deleted_state, dup, parties
     [(identity_key, role, is_owner, name_in_record, identifier_raw[, implied_role[, date_read[, date_played]]])],
     call_duration_s, call_status, status.
@@ -51,7 +51,7 @@ def phone(c, case, *, label="C3", owner="phone:+12025550100", device_zone=None, 
     records = [(i, None, i, model("Call" if e.get("kind") == "call" else "InstantMessage",
                                   [fld("Body", ("String", e.get("body") or ""))]))
                for i, e in enumerate(events)] or [(0, None, 0, model("InstantMessage", []))]
-    ext = make_extraction(c, case, records, label=label, capture_state=capture_state)
+    ext = make_extraction(c, case, records, label=label, capture_state=capture_state, metadata=metadata)
     c.execute(text(
         "INSERT INTO phone_interpretation_state (extraction_id, case_id, generation, status, interpreted_at, "
         "identities_at, texts_at, projected_at, device_zone, device_zone_basis) VALUES (:e, :c, :g, :s, now(), now(), "

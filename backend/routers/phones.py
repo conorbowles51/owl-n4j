@@ -1866,6 +1866,19 @@ _PROFILE_CACHE: dict = {}
 _PROFILE_CACHE_LIMIT = 32
 
 
+@router.get("/{extraction_id}/overview")
+def phone_overview(extraction_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                   user: User = Depends(get_current_db_user)):
+    """What a person needs first on opening a phone (lx-phoneopen): its name, whose it is with the clues, the device
+    and extraction, and counts by kind, each with the list it opens. A phone of another case is 404."""
+    from services.phone import overview as phone_overview_service
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        return phone_overview_service.build(db.connection(), case_id, extraction_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="This phone is not in this case.")
+
+
 @router.get("/{extraction_id}/profile")
 def phone_profile(request: Request, response: Response, extraction_id: UUID, case_id: UUID = Query(...),
                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
@@ -2120,7 +2133,8 @@ def apply_offsetless_zone(extraction_id: UUID, body: PhoneSetting, db: Session =
 class OwnerDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
-    identity_key: str = Field(min_length=1, max_length=512)
+    identity_key: Optional[str] = Field(default=None, max_length=512)
+    owner_name: Optional[str] = Field(default=None, max_length=200)
     reason: str = Field(min_length=1, max_length=4000)
 
 
@@ -2131,7 +2145,8 @@ def set_owner(extraction_id: UUID, body: OwnerDecision, db: Session = Depends(ge
     authorize_case(db, body.case_id, user, ("case", "edit"))
     try:
         out = corrections.set_owner(db, case_id=body.case_id, extraction_id=extraction_id,
-                                    identity_key=body.identity_key, reason=body.reason, actor=_actor(user))
+                                    identity_key=body.identity_key, owner_name=body.owner_name, reason=body.reason,
+                                    actor=_actor(user))
     except corrections.CorrectionError as exc:
         _correction_error(db, exc)
     db.commit()
@@ -2142,7 +2157,7 @@ class LabelDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
     label: str = Field(min_length=1, max_length=200)
-    reason: str = Field(min_length=1, max_length=4000)
+    reason: str = Field(default="", max_length=4000)
 
 
 @router.post("/{extraction_id}/label")

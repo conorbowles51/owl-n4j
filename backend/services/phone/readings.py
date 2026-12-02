@@ -61,24 +61,103 @@ def label_from_name(path):
     return m.group(1) if m else None
 
 
+ISO_DAY = re.compile(r"(?<!\d)((?:19|20)\d\d)-(\d\d)-(\d\d)(?!\d)")
+SLASH_DAY = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/((?:19|20)\d\d)(?!\d)")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+# Header items naming the model, most specific first (the model chosen for the extraction, then the detected one).
+DEVICE_NAME_ITEMS = ("DeviceInfoSelectedDeviceName", "DeviceInfoDetectedPhoneModel", "DeviceInfoDetectedModel")
+_BACKUP = re.compile(r"^(iphone|ipad|ios|android)[ _]?backup$", re.I)
+_CODE = re.compile(r"^[A-Z0-9]+(_[A-Z0-9]+)+$")  # an extraction profile code such as APPLE_IOS_FULL_FILE_SYSTEM
+_LABEL_CACHE: dict = {}  # (extraction id, capture state) -> computed label; a report's header does not change
+
+
+def _first(items, names):
+    for n in names:
+        for v in items.get(n) or ():
+            if v and v.strip():
+                return v.strip()
+    return None
+
+
+def device_words(items) -> str | None:
+    """The model a phone report names, in the words a person reads: "iPhone 5s (A1533)", "SM-G900V Galaxy S5";
+    a backup the report names only as ``IPHONE_BACKUP`` reads "iPhone backup". None when the report names none."""
+    name = _first(items, DEVICE_NAME_ITEMS)
+    if name and (_BACKUP.match(name) or _CODE.match(name)):
+        other = _first(items, DEVICE_NAME_ITEMS[1:])
+        if other and not (_BACKUP.match(other) or _CODE.match(other)):
+            return other
+        if _BACKUP.match(name):
+            kind = name.replace("_", " ").split()[0].lower()
+            return "%s backup" % {"iphone": "iPhone", "ipad": "iPad", "ios": "iOS", "android": "Android"}[kind]
+        words = name.replace("_", " ").lower()
+        return words[:1].upper() + words[1:]
+    return name
+
+
+def extraction_month(items, *names) -> str | None:
+    """When the extraction was made, as "June 2019": the date in the container's file name as received (written
+    year-month-day, so it cannot be misread), else the extraction start in the report header. A header date whose
+    day and month cannot be told apart (both 12 or under) gives the year only: "2019"."""
+    for name in names:
+        m = ISO_DAY.search(os.path.basename((name or "").replace("\\", "/")))
+        if m and 1 <= int(m.group(2)) <= 12:
+            return "%s %s" % (MONTHS[int(m.group(2)) - 1], m.group(1))
+    start = _first(items, ("DeviceInfoExtractionStartDateTime",))
+    m = SLASH_DAY.search(start or "")
+    if not m:
+        return None
+    a, b, year = int(m.group(1)), int(m.group(2)), m.group(3)
+    if a > 12 and b <= 12:
+        return "%s %s" % (MONTHS[b - 1], year)
+    if b > 12 and a <= 12:
+        return "%s %s" % (MONTHS[a - 1], year)
+    return year
+
+
+def computed_label(items, *names) -> str | None:
+    """A phone's name until a person names it (lx-phoneopen B): its model and when it was extracted, for example
+    "iPhone 5s (A1533) · June 2019 extraction". None when the report names no model."""
+    device = device_words(items)
+    if not device:
+        return None
+    when = extraction_month(items, *names)
+    return "%s · %s extraction" % (device, when) if when else device
+
+
 def phone_labels(conn, case_id) -> dict:
     """``{extraction_id: label}`` (02 section 12.3): the label a person set (``set_phone_label``), else the token in
-    the report's file name, else ``Phone <n>`` in capture order. A label two phones share carries ``(report k of
-    n)`` in capture order, so a sentence naming one phone never names two.
+    the report's file name, else the model and extraction month (``computed_label``), else ``Phone <n>`` in capture
+    order. A label two phones share carries ``(report k of n)`` in capture order, or, for two different devices of
+    one model and month, the end of each one's IMEI, so a sentence naming one phone never names two.
 
     Labels belong to the report, not to one reading of it: every reading of the same report (a report read again
     by a newer reader, ``read_again.py``) has the same number and the same label, the latest a person set on any
     of its readings."""
+    from services.phone import identities
     rows = conn.execute(text(
-        "SELECT e.id, d.path, e.report_set_sha256 FROM phone_extractions e LEFT JOIN phone_extraction_documents d ON "
-        "d.extraction_id = e.id AND d.document_index = 0 WHERE e.case_id = :c ORDER BY e.created_at, e.id"),
+        "SELECT e.id, d.path, e.report_set_sha256, c.original_name, e.capture_state FROM phone_extractions e LEFT JOIN "
+        "phone_extraction_documents d ON d.extraction_id = e.id AND d.document_index = 0 LEFT JOIN "
+        "phone_extraction_containers c ON c.id = e.first_container_id WHERE e.case_id = :c ORDER BY e.created_at, e.id"),
         {"c": case_id}).fetchall()
-    report_of = {str(e): key for e, _, key in rows}
-    by_report, unnamed = {}, 0
-    for e, path, key in rows:
+    report_of = {str(e): key for e, _, key, *_ in rows}
+    by_report, unnamed, imeis = {}, 0, {}
+    for e, path, key, container, state in rows:
         if key in by_report:
             continue
         label = label_from_name(path)
+        if label is None:
+            cache_key = (str(e), state)
+            if cache_key not in _LABEL_CACHE:
+                while len(_LABEL_CACHE) > 5000:
+                    _LABEL_CACHE.pop(next(iter(_LABEL_CACHE)))
+                items = identities.header_items(conn, e)
+                imei = _first(items, ("IMEI",))
+                _LABEL_CACHE[cache_key] = (computed_label(items, container), imei)
+            label, imei = _LABEL_CACHE[cache_key]
+            if label is not None and imei:
+                imeis[key] = imei
         if label is None:
             unnamed += 1
             label = "Phone %d" % unnamed
@@ -93,7 +172,12 @@ def phone_labels(conn, case_id) -> dict:
     for key, label in by_report.items():
         shared[label].append(key)
     for label, keys in shared.items():
-        if len(keys) > 1:
+        ends = [imeis.get(key, "")[-4:] for key in keys]
+        if len(keys) > 1 and all(ends) and len(set(ends)) == len(keys):
+            # two different devices of one model and month: the end of each one's IMEI tells them apart
+            for key, end in zip(keys, ends):
+                by_report[key] = "%s · IMEI ending %s" % (label, end)
+        elif len(keys) > 1:
             for k, key in enumerate(keys, 1):
                 by_report[key] = "%s (report %d of %d)" % (label, k, len(keys))
     return {e: by_report[key] for e, key in report_of.items()}
@@ -690,7 +774,13 @@ def region_decision(conn, extraction_id):
 
 
 def owner_decision(conn, extraction_id):
-    r = latest_extraction_decision(conn, extraction_id, "set_phone_owner")
+    """The latest ``set_phone_owner`` decision that names a number. A later decision that sets only the owner's name
+    (lx-phoneopen C) leaves the number a person chose in place."""
+    r = conn.execute(text(
+        "SELECT id, after, actor_name, created_at FROM adjudications WHERE subject_type = 'phone_extraction' AND "
+        "subject_id = :e AND decision = 'set_phone_owner' AND jsonb_array_length(coalesce(after -> "
+        "'owner_identity_keys', '[]'::jsonb)) > 0 ORDER BY subject_sequence DESC LIMIT 1"),
+        {"e": extraction_id}).one_or_none()
     if r is None or not (r.after or {}).get("owner_identity_keys"):
         return None
     return {"identity_keys": list(r.after["owner_identity_keys"]), "decision_id": str(r.id), "by": r.actor_name,

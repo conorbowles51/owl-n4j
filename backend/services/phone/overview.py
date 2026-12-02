@@ -1,0 +1,278 @@
+"""A phone's overview (lx-phoneopen A, B, C): what a person needs first on opening a phone.
+
+- whose phone it is: the owner a person set (a name, a number or both, with the reason), else Loupe's suggestion
+  with where it came from, never presented as verified; and the clues a person decides from: accounts and e-mail
+  addresses on the device, the names the device gives itself, its own numbers, and the production folder;
+- the device and extraction: model, extraction type and date, the tool and its version, the report file and the
+  production folder it came from;
+- counts by the kinds a person looks for first, each with the list it opens.
+
+Every value is read from the report header, the read views or a person's decision. Nothing here is a model reading.
+"""
+from __future__ import annotations
+
+from urllib.parse import quote
+
+from sqlalchemy import text
+
+from services.phone import identities, readings
+
+ACCOUNT_LIMIT = 40
+# Header items that hold the names a device gives itself (the name in Settings, the Bluetooth name, the computer it
+# synced with). Each is shown with what it is.
+DEVICE_NAME_WORDS = (("DeviceInfoOwnerName", "Device name in its settings"),
+                     ("DeviceInfoBluetoothDeviceName", "Bluetooth name"),
+                     ("DeviceInfoSyncHostName", "Computer it synced with"),
+                     ("Hotspot AP Name", "Wi-Fi hotspot name"))
+HEADER_ACCOUNT_ITEMS = (("DeviceInfoAppleID", "Apple ID"),)
+HEADER_NUMBER_ITEMS = ("MSISDN", "LastUsedMSISDN")
+SUB_WORDS = {"email": "E-mail address", "apple_id": "Apple ID"}
+
+
+def _uniq(values):
+    seen, out = set(), []
+    for v in values:
+        v = (v or "").strip()
+        if v and v.lower() not in seen:
+            seen.add(v.lower())
+            out.append(v)
+    return out
+
+
+def _app_base(app: str | None) -> str | None:
+    """"iMessage: someone@icloud.com" and "iMessage" are one app to a reader; the part after the colon is the
+    account, shown among the accounts."""
+    if not app:
+        return None
+    return app.split(":", 1)[0].strip() or app
+
+
+def folder_path(conn, evidence_file_id) -> str | None:
+    """The production folder a report arrived in, as the folders read in Evidence: "Discovery / Phones / Item 3"."""
+    if not evidence_file_id:
+        return None
+    rows = conn.execute(text(
+        "WITH RECURSIVE up(id, name, parent_id, depth) AS (SELECT d.id, d.name, d.parent_id, 0 FROM evidence_folders d "
+        "JOIN evidence_files f ON f.folder_id = d.id WHERE f.id = :f UNION ALL SELECT d.id, d.name, d.parent_id, "
+        "up.depth + 1 FROM evidence_folders d JOIN up ON d.id = up.parent_id WHERE up.depth < 50) "
+        "SELECT name FROM up ORDER BY depth DESC"), {"f": evidence_file_id}).fetchall()
+    return " / ".join(r[0] for r in rows if r[0]) or None
+
+
+def owner_name_decision(conn, extraction_id):
+    """The latest owner name a person set (``set_phone_owner`` with ``owner_name``), or None."""
+    r = conn.execute(text(
+        "SELECT id, after, actor_name, created_at, reason FROM adjudications WHERE subject_type = 'phone_extraction' "
+        "AND subject_id = :e AND decision = 'set_phone_owner' AND after ? 'owner_name' ORDER BY subject_sequence DESC "
+        "LIMIT 1"), {"e": str(extraction_id)}).one_or_none()
+    if r is None or not (r.after or {}).get("owner_name"):
+        return None
+    return {"name": r.after["owner_name"], "by": r.actor_name, "at": r.created_at.isoformat() if r.created_at else None,
+            "reason": r.reason, "decision_id": str(r.id)}
+
+
+def suggestion_words(cand) -> str:
+    """Where Loupe's suggested owner name came from, in a sentence a person can check."""
+    detail = cand.get("basis_detail") or {}
+    sent = detail.get("owner_party")
+    if sent:
+        return "The name on %s %s this phone sent." % (format(sent, ","), "message or call" if sent == 1 else
+                                                         "messages and calls")
+    if detail.get("account_field"):
+        return "The name on an account set up on this phone."
+    return "A name this phone's own records give its user."
+
+
+def owner_block(conn, case_id, extraction_id, own, shown, day) -> dict:
+    """Whose phone: a person's choice first, else Loupe's suggestion marked as one, with every clue."""
+    ext = str(extraction_id)
+    named = owner_name_decision(conn, ext)
+    number = own.get("decided")
+    cands = own.get("candidates") or []
+    names = sorted((c for c in cands if c["candidate_kind"] == "name" and c.get("name")),
+                   key=lambda c: (c["tier"] is None, c["tier"] or 0, -(c["occurrences"] or 0), c["name"]))
+    suggested = {"name": names[0]["name"], "words": suggestion_words(names[0])} if names else None
+    computed = (own.get("computed") or {}).get("identity_key")
+    suggested_number = None
+    if computed:
+        tier = (own.get("computed") or {}).get("tier")
+        suggested_number = {"identity_key": computed, "text": shown.get(computed) or computed,
+                            "words": "Read from the phone's own device information." if tier == 1 else
+                            "The number this phone's sent messages come from most often."}
+    person = None
+    if named or number:
+        latest = max((d for d in (named, number) if d), key=lambda d: d.get("at") or "")
+        person = {"name": (named or {}).get("name"),
+                  "number": shown.get((number or {}).get("identity_keys", [None])[0]) if number else None,
+                  "by": latest.get("by"), "at": day(latest.get("at")), "reason": (named or {}).get("reason")}
+    return {"set_by_person": person, "suggested": suggested, "suggested_number": suggested_number}
+
+
+def clues(conn, case_id, extraction_id, items, container) -> dict:
+    """The facts a person weighs to decide whose phone this is."""
+    ext = str(extraction_id)
+    accounts = []
+    for name, words in HEADER_ACCOUNT_ITEMS:
+        for v in _uniq(items.get(name) or ()):
+            accounts.append({"what": words, "value": v, "where": "Device information in the report"})
+    rows = conn.execute(text(
+        "SELECT i.kind, i.subkind, i.value_display, o.basis_detail FROM pv_owner_candidate o JOIN phone_identities i ON "
+        "i.id = o.identity_id WHERE o.extraction_id = :e AND o.candidate_kind = 'account' ORDER BY o.occurrences DESC, "
+        "i.value_display"), {"e": ext}).fetchall()
+    total_accounts = len(rows) + len(accounts)
+    have = {a["value"].lower() for a in accounts}
+    for r in rows:
+        if len(accounts) >= ACCOUNT_LIMIT:
+            break
+        if (r.value_display or "").lower() in have:
+            continue
+        have.add((r.value_display or "").lower())
+        sub = (r.subkind or "").split("_")[0].lower()
+        from services.phone.labels import APP_WORDS
+        what = SUB_WORDS.get(r.subkind or "") or ("E-mail address" if r.kind == "email" else
+                                                  "%s account" % APP_WORDS[sub] if sub in APP_WORDS else "Account")
+        detail = r.basis_detail or {}
+        where = ("An account set up on the phone" if detail.get("account_field") else
+                 "Sends this phone's messages (%s)" % format(detail.get("owner_party") or 0, ","))
+        accounts.append({"what": what, "value": r.value_display, "where": where})
+    device_names = [{"what": words, "value": v} for name, words in DEVICE_NAME_WORDS for v in _uniq(items.get(name) or ())]
+    numbers = _uniq([v for n in HEADER_NUMBER_ITEMS for v in items.get(n) or ()])
+    return {"accounts": accounts, "accounts_total": max(total_accounts, len(accounts)), "device_names": device_names,
+            "numbers": numbers, "imei": _uniq(items.get("IMEI") or ()),
+            "file_name": container}
+
+
+def device_block(conn, case_id, extraction_id, x, items, container, report_file) -> dict:
+    first = lambda *n: readings._first(items, n)  # noqa: E731
+    make = first("DeviceInfoSelectedManufacturer", "DeviceInfoDetectedPhoneVendor")
+    os_words = " ".join(v for v in (first("DeviceInfoOSType"), first("DeviceInfoOSVersion")) if v) or None
+    pa = first("UFED_PA_Version")
+    unit = first("DeviceInfoUnitVersion")
+    tool = []
+    if pa:
+        tool.append("Cellebrite Physical Analyzer %s" % pa)
+    if unit:
+        tool.append("Cellebrite UFED %s" % unit)
+    if not tool and x.producer:
+        tool.append(x.producer)
+    types = _uniq(items.get("ExtractionType") or ()) or ([x.extraction_type] if x.extraction_type else [])
+    return {"make": make, "model": readings.device_words(items), "os": os_words,
+            "extraction_types": types, "extraction_start": first("DeviceInfoExtractionStartDateTime"),
+            "extraction_month": readings.extraction_month(items, container), "tool": tool,
+            "report_file": report_file, "received_as": container}
+
+
+def counts_block(conn, case_id, extraction_id, conv, base) -> list:
+    """Counts by kind, messages first (split by app, then texts), each with the list it opens."""
+    ext = str(extraction_id)
+    out = []
+    phone = "%s/phones/%s" % (base, ext)
+
+    def records(model):
+        return "%s/records/%s?placement=top" % (phone, quote(model, safe=""))
+    apps: dict = {}
+    for app, n in conn.execute(text(
+            "SELECT app, count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = 'message' GROUP BY app"),
+            {"e": ext}):
+        b = _app_base(app)
+        a = apps.setdefault(b, {"n": 0, "raw": []})
+        a["n"] += int(n)
+        a["raw"].append(app)
+    messages = sum(a["n"] for a in apps.values())
+    out.append({"key": "messages", "words": "Messages", "count": messages, "link": "%s?kinds=message" % conv,
+                "group": "messages"})
+    for b, a in sorted(apps.items(), key=lambda kv: (-kv[1]["n"], kv[0] or "")):
+        raw = ",".join(quote(r, safe="") if r else "not-recorded" for r in a["raw"])
+        out.append({"key": "app:%s" % (b or ""), "words": b or "App not recorded", "count": a["n"],
+                    "link": "%s?kinds=message&apps=%s" % (conv, raw), "group": "messages", "part": True})
+    gen = conn.execute(text("SELECT generation FROM phone_interpretation_state WHERE extraction_id::text = :e"),
+                       {"e": ext}).scalar()
+    by_type = {m: int(n) for m, n in conn.execute(text(
+        "SELECT model_type, count(*) FROM phone_record_summaries WHERE extraction_id::text = :e AND generation = :g AND "
+        "is_top_level GROUP BY model_type"), {"e": ext, "g": gen})}
+    in_events = {m for (m,) in conn.execute(text(
+        "SELECT DISTINCT model_type FROM pv_comm_event WHERE extraction_id::text = :e AND model_type IN ('SMS', 'MMS')"),
+        {"e": ext})}
+    # Text messages a phone keeps as SMS or MMS records: counted here from the records themselves when they are not
+    # among the messages above, so the overview never shows a phone of hundreds of texts as holding a handful.
+    for model, words in (("SMS", "Text messages (SMS)"), ("MMS", "Picture messages (MMS)")):
+        if by_type.get(model) and model not in in_events:
+            out.append({"key": model.lower(), "words": words, "count": by_type[model], "link": records(model),
+                        "group": "messages", "apart": True})
+    for kind, words in (("call", "Calls"), ("email", "E-mails")):
+        n = conn.execute(text("SELECT count(*) FROM pv_comm_event WHERE extraction_id::text = :e AND kind = :k"),
+                         {"e": ext, "k": kind}).scalar() or 0
+        if n or kind == "call":
+            out.append({"key": kind, "words": words, "count": int(n), "link": "%s?kinds=%s" % (conv, kind)})
+    out.append({"key": "contacts", "words": "Contacts", "count": by_type.get("Contact", 0), "link": records("Contact")})
+    files = {c: int(n) for c, n in conn.execute(text(
+        "SELECT category, count(*) FROM pv_file WHERE extraction_id::text = :e GROUP BY category"), {"e": ext})}
+    for cat, words in (("Image", "Pictures"), ("Video", "Videos"), ("Audio", "Audio files, voice notes included")):
+        out.append({"key": cat.lower(), "words": words, "count": files.get(cat, 0),
+                    "link": "%s/records/media?category=%s" % (phone, cat)})
+    for model, words in (("Location", "Locations"), ("VisitedPage", "Web pages visited"),
+                         ("SearchedItem", "Searches typed"), ("Note", "Notes"), ("CalendarEntry", "Calendar entries")):
+        n = by_type.get(model, 0)
+        if n or model in ("Location", "VisitedPage", "Note"):
+            out.append({"key": model.lower(), "words": words, "count": n, "link": records(model)})
+    out.append({"key": "files", "words": "Files of every kind", "count": sum(files.values()),
+                "link": "%s/records/media" % phone})
+    return out
+
+
+def overview(conn, case_id, extraction_id, x, own, shown, day, conv) -> dict:
+    ext = str(extraction_id)
+    items = identities.header_items(conn, ext)
+    row = conn.execute(text(
+        "SELECT c.original_name, c.evidence_file_id, d.path, f.metadata ->> 'relative_path' AS relative_path FROM "
+        "phone_extractions e LEFT JOIN phone_extraction_containers c ON c.id = e.first_container_id LEFT JOIN "
+        "phone_extraction_documents d ON d.extraction_id = e.id AND d.document_index = 0 LEFT JOIN evidence_files f ON "
+        "f.id = c.evidence_file_id WHERE e.id = :e"), {"e": ext}).one()
+    container = row.original_name
+    report_file = (row.path or "").replace("\\", "/").rsplit("/", 1)[-1] or None
+    base = "/cases/%s" % case_id
+    labels = readings.phone_labels(conn, case_id)
+    named = conn.execute(text(
+        "SELECT actor_name, created_at FROM adjudications WHERE subject_type = 'phone_extraction' AND subject_id = :e "
+        "AND decision = 'set_phone_label' ORDER BY subject_sequence DESC LIMIT 1"), {"e": ext}).one_or_none()
+    return {
+        "name": {"label": labels.get(ext), "set_by_person": bool(named), "by": named.actor_name if named else None,
+                 "at": day(named.created_at.isoformat()) if named and named.created_at else None},
+        "owner": owner_block(conn, case_id, ext, own, shown, day),
+        "clues": clues(conn, case_id, ext, items, container),
+        "device": device_block(conn, case_id, ext, x, items, container, report_file),
+        "folder": folder_path(conn, row.evidence_file_id),
+        # the folders the report sat in on the uploader's computer, when it was uploaded as part of a folder
+        "uploaded_from": " / ".join(p for p in (row.relative_path or "").replace("\\", "/").split("/")[:-1] if p) or None,
+        "counts": counts_block(conn, case_id, ext, conv, base),
+    }
+
+
+def build(conn, case_id, extraction_id) -> dict:
+    """The overview of one phone (GET /api/phones/<id>/overview): read on its own, so opening a phone does not wait
+    for the full summary. Raises ``LookupError`` for a phone not in the case."""
+    from services.phone import records, streams
+    from services.phone import time_display as T
+    ext = str(extraction_id)
+    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id::text = :e"),
+                     {"c": case_id, "e": ext}).first()
+    if x is None:
+        raise LookupError(ext)
+    zname = streams.case_zone(conn, case_id)["name"]
+
+    def day(v):
+        return T.format_day_header(T.day_of(v, zname)) if v else None
+    own = identities.owner(conn, ext)
+    keys = [c["identity_key"] for c in own["candidates"] if c["identity_key"]]
+    shown = {r[0]: r[1] for r in conn.execute(text(
+        "SELECT identity_key, value_display FROM phone_identities WHERE case_id = :c AND identity_key = ANY(:k)"),
+        {"c": case_id, "k": keys})} if keys else {}
+    conv = "/cases/%s/phones/%s/records/conversations" % (case_id, ext)
+    out = overview(conn, case_id, ext, x, own, shown, day, conv)
+    out["extraction_id"] = ext
+    out["standing"] = x.standing
+    out["state"] = x.state
+    out["reconciliation"] = x.reconciliation_state
+    progress = None if x.state == "ingested" else records._progress(conn, ext)
+    out["reading_progress"] = progress
+    return out
