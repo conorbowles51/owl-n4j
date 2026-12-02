@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { getExternalProcessing, getPhones, getSettings, putCaseRegion, putSettings, putTowerReference, setExternalProcessing } from "@/features/phones/api"
+import { getExternalProcessing, getPhones, getSettings, putCaseRegion, putTowerReference, setExternalProcessing } from "@/features/phones/api"
 import type { PhoneSettings } from "@/features/phones/api"
-import { setupError, ZONES } from "@/features/phones/summary/setup-words"
+import { setupError } from "@/features/phones/summary/setup-words"
 import { decisionText } from "@/features/phones/external-text"
+import { CaseZonePicker } from "@/features/phones/ui/CaseZonePicker"
 
 /**
  * Case settings, Phones (07 section 5): the case time zone, default country and tower reference, and each phone's
@@ -56,27 +57,19 @@ function CaseSettings({ caseId, isAdmin }: { caseId: string; isAdmin: boolean })
   if (q.isError || !q.data) return <p role="alert" className="text-xs text-destructive">The settings could not be read. Nothing has changed.</p>
   return (
     <>
-      <ZoneSetting caseId={caseId} data={q.data} onSaved={refresh} />
+      <ZoneSetting caseId={caseId} />
       <RegionSetting caseId={caseId} data={q.data} onSaved={refresh} />
       <TowerSetting caseId={caseId} data={q.data} isAdmin={isAdmin} onSaved={refresh} />
     </>
   )
 }
 
-function ZoneSetting({ caseId, data, onSaved }: { caseId: string; data: PhoneSettings; onSaved: () => void }) {
-  const [zone, setZone] = useState(data.effective.name)
-  const save = useMutation({ mutationFn: () => putSettings(caseId, zone), onSuccess: onSaved })
+function ZoneSetting({ caseId }: { caseId: string }) {
   return (
     <section aria-label="Time zone" className="flex flex-col gap-1">
       <h3 className="text-sm font-medium">Time zone</h3>
-      <p className="text-xs text-muted-foreground">Times on the phone screens are shown in {data.effective.name}.{data.effective.note ? ` ${data.effective.note}` : ""}{data.updated_by ? ` Set by ${data.updated_by}.` : ""}</p>
-      <span className="flex flex-wrap items-center gap-2">
-        <select aria-label="Case time zone" className={selectClass} value={zone} onChange={(e) => setZone(e.target.value)}>
-          {[...new Set([data.effective.name, ...ZONES()])].map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
-        <Button size="sm" variant="outline" disabled={zone === data.effective.name || save.isPending} disabledReason={zone === data.effective.name ? "Choose a different time zone to save." : undefined} onClick={() => save.mutate()}>Save time zone</Button>
-      </span>
-      {save.isError && <p role="alert" className="text-xs">{setupError(save.error, "This could not be saved. Nothing changed.")}</p>}
+      <p className="text-xs text-muted-foreground">Every phone screen, export and the case timeline show times in this zone. The same control is at the top of each screen that shows times.</p>
+      <CaseZonePicker caseId={caseId} />
     </section>
   )
 }

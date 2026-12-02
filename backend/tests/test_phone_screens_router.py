@@ -305,7 +305,7 @@ def test_phone_summary_numbers_equal_their_count_queries_and_the_lists_they_open
     assert {d["signal"]: d["records"] for d in p["data_periods"]}["messages"] == msgs
     assert p["verdict"]["records"] == recs
     assert p["verdict"]["sentence"].startswith("Read, counts not checked: %s records, " % "{:,}".format(recs))
-    assert p["verdict"]["sentence"].endswith("Nothing needs a decision.")
+    assert p["verdict"]["sentence"].endswith("Nothing waits for an investigator.")
     with api["engine"].begin() as conn:
         conn.execute(text(
             "INSERT INTO phone_reconciliations (id, extraction_id, document_index, ran_at, counter_version, result, "

@@ -319,13 +319,16 @@ def profile(conn, case_id, extraction_id) -> dict:
                       % ("{:,}".format(open_readings), "reading" if open_readings == 1 else "readings",
                          "needs" if open_readings == 1 else "need"), "link": "%s/phone-review" % base})
 
+    from services.phone import setup_guide
+    needs = [setup_guide.explain(n, zone["display_name"]) for n in needs]
     n_needs = len(needs)
     sentence = "%s: %s records" % (word, "{:,}".format(records_total))
     if span[0] and span[1]:
         sentence += ", %s to %s" % (day(span[0]), day(span[1]))
     sentence += ", %d %s." % (len(apps), "app" if len(apps) == 1 else "apps")
-    sentence += (" Nothing needs a decision." if not n_needs else " 1 thing needs a decision." if n_needs == 1
-                 else " %s things need a decision." % "{:,}".format(n_needs))
+    n_person = setup_guide.needs_person(needs)
+    sentence += (" Nothing waits for an investigator." if not n_person else " 1 thing waits for an investigator."
+                 if n_person == 1 else " %s things wait for an investigator." % "{:,}".format(n_person))
 
     # ---- report, selection, completeness ------------------------------------------------------------------------
     sel = coverage.selection(conn, extraction_id)
@@ -463,6 +466,7 @@ def profile(conn, case_id, extraction_id) -> dict:
         "apps": apps,
         "top_people": top_rows,
         "needs": needs,
+        "needs_person": setup_guide.needs_person(needs),
         "where_to_start": suggestions,
         "zone_name": zname,
         "links": {"conversations": conv, "review": "%s/phone-review" % base},

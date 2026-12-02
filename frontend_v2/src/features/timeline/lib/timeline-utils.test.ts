@@ -195,6 +195,13 @@ describe("displayEventTime (03 section 15.6)", () => {
     expect(displayEventTime({ date: "2023-03-14", time: "14:30" })).toEqual({ text: "14:30", title: "Time as entered" })
     expect(displayEventTime({ date: "2023-03-14", time: null })).toEqual({ text: "No time", title: null })
   })
+
+  it("shows the time in the case time zone, with the day first when that zone puts it on another day", async () => {
+    const { displayEventTime } = await import("./timeline-utils")
+    expect(displayEventTime({ date: "2023-03-14T19:07:12Z", time: null }, "America/New_York")).toEqual({ text: "3:07 PM EDT", title: "Tue, Mar 14, 2023, 3:07:12 PM EDT" })
+    expect(displayEventTime({ date: "2023-03-15T02:00:00Z", time: null }, "America/New_York").text).toBe("Mar 14, 10:00 PM EDT")
+    expect(displayEventTime({ date: "2023-03-14", time: "14:30" }, "America/New_York")).toEqual({ text: "14:30", title: "Time as entered" })
+  })
 })
 
 import { getEventInstant } from "./timeline-utils"

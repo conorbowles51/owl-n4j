@@ -460,7 +460,13 @@ export const ProfileSchema = lazySchema(() => z.object({
   months: z.array(z.object({ month: z.string(), messages: z.number(), calls: z.number(), other: z.number(), link: z.string().optional() })),
   apps: z.array(z.object({ app: z.string(), events: z.number() })),
   top_people: z.array(z.object({ label: ParticipantLabelSchema, text: z.string(), events: z.number(), link: z.string().nullable() })),
-  needs: z.array(LinkWords.extend({ kind: z.string() })),
+  /** who settles each item, what it means and what happens if it is left (services/phone/setup_guide.py) */
+  needs: z.array(LinkWords.extend({
+    kind: z.string(), who: z.enum(["investigator", "system_owner"]).optional(), who_words: z.string().optional(),
+    means: z.string().optional(), if_left: z.string().optional(), waits: z.boolean().optional(),
+  })),
+  /** items that wait for an investigator; the overview links to Set up only when this is above zero */
+  needs_person: z.number().optional(),
   busiest_weeks: z.array(z.object({ week: z.string(), last_day: z.string(), events: z.number(), words: z.string(), link: z.string() })).default([]),
   where_to_start: z.array(LinkWords),
   zone_name: z.string(),

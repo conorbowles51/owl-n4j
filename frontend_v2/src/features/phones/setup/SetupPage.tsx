@@ -18,7 +18,8 @@ import { SetOwner } from "../summary/SetOwner"
 import { PhoneShape } from "../ui/PhoneChip"
 import { AutomaticReading } from "./AutomaticReading"
 import { ReadingCheck } from "./ReadingCheck"
-import { arrivalWords, NEED_ACTION, NEED_ANCHOR, needTitle, phoneStatus, readingsMark, settleTitle, type PhoneStatus } from "./setup-words"
+import { arrivalWords, investigatorNeeds, NEED_ACTION, NEED_ANCHOR, needTitle, phoneStatus, readingsMark, settleTitle, technicalNeeds, type PhoneStatus } from "./setup-words"
+import { CaseZonePicker } from "../ui/CaseZonePicker"
 
 /**
  * Phones › Set up (screen 6). For whoever can set the case up: every phone with how it arrived and what is left to
@@ -35,6 +36,12 @@ const PILL: Record<PhoneStatus["tone"], string> = {
 }
 
 function go(anchor: string) {
+  // the control may sit in a folded section (Settings for a phone, or the system owner's part): open it first
+  let d = document.getElementById(anchor)?.closest("details")
+  while (d) {
+    d.open = true
+    d = d.parentElement?.closest("details") ?? null
+  }
   window.location.hash = anchor
   document.getElementById(anchor)?.scrollIntoView({ block: "start", behavior: "smooth" })
 }
@@ -64,33 +71,46 @@ function PhoneRow({ label, index, owner, profile, readings, chosen, onChoose }: 
   )
 }
 
-function Decisions({ caseId, extraction, label, profile, canEdit, clockWords }: { caseId: string; extraction: string; label: string; profile: Profile; canEdit: boolean; clockWords?: string }) {
-  const needs = profile.needs
+type Need = Profile["needs"][number]
+
+/** One item: what it is, what it means, what happens if it is left, and who settles it (setup_guide.py). */
+function Item({ need, canEdit }: { need: Need; canEdit: boolean }) {
   return (
-    <section aria-label={`${label} decisions`} className="flex flex-[1_1_420px] flex-col gap-1 rounded-xl border bg-card p-[18px]">
-      <h2 className="mb-2 text-[15px] font-semibold">{settleTitle(label, needs.length)}</h2>
-      {needs.length === 0 && <p className="text-[13px] text-muted-foreground">Nothing on this phone needs a decision. The settings below can still be changed, each with a reason.</p>}
-      {needs.map((n) => (
-        <div key={n.kind} className="flex items-start gap-3 border-t py-3">
-          <div className="flex-1">
-            <p className="text-sm font-semibold">{needTitle(n.kind)}</p>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{n.words}</p>
-          </div>
-          {NEED_ANCHOR[n.kind] && canEdit && (
-            <Button variant="outline" onClick={() => go(NEED_ANCHOR[n.kind])}>{NEED_ACTION[n.kind]}</Button>
-          )}
-        </div>
-      ))}
+    <div className="flex items-start gap-3 border-t py-3" data-testid={`need-${need.kind}`}>
+      <div className="flex-1">
+        <p className="text-sm font-semibold">{needTitle(need.kind)}</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed">{need.words}</p>
+        {need.means && <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{need.means}</p>}
+        {need.if_left && <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{need.if_left}</p>}
+        {need.who_words && <p className="mt-1 text-xs font-medium text-muted-foreground">{need.who_words}{need.waits ? "." : ". It can be left as it is."}</p>}
+      </div>
+      {NEED_ANCHOR[need.kind] && canEdit && (
+        <Button variant="outline" onClick={() => go(NEED_ANCHOR[need.kind])}>{NEED_ACTION[need.kind]}</Button>
+      )}
+    </div>
+  )
+}
+
+function Decisions({ caseId, extraction, label, profile, canEdit, clockWords }: { caseId: string; extraction: string; label: string; profile: Profile; canEdit: boolean; clockWords?: string }) {
+  const needs = investigatorNeeds(profile.needs)
+  const waiting = needs.filter((n) => n.waits !== false).length
+  return (
+    <section aria-label={`${label}: for investigators`} className="flex flex-[1_1_420px] flex-col gap-1 rounded-xl border bg-card p-[18px]">
+      <h2 className="text-[15px] font-semibold">{settleTitle(label, waiting)}</h2>
+      <p className="mb-2 text-[13px] text-muted-foreground">For investigators. These choices change what the evidence says, so each is recorded with who made it and why, and can be undone.</p>
+      {needs.length === 0 && <p className="text-[13px] text-muted-foreground">Nothing on this phone waits for an investigator. The settings below can still be changed, each with a reason.</p>}
+      {needs.map((n) => <Item key={n.kind} need={n} canEdit={canEdit} />)}
       {clockWords && (
         <div className="flex items-start gap-3 border-t py-3">
           <div className="flex-1">
             <p className="text-sm font-semibold">Is the clock right?</p>
             <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{clockWords}</p>
+            <p className="mt-1 text-xs font-medium text-muted-foreground">An investigator decides. It can be left as it is.</p>
           </div>
           {canEdit && <Button variant="outline" onClick={() => go("set-clock")}>Add an offset</Button>}
         </div>
       )}
-      <details className="border-t pt-2 text-[13px]" open={canEdit}>
+      <details className="border-t pt-2 text-[13px]">
         <summary className="cursor-pointer py-1 font-medium">Settings for {label}</summary>
         <div className="text-[13px] [&_.text-xs]:text-[12px]">
           <PhoneSetup caseId={caseId} extraction={extraction} />
@@ -143,9 +163,10 @@ export default function SetupPage() {
         <h1 className="mt-1 text-2xl font-bold">Setting up the phones</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">
           {canEdit
-            ? "Done once per phone by whoever owns the case. Investigators reading the phones never land here; a phone's records carry a plain mark until its readings are checked."
-            : "You can view this case. Whoever owns the case or edits it settles these; until a phone's readings are checked, its records carry a plain mark."}
+            ? "Decisions for investigators come first: they change what the evidence says and each is recorded. How Loupe read the reports is at the bottom, for the system owner; nothing there changes a message."
+            : "You can view this case. Whoever owns or edits it makes these decisions. How Loupe read the reports is at the bottom, for the system owner."}
         </p>
+        {caseId && <CaseZonePicker caseId={caseId} className="mt-2" />}
       </div>
       {phones.isError && <p role="alert" className="text-[13px]">The phones of this case could not be loaded. <Button size="sm" variant="outline" onClick={() => void phones.refetch()}>Try again</Button></p>}
       {readings.isError && <p role="alert" className="text-[13px]">The readings of this case could not be loaded, so the reading checks are not shown. <Button size="sm" variant="outline" onClick={() => void readings.refetch()}>Try again</Button></p>}
@@ -174,26 +195,34 @@ export default function SetupPage() {
           <Decisions caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} profile={chosenProfile} canEdit={canEdit} clockWords={clockWords} />
         )}
       </div>
-      <AutomaticReading caseId={caseId} extraction={chosen?.p.extraction_id ?? list[0]?.p.extraction_id} />
-      {chosen && canEdit && readings.data && (
-        <ReadingCheck caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} items={items} initial={linked?.id} zone={phones.data?.case_zone.name ?? "UTC"} />
-      )}
-      {chosen && !canEdit && readings.data && (
-        <section aria-label={`Readings of ${chosen.p.label}`} className="rounded-xl border bg-card p-5 text-[13px]">
-          <h2 className="text-[15px] font-semibold">How the system read {chosen.p.label}</h2>
-          <p className="mt-1">{readingsMark(byPhone(chosen.p.extraction_id)).words}</p>
-        </section>
-      )}
       {canEdit && (
-        <section aria-label="People and re-checks" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-[13px]">
+        <section aria-label="People the phones may share" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-[13px]">
           <nav aria-label="People" className="flex gap-3">
-            {people ? <Link className="underline" to={`${base}/phones/set-up`}>Back to the reading checks</Link> : <Link className="underline" to={`${base}/phones/set-up?panel=people`}>People the phones may share</Link>}
+            {people ? <Link className="underline" to={`${base}/phones/set-up`}>Hide the people the phones may share</Link> : <Link className="underline" to={`${base}/phones/set-up?panel=people`}>People the phones may share</Link>}
           </nav>
+          <p className="text-muted-foreground">For investigators. Whether two phones hold the same person changes whose messages are read together. An investigator decides; it can be left as it is.</p>
           {identity && <IdentityLinkGroup caseId={caseId} identityKey={identity} />}
           {people && <PeopleSuggestions caseId={caseId} />}
-          <ReadingRechecks caseId={caseId} />
         </section>
       )}
+      <details id="for-system-owner" className="rounded-xl border bg-card p-5 text-[13px]" open={!!linked || (params.get("panel") === "readings")}>
+        <summary className="cursor-pointer text-[15px] font-semibold">For the system owner: how Loupe read the reports</summary>
+        <p className="mt-1 text-muted-foreground">Readings, field mappings and re-reads. Nothing here changes what a message says; until a reading is checked, the records it touched carry a small mark. Investigators can leave this section.</p>
+        {chosen && chosenProfile && technicalNeeds(chosenProfile.needs).map((n) => <Item key={n.kind} need={n} canEdit={canEdit} />)}
+        <div className="mt-3 flex flex-col gap-4">
+          <AutomaticReading caseId={caseId} extraction={chosen?.p.extraction_id ?? list[0]?.p.extraction_id} />
+          {chosen && canEdit && readings.data && (
+            <ReadingCheck caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} items={items} initial={linked?.id} zone={phones.data?.case_zone.name ?? "UTC"} />
+          )}
+          {chosen && !canEdit && readings.data && (
+            <section aria-label={`Readings of ${chosen.p.label}`} className="rounded-xl border p-5 text-[13px]">
+              <h2 className="text-[15px] font-semibold">How the system read {chosen.p.label}</h2>
+              <p className="mt-1">{readingsMark(byPhone(chosen.p.extraction_id)).words}</p>
+            </section>
+          )}
+          {canEdit && <ReadingRechecks caseId={caseId} />}
+        </div>
+      </details>
     </div>
   )
 }

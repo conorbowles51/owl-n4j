@@ -19,7 +19,7 @@ export function arrivalWords(p: Profile): string {
 export function phoneStatus(p: Profile): PhoneStatus {
   if (p.verdict.word === "Still reading") return { word: "Reading", tone: "busy" }
   if (p.verdict.word === "Failed") return { word: "Not read", tone: "held" }
-  const n = p.needs.length
+  const n = p.needs_person ?? p.needs.length
   return n === 0 ? { word: "Ready", tone: "ready" } : { word: `${fmt(n)} to settle`, tone: "todo" }
 }
 
@@ -70,3 +70,12 @@ export const NEED_ACTION: Record<string, string> = {
   offsetless: "Apply a zone",
   readings: "Start checking",
 }
+
+type Need = Profile["needs"][number]
+
+/** Items an investigator decides (they change what the evidence says). Items from a server without `who` count as
+ * investigators' so nothing is hidden. */
+export const investigatorNeeds = (needs: Need[]) => needs.filter((n) => n.who !== "system_owner")
+
+/** Items for the system owner: how Loupe read the report. */
+export const technicalNeeds = (needs: Need[]) => needs.filter((n) => n.who === "system_owner")

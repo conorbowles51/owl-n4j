@@ -1,4 +1,4 @@
-import { formatFull, formatRowTime } from "@/lib/evidence-time"
+import { abbreviation, dayOf, formatFull, formatRowTime } from "@/lib/evidence-time"
 import type { TimelineEvent } from "../api"
 import type { EntityType } from "@/lib/theme"
 
@@ -375,17 +375,22 @@ export function buildDensityHistogram(
 
 /**
  * The time an existing event shows (03 section 15.6): an event that carries a full instant (a date with a time and a
- * zone or offset) shows 12-hour time in UTC with the zone named; one that carries only a date and HH:MM keeps its
- * text, marked "time as entered"; otherwise "No time".
+ * zone or offset) shows 12-hour time in the case time zone (`zone`, UTC when none is given) with the zone's
+ * abbreviation, and the day first when that zone puts it on another day than the one it is listed under; one that
+ * carries only a date and HH:MM keeps its text, marked "time as entered"; otherwise "No time".
  */
-export function displayEventTime(event: Pick<TimelineEvent, "date" | "time">): { text: string; title: string | null } {
+export function displayEventTime(event: Pick<TimelineEvent, "date" | "time">, zone = "UTC"): { text: string; title: string | null } {
   const date = event.date ?? ""
   if (/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(date) && !Number.isNaN(Date.parse(date))) {
-    return { text: `${formatRowTime(date, "UTC")} UTC`, title: formatFull(date, "UTC") }
+    const local = dayOf(date, zone)
+    const day = local && local !== getEventDateKey(event) ? `${MONTHS_SHORT[Number(local.slice(5, 7)) - 1]} ${Number(local.slice(8, 10))}, ` : ""
+    return { text: `${day}${formatRowTime(date, zone)} ${abbreviation(Date.parse(date), zone)}`, title: formatFull(date, zone) }
   }
   const t = getEventTimeValue(event)
   return t ? { text: t, title: "Time as entered" } : { text: "No time", title: null }
 }
+
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 const OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/
 

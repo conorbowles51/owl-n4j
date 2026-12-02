@@ -7,6 +7,7 @@ import { markdownToPlainText } from "@/lib/markdown-text"
 import { getEventTypeColor, hasAmount, modelReadingFile } from "../api"
 import type { EventFile, TimelineEvent } from "../api"
 import { displayEventTime, getEventTimeValue } from "../lib/timeline-utils"
+import { useCaseZoneContext } from "@/features/phones/ui/case-zone"
 import { CheckTag, DirectionMark, MONEY } from "@/lib/data-colour"
 import { PhoneEventSource } from "@/features/phones/chronology/PhoneEventSource"
 
@@ -61,7 +62,7 @@ export const EventCard = memo(function EventCard({
   const direction = event.direction === "credit" ? "in" : event.direction === "debit" ? "out" : null
   const active = isSelected || isMultiSelected
   const summaryText = event.summary ? markdownToPlainText(event.summary) : null
-  const shownTime = displayEventTime(event)
+  const shownTime = displayEventTime(event, useCaseZoneContext())
   const timeLabel = shownTime.text
   const hasTime = Boolean(getEventTimeValue(event))
   const readFrom = modelReadingFile(event)

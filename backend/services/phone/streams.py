@@ -67,20 +67,68 @@ class NotInCase(LookupError):
 
 # ---- zone ----------------------------------------------------------------------------------------------------------
 
+USUAL_ZONES = ("America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Anchorage",
+               "Pacific/Honolulu", "America/Puerto_Rico")
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return "%d %s" % (n, one if n == 1 else many)
+
+
+def propose_zone(zones) -> dict:
+    """The zone Loupe proposes for a case no one has set, from each active phone's own zone as its report states it
+    (``None`` when the report states none). Zones with the same everyday name count together (Detroit and New York
+    are both Eastern Time); the name most phones state wins and its most common zone is proposed. Phones that state
+    no zone, or one Loupe does not recognise, are counted and said. A tie between names proposes nothing: UTC, with
+    the reason. Analysis software's own zone (``examiner_zone``) is never used: it says where the report was made,
+    not where the phone was."""
+    zones = list(zones)
+    total = len(zones)
+    valid = [z for z in zones if z and T.valid_zone(z)]
+    unknown = sum(1 for z in zones if z and not T.valid_zone(z))
+    none = sum(1 for z in zones if not z)
+    families: dict = defaultdict(list)
+    for z in valid:
+        families[T.zone_name(z)].append(z)
+    ranked = sorted(families.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    if not ranked:
+        note = None
+        if unknown:
+            note = "The time zone in the report is not one Loupe recognises. Times are shown in UTC."
+        elif total:
+            note = ("No phone report states a time zone. Times are shown in UTC until someone chooses the case "
+                    "time zone.")
+        return {"name": "UTC", "basis": "utc_default", "note": note, "confirmed": False, "proposal": None}
+    if len(ranked) > 1 and len(ranked[0][1]) == len(ranked[1][1]):
+        said = " and ".join("%s on %s" % (name, _count(len(zs), "phone", "phones")) for name, zs in ranked)
+        return {"name": "UTC", "basis": "utc_default", "confirmed": False, "proposal": None,
+                "note": "The phones' reports state different time zones (%s). Times are shown in UTC until someone "
+                        "chooses the case time zone." % said}
+    family, members = ranked[0]
+    # a tie inside one name goes to the zone people usually mean by it (New York over Detroit for Eastern Time)
+    zone = sorted(set(members), key=lambda z: (-members.count(z), z not in USUAL_ZONES, z))[0]
+    parts = ["%d of %d %s %s" % (len(members), total, "phone states" if total == 1 else "phones state", family)]
+    for name, zs in ranked[1:]:
+        parts.append("%d %s %s" % (len(zs), "states" if len(zs) == 1 else "state", name))
+    if none:
+        parts.append("%d %s no time zone" % (none, "states" if none == 1 else "state"))
+    if unknown:
+        parts.append("%d %s a zone Loupe does not recognise" % (unknown, "states" if unknown == 1 else "state"))
+    words = ("Proposed from the phones' reports: %s. Confirm it or choose another." % "; ".join(parts) if total > 1
+             else "Proposed from the phone's report, which states %s. Confirm it or choose another." % family)
+    return {"name": zone, "basis": "proposed_from_reports", "note": words, "confirmed": False,
+            "proposal": {"zone": zone, "family": family, "phones": total, "agree": len(members), "none": none,
+                         "unknown": unknown, "others": [{"name": n, "phones": len(zs)} for n, zs in ranked[1:]]}}
+
+
 def case_zone(conn, case_id) -> dict:
-    """The case time zone (4.6): the setting; else the phones' device zone when they all share one; else UTC."""
+    """The case time zone (4.6): the zone a person chose for the case; else the one proposed from the phones' reports
+    (``propose_zone``), marked unconfirmed with where it came from; else UTC with the reason."""
     z = conn.execute(text("SELECT time_zone FROM case_display_settings WHERE case_id = :c"), {"c": case_id}).scalar()
     if z:
-        return {"name": z, "basis": "case_setting", "note": None}
-    zones = [r[0] for r in conn.execute(text(
-        "SELECT device_zone FROM pv_extraction WHERE case_id = :c AND standing = 'active'"), {"c": case_id})]
-    if zones and all(zones) and len(set(zones)) == 1:
-        if T.valid_zone(zones[0]):
-            return {"name": zones[0], "basis": "phones_device_zone", "note": None}
-        return {"name": "UTC", "basis": "utc_default",
-                "note": "The time zone in the report is not one Loupe recognises. Times are shown in UTC."}
-    note = ("Phones in this case are in different or unknown time zones. Times are shown in UTC." if zones else None)
-    return {"name": "UTC", "basis": "utc_default", "note": note}
+        return {"name": z, "basis": "case_setting", "note": None, "confirmed": True, "proposal": None}
+    return propose_zone(r[0] for r in conn.execute(text(
+        "SELECT device_zone FROM pv_extraction WHERE case_id = :c AND standing = 'active'"), {"c": case_id}))
 
 
 def resolve_zone(conn, f: StreamFilter) -> dict:

@@ -291,7 +291,7 @@ def test_case_zone_default_and_the_canonical_filter(db):
     phone(db, case, device_zone="America/New_York", events=[msg(at(2023, 3, 14), ANA, [OWNER])])
     phone(db, case, label="C9", device_zone="America/Chicago", events=[msg(at(2023, 3, 14), ANA, [OWNER])])
     z = S.case_zone(db, case)
-    assert z["name"] == "UTC" and "different or unknown time zones" in z["note"]
+    assert z["name"] == "UTC" and "state different time zones" in z["note"] and z["confirmed"] is False
     a = F(case, apps=["b", "a"], kinds=["call", "message"])
     b = F(case, apps=["a", "b"], kinds=["message", "call"])
     assert canonical_json(a) == canonical_json(b)
@@ -519,3 +519,19 @@ def test_a_copy_in_another_thread_still_counts_in_its_own_thread(db):
     got = S.thread_list(db, F(case))
     assert sorted(i["event_count"] for i in got["items"]) == [1, 1] and got["counts"]["threads"] == 2
     assert S.index_comm_events(db, F(case))["counts"]["events"] == 1  # the stream still shows the message once
+
+
+def test_case_zone_proposes_the_zone_most_phones_state_until_a_person_chooses(db):
+    """Users' notes 1 Dec: times were shown in UTC because the phones disagreed (Detroit, New York, none)."""
+    case = make_case(db)
+    phone(db, case, device_zone="America/New_York", events=[msg(at(2023, 3, 14), ANA, [OWNER])])
+    phone(db, case, label="C8", device_zone="America/Detroit", events=[msg(at(2023, 3, 14), ANA, [OWNER])])
+    phone(db, case, label="C9", device_zone=None, events=[msg(at(2023, 3, 14), ANA, [OWNER])])
+    z = S.case_zone(db, case)
+    assert z["name"] == "America/New_York" and z["basis"] == "proposed_from_reports" and z["confirmed"] is False
+    assert "2 of 3 phones state Eastern Time" in z["note"] and "1 states no time zone" in z["note"]
+    uid = db.execute(text("SELECT created_by_user_id FROM cases WHERE id = :c"), {"c": case}).scalar()
+    db.execute(text("INSERT INTO case_display_settings (case_id, time_zone, updated_by) VALUES (:c, "
+                    "'America/Chicago', :u)"), {"c": case, "u": uid})
+    z = S.case_zone(db, case)
+    assert z == {"name": "America/Chicago", "basis": "case_setting", "note": None, "confirmed": True, "proposal": None}

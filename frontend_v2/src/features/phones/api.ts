@@ -196,7 +196,7 @@ export async function revealValue(caseId: string, recordUid: string, fieldPath: 
 export interface PhoneSettings {
   case_id: string
   time_zone: string | null
-  effective: { name: string; basis: string; note: string | null }
+  effective: { name: string; basis: string; note: string | null; confirmed?: boolean }
   updated_at: string | null
   updated_by: string | null
   media_blur?: MediaBlurDefault

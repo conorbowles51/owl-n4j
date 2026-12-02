@@ -7,6 +7,7 @@ import { CasePhonesSection } from "./CasePhonesSection"
 const api = vi.hoisted(() => ({ getPhones: vi.fn(), getExternalProcessing: vi.fn(), setExternalProcessing: vi.fn(), getSettings: vi.fn(),
   putSettings: vi.fn(), putCaseRegion: vi.fn(), putTowerReference: vi.fn() }))
 vi.mock("@/features/phones/api", async (orig) => ({ ...(await orig<object>()), ...api }))
+vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: "owner" } }) }))
 
 const show = (isSuperAdmin: boolean) =>
   render(
@@ -39,11 +40,22 @@ describe("Case settings, Phones (07 section 5)", () => {
     await waitFor(() => expect(api.putCaseRegion).toHaveBeenCalledWith("c", "IE", "Irish phones"))
   })
 
-  it("saves the case time zone", async () => {
+  it("saves the case time zone from the one control, common US zones first", async () => {
     api.putSettings.mockResolvedValue({})
     show(false)
-    fireEvent.change(await screen.findByLabelText("Case time zone"), { target: { value: "America/New_York" } })
-    fireEvent.click(screen.getByRole("button", { name: "Save time zone" }))
+    const select = await screen.findByLabelText("Time zone for this case")
+    expect(within(select).getAllByRole("option")[0]).toHaveTextContent("Eastern Time")
+    fireEvent.change(select, { target: { value: "America/Chicago" } })
+    await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith("c", "America/Chicago"))
+  })
+
+  it("shows a zone proposed from the phones' reports as not confirmed until a person confirms it", async () => {
+    api.putSettings.mockResolvedValue({})
+    api.getSettings.mockResolvedValue({ case_id: "c", time_zone: null, updated_at: null, updated_by: null,
+      effective: { name: "America/New_York", basis: "proposed_from_reports", confirmed: false, note: "Proposed from the phones' reports: 4 of 7 phones state Eastern Time; 3 state no time zone. Confirm it or choose another." } })
+    show(false)
+    expect(await screen.findByText("Proposed, not confirmed")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Eastern Time" }))
     await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith("c", "America/New_York"))
   })
 

@@ -1,4 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
+import { CaseZonePicker } from "../ui/CaseZonePicker"
 import { useTopRow } from "./use-top-row"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -367,7 +368,12 @@ export function StreamList({
             {undatedSentence(stream.index.no_time_count, noun, stream.index.no_time_position ?? "last")}
           </span>
         )}
-        {stream.index?.zone.note && <span className="text-muted-foreground">{stream.index.zone.note}</span>}
+        {stream.index && (stream.index.zone.mode ?? "case") === "case" ? (
+          // One control for the case time zone; it carries the note (proposed, or why UTC) behind its marker.
+          <CaseZonePicker caseId={caseId} onChanged={stream.reload} className="ml-auto" />
+        ) : (
+          stream.index?.zone.note && <span className="text-muted-foreground">{stream.index.zone.note}</span>
+        )}
         {selectionCount > 0 && (
           <>
             <span>{plural(selectionCount, noun)} selected</span>

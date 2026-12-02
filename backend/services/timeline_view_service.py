@@ -993,6 +993,7 @@ def _render_pdf(
     generated_by: str,
     footer_label: str,
     notes_by_event: dict[str, list[dict[str, str | None]]],
+    zone: str | None = None,
 ) -> bytes:
     from weasyprint import HTML
 
@@ -1005,8 +1006,51 @@ def _render_pdf(
         generated_by=generated_by,
         footer_label=footer_label,
         notes_by_event=notes_by_event,
+        preface_html=_zone_preface(zone) if zone else "",
     )
     return HTML(string=html_text).write_pdf()
+
+
+_INSTANT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$")
+
+
+def _export_zone(db: Session, case_id) -> str:
+    """The case time zone an export writes times in: the one chosen for the case, else the one proposed from its
+    phones' reports, else UTC (services.phone.streams.case_zone). Read failures fall back to UTC, said in the export."""
+    try:
+        from services.phone import streams
+        return streams.case_zone(db.connection(), str(case_id))["name"]
+    except Exception:  # noqa: BLE001 - a case without phone tables: UTC, as the export says
+        return "UTC"
+
+
+def _zone_preface(zone: str) -> str:
+    """One line above the chronology naming the zone its times are in."""
+    from services.phone import time_display as T
+    return '<p class="zone-line">Times are in %s. A time written without its zone is shown as entered.</p>' % html.escape(
+        T.zone_name(zone))
+
+
+def _localise_times(events: list[dict[str, Any]], zone: str) -> list[dict[str, Any]]:
+    """Events that carry a full instant (a date and time with its offset, or a phone record's ``instant``) get their
+    date and time in ``zone`` ("3:07 PM EDT"), so an export reads like the screen. A time written without an offset
+    is the time as entered and is left alone."""
+    from services.phone import time_display as T
+    out = []
+    for event in events:
+        raw = str(event.get("instant") or "").strip() or str(event.get("date") or "").strip()
+        if not _INSTANT_RE.match(raw):
+            out.append(event)
+            continue
+        try:
+            moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            out.append(event)
+            continue
+        day = T.day_of(moment, zone)
+        out.append({**event, "date": day.isoformat() if day else event.get("date"),
+                    "time": "%s %s" % (T.format_row(moment, zone), T.abbreviation(moment, zone))})
+    return out
 
 
 def export_timeline(
@@ -1045,6 +1089,8 @@ def export_timeline(
     limit = MAX_PDF_EVENTS if export_format == "pdf" else MAX_CSV_EVENTS
     if len(events) > limit:
         raise ValueError(f"{export_format.upper()} exports can include at most {limit} events")
+    zone = _export_zone(db, case_id)
+    events = _localise_times(events, zone)
 
     view_default_fields = view_defaults.get("fields") if isinstance(view_defaults, dict) else {}
     if not isinstance(view_default_fields, dict):
@@ -1072,6 +1118,7 @@ def export_timeline(
             generated_by=generated_by,
             footer_label=_clean_text(footer_label) or "Confidential",
             notes_by_event=note_map,
+            zone=zone,
         )
         media_type = "application/pdf"
         extension = "pdf"

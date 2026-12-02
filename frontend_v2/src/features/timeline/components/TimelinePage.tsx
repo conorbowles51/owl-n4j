@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useCallback, useRef, useState } from "react"
+import { CaseZoneContext, useCaseZoneName } from "@/features/phones/ui/case-zone"
+import { CaseZonePicker } from "@/features/phones/ui/CaseZonePicker"
 import { PHONE_LIST_COLUMN } from "@/features/phones/lib/phone-list-size"
 import { TimelineWindowBar } from "@/features/pattern/components/WindowPanel"
 import { toWindowEvent } from "../lib/timeline-utils"
@@ -83,6 +85,7 @@ export function TimelinePage() {
   const phonesQ = useQuery({ queryKey: ["phones", caseId], queryFn: () => getPhones(caseId!), enabled: !!caseId })
   const phoneCount = phonesQ.data?.total ?? 0
   const caseName = useCase(caseId ?? "").data?.title ?? "This case"
+  const caseZone = useCaseZoneName(caseId)
   // the first-use choice is stored only from a complete load of the whole case, never from a failed read or a layer
   const lens = usePhoneLens(caseId ?? "", events.length > 0, phoneCount > 0, !isLoading && !error && caseLayer !== "significant")
   // a phone scope carried here (07 4.5) opens the lens too: it is what the scope filters
@@ -421,8 +424,14 @@ export function TimelinePage() {
   )
 
   return (
+    <CaseZoneContext.Provider value={caseZone}>
     <div className="flex h-full flex-col bg-background">
       {windowBar}
+      {caseId && (
+        <div className="flex items-center justify-end border-b px-4 py-1">
+          <CaseZonePicker caseId={caseId} />
+        </div>
+      )}
       {requestedKey && (
         <div
           className="flex flex-wrap items-center gap-3 border-b bg-primary/5 px-4 py-2 text-sm"
@@ -578,6 +587,7 @@ export function TimelinePage() {
         />
       )}
     </div>
+    </CaseZoneContext.Provider>
   )
 }
 
