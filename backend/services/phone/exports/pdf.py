@@ -87,8 +87,8 @@ h1 { font-size: 16pt; margin: 0 0 6pt 0; } h2 { font-size: 12pt; margin: 14pt 0 
 h3.day { font-size: 10.5pt; margin: 12pt 0 4pt 0; border-bottom: 0.5pt solid #999; break-after: avoid; }
 .cover p, .contains li { margin: 2pt 0; }
 .row { margin: 0 0 6pt 0; break-inside: auto; }
-.row.own { margin-left: 18%; padding-right: 4pt; border-right: 2pt solid #777; }
-.row.other { margin-right: 18%; padding-left: 4pt; border-left: 2pt solid #bbb; }
+.row.own { margin-left: 18%%; padding-right: 4pt; border-right: 2pt solid #777; }
+.row.other { margin-right: 18%%; padding-left: 4pt; border-left: 2pt solid #bbb; }
 .meta { font-size: 8.5pt; color: #333; }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
 .badges { font-size: 8pt; color: #333; }

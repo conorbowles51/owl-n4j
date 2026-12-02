@@ -141,3 +141,10 @@ def test_the_pdf_prints_the_corrected_english_beside_the_original_with_who_and_t
     assert ("1 English translation is printed beside its original: 1 corrected by a person. Each says who made it; "
             "a corrected one also shows the machine translation as it was made.") in words
     assert words.index(ES.split()[0]) < words.index("Synthetic corrected English.")
+
+
+def test_the_pdf_page_style_formats_so_an_export_is_drawn_at_all():
+    """Every percent sign in the page style is escaped: one bare "18%" failed every phone PDF export."""
+    from services.phone.exports import pdf
+    css = pdf.CSS % {"page": "letter", "chain": pdf.FAMILY_CHAIN}
+    assert "margin-left: 18%;" in css and "width: 100%;" in css
