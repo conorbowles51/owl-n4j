@@ -315,5 +315,6 @@ def test_a_translated_message_prints_its_translation_once_whatever_its_link_note
     row = {"record_uid": "r1", "time": {"full": "Tue, Mar 14, 2023"}, "phone": {"label": "C1"}, "body": "Hola", "link_notes": notes,
            "translation": {"detected_language_name": "Spanish", "text": "Hello", "label": "Machine translation"}}
     html = pdf._row_html(row, set())
-    assert html.count("Machine translation from Spanish: Hello") == 1
+    assert html.count(">Hello</div>") == 1 and html.count('class="pair"') == 1  # beside the original, once
+    assert html.count("Machine translation from Spanish, not checked by a person.") == 1
     assert all(word in html for word in notes)
