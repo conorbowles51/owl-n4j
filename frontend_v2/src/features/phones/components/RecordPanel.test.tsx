@@ -107,3 +107,19 @@ describe("Record panel: copies from another source (02 decision 39)", () => {
     expect(screen.queryByTestId("record-copy")).toBeNull()
   })
 })
+
+describe("Record panel: how Loupe read the record, in plain words (lx-chatreader D)", () => {
+  it("names an unchecked reading plainly and explains it on hover", () => {
+    const d = { ...detail, state: { ...detail.state, interpretation_level: "applied_unconfirmed" }, interpretation_level: "applied_unconfirmed" } as typeof detail
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <RecordDetailView detail={d} caseId="case-1" />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByText("Mapped by the system, not yet confirmed")).toBeNull()
+    const chip = screen.getByText("Read by rule, not yet checked by a person")
+    expect(chip.getAttribute("title")).toMatch(/Nothing for you to do while reading/)
+  })
+})

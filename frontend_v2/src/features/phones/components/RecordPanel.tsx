@@ -8,6 +8,7 @@ import { failureText, getRecord, revealValue } from "../api"
 import type { RecordDetail, RecordFieldData } from "../schemas"
 import { DockedPanel } from "../ui/DockedPanel"
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
+import { READING_FLAGS } from "../lib/chat-side"
 import { SourceDatabasePanel } from "./SourceDatabasePanel"
 import { RecordActions } from "./RecordActions"
 
@@ -21,7 +22,7 @@ import { RecordActions } from "./RecordActions"
 
 const LEVEL_WORDS: Record<string, string> = {
   reviewed: "Interpreted",
-  applied_unconfirmed: "Mapped by the system, not yet confirmed",
+  applied_unconfirmed: "Read by rule, not yet checked by a person",
   generic: "Read generically",
   captured_only: "Held, not yet read",
 }
@@ -197,11 +198,15 @@ export function RecordDetailView({
         {d.state.is_carved && <span className="rounded bg-muted px-1.5 py-0.5">Recovered by carving</span>}
         {d.state.decoding_confidence && <span className="rounded bg-muted px-1.5 py-0.5">Decoding confidence: {d.state.decoding_confidence}</span>}
         {d.state.source_index && <span className="rounded bg-muted px-1.5 py-0.5">Source index {d.state.source_index}</span>}
-        {d.interpretation_level && <span className="rounded bg-muted px-1.5 py-0.5">{LEVEL_WORDS[d.interpretation_level] ?? d.interpretation_level}</span>}
+        {d.interpretation_level && (
+          <span className="rounded bg-muted px-1.5 py-0.5" title={d.interpretation_level === "applied_unconfirmed" ? READING_FLAGS["Mapped by the system, not yet confirmed"] : undefined}>
+            {LEVEL_WORDS[d.interpretation_level] ?? d.interpretation_level}
+          </span>
+        )}
       </section>
       {caseId && readings.length > 0 && (
         <section aria-label="Readings to check" className="rounded border p-2 text-xs">
-          <p className="font-medium">{LEVEL_WORDS.applied_unconfirmed}</p>
+          <p className="font-medium">How Loupe read this record. If you know whether a rule is right, say so; otherwise nothing for you to do.</p>
           {readings.map((r) => {
             const href = `/cases/${caseId}/phone-review?reading=${encodeURIComponent(r.id)}`
             return (
