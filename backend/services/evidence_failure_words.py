@@ -13,6 +13,12 @@ _RULES = [
      'The processing service refused the request this file was sent in, so it was not processed. ' + AGAIN),
     (re.compile(r'^The processing service refused this file \((.*)\)$', re.S),
      'The processing service refused this file: {0}. ' + AGAIN),
+    # 30 Nov to 1 Dec 2026: DeepSeek refused every call for lack of credit; 50 files of one case failed with this text.
+    (re.compile(r"402 Payment Required' for url 'https?://api\.deepseek\.com|Insufficient Balance", re.I),
+     'DeepSeek, the service that reads documents, had run out of credit when this file was read, so it was not '
+     'processed. The file is fine. Once credit is added to the DeepSeek account, ' + AGAIN[0].lower() + AGAIN[1:]),
+    (re.compile(r"402 Payment Required", re.I),
+     'The AI service account had run out of credit when this file was read. The file is fine. ' + AGAIN),
     (re.compile(r'no credits remaining|exceeded your current quota|insufficient_quota', re.I),
      'The AI service account had run out of credit when this file was read. ' + AGAIN),
     (re.compile(r"429 Too Many Requests|Error code: 429", re.I),

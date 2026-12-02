@@ -59,6 +59,9 @@ class AICostSummaryResponse(BaseModel):
     billable_calls: int
     top_models: list[SummaryBreakdownItem]
     top_users: list[SummaryBreakdownItem]
+    # Where the money went: people's own work, the build jobs' tests and checks, background work, work not tied to a
+    # case (services.spend_origin). Every record falls in exactly one.
+    by_origin: list[SummaryBreakdownItem] = []
 
 
 class TimeseriesPoint(BaseModel):
@@ -303,7 +306,26 @@ def get_ai_cost_summary(
         .all()
     )
 
+    from sqlalchemy import literal_column
+    from services.spend_origin import spend_by_origin
+    # One expression for both the select and the group (a bound 'origin' parameter differs between the two).
+    origin = literal_column("cost_records.extra_metadata ->> 'origin'")
+    origin_rows = (
+        base.outerjoin(User, CostRecord.user_id == User.id)
+        .with_entities(
+            User.name,
+            CostRecord.user_id.is_(None),
+            CostRecord.case_id.is_(None),
+            origin,
+            func.coalesce(func.sum(CostRecord.cost_usd), 0),
+            func.count(CostRecord.id),
+        )
+        .group_by(User.name, CostRecord.user_id.is_(None), CostRecord.case_id.is_(None), origin)
+        .all()
+    )
+
     return AICostSummaryResponse(
+        by_origin=[SummaryBreakdownItem(**item) for item in spend_by_origin(origin_rows)],
         total_cost_usd=total_cost_usd,
         ingestion_cost_usd=ingestion_cost_usd,
         chat_cost_usd=chat_cost_usd,

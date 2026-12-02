@@ -847,6 +847,20 @@ def text_search(
     return result
 
 
+@router.get("/waiting")
+def list_waiting_evidence(
+    case_id: str = Query(..., description="Case ID"),
+    current_user: User = Depends(get_current_db_user),
+    db: Session = Depends(get_db),
+):
+    """The files of a case waiting to be processed (never processed, or stopped when a paid AI service ran out of
+    credit), the estimated cost of processing them, and any service out of credit (services/evidence_waiting.py)."""
+    from routers.case_access import authorize_case_view
+    from services.evidence_waiting import waiting_summary
+    case_uuid = authorize_case_view(db, case_id, current_user)
+    return waiting_summary(db, case_uuid)
+
+
 @router.get("/deleted")
 def list_deleted_evidence(
     case_id: str = Query(..., description="Case ID"),

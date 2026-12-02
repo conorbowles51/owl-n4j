@@ -306,9 +306,37 @@ def record_cost(
         extra_metadata=payload or None,
     )
     db.add(cost_record)
-    db.flush()
+    try:
+        db.flush()
+    except Exception as exc:
+        # A read-only session (the build jobs' checks) refuses the record but the call was billed: keep it for the
+        # server to write (services.cost_spool). The caller sees the refusal as before.
+        from services.cost_spool import is_read_only_refusal, spool_record
+        if is_read_only_refusal(exc):
+            spool_record(cost_record)
+        raise
     db.refresh(cost_record)
     return cost_record
+
+
+SERVER_PROCESS_ROLES = frozenset({'web', 'case-export', 'phone-sweep', 'prepare'})
+
+
+def call_origin(role: str | None = None) -> str:
+    """``build_jobs`` for a model call made by a script run by hand on the server (the build jobs' tests, checks and
+    measurements; postgres.session.process_role), else ``unattributed``: the app itself, with no case or person."""
+    if role is None:
+        from postgres.session import process_role
+        role = process_role()
+    return 'unattributed' if role in SERVER_PROCESS_ROLES else 'build_jobs'
+
+
+def unattributed_context() -> AICostContext:
+    origin = call_origin()
+    return AICostContext(
+        job_type=CostJobType.AI_ASSISTANT, case_id=None, user_id=None,
+        description='Tests by the build jobs' if origin == 'build_jobs' else 'Not tied to a case',
+        engine_job_id=None, evidence_file_id=None, extra_metadata={'origin': origin}, meter_calls=True)
 
 
 def record_metered_call(provider: str, model_id: str, usage: dict[str, Any] | None) -> None:
@@ -317,7 +345,13 @@ def record_metered_call(provider: str, model_id: str, usage: dict[str, Any] | No
     Before this, a model call wrote a record only if its caller remembered to: 16 kinds of call wrote none. The write
     has its own session, so it never joins the caller's transaction, and a failure loses the record, never the answer."""
     context = _current_cost_context.get()
-    if context is None or not context.meter_calls or not usage:
+    if not usage:
+        return
+    if context is None:
+        # No caller named the work: still billed, so still recorded (lx-credits: 15 to 30 Nov 2026, $69.24 of
+        # $207.18 DeepSeek charged had no record), marked for the AI costs page (services.spend_origin).
+        context = unattributed_context()
+    elif not context.meter_calls:
         return
     try:
         from postgres.session import get_background_session

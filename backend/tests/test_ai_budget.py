@@ -150,10 +150,13 @@ def test_metered_record_carries_the_case_and_only_under_a_metering_context():
     with patch.object(costs, "record_cost", side_effect=lambda **k: written.append(k)), \
             patch("postgres.session.get_background_session") as session:
         session.return_value.__enter__.return_value = object()
-        costs.record_metered_call("deepseek", "m", usage)
         with costs.ai_cost_context(job_type=CostJobType.AI_ASSISTANT, case_id=CASE):
-            costs.record_metered_call("deepseek", "m", usage)
+            costs.record_metered_call("deepseek", "m", usage)  # its caller records it
         assert written == []
+        # No context at all: billed, so recorded, marked for the AI costs page (lx-credits; test_spend_origin.py).
+        costs.record_metered_call("deepseek", "m", usage)
+        assert written[0]["case_id"] is None and written[0]["extra_metadata"]["origin"] in ("build_jobs", "unattributed")
+        written.clear()
         with costs.ai_cost_context(job_type=CostJobType.AI_ASSISTANT, case_id=CASE, meter_calls=True,
                                    description="Red cell sweep"):
             costs.record_metered_call("deepseek", "m", usage)

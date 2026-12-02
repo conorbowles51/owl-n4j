@@ -52,3 +52,14 @@ def test_a_picture_that_timed_out_twice_says_the_server_was_busy():
     words = plain_failure('Tesseract process timeout on both tries for this picture')
     assert words.startswith('Reading the text in this picture took too long twice. The server was busy')
     assert 'scanned page' in plain_failure('OCR failed on PDF page 3: Tesseract process timeout')
+
+
+def test_a_file_that_failed_because_deepseek_ran_out_of_credit_says_so_and_what_to_do():
+    """30 Nov to 1 Dec 2026: the two texts stored on 50 failed files read "Processing failed" before (lx-credits)."""
+    stored = ("Client error '402 Payment Required' for url 'https://api.deepseek.com/chat/completions'\n"
+              "For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/402")
+    for error in (stored, 'Batch pipeline failed: ' + stored):
+        words = plain_failure(error)
+        assert words.startswith('DeepSeek, the service that reads documents, had run out of credit')
+        assert 'The file is fine' in words and 'credit is added' in words
+        assert '402' not in words and 'http' not in words and '\u2014' not in words

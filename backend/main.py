@@ -194,6 +194,10 @@ async def lifespan(app: FastAPI):
     from services.embed_all.runner import run_forever as embed_all_forever
     embed_all_task = asyncio.create_task(embed_all_forever(), name="embed-all-sweep")
 
+    # Cost records the build jobs' read-only sessions could not write are written here (services.cost_spool).
+    from services.cost_spool import load_forever as load_spooled_costs_forever
+    cost_spool_task = asyncio.create_task(load_spooled_costs_forever(), name="cost-spool")
+
     # Cases whose lead search finishes in under 10 minutes look for leads again by themselves on new material, one
     # worker per host (services.leads.finder.run_auto_forever).
     from services.leads.finder import run_auto_forever as run_lead_finder_auto_forever
@@ -234,7 +238,7 @@ async def lifespan(app: FastAPI):
         [recovery_task, identity_graph_task, address_lookup_task, phone_interpretation_task, financial_batches_task,
          view_warmup_task, view_refresh_task, case_files_task, cleanup_task, platform_update_task, loop_lag_task,
          casebin_purge_task, malware_scan_task, case_exports_task, handover_task, agent_run_settle_task, backfill_resume_task, embed_all_task,
-         lead_finder_auto_task],
+         lead_finder_auto_task, cost_spool_task],
         timeout=process_shutdown.BACKGROUND_STOP_SECONDS,
     )
 
