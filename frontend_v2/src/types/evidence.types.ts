@@ -321,6 +321,8 @@ export interface FolderContentsResponse {
 }
 
 export interface EvidenceFileRecord {
+  /** "phone_extraction" for a phone report (features/evidence/phone-entities.ts) */
+  source_type?: string | null
   transcript_review?: import('@/features/evidence/transcripts.api').TranscriptSummary
   reading_versions?: EvidenceReadingVersion[]
   folder_path?: { id: string; name: string }[]

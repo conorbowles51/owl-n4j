@@ -141,3 +141,14 @@ describe("FileRow workspace pin actions", () => {
     expect(screen.queryByText("Unpin from workspace")).not.toBeInTheDocument()
   })
 })
+
+describe("a phone report on the Evidence page", () => {
+  it("counts records, not entities, and says why it has no entities (lx-phonecheck G)", () => {
+    // A phone report's job stores its record count in the entity count; the row read "73711 / 0" as entities.
+    renderRow({ file: { ...file, original_filename: "Report.zip", source_type: "phone_extraction", entity_count: 73711, relationship_count: 0 } })
+    const cell = screen.getByTestId("phone-report-records")
+    expect(cell).toHaveTextContent("73,711 records")
+    expect(cell.getAttribute("title")).toContain("Entities are not read from phone reports into the graph")
+    expect(screen.queryByText("73711 / 0")).not.toBeInTheDocument()
+  })
+})

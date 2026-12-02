@@ -165,3 +165,10 @@ it("a batch held because an AI service ran out of credit says so in plain words 
   fireEvent.click(screen.getByRole("button", { name: /Resume/ }))
   expect(onResume).toHaveBeenCalled()
 })
+
+it("a finished phone report reading counts records, not entities and relationships (lx-phonecheck G)", () => {
+  render(<JobCard job={{ ...job, job_type: "phone_capture", status: "completed", entity_count: 1168, file_name: "Report.zip" }} />)
+  expect(screen.getByTestId("phone-job-records")).toHaveTextContent("1,168 records")
+  expect(screen.queryByText(/entities/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/rels/)).not.toBeInTheDocument()
+})

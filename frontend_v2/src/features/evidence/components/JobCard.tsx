@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { PHONE_NOT_READ_FOR_ENTITIES, recordWords } from "../phone-entities"
 import {
   AlertCircle,
   CheckCircle2,
@@ -218,7 +219,13 @@ export function JobCard({
             Awaiting transcript review · Graph processing has not started
           </span>
         )}
-        {isCompleted && !isStatementReading && !isAudioReview && (
+        {isCompleted && jobType === "phone_capture" && (
+          <span className="flex items-center gap-1" title={PHONE_NOT_READ_FOR_ENTITIES} data-testid="phone-job-records">
+            <Hash className="size-2.5" />
+            {recordWords(job.entity_count)}
+          </span>
+        )}
+        {isCompleted && !isStatementReading && !isAudioReview && jobType !== "phone_capture" && (
           <>
             <span className="flex items-center gap-1">
               <Hash className="size-2.5" />

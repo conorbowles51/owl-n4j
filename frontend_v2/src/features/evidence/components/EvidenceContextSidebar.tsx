@@ -1,4 +1,6 @@
 import { useEffect, useState, useMemo } from "react"
+import { isPhoneReport, PHONE_NOT_READ_FOR_ENTITIES } from "../phone-entities"
+import { Link } from "react-router-dom"
 import { AddToTheory } from "@/features/theory/AddToTheory"
 import { useQuery } from '@tanstack/react-query'
 import { transcriptsAPI } from '../transcripts.api'
@@ -794,7 +796,15 @@ function DetailsPanelContent({
                 </CollapsibleSection>
               )}
 
-              {/* Extracted Entities section */}
+              {/* Extracted Entities section (a phone report has none: it says why) */}
+              {isPhoneReport(file) ? (
+                <CollapsibleSection title="Extracted Entities" defaultOpen={false}>
+                  <p className="py-3 text-xs text-muted-foreground" data-testid="phone-report-entities">
+                    {PHONE_NOT_READ_FOR_ENTITIES}{" "}
+                    <Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/phones`}>Open the phones</Link>
+                  </p>
+                </CollapsibleSection>
+              ) : (<>
               <CollapsibleSection
                 title="Extracted Entities"
                 count={entities?.length}
@@ -825,6 +835,7 @@ function DetailsPanelContent({
                   <RelationshipList relationships={relationships || []} />
                 )}
               </CollapsibleSection>
+              </>)}
 
               {/* Processing Info section */}
               {(file.entity_count != null || file.relationship_count != null || file.processed_at) && (
@@ -832,11 +843,11 @@ function DetailsPanelContent({
                   {file.entity_count != null && (
                     <DetailRow
                       icon={Network}
-                      label="Entities"
+                      label={isPhoneReport(file) ? "Records" : "Entities"}
                       value={file.entity_count}
                     />
                   )}
-                  {file.relationship_count != null && (
+                  {file.relationship_count != null && !isPhoneReport(file) && (
                     <DetailRow
                       icon={Network}
                       label="Relations"

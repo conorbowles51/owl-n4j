@@ -1,4 +1,5 @@
 import { InfoTip } from "@/components/ui/info-tip"
+import { isPhoneReport, PHONE_NOT_READ_FOR_ENTITIES, recordWords } from "../phone-entities"
 import { useEvidenceMoves } from "../hooks/use-evidence-moves"
 import type { MoveSource } from "../utils/move-targets"
 import { OpenFileLocationButton } from "./OpenFileLocationButton"
@@ -307,7 +308,9 @@ export function FileRow({
 
       {/* Entity count */}
       <TableCell className="font-mono text-xs text-muted-foreground">
-        {file.status === "processed" ? (
+        {file.status === "processed" && isPhoneReport(file) ? (
+          <span title={PHONE_NOT_READ_FOR_ENTITIES} data-testid="phone-report-records">{recordWords(file.entity_count)}</span>
+        ) : file.status === "processed" ? (
           <>
             {`${file.entity_count ?? 0} / ${file.relationship_count ?? 0}`}
             {maxEntities > 0 && (
