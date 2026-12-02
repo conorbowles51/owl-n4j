@@ -186,12 +186,8 @@ def cellebrite_check(extraction_id: UUID, user: User = Depends(get_current_db_us
     return check.table(db.connection(), probe.case_id, extraction_id)
 
 
-@router.post("/{extraction_id}/read-again", status_code=202)
-async def read_again_request(extraction_id: UUID, user: User = Depends(get_current_db_user),
-                             db: Session = Depends(get_db)):
-    """Read a report that was read part way again with the current reader. The earlier reading stays the one the case
-    stands on until the new one is ready; then it is replaced and kept (services.phone.read_again)."""
-    from services import evidence_engine_client
+def _read_again_prepare(db: Session, extraction_id: UUID, user: User):
+    """Checks access and whether the reading can be read again; returns ``(case_id, engine job request)``."""
     from services.phone import read_again
     probe = db.get(PhoneExtraction, extraction_id)
     if probe is None:
@@ -206,10 +202,27 @@ async def read_again_request(extraction_id: UUID, user: User = Depends(get_curre
     if not verdict["can"]:
         raise HTTPException(409, verdict["why"])
     request = read_again.job_request(conn, extraction_id, user.id)
+    case_id = probe.case_id
     db.rollback()
-    job = await evidence_engine_client.create_phone_capture_job(str(probe.case_id), **request)
-    activity_trail.record("phone_extraction_read_again", db=db, commit=True, user=user, case_id=probe.case_id,
+    return case_id, request
+
+
+def _read_again_record(db: Session, user: User, case_id, extraction_id: UUID, job: dict) -> None:
+    activity_trail.record("phone_extraction_read_again", db=db, commit=True, user=user, case_id=case_id,
                           details={"extraction_id": str(extraction_id), "job_id": str(job.get("id"))})
+
+
+@router.post("/{extraction_id}/read-again", status_code=202)
+async def read_again_request(extraction_id: UUID, user: User = Depends(get_current_db_user),
+                             db: Session = Depends(get_db)):
+    """Read a report that was read part way again with the current reader. The earlier reading stays the one the case
+    stands on until the new one is ready; then it is replaced and kept (services.phone.read_again). The database
+    steps run in the thread pool, off the event loop."""
+    from fastapi.concurrency import run_in_threadpool
+    from services import evidence_engine_client
+    case_id, request = await run_in_threadpool(_read_again_prepare, db, extraction_id, user)
+    job = await evidence_engine_client.create_phone_capture_job(str(case_id), **request)
+    await run_in_threadpool(_read_again_record, db, user, case_id, extraction_id, job)
     return {"job_id": str(job.get("id")),
             "message": "Reading this report again. The current reading stays in use until the new one is ready, "
                        "then it is replaced and kept."}

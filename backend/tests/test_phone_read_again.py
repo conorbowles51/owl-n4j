@@ -56,6 +56,10 @@ def test_two_readings_of_one_report_keep_one_number_and_the_name_a_person_gave()
         first = _reading(conn, case_id)
         other = _reading(conn, case_id, state="captured")
         again = _reading(conn, case_id, version="phone-capture-2", standing="pending", same_as=first)
+        # capture order: one transaction gives every row the same now(), so the order would fall to random ids
+        for minutes, ext in enumerate((first, other, again)):
+            conn.execute(text("UPDATE phone_extractions SET created_at = now() + make_interval(mins => :m) "
+                              "WHERE id = :e"), {"m": minutes, "e": ext})
         labels = phone_labels(conn, case_id)
         assert labels[str(first)] == labels[str(again)] == "Phone 1"
         assert labels[str(other)] == "Phone 2"
