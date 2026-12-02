@@ -175,6 +175,17 @@ def read_again_check(extraction_id: UUID, user: User = Depends(get_current_db_us
     return read_again.check(db.connection(), extraction_id)
 
 
+@router.get("/{extraction_id}/cellebrite-check")
+def cellebrite_check(extraction_id: UUID, user: User = Depends(get_current_db_user), db: Session = Depends(get_db)):
+    """This phone's counts under Cellebrite Reader's category names, Loupe's beside each, with a reason for every
+    difference (services.phone.cellebrite_check)."""
+    from services.phone import cellebrite_check as check
+    probe = db.get(PhoneExtraction, extraction_id)
+    if probe is None or not _can_view(db, probe.case_id, user):
+        raise HTTPException(404, NOT_FOUND)
+    return check.table(db.connection(), probe.case_id, extraction_id)
+
+
 @router.post("/{extraction_id}/read-again", status_code=202)
 async def read_again_request(extraction_id: UUID, user: User = Depends(get_current_db_user),
                              db: Session = Depends(get_db)):
