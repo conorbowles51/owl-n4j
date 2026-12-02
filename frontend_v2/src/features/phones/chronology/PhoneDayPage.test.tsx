@@ -12,6 +12,9 @@ vi.mock("../api", async (orig) => ({
   })),
 }))
 
+// the case time zone control is lx-phonetimes' and tested there; here it only has to be in the header
+vi.mock("../ui/CaseZonePicker", () => ({ CaseZonePicker: () => <span>Times in Eastern Time</span> }))
+
 import { PhoneDayPage } from "./PhoneDayPage"
 import { zoneWords } from "./chrono-api"
 
@@ -85,6 +88,7 @@ describe("A phone's day", () => {
     show("/cases/c1/phones/e1/day?record=r-b")
     expect(await screen.findByRole("heading", { name: /Tuesday, 14 March 2023/ })).toBeInTheDocument()
     expect(screen.getByText(/Times are Eastern Time, the case time zone/)).toBeInTheDocument()
+    expect(screen.getByText("Times in Eastern Time")).toBeInTheDocument()
     const row = document.querySelector('[data-record="r-b"]')!
     expect(row.className).toContain("bg-amber")
     expect(within(row as HTMLElement).getByText("Journey Apple Maps")).toBeInTheDocument()
