@@ -34,20 +34,29 @@ def _translated(w, monkeypatch):
     translate.run_pending(w["engine"])
 
 
-def test_english_is_off_until_a_person_turns_it_on_and_a_conversation_outranks_the_case(world):
+def test_english_is_off_until_turned_on_and_a_persons_own_switch_outranks_the_case_for_them_only(world):
     from services.phone import translation_view as TV
     w = world
     with w["engine"].begin() as c:
-        assert TV.view(c, w["case"], w["thread"])["shown"] is False
-        TV.set_view(c, w["case"], "", True, w["user"])
-        v = TV.view(c, w["case"], w["thread"])
+        other = c.execute(text("INSERT INTO users (id, email, name, password_hash, global_role, is_active, created_at, "
+                               "updated_at) VALUES (gen_random_uuid(), 'synthetic-viewer@x.test', 'Synthetic Viewer', "
+                               "'x', 'user', true, now(), now()) RETURNING id")).scalar()
+        assert TV.view(c, w["case"], w["thread"], w["user"])["shown"] is False
+        TV.set_case(c, w["case"], True, w["user"])
+        v = TV.view(c, w["case"], w["thread"], w["user"])
         assert (v["shown"], v["basis"]) == (True, "case")
-        TV.set_view(c, w["case"], w["thread"], False, w["user"])
-        v = TV.view(c, w["case"], w["thread"])
+        TV.set_own(c, w["case"], w["thread"], False, w["user"])
+        v = TV.view(c, w["case"], w["thread"], w["user"])
         assert (v["shown"], v["basis"], v["case"]["shown"]) == (False, "conversation", True)
-        TV.set_view(c, w["case"], w["thread"], None, w["user"])
-        assert TV.view(c, w["case"], w["thread"])["basis"] == "case"
-        assert TV.view(c, w["other"], w["thread"])["shown"] is False
+        assert TV.view(c, w["case"], w["thread"], other)["shown"] is True  # another person still follows the case
+        TV.set_own(c, w["case"], w["thread"], True, other)
+        TV.set_case(c, w["case"], False, w["user"])  # the case row is one row, updated, never a second one
+        assert c.execute(text("SELECT count(*) FROM phone_translation_views WHERE case_id = :c AND user_id IS NULL"),
+                         {"c": w["case"]}).scalar() == 1
+        TV.set_own(c, w["case"], w["thread"], None, w["user"])
+        assert TV.view(c, w["case"], w["thread"], w["user"])["basis"] == "case"
+        assert TV.view(c, w["case"], w["thread"], other)["shown"] is True
+        assert TV.view(c, w["other"], w["thread"], other)["shown"] is False
 
 
 def test_find_and_replace_lists_every_change_then_saves_each_as_a_correction_kept_beside_the_machine(world,

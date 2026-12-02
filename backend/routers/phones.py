@@ -1136,42 +1136,57 @@ def phone_translation_confirm(translation_id: UUID, body: ConfirmBody, db: Sessi
 
 
 class TranslationViewBody(BaseModel):
-    """Show English beside the conversations: for the case (no thread_key), or one conversation (null: follow the
-    case)."""
+    """Show English beside the conversations: one conversation for this person (null: follow the case)."""
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
-    thread_key: str = Field(default="", max_length=2000)
+    thread_key: str = Field(min_length=1, max_length=2000)
     shown: Optional[bool] = None
+
+
+class TranslationCaseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    shown: bool
 
 
 @router.get("/translations/view")
 def phone_translation_view(case_id: UUID = Query(...), thread_key: str = Query("", max_length=2000),
                            db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
-    """Whether English is shown beside this conversation, and why (its own switch, or the case setting)."""
+    """Whether English is shown beside this conversation for this person, and why (their own switch, or the case)."""
     from services.phone import translation_view as TV
     authorize_case(db, case_id, user, ("case", "view"))
-    return TV.view(db.connection(), case_id, thread_key)
+    return TV.view(db.connection(), case_id, thread_key, user.id)
 
 
 @router.put("/translations/view")
 def phone_translation_view_set(body: TranslationViewBody, db: Session = Depends(get_db),
                                user: User = Depends(get_current_db_user)):
-    """Turn English on or off for the case or one conversation. Translating goes on in the background either way."""
+    """A person turns English on or off for one conversation, for themselves (viewing the case is enough)."""
+    from services.phone import translation_view as TV
+    authorize_case(db, body.case_id, user, ("case", "view"))
+    TV.set_own(db.connection(), body.case_id, body.thread_key, body.shown, user.id)
+    db.commit()
+    return TV.view(db.connection(), body.case_id, body.thread_key, user.id)
+
+
+@router.put("/translations/view/case")
+def phone_translation_case_set(body: TranslationCaseBody, db: Session = Depends(get_db),
+                               user: User = Depends(get_current_db_user)):
+    """Turn English on or off for every conversation of the case. Translating goes on in the background either way.
+    Written to the audit log with the old and new values."""
     from services.phone import translation_view as TV
     from services.system_log_service import LogOrigin, LogType, system_log_service
     authorize_case(db, body.case_id, user, ("case", "edit"))
-    if not body.thread_key and body.shown is None:
-        raise HTTPException(status_code=422, detail="Say whether English is shown for this case: on or off.")
     conn = db.connection()
-    old = TV.view(conn, body.case_id, body.thread_key)
-    TV.set_view(conn, body.case_id, body.thread_key, body.shown, user.id)
+    old = TV.case_setting(conn, body.case_id)
+    TV.set_case(conn, body.case_id, body.shown, user.id)
     system_log_service.log(log_type=LogType.CASE_OPERATION, origin=LogOrigin.BACKEND,
                            action="Set English translations shown",
-                           details={"case_id": str(body.case_id), "thread_key": body.thread_key or None,
+                           details={"case_id": str(body.case_id),
                                     "changes": {"shown": {"from": old["shown"], "to": body.shown}}},
                            user=user.email, success=True, db=db)
     db.commit()
-    return TV.view(db.connection(), body.case_id, body.thread_key)
+    return TV.case_setting(db.connection(), body.case_id)
 
 
 class TranslationEditBody(BaseModel):

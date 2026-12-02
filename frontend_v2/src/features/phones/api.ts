@@ -901,9 +901,13 @@ export interface TranslationView {
 export async function getTranslationView(caseId: string, threadKey = "") {
   return fetchAPI<TranslationView>(`/api/phones/translations/view?case_id=${encodeURIComponent(caseId)}&thread_key=${encodeURIComponent(threadKey)}`)
 }
-/** `threadKey` empty sets the case; for a conversation `shown` null follows the case again. */
+/** A person's own switch for one conversation (viewing the case is enough); `shown` null follows the case again. */
 export async function setTranslationView(caseId: string, threadKey: string, shown: boolean | null) {
   return fetchAPI<TranslationView>("/api/phones/translations/view", { method: "PUT", body: { case_id: caseId, thread_key: threadKey, shown } })
+}
+/** The case setting, for everyone on the case who has not set a conversation for themselves (needs edit). */
+export async function setCaseTranslations(caseId: string, shown: boolean) {
+  return fetchAPI<TranslationView["case"]>("/api/phones/translations/view/case", { method: "PUT", body: { case_id: caseId, shown } })
 }
 /** One line corrected in place in the English panel; the machine translation stays as made. */
 export async function editTranslation(caseId: string, translationId: string, text: string) {

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api-client"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useCase } from "@/features/cases/hooks/use-cases"
+import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { installKeymap, register } from "@/lib/keymap"
 import {
   failureText,
@@ -22,6 +23,7 @@ import {
   translateThread,
   getTranslationView,
   setTranslationView,
+  setCaseTranslations,
   undoReviewed,
   type ThreadSort,
   StaleSnapshotError,
@@ -240,9 +242,10 @@ export function ConversationsPage() {
   const englishQ = useQuery({ queryKey: ["translation-view", caseId, englishThread], queryFn: () => getTranslationView(caseId, englishThread), enabled: !!caseId })
   const showEnglish = englishQ.data?.shown ?? false
   const setEnglish = useMutation({
-    mutationFn: ({ thread, shown }: { thread: string; shown: boolean | null }) => setTranslationView(caseId, thread, shown),
+    mutationFn: ({ thread, shown }: { thread: string; shown: boolean }) => (thread ? setTranslationView(caseId, thread, shown) : setCaseTranslations(caseId, shown)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["translation-view", caseId] }),
   })
+  const canEditCase = useCasePermissions(caseQ.data).canEdit
   const [exporting, setExporting] = useState(false)
   const [splitting, setSplitting] = useState(false)
   const [jump, setJump] = useState<{ day: string | null; seq: number; offset?: number } | null>(null)
@@ -599,8 +602,8 @@ export function ConversationsPage() {
                   Translate this conversation
                 </Button>
               )}
-              <label className="inline-flex items-center gap-1 text-xs">
-                <input type="checkbox" checked={showEnglish} disabled={setEnglish.isPending || englishQ.isLoading} onChange={(e) => setEnglish.mutate({ thread: englishThread, shown: e.target.checked })} />
+              <label className="inline-flex items-center gap-1 text-xs" title="Your own choice for this conversation. Translating goes on either way, so Spanish text is found by its English in search.">
+                <input type="checkbox" checked={showEnglish} disabled={setEnglish.isPending || englishQ.isLoading || (!englishThread && !canEditCase)} onChange={(e) => setEnglish.mutate({ thread: englishThread, shown: e.target.checked })} />
                 Show English translations
               </label>
               {setEnglish.isError && <span role="alert" className="text-xs">{failureText(setEnglish.error, setEnglish.error instanceof Error && setEnglish.error.message ? setEnglish.error.message : "The choice could not be saved.")}</span>}
@@ -999,7 +1002,7 @@ export function ConversationsPage() {
               onGoToOriginal={(target, row) => void goToOriginal(target, row)}
               layout={layout}
               showSource={!view.thread}
-              rowAside={showEnglish ? (row) => <EnglishCell caseId={caseId} row={row} /> : undefined}
+              rowAside={showEnglish ? (row) => <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} /> : undefined}
               asideHeader={
                 <EnglishPanelHeader
                   caseId={caseId}
@@ -1007,6 +1010,7 @@ export function ConversationsPage() {
                   caseShown={englishQ.data?.case.shown ?? false}
                   onCaseShown={(on) => setEnglish.mutate({ thread: "", shown: on })}
                   selection={selection}
+                  canEdit={canEditCase}
                 />
               }
               rowExtra={(row) => (

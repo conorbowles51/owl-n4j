@@ -416,7 +416,7 @@ describe("Conversations", () => {
       translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation", stale: false, origin: { state: "machine", words: "Not confirmed", confirmed: false } } }
     const wrap = (n: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>{n}</TooltipProvider></QueryClientProvider>)
     const under = wrap(props().rowExtra(row))
-    expect(under.queryByText("Hello")).toBeNull() // nothing under the message, ever
+    expect(within(under.container).queryByText("Hello")).toBeNull() // nothing under the message, ever
     under.unmount()
     expect(props().rowAside).toBeUndefined()
     expect((listProps.last as unknown as { translationSlot?: unknown }).translationSlot).toBeUndefined() // never inside the bubble
@@ -425,7 +425,10 @@ describe("Conversations", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Show English translations" }))
     await waitFor(() => expect(api.setTranslationView).toHaveBeenCalledWith("case-1", "t1", true))
     await waitFor(() => expect(props().rowAside).toBeDefined())
-    expect(wrap(props().rowAside!(row)).getByRole("textbox", { name: "English translation of this message" })).toHaveValue("Hello")
+    // a person who can only view the case reads the English; correcting it needs edit
+    const cell = within(wrap(props().rowAside!(row)).container)
+    expect(cell.getByText("Hello")).toBeInTheDocument()
+    expect(cell.queryByRole("textbox")).toBeNull()
   })
 
   it("quick-find narrows the threads and says how many are shown", async () => {

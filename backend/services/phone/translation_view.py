@@ -25,10 +25,15 @@ class ViewError(ValueError):
     status = 422
 
 
-def _row(conn, case_id, thread_key):
+NOBODY = "00000000-0000-0000-0000-000000000000"
+
+
+def _row(conn, case_id, thread_key, user_id=None):
     return conn.execute(text(
         "SELECT v.shown, v.updated_at, u.name FROM phone_translation_views v LEFT JOIN users u ON u.id = v.updated_by "
-        "WHERE v.case_id = CAST(:c AS uuid) AND v.thread_key = :k"), {"c": str(case_id), "k": thread_key}).first()
+        "WHERE v.case_id = CAST(:c AS uuid) AND v.thread_key = :k AND coalesce(v.user_id, CAST(:n AS uuid)) = "
+        "CAST(:u AS uuid)"), {"c": str(case_id), "k": thread_key, "n": NOBODY,
+                              "u": str(user_id) if user_id else NOBODY}).first()
 
 
 def case_setting(conn, case_id) -> dict:
@@ -38,27 +43,41 @@ def case_setting(conn, case_id) -> dict:
             "set_at": r.updated_at.isoformat() if r else None}
 
 
-def view(conn, case_id, thread_key) -> dict:
-    """Whether one conversation shows its English: its own switch when a person set one, else the case setting."""
+def view(conn, case_id, thread_key, user_id) -> dict:
+    """Whether one conversation shows its English to this person: their own switch for it when they set one, else
+    the case setting."""
     case = case_setting(conn, case_id)
-    own = _row(conn, case_id, thread_key) if thread_key else None
+    own = _row(conn, case_id, thread_key, user_id) if thread_key else None
     if own is not None:
         return {"shown": bool(own.shown), "basis": "conversation", "case": case,
                 "set_by": own.name or "a person", "set_at": own.updated_at.isoformat()}
     return {"shown": case["shown"], "basis": "case", "case": case, "set_by": case["set_by"], "set_at": case["set_at"]}
 
 
-def set_view(conn, case_id, thread_key: str, shown, user_id) -> None:
-    """Save a switch. ``thread_key`` empty sets the case; for a conversation ``shown`` None goes back to the case."""
+def set_case(conn, case_id, shown: bool, user_id) -> None:
+    """The case setting, for everyone on the case who has not set a conversation for themselves."""
+    _upsert(conn, case_id, CASE, None, shown, user_id)
+
+
+def set_own(conn, case_id, thread_key: str, shown, user_id) -> None:
+    """One person's own switch for one conversation; ``shown`` None goes back to the case setting."""
+    if not thread_key:
+        raise ViewError("Name the conversation.")
     if shown is None:
-        conn.execute(text("DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key = :k"),
-                     {"c": str(case_id), "k": thread_key})
+        conn.execute(text("DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key = :k "
+                          "AND user_id = CAST(:u AS uuid)"), {"c": str(case_id), "k": thread_key, "u": str(user_id)})
         return
+    _upsert(conn, case_id, thread_key, user_id, shown, user_id)
+
+
+def _upsert(conn, case_id, thread_key, owner, shown, user_id):
     conn.execute(text(
-        "INSERT INTO phone_translation_views (case_id, thread_key, shown, updated_by, updated_at) VALUES "
-        "(CAST(:c AS uuid), :k, :s, :u, now()) ON CONFLICT (case_id, thread_key) DO UPDATE SET shown = EXCLUDED.shown, "
+        "INSERT INTO phone_translation_views (case_id, user_id, thread_key, shown, updated_by, updated_at) VALUES "
+        "(CAST(:c AS uuid), CAST(:o AS uuid), :k, :s, CAST(:u AS uuid), now()) ON CONFLICT (case_id, thread_key, "
+        "(coalesce(user_id, '00000000-0000-0000-0000-000000000000'::uuid))) DO UPDATE SET shown = EXCLUDED.shown, "
         "updated_by = EXCLUDED.updated_by, updated_at = now()"),
-        {"c": str(case_id), "k": thread_key, "s": bool(shown), "u": user_id})
+        {"c": str(case_id), "o": str(owner) if owner else None, "k": thread_key, "s": bool(shown),
+         "u": str(user_id) if user_id else None})
 
 
 def thread_translations(conn, case_id, thread_key) -> list:
