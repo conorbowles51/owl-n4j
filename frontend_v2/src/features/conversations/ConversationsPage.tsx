@@ -1026,7 +1026,13 @@ export function ConversationsPage() {
               )}
             />
           ) : (
-            <p className="p-4 text-sm text-muted-foreground">{threadsQ.isLoading ? "Loading the conversations" : view.tab === "threads" ? "No conversation matches these filters." : ""}</p>
+            // While the list is still on its way, never say it is empty (lx-walkfix D: the screen said "No conversation
+            // matches these filters" for 15 to 20 s while the case's time zone and the list loaded).
+            <p className="p-4 text-sm text-muted-foreground" role="status" data-testid="conversations-empty">
+              {threadsQ.isError ? "" : threadsQ.isPending || threadsQ.isPlaceholderData
+                ? "Loading the conversations. A phone with many messages can take up to half a minute."
+                : view.tab !== "threads" ? "" : threads.length === 0 ? "No conversation matches these filters." : "Choose a conversation from the list to read it."}
+            </p>
           )}
           {strip.length > 0 && (
             <div role="group" aria-label="Message density" data-guide="conversations-strip">

@@ -174,6 +174,18 @@ describe("Conversations", () => {
     expect(seen.search).toContain("attachment=only")
   })
 
+  it("says it is loading, never that nothing matches, while the time zone and the list are on their way (lx-walkfix D)", async () => {
+    let settle: (v: unknown) => void = () => {}
+    api.getSettings.mockReturnValue(new Promise((r) => (settle = r)))
+    page("/cases/case-1/conversations")
+    const line = await screen.findByTestId("conversations-empty")
+    expect(line).toHaveTextContent(/^Loading the conversations/)
+    expect(screen.queryByText("No conversation matches these filters.")).toBeNull()
+    settle({ case_id: "case-1", time_zone: null, effective: { name: "UTC", basis: "default", note: null }, updated_at: null, updated_by: null })
+    await waitFor(() => expect(screen.queryByText(/^Loading the conversations/)).toBeNull())
+    expect(screen.queryByText("No conversation matches these filters.")).toBeNull()
+  })
+
   it("moves off an open thread a filter has emptied, and says when nothing matches", async () => {
     api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 3 }, no_time_count: 0, items: [], zone: { label: "UTC" } })
     page("/cases/case-1/conversations?thread=gone&apps=SyntheticApp")

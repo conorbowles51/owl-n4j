@@ -61,6 +61,38 @@ def test_a_path_whose_file_the_thread_found_is_not_counted_again(world):  # noqa
     assert (got["files"], got["in_folders_only"], got["not_in_report"]) == (1, 1, 0)
 
 
+def test_the_thread_scoped_grid_reads_its_files_by_id_not_every_carried_file_of_the_case(world):  # noqa: F811
+    """lx-walkfix D: the grid opened from a thread read every carried file of the case in each statement, through a
+    lookup by record position no index covers: 8.6 to 10.5 s to count a 1,111-message thread and up to 348 s for one
+    page of a 280-message one (2 Dec, load 5-10). Now the thread's files and their linking records are read once and
+    the page joins them by id; the files and their times are unchanged (831 of 831 compared on that case)."""
+    from sqlalchemy import event
+
+    from services.phone import media
+    engine, case, _, ext = world
+    with engine.begin() as c:
+        c.execute(text("UPDATE phone_comm_events SET thread_key = 'synthetic-thread' WHERE extraction_id = :e"), {"e": ext})
+    seen = []
+
+    def note(_conn, _cursor, statement, *_rest):
+        seen.append(statement)
+
+    with engine.connect() as c:
+        whole = media.window(c, case, {})["items"]
+        event.listen(engine, "before_cursor_execute", note)
+        try:
+            got = media.window(c, case, {"thread_key": "synthetic-thread"})
+            idx = media.index(c, case, {"thread_key": "synthetic-thread"})
+        finally:
+            event.remove(engine, "before_cursor_execute", note)
+    every = {i["file_uid"]: i for i in whole}
+    assert [i["file_uid"] for i in got["items"]] == [LINKED] and idx["total"] == 1
+    for i in got["items"]:  # the same time, message count and words as on the whole grid
+        assert i == every[i["file_uid"]]
+    pages = [s for s in seen if "ORDER BY c.first_at" in s or s.lstrip().startswith("SELECT count(*)")]
+    assert pages and not any("pv_attachment_link" in s for s in pages)
+
+
 def test_a_batch_reading_offered_on_the_thread_scoped_grid_takes_the_thread_scope(world):  # noqa: F811
     """The Media grid opened from a thread asks what a batch reading of its scope would read; the batch scope must
     take every key of the Media filter (it refuses unknown keys), and count only the thread's files."""

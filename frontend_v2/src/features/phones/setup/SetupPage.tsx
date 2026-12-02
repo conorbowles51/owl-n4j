@@ -59,7 +59,7 @@ function PhoneRow({ label, index, owner, profile, readings, chosen, onChoose }: 
         <PhoneShape index={index} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold">{label} <span className="font-normal text-muted-foreground">{owner ?? "owner not set yet"}</span></span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">{profile ? arrivalWords(profile) : "Loading this phone."}</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">{profile ? arrivalWords(profile) : "Loading this phone's summary. The first time after a change it can take up to half a minute."}</span>
           {profile?.verdict.word === "Still reading" && progress != null && (
             <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full bg-status-info" style={{ width: `${Math.round(progress * 100)}%` }} /></span>
           )}

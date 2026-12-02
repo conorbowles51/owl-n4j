@@ -51,6 +51,17 @@ SELECT l.file_uid, min(ev.sort_instant) AS first_at, count(DISTINCT %s) AS messa
  GROUP BY l.file_uid""" % (CARRIER_UID, carrier_join())
 
 
+# The same for a known list of (file, linking record) pairs (``:tlf``, ``:tlr``, from ``with_thread_files``): the
+# linking records are named by id, so no reference is looked up by its record's position, which no index covers.
+_CARRIED_LINKS = """
+SELECT l.file_uid, min(ev.sort_instant) AS first_at, count(DISTINCT %s) AS messages
+  FROM unnest(CAST(:tlf AS uuid[]), CAST(:tlr AS uuid[])) AS l(file_uid, record_uid)
+  JOIN phone_record_summaries s ON s.record_uid = l.record_uid
+  JOIN phone_interpretation_state lst ON lst.extraction_id = s.extraction_id AND lst.generation = s.generation
+  %s
+ GROUP BY l.file_uid""" % (CARRIER_UID, carrier_join())
+
+
 # every file reference made by a thread's messages and their child records, at the current reading
 _THREAD_REFS = """
 SELECT l.record_uid, l.file_uid, l.resolution, l.resolved, l.reference_text, coalesce(l.ambiguous, false) AS ambiguous
@@ -125,7 +136,13 @@ def _where(f: dict, p: dict) -> str:
     if f.get("verification"):
         w.append("coalesce(f.verification, '') = ANY(:ver)")
         p["ver"] = list(f["verification"])
-    if f.get("thread_key"):
+    if f.get("thread_files") is not None:
+        # the thread's files, read once by ``with_thread_files``
+        w.append("f.file_uid = ANY(CAST(:tfiles AS uuid[]))")
+        p["tfiles"] = list(f["thread_files"])
+        p["tlf"] = [x[0] for x in f.get("thread_links") or ()]
+        p["tlr"] = [x[1] for x in f.get("thread_links") or ()]
+    elif f.get("thread_key"):
         # Attachments (N) in a thread header (03 section 6.7, MD-1): the files the thread's messages carried
         w.append("f.file_uid IN (SELECT r.file_uid FROM (%s) r WHERE r.file_uid IS NOT NULL)" % _THREAD_REFS)
         p["tk"] = f["thread_key"]
@@ -164,13 +181,37 @@ def _where(f: dict, p: dict) -> str:
     return " AND ".join(w)
 
 
-def _base(where):
-    return ("FROM pv_file f LEFT JOIN (%s) c ON c.file_uid = f.file_uid WHERE %s" % (_CARRIED, where))
+def _base(where, files=None):
+    """``files``: the scope's file ids when known (a thread's), so each file's first message is read for those
+    files only, not for every carried file of the case."""
+    carried = _CARRIED if files is None else _CARRIED_LINKS
+    return ("FROM pv_file f LEFT JOIN (%s) c ON c.file_uid = f.file_uid WHERE %s" % (carried, where))
+
+
+def with_thread_files(conn, case_id, f: dict) -> dict:
+    """The filter with the thread's file ids read once (lx-walkfix D): asked inside each statement, the grid scoped
+    to a 1,111-message thread took 8.6 to 10.5 s to count and 6.8 to 7.4 s for its first page (2 Dec, load 5-10),
+    reading every carried file of the case for each of its four statements."""
+    if not f.get("thread_key") or f.get("thread_files") is not None:
+        return f
+    files = sorted({str(r[0]) for r in conn.execute(text(
+        "SELECT r.file_uid FROM (%s) r WHERE r.file_uid IS NOT NULL" % _THREAD_REFS),
+        {"c": str(case_id), "tk": f["thread_key"]})})
+    # every resolved, unambiguous reference to those files on an active phone, through the references' file index
+    from services.phone import ids
+    links = sorted({(str(r.file_uid), str(ids.record_uid(r.extraction_id, r.document_index, r.record_ordinal)))
+                    for r in conn.execute(text(
+                        "SELECT pf.file_uid, r.extraction_id, r.document_index, r.record_ordinal FROM phone_files pf "
+                        "JOIN phone_file_references r ON r.extraction_id = pf.extraction_id AND r.file_document_index = "
+                        "pf.document_index AND r.file_ordinal = pf.ordinal JOIN phone_extractions e ON e.id = "
+                        "r.extraction_id AND e.standing = 'active' WHERE pf.file_uid = ANY(CAST(:f AS uuid[])) AND "
+                        "r.resolution <> 'unresolved' AND NOT coalesce(r.ambiguous, false)"), {"f": files})})
+    return dict(f, thread_files=files, thread_links=links)
 
 
 def index(conn, case_id, f: dict | None = None) -> dict:
-    f, p = with_significant(conn, case_id, dict(f or {})), {"c": str(case_id)}
-    base = _base(_where(f, p))
+    f, p = with_thread_files(conn, case_id, with_significant(conn, case_id, dict(f or {}))), {"c": str(case_id)}
+    base = _base(_where(f, p), f.get("thread_files"))
     # a file with no time was carried by no message, or only by messages that carry no time: counted apart
     total, no_time, no_message, missing = conn.execute(text(
         "SELECT count(*), count(*) FILTER (WHERE c.first_at IS NULL), count(*) FILTER (WHERE c.file_uid IS NULL), "
@@ -185,7 +226,7 @@ def index(conn, case_id, f: dict | None = None) -> dict:
         g = {k: v for k, v in f.items() if k not in ("from_instant", "to_instant")}
         q = {"c": str(case_id)}
         out["outside_dates_no_time"] = int(conn.execute(text(
-            "SELECT count(*) " + _base(_where(g, q)) + " AND c.first_at IS NULL"), q).scalar() or 0)
+            "SELECT count(*) " + _base(_where(g, q), g.get("thread_files")) + " AND c.first_at IS NULL"), q).scalar() or 0)
     return out
 
 
@@ -217,8 +258,8 @@ def facets(conn, case_id, f: dict | None = None) -> dict:
 
 
 def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 200) -> dict:
-    f, p = with_significant(conn, case_id, dict(f or {})), {"c": str(case_id), "o": max(0, int(offset)),
-                                                            "l": max(1, min(WINDOW_MAX, int(limit)))}
+    f = with_thread_files(conn, case_id, with_significant(conn, case_id, dict(f or {})))
+    p = {"c": str(case_id), "o": max(0, int(offset)), "l": max(1, min(WINDOW_MAX, int(limit)))}
     from services.phone.readings import phone_labels
     labels = phone_labels(conn, case_id)
     zones = {str(r[0]): r[1] for r in conn.execute(text(
@@ -226,7 +267,7 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
     items = []
     found = conn.execute(text(
         "SELECT f.file_uid, f.extraction_id, f.category, f.local_path, f.size, f.verification, f.deleted_state, "
-        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256 " + _base(_where(f, p)) +
+        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256 " + _base(_where(f, p), f.get("thread_files")) +
         " ORDER BY c.first_at NULLS LAST, f.document_index, f.ordinal, f.file_uid OFFSET :o LIMIT :l"), p).fetchall()
     from services.phone import phone_setup
     zone_decided = phone_setup.zone_decided_files(conn, case_id, [r.file_uid for r in found])

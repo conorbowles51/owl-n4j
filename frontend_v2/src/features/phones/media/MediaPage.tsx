@@ -697,6 +697,7 @@ export default function MediaPage() {
         {downloadError && <p role="alert" className="text-xs">{downloadError}</p>}
         <OriginalsJobs caseId={caseId} />
         {pages.isError && <p role="alert" className="text-sm">The files could not be loaded.</p>}
+        {pages.isPending && !pages.isError && <p role="status" className="text-sm text-muted-foreground" data-testid="media-loading">Loading the files{thread ? " this conversation carried" : ""}. A large phone can take up to half a minute.</p>}
         <BatchReading caseId={caseId} filter={filter} scopeWords={batchScopeWords({ everyPhone: phone === EVERY_PHONE, thread: !!thread, category: category === NONE ? "uncategorised" : category, state: state === NONE ? "unchecked" : state, app, person: facets.data?.participants.find((p) => p.key === person)?.label ?? person, fromDay, toDay, significant, hasPosition })} />
         <ImageSearch caseId={caseId} blur={blur.on} onOpen={setOpen} />
         <ul aria-label="Files" className={`grid ${THUMB_SIZES[size].grid} gap-2`}>
