@@ -45,7 +45,8 @@ export function DeleteEvidenceDialog({
                 {fileCount} file{fileCount !== 1 ? "s" : ""} will be moved to Deleted items and disappear from every
                 screen, search and the agent. The case owner or an admin can restore{" "}
                 {fileCount !== 1 ? "them" : "it"} exactly as before for 30 days; after that{" "}
-                {fileCount !== 1 ? "they are" : "it is"} removed for good.
+                {fileCount !== 1 ? "they are" : "it is"} removed for good. Names also found in other files stay,
+                because those files still mention them. The record of who deleted what is kept.
               </>
             ) : (
               <>This will permanently delete {fileCount} file{fileCount !== 1 ? "s" : ""} from this case.</>

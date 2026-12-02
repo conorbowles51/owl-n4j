@@ -236,7 +236,7 @@ describe("Delete Folder refused", () => {
     fireEvent.click(screen.getAllByText("Delete Phone dump")[0])
     fireEvent.click(screen.getByText("Confirm folder delete"))
     const message =
-      "You can view this case's evidence but your account cannot delete it, so the folder and its files were kept. Ask the case owner for permission to delete evidence."
+      "Your account cannot delete this folder, so the folder and its files were kept. Ask the case owner to delete it."
     expect(screen.getByRole("alert").textContent).toBe(message)
     expect(error).toHaveBeenCalledWith(message)
     expect(mocks.folderDeleteMutate).toHaveBeenCalledWith("folder-1", expect.anything())

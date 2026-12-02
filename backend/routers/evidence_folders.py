@@ -309,7 +309,11 @@ def delete_summary(
     folder = db.get(EvidenceFolder, folder_id)
     if folder is None or folder.case_id != case_id:
         raise HTTPException(status_code=404, detail="Folder not found. Refresh and try again.")
-    return EvidenceDBStorage.folder_tree_counts(db, folder_id)
+    from services.evidence_delete_rights import folder_refusal
+    counts = dict(EvidenceDBStorage.folder_tree_counts(db, folder_id))
+    # Said before the person confirms, so the dialog can tell them who can delete it instead of failing on Delete.
+    counts["refused"] = folder_refusal(db, current_user, case_id, folder)
+    return counts
 
 
 @router.delete("/{folder_id}")
@@ -330,7 +334,7 @@ def delete_folder(
 def _delete_folder_at_once(folder_id: str, case_id: str, current_user: User, db: Session):
     """Delete a folder and all its contents recursively."""
     try:
-        _check_case_access(db, case_id, current_user, permission=("evidence", "delete"))
+        _check_folder_delete(db, case_id, folder_id, current_user)
         from services.financial.import_removal import financial_hold, financial_hold_message
         hold = financial_hold(db, case_id=uuid.UUID(case_id),
                               file_ids=EvidenceDBStorage.folder_tree_file_ids(db, uuid.UUID(folder_id)))
@@ -371,7 +375,7 @@ def _delete_folder_at_once(folder_id: str, case_id: str, current_user: User, db:
 def _move_folder_to_deleted_items(folder_id: str, case_id: str, current_user: User, db: Session):
     """Move every file in the folder tree to Deleted items, then delete the folders (Deleted items switched on)."""
     try:
-        _check_case_access(db, case_id, current_user, permission=("evidence", "delete"))
+        _check_folder_delete(db, case_id, folder_id, current_user)
         from services.financial.import_removal import financial_hold, financial_hold_message
         tree_ids = EvidenceDBStorage.folder_tree_file_ids(db, uuid.UUID(folder_id))
         hold = financial_hold(db, case_id=uuid.UUID(case_id), file_ids=tree_ids)
@@ -741,6 +745,22 @@ def move_files_batch(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _check_folder_delete(db: Session, case_id: str, folder_id: str, current_user: User) -> None:
+    """403 with the plain reason when this person may not delete the folder (services/evidence_delete_rights.py):
+    an owner or super admin deletes any folder; a member who may add evidence deletes the folders they made."""
+    from services.evidence_delete_rights import folder_refusal
+    _check_case_access(db, case_id, current_user)
+    try:
+        folder = db.get(EvidenceFolder, uuid.UUID(folder_id))
+    except ValueError:
+        folder = None
+    if folder is None or str(folder.case_id) != str(case_id):
+        raise HTTPException(status_code=404, detail="Folder not found. Refresh and try again.")
+    reason = folder_refusal(db, current_user, folder.case_id, folder)
+    if reason:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason)
+
 
 def _check_case_access(
     db: Session,

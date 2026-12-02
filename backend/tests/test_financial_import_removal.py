@@ -232,9 +232,17 @@ class EvidenceDeleteKeepsFinancialWholeTests(TestCase):
     The payments of a removed PDF must not stay in the totals with no original
     to open, and a batch must not keep listing a PDF that no longer exists
     (that made Remove imports answer 404 for the whole batch)."""
-    setUp = FinancialImportRemovalTests.setUp
     tearDown = FinancialImportRemovalTests.tearDown
     preview = FinancialImportRemovalTests.preview
+
+    def setUp(self):
+        FinancialImportRemovalTests.setUp(self)
+        # Who may delete is tests/test_evidence_delete_rights.py; these tests are about Financial's holds.
+        from unittest.mock import patch
+        for name in ('file_refusal', 'folder_refusal'):
+            patcher = patch(f'services.evidence_delete_rights.{name}', return_value=None)
+            patcher.start()
+            self.addCleanup(patcher.stop)
     remove = FinancialImportRemovalTests.remove
 
     def _delete_file(self, evidence_id):

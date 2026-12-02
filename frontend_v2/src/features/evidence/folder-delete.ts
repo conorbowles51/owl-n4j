@@ -25,9 +25,18 @@ export function describeFolderDelete(summary: FolderDeleteSummary, deletedItems 
   )
 }
 
+/** What stays after a delete, said in both delete dialogs (Deleted items switched on). */
+export const WHAT_DELETE_KEEPS =
+  "Names, links and search text found only in these files are hidden with them and come back with a restore. " +
+  "Names also found in other files stay, because those files still mention them. The record of who deleted what is kept."
+
 /** A refused Delete Folder in plain words; the folder is kept. */
 export function folderDeleteRefusal(error: Error) {
+  // The server says why and who can delete it (backend services/evidence_delete_rights.py); a bare or internal
+  // refusal ("Access denied", "User does not have ... permission") gets the general sentence.
   if (error instanceof ApiError && error.status === 403)
-    return "You can view this case's evidence but your account cannot delete it, so the folder and its files were kept. Ask the case owner for permission to delete evidence."
+    return error.message && !/^(Access denied|User does not have|User is not a member)/.test(error.message)
+      ? `${error.message} The folder and its files were kept.`
+      : "Your account cannot delete this folder, so the folder and its files were kept. Ask the case owner to delete it."
   return `${error.message || "The folder could not be deleted."} The folder and its files were kept.`
 }

@@ -53,8 +53,27 @@ describe("Delete Folder", () => {
     api.fetchAPI.mockResolvedValue({ file_count: 2, listed_file_count: 2, subfolder_count: 0 })
     show({ error: folderDeleteRefusal(new ApiError("User does not have evidence.delete permission for case x", 403)) })
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(
-      "You can view this case's evidence but your account cannot delete it, so the folder and its files were kept. Ask the case owner for permission to delete evidence.",
+      "Your account cannot delete this folder, so the folder and its files were kept. Ask the case owner to delete it.",
     ))
+  })
+
+  it("says before Delete why this person cannot delete the folder, and who can (lx-access A)", async () => {
+    api.fetchAPI.mockReset()
+    const refused =
+      "You can delete only folders you made. Pat added it. Ask the case owner, Olive, or a super admin to delete it."
+    api.fetchAPI.mockResolvedValue({ file_count: 0, listed_file_count: 0, subfolder_count: 0, refused })
+    const onConfirm = show({ deletedItems: true })
+    expect(await screen.findByText(refused)).toBeTruthy()
+    const button = screen.getByRole("button", { name: "Delete Folder" }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    fireEvent.click(button)
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it("passes on the server's plain reason for a refusal", () => {
+    expect(folderDeleteRefusal(new ApiError("Guest accounts can add to a case but cannot delete from it. Ask the case owner, Olive, or a super admin to delete it.", 403))).toBe(
+      "Guest accounts can add to a case but cannot delete from it. Ask the case owner, Olive, or a super admin to delete it. The folder and its files were kept.",
+    )
   })
 
   it("puts the count in words, with files Evidence does not list", () => {
@@ -80,7 +99,7 @@ describe("Delete Folder", () => {
       "The folder and 3 files in this folder and its 1 subfolder will be moved to Deleted items (the case owner or an admin can restore them for 30 days, then they are removed for good). Restoring the folder brings back its subfolders and every file in its place.",
     )).toBeTruthy()
     expect(screen.queryByText(/permanently deleted/)).toBeNull()
-    expect(screen.getByText(/hidden with them and comes back with a restore/)).toBeTruthy()
+    expect(screen.getByText(/hidden with them and come back with a restore/)).toBeTruthy()
     expect(describeFolderDelete({ file_count: 3, listed_file_count: 3, subfolder_count: 1 })).not.toMatch(
       /Deleted items|restore|30 days/,
     )

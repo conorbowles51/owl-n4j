@@ -8,8 +8,9 @@ import { VideoPreview } from "./previews/VideoPreview"
 import { PdfPreview } from "./previews/PdfPreview"
 import { fileMissingText } from "../utils/file-missing"
 import { FileCheckNotice } from "./FileCheckNotice"
+import { OFFICE_EXTS } from "@/components/ui/office-exts"
 
-const TEXT_EXTS = new Set(["txt", "md", "json", "xml", "csv", "log", "rtf", "sri"])
+const TEXT_EXTS = new Set(["txt", "md", "json", "xml", "csv", "log", "sri"])
 const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "gif", "bmp", "svg", "webp"])
 const AUDIO_EXTS = new Set(["mp3", "wav", "ogg", "flac", "aac", "m4a"])
 const VIDEO_EXTS = new Set(["mp4", "webm", "mov", "avi", "mkv", "flv", "wmv"])
@@ -62,6 +63,14 @@ function FilePreview({ file, caseId }: FilePreviewPanelProps) {
 
   if (PDF_EXTS.has(ext)) {
     return <PdfReadingPreview key={file.id} file={file} />
+  }
+
+  if (OFFICE_EXTS.includes(`.${ext}`)) {
+    return (
+      <p className="py-8 text-center text-xs text-muted-foreground">
+        Open File shows this document as a copy made for reading. Download gives you the original.
+      </p>
+    )
   }
 
   return (

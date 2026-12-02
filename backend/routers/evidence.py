@@ -93,8 +93,14 @@ _ARCHIVE_SKIP_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 MAX_BATCH_SIZE = 50
 
 
+def _is_file_delete(request: Request) -> bool:
+    """DELETE /api/evidence/{evidence_id}: the route itself decides who may delete which file and says why
+    (services/evidence_delete_rights.py), so the router guard only checks the person belongs to the case."""
+    return request.method == "DELETE" and bool(request.path_params.get("evidence_id"))
+
+
 def _evidence_case_permission(request: Request, payload: dict) -> tuple[str, str]:
-    if request.method == "GET":
+    if request.method == "GET" or _is_file_delete(request):
         return ("case", "view")
     return ("evidence", "upload")
 
@@ -129,7 +135,7 @@ async def _require_evidence_object_access(
     if isinstance(payload_evidence_ids, list):
         evidence_ids.update(str(value) for value in payload_evidence_ids if value)
 
-    permission = ("case", "view") if request.method == "GET" else ("evidence", "upload")
+    permission = ("case", "view") if request.method == "GET" or _is_file_delete(request) else ("evidence", "upload")
     job_id = None
     if request.method == "GET" and request.url.path.startswith("/api/evidence/engine/jobs/"):
         job_id = str(request.path_params.get("job_id") or "")
@@ -2325,7 +2331,7 @@ async def delete_evidence_file(
             from services.case_service import check_case_access, CaseNotFound, CaseAccessDenied
             from uuid import UUID
             try:
-                check_case_access(db, UUID(case_id), current_user, required_permission=("evidence", "upload"))
+                check_case_access(db, UUID(case_id), current_user)
             except (CaseNotFound, CaseAccessDenied) as e:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
@@ -2340,6 +2346,7 @@ async def delete_evidence_file(
                 raise HTTPException(status_code=404, detail="Evidence file not found")
             if str(db_record.case_id) != case_id:
                 raise HTTPException(status_code=403, detail="Evidence file does not belong to this case")
+            _refuse_file_delete(db, current_user, db_record)
 
             # Check if file is currently being processed
             if db_record.status == "processing":
@@ -2465,6 +2472,16 @@ async def delete_evidence_file(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+def _refuse_file_delete(db: Session, user: User, record) -> None:
+    """403 with the plain reason when this person may not delete the file (services/evidence_delete_rights.py): an
+    owner or super admin deletes any file; a member who may add evidence deletes the files they uploaded; a Guest
+    account deletes none."""
+    from services.evidence_delete_rights import file_refusal
+    reason = file_refusal(db, user, record.case_id, record)
+    if reason:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason)
+
+
 def _move_evidence_file_to_deleted_items(evidence_id: str, case_id: str, delete_exclusive_entities: bool,
                                          current_user: User, db: Session):
     """
@@ -2478,7 +2495,7 @@ def _move_evidence_file_to_deleted_items(evidence_id: str, case_id: str, delete_
     from services import evidence_casebin
     from uuid import UUID
     try:
-        check_case_access(db, UUID(case_id), current_user, required_permission=("evidence", "upload"))
+        check_case_access(db, UUID(case_id), current_user)
     except (CaseNotFound, CaseAccessDenied, ValueError) as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
@@ -2491,6 +2508,7 @@ def _move_evidence_file_to_deleted_items(evidence_id: str, case_id: str, delete_
         raise HTTPException(status_code=404, detail="Evidence file not found")
     if str(db_record.case_id) != case_id:
         raise HTTPException(status_code=403, detail="Evidence file does not belong to this case")
+    _refuse_file_delete(db, current_user, db_record)
     if db_record.status == "processing":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -2681,9 +2699,41 @@ def _page_image_source(db: Session, evidence_id: str):
     if not file_path or not file_path.exists():
         raise HTTPException(status_code=404, detail=FILE_MISSING_DETAIL)
 
+    from services import office_view
+    if office_view.is_office(record.original_filename) and file_path.suffix.lower() != ".pdf":
+        # An office document's pages are its PDF viewing copy's pages (services/office_view.py); the original is
+        # not touched. The viewer asks GET /{evidence_id}/view-copy first, which starts the copy.
+        now = office_view.state(record.sha256)
+        if now["state"] != "ready":
+            raise HTTPException(status_code=409, detail=now["detail"] or "The copy of this file for viewing is still "
+                                "being made. Try again in a minute.")
+        return office_view.copy_path(record.sha256), record.sha256
     if file_path.suffix.lower() != ".pdf":
         raise HTTPException(status_code=400, detail="File is not a PDF")
     return file_path, record.sha256
+
+
+@router.get("/{evidence_id}/view-copy")
+def get_view_copy_state(
+    evidence_id: str,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Whether an office document's PDF viewing copy is ready, starting it when it is not (services/office_view.py).
+
+    {"state": "ready" | "preparing" | "failed" | "not_office", "detail": plain words or null}. The copy is for
+    reading in the viewer only; Download and every search keep using the original."""
+    from services import office_view
+    record = _evidence_record_for_id(db, evidence_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Evidence not found")
+    if not office_view.is_office(record.original_filename):
+        return {"state": "not_office", "detail": None}
+    file_path = _resolve_stored_path(record.stored_path)
+    if not file_path or not file_path.exists():
+        raise HTTPException(status_code=404, detail=FILE_MISSING_DETAIL)
+    now = office_view.ensure(file_path, record.sha256, record.original_filename)
+    return {"state": now["state"] if now["state"] != "absent" else "preparing", "detail": now.get("detail")}
 
 
 FRAMES_CACHE_DIR = DATA_HOME / "data" / "video_frames"

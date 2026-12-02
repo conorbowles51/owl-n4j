@@ -55,7 +55,8 @@ def world():
             yield db
     app.dependency_overrides[router.get_db] = db_dependency
     app.dependency_overrides[router.get_current_db_user] = lambda: SimpleNamespace(id=uuid4())
-    with patch.object(router, "_check_case_access", access), TestClient(app) as client:
+    with patch.object(router, "_check_case_access", access), \
+            patch("services.evidence_delete_rights.folder_refusal", return_value=None), TestClient(app) as client:
         yield SimpleNamespace(client=client, engine=engine, case=case_id, other_case=other_case, **vars(ids))
     engine.dispose()
 
@@ -68,15 +69,15 @@ def test_a_folder_with_files_only_in_subfolders_counts_every_file_the_delete_rem
     w = world
     response = summary(w, w.top)
     assert response.status_code == 200, response.text
-    assert response.json() == dict(file_count=1001, listed_file_count=1000, subfolder_count=5)
+    assert response.json() == dict(file_count=1001, listed_file_count=1000, subfolder_count=5, refused=None)
     with Session(w.engine) as db:
         # The same set the delete removes (its financial hold check reads these ids).
         assert len(EvidenceDBStorage.folder_tree_file_ids(db, w.top)) == 1001
         # The tree's own count for the folder is its direct files: none.
         [node] = [n for n in EvidenceDBStorage.get_folder_tree(db, w.case) if n["id"] == str(w.top)]
         assert node["file_count"] == 0
-    assert summary(w, w.deeper).json() == dict(file_count=1, listed_file_count=0, subfolder_count=0)
-    assert summary(w, w.beside).json() == dict(file_count=1, listed_file_count=1, subfolder_count=0)
+    assert summary(w, w.deeper).json() == dict(file_count=1, listed_file_count=0, subfolder_count=0, refused=None)
+    assert summary(w, w.beside).json() == dict(file_count=1, listed_file_count=1, subfolder_count=0, refused=None)
 
 
 def test_a_folder_of_another_case_or_without_access_is_not_counted(world):

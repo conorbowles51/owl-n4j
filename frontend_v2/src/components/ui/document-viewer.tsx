@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { EvidencePdfDocument } from "./evidence-pdf-document"
+import { OFFICE_COPY_NOTICE, OFFICE_EXTS } from "./office-exts"
+import { OfficeViewCopy } from "./office-view-copy"
 import {
   ChevronLeft,
   ChevronRight,
@@ -58,7 +60,7 @@ const AUDIO_EXTS = [
 ]
 const VIDEO_EXTS = [".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv", ".wmv"]
 const PDF_EXTS = [".pdf"]
-const TEXT_EXTS = [".txt", ".md", ".json", ".xml", ".csv", ".log", ".rtf"]
+const TEXT_EXTS = [".txt", ".md", ".json", ".xml", ".csv", ".log"]
 
 function getFileType(filename: string | undefined) {
   if (!filename) return "unknown"
@@ -68,6 +70,7 @@ function getFileType(filename: string | undefined) {
   if (AUDIO_EXTS.includes(ext)) return "audio"
   if (VIDEO_EXTS.includes(ext)) return "video"
   if (TEXT_EXTS.includes(ext)) return "text"
+  if (OFFICE_EXTS.includes(ext)) return "office"
   return "unknown"
 }
 
@@ -168,7 +171,9 @@ export function DocumentViewer({
 
   const fileType = getFileType(documentName)
   const IconComp = FILE_ICONS[fileType] ?? FileText
-  const isPdf = fileType === "pdf"
+  // An office document with an evidence id reads as its PDF copy (office-view-copy.tsx): pages, page images.
+  const officeCopy = fileType === "office" && Boolean(evidenceId)
+  const isPdf = fileType === "pdf" || officeCopy
   const usesPageImages = isPdf && Boolean(evidenceId)
   const shouldFetchBlob =
     open && Boolean(documentUrl) && fileType !== "text" && !usesPageImages
@@ -350,6 +355,23 @@ export function DocumentViewer({
           </div>
         )
 
+      case "office":
+        if (evidenceId)
+          return open ? (
+            <OfficeViewCopy
+              key={evidenceId}
+              evidenceId={evidenceId}
+              page={currentPage}
+              onPageCount={onPageCount}
+              onVisiblePageChange={setCurrentPage}
+            />
+          ) : null
+        return (
+          <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">
+            This file cannot be shown here. Download it to read it.
+          </div>
+        )
+
       case "pdf":
         if (evidenceId)
           return open ? (
@@ -472,12 +494,12 @@ export function DocumentViewer({
           </div>
         </DialogHeader>
 
-        {notice && (
+        {(notice || officeCopy) && (
           <p
             role="status"
             className="border-b px-4 py-2 text-sm text-muted-foreground"
           >
-            {notice}
+            {[notice, officeCopy ? OFFICE_COPY_NOTICE : null].filter(Boolean).join(" ")}
           </p>
         )}
 

@@ -34,6 +34,8 @@ export interface FolderDeleteSummary {
   /** Of those, the files Evidence lists (the rest are internal copies and phone thread documents). */
   listed_file_count: number
   subfolder_count: number
+  /** Why this person may not delete the folder, in plain words, or null when they may. */
+  refused?: string | null
 }
 
 export const foldersAPI = {

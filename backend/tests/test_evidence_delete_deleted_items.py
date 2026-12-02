@@ -29,6 +29,14 @@ def _deleted_items_on():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _delete_rights_allowed():
+    """Who may delete is tests/test_evidence_delete_rights.py; these tests are about what a delete does."""
+    with patch("services.evidence_delete_rights.file_refusal", return_value=None), \
+            patch("services.evidence_delete_rights.folder_refusal", return_value=None):
+        yield
+
+
 @pytest.fixture()
 def world(tmp_path):
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool,
