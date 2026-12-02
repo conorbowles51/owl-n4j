@@ -121,8 +121,11 @@ def _extraction(conn, extraction_id, lock=False):
 
 
 def candidates(conn, limit=50, only=None, now=None):
-    """Extractions whose derived rows are missing or stale, oldest capture first (none of a deleted case). One whose
-    last pass failed with nothing changed since waits out its retry delay and then goes last (FAILED_RETRY_SECONDS)."""
+    """Extractions whose derived rows are missing or stale, oldest capture first (none of a deleted case). A reading
+    never interpreted (a new upload, or a report read again) goes before readings that are only stale because a rule
+    changed: on 2 Dec 2026 a new mapping set made 30 phones stale (about 3.25 million records, some 19 hours of
+    passes), and two re-read phones captured that night waited behind all of them. One whose last pass failed with
+    nothing changed since waits out its retry delay and then goes last (FAILED_RETRY_SECONDS)."""
     from postgres.soft_delete import live_case_sql
     set_id, _ = mapping_set(conn)
     where = " AND e.id = :only" if only is not None else ""
@@ -133,7 +136,7 @@ def candidates(conn, limit=50, only=None, now=None):
         "FROM phone_extractions e LEFT JOIN phone_interpretation_state s ON s.extraction_id = e.id "
         "WHERE e.capture_state IN ('captured', 'captured_incomplete') AND e.standing IN ('pending', 'active') AND "
         + live_case_sql("e.case_id") + where + " ORDER BY e.captured_at NULLS LAST, e.id"), {"only": only} if only is not None else {}).fetchall()
-    out, retries = [], []
+    first, out, retries = [], [], []
     now = now or _now()
     for r in rows:
         m = r._mapping
@@ -148,11 +151,13 @@ def candidates(conn, limit=50, only=None, now=None):
             if m["updated_at"] is not None and (now - m["updated_at"]).total_seconds() < wait:
                 continue
             retries.append(m["id"])
+        elif m["interpreter_version"] is None:
+            first.append(m["id"])
         else:
             out.append(m["id"])
-        if limit is not None and len(out) >= limit:
+        if limit is not None and len(first) >= limit:
             break
-    out += retries
+    out = first + out + retries
     return out[:limit] if limit is not None else out
 
 

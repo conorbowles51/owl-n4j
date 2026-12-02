@@ -238,3 +238,22 @@ def test_machine_texts_and_translations_carry_to_the_same_file_and_message_when_
         # the earlier reading's rows are kept as they were
         assert conn.execute(text("SELECT count(*) FROM phone_derived_texts WHERE extraction_id = :e"),
                             {"e": prev}).scalar() == 2
+
+
+@needs_template
+def test_a_reading_never_interpreted_goes_before_readings_stale_only_from_a_rule_change():
+    # 2 Dec 2026: a new mapping set made 30 phones stale (about 19 hours of passes); the two re-read phones captured
+    # that night would have waited behind all of them, oldest capture first.
+    from services.phone import sweep
+    with fresh_engine() as engine, engine.begin() as conn:
+        case_id = make_case(conn)
+        old = _reading(conn, case_id, state="captured")
+        conn.execute(text("INSERT INTO phone_interpretation_state (case_id, extraction_id, generation, status, "
+                          "interpreter_version) VALUES (:c, :e, 1, 'done', 'an earlier interpreter')"),
+                     {"c": case_id, "e": old})
+        new = _reading(conn, case_id, state="captured", standing="pending")
+        conn.execute(text("UPDATE phone_extractions SET captured_at = now() + interval '1 hour' WHERE id = :e"),
+                     {"e": new})
+        got = [x for x in sweep.candidates(conn, limit=None) if x in (old, new)]
+        assert got == [new, old]
+        assert sweep.candidates(conn, limit=1) == [new]
