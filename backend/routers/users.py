@@ -126,6 +126,10 @@ def require_super_admin(current_user: User = Depends(get_current_db_user)) -> Us
 
 # --- Routes ---
 
+def _role(role):
+    return getattr(role, "value", role)
+
+
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(
     user_data: UserCreate,
@@ -164,6 +168,8 @@ def create_user(
     )
 
     db.add(new_user)
+    activity_trail.record("account_created", db=db, user=current_user,
+                          details=dict(person=new_user.email, role=_role(requested_role)))
     db.commit()
     db.refresh(new_user)
 
@@ -334,9 +340,14 @@ def update_user(
     # Apply updates
     if user_data.name is not None:
         target_user.name = user_data.name
-    if user_data.is_active is not None:
+    if user_data.is_active is not None and user_data.is_active != target_user.is_active:
+        activity_trail.record("account_turned_on" if user_data.is_active else "account_turned_off", db=db,
+                              user=current_user, details=dict(person=target_user.email))
         target_user.is_active = user_data.is_active
-    if user_data.role is not None:
+    if user_data.role is not None and user_data.role != target_user.global_role:
+        activity_trail.record("account_role_changed", db=db, user=current_user,
+                              details={"person": target_user.email, "from": _role(target_user.global_role),
+                                       "to": _role(user_data.role)})
         target_user.global_role = user_data.role
     if user_data.password is not None:
         target_user.password_hash = hash_password(user_data.password)

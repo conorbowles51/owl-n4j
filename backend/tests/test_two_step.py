@@ -564,6 +564,28 @@ def test_the_older_password_field_keeps_the_same_rules_and_is_audited(world):
         ("top@example.org", "peer@example.org"), ("admin@example.org", "a@example.org")]
 
 
+
+def test_role_and_account_changes_are_in_the_trail(world):
+    _person(world.db, "top@example.org", GlobalRole.super_admin)
+    user = _person(world.db, "a@example.org")
+    headers = world.bearer("top@example.org")
+    assert world.client.patch(f"/api/users/{user.id}", json={"role": "admin"}, headers=headers).status_code == 200
+    assert world.client.patch(f"/api/users/{user.id}", json={"role": "admin", "name": "A"}, headers=headers).status_code == 200
+    assert world.client.patch(f"/api/users/{user.id}", json={"is_active": False}, headers=headers).status_code == 200
+    assert world.client.patch(f"/api/users/{user.id}", json={"is_active": True}, headers=headers).status_code == 200
+    created = world.client.post("/api/users", json={"email": "new@example.org", "name": "New", "password": NEW_PASSWORD,
+                                                    "role": "super_admin"}, headers=headers)
+    assert created.status_code == 201
+    # An unchanged role (the second PATCH) leaves no row.
+    assert [(row.user_email, row.details) for row in world.actions("account_role_changed")] == [
+        ("top@example.org", {"person": "a@example.org", "from": "user", "to": "admin"})]
+    assert [(row.user_email, row.details["person"]) for row in world.actions("account_turned_off")] == [
+        ("top@example.org", "a@example.org")]
+    assert [(row.user_email, row.details["person"]) for row in world.actions("account_turned_on")] == [
+        ("top@example.org", "a@example.org")]
+    assert [(row.user_email, row.details) for row in world.actions("account_created")] == [
+        ("top@example.org", {"person": "new@example.org", "role": "super_admin"})]
+
 # --- D: the administrators' switch, and last-administrator lockout ---------------------------------------------------
 
 def test_the_last_super_admin_cannot_be_demoted_or_deactivated(world):
