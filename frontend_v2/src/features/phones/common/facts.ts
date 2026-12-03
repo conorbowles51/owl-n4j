@@ -1,0 +1,85 @@
+import { fetchAPI } from "@/lib/api-client"
+
+/**
+ * A phone's facts (pd-facts; headless/phones-design/FACTS.md): the one source of every number on the phone screens.
+ * `GET /api/phones/<id>/facts/<section>?case_id=`. Screens read their counts here and never count rows themselves.
+ * Only the fields screens use are typed; the server sends more.
+ */
+
+export type FactsSection = "counts" | "shape" | "people" | "completeness" | "owner"
+
+export interface FactsList { screen: "conversations" | "records" | "media"; [key: string]: unknown }
+
+export interface FactsPart { key: string; label: string; count: number; link: string | null; list: FactsList | null }
+
+export interface FactsTile extends FactsPart {
+  parts: FactsPart[]
+  overlap: number
+  overlap_words?: string | null
+}
+
+export interface PhoneFactsCounts {
+  extraction_id: string
+  state: string
+  partial_words?: string | null
+  tiles: FactsTile[]
+}
+
+export interface PhoneFactsShape {
+  extraction_id: string
+  zone: { name: string; label: string; basis: string; note: string | null }
+  total: number
+  no_time: number
+  first_day: string | null
+  last_day: string | null
+}
+
+export interface PhoneFactsOwner {
+  extraction_id: string
+  confirmed: { name: string | null; number: string | null; by: string | null; on: string | null; reason: string | null } | null
+  suggested: { name: string; words: string } | null
+  suggested_number: { identity_key: string; text: string; words: string } | null
+  suggested_words: string | null
+  clues: { kind: string; what: string; value: string; source: string; where: string }[]
+  clues_total: number
+  set_link: string
+  state: string
+}
+
+export interface PhoneFactsStop {
+  line: number | null
+  words: string
+  records_read: number | null
+  last_read_day: string | null
+  extracted: string | null
+  missing_words: string
+  means: string
+}
+
+export interface PhoneFactsCompleteness {
+  extraction_id: string
+  whole: boolean
+  line: string
+  records_report: number | null
+  records_kept: number | null
+  differences: number
+  stop: PhoneFactsStop | null
+  state: string
+}
+
+type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: Record<string, unknown> }
+
+/** One section of one phone's facts, as a react-query options object. The server keeps each answer until the phone
+ * changes, so a long staleTime costs nothing in freshness that matters on screen. */
+export function phoneFactsQuery<S extends FactsSection>(caseId: string, extractionId: string, section: S) {
+  return {
+    queryKey: ["phone-facts", caseId, extractionId, section] as const,
+    queryFn: () => fetchAPI<SectionBody[S]>(`/api/phones/${encodeURIComponent(extractionId)}/facts/${section}?case_id=${encodeURIComponent(caseId)}`),
+    staleTime: 60_000,
+  }
+}
+
+/** A tile by its key ("messages", "calls", "pictures_video", "places", ...), or undefined. */
+export function factsTile(counts: PhoneFactsCounts | undefined, key: string): FactsTile | undefined {
+  return counts?.tiles.find((t) => t.key === key)
+}
