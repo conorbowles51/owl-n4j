@@ -56,6 +56,9 @@ def register_owner_decision(fn):
     _hooks["owner_decision"] = fn
 
 
+APPLE_LABEL_CODE = re.compile(r"^_\$!<[^<>]*>!\$_$")
+
+
 def is_echo(name, raw=None):
     """NM-4: a value that is the identifier echoed back is not a name."""
     s = (name or "").strip()
@@ -64,6 +67,8 @@ def is_echo(name, raw=None):
     if raw is not None and s == str(raw).strip():
         return True
     if identifiers.JID_USER.match(s) or identifiers.JID_GROUP.match(s):
+        return True
+    if APPLE_LABEL_CODE.match(s):  # an iPhone contact field's label (_$!<Other>!$_), not a person's name
         return True
     if not any(c.isalpha() for c in s) and identifiers.NUMBER_SHAPE.match(s):
         return 7 <= len(re.sub(r"\D", "", s)) <= 17

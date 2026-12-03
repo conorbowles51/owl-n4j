@@ -84,6 +84,16 @@ def test_an_identifier_echoed_back_is_not_a_name():
     assert not identities.is_echo("Room 101")
 
 
+def test_an_apple_contact_label_code_is_not_a_name():
+    # iPhone contacts store a field's label as a code such as _$!<Other>!$_; it named no one but became a phone's
+    # suggested owner and a number's contact name.
+    assert identities.is_echo("_$!<Other>!$_")
+    assert identities.is_echo(" _$!<Mobile>!$_ ")
+    assert identities.is_echo("_$!<HomePage>!$_")
+    assert not identities.is_echo("Other")
+    assert not identities.is_echo("Ana <work>")
+
+
 @needs_template
 def test_a_whatsapp_id_and_its_number_give_one_identity_with_each_phones_names(hooks):
     write(str(hooks), CALL)
