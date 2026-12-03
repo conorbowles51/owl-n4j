@@ -116,6 +116,11 @@ def test_a_day_lists_who_what_and_where_in_time_order_and_equals_its_count(world
     maps = next(it for it in d["items"] if it["record_uid"] == world["recs"]["maps"])
     assert maps["where"]["lat"] == pytest.approx(38.9) and "within 25 m" in maps["where"]["text"]
     assert len(d["places"]) == 2 and d["header"]
+    # each row in words (pd-day B): the other side by direction, the place's source and position
+    assert first["who_words"] and "to " in first["who_words"].lower() and first["what_words"] == "on the 14th"
+    assert maps["who_words"] == "Location from Apple Maps" and maps["what_words"].startswith("Near 38.9")
+    waze = next(it for it in d["items"] if it["record_uid"] == world["recs"]["waze"])
+    assert waze["who_words"] == "Maps search in Waze"
     # a kind chosen by hand is added; navigation alone narrows to the two
     with world["engine"].connect() as c:
         assert CH.day(c, world["case"], [world["ext"]], "2023-03-14", ["navigation"])["total"] == 2
