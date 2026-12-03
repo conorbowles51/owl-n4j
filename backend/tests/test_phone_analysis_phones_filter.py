@@ -12,7 +12,7 @@ A, B = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-22222222
 
 def test_phones_filter_matches_any_listed_phone():
     where, p = F._filters("c", "r", phones=[A, B])
-    assert "x.extraction_id::text = ANY(:phones)" in where
+    assert "x.extraction_id = ANY(CAST(:phones AS uuid[]))" in where
     assert p["phones"] == [A, B]
 
 
