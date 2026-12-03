@@ -263,9 +263,14 @@ def profile(conn, case_id, extraction_id) -> dict:
 
     def listed(**kw):  # the count the linked Conversations list shows: same filter, copies collapsed
         return streams.shown_count(conn, StreamFilter.model_validate({"case_id": str(case_id), "phones": [ext], **kw}))
+    # Events whose report names no app (most SMS, MMS and calls) are a row of their own, app null, so the list
+    # accounts for every message and call; the Conversations filter takes null as "App not recorded".
     app_names = [a for (a,) in conn.execute(text(
-        "SELECT DISTINCT app FROM pv_comm_event WHERE extraction_id::text = :e AND app IS NOT NULL"), {"e": ext})]
-    apps = sorted(({"app": a, "events": listed(apps=[a])} for a in app_names), key=lambda r: (-r["events"], r["app"]))
+        "SELECT DISTINCT app FROM pv_comm_event WHERE extraction_id::text = :e"), {"e": ext})]
+    apps = sorted(({"app": a, "events": listed(apps=[a])} for a in app_names),
+                  key=lambda r: (r["app"] is None, -r["events"], r["app"] or ""))
+    apps = [a for a in apps if a["events"]]
+    named_apps = [a for a in apps if a["app"] is not None]
     word = _verdict_word(x)
     # 01's stored count; the captured records counted when it is not stored (live 2 November: stored on all 6
     # active phones and equal to the count of phone_records on each).
@@ -327,7 +332,7 @@ def profile(conn, case_id, extraction_id) -> dict:
     sentence = "%s: %s records" % (word, "{:,}".format(records_total))
     if span[0] and span[1]:
         sentence += ", %s to %s" % (day(span[0]), day(span[1]))
-    sentence += ", %d %s." % (len(apps), "app" if len(apps) == 1 else "apps")
+    sentence += ", %d %s." % (len(named_apps), "app" if len(named_apps) == 1 else "apps")
     n_person = setup_guide.needs_person(needs)
     sentence += (" Nothing waits for an investigator." if not n_person else " 1 thing waits for an investigator."
                  if n_person == 1 else " %s things wait for an investigator." % "{:,}".format(n_person))
@@ -444,7 +449,7 @@ def profile(conn, case_id, extraction_id) -> dict:
         m["link"] = "%s?from=%s&to=%s&notime=0" % (conv, first_day.isoformat(), last_day.isoformat())
     return {
         "phone": phone,
-        "verdict": {"word": word, "sentence": sentence, "records": records_total, "apps": len(apps),
+        "verdict": {"word": word, "sentence": sentence, "records": records_total, "apps": len(named_apps),
                     "first_day": day(span[0]), "last_day": day(span[1]), "needs_decision": n_needs},
         "owner": {"label": owner_label, "basis": basis, "words": owner_words, "missing": owner_missing,
                   "decided": bool(decided), "keys": list(own.get("owner_identity_keys") or []),
@@ -540,7 +545,7 @@ def profile_sections(p: dict) -> list:
                                   for w in p.get("busiest_weeks") or []] or ["No dated messages or calls."]))
     out.append(("Top people by contact", ["%s: %s messages and calls" % (t["text"], n(t["events"]))
                                           for t in p["top_people"]] or ["No other person on this phone."]))
-    out.append(("Apps", ["%s: %s" % (a["app"], n(a["events"])) for a in p["apps"]] or ["No app recorded."]))
+    out.append(("Apps", ["%s: %s" % (a["app"] or "App not recorded", n(a["events"])) for a in p["apps"]] or ["No app recorded."]))
     out.append(("Whose phone", ["Owner: %s (%s)" % (lab(p["owner"]["label"]), p["owner"]["words"])]))
     r = p["report"]
     out.append(("Device and report", [

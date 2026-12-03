@@ -464,7 +464,8 @@ export const ProfileSchema = lazySchema(() => z.object({
     .optional(),
   data_periods: z.array(z.object({ signal: z.string(), records: z.number(), dated: z.number(), first_words: z.string().nullable(), last_words: z.string().nullable(), link: z.string().optional(), listed: z.number().optional() })),
   months: z.array(z.object({ month: z.string(), messages: z.number(), calls: z.number(), other: z.number(), link: z.string().optional() })),
-  apps: z.array(z.object({ app: z.string(), events: z.number() })),
+  /** app null: the messages and calls whose report names no app (most SMS, MMS and calls). */
+  apps: z.array(z.object({ app: z.string().nullable(), events: z.number() })),
   top_people: z.array(z.object({ label: ParticipantLabelSchema, text: z.string(), events: z.number(), link: z.string().nullable() })),
   /** who settles each item, what it means and what happens if it is left (services/phone/setup_guide.py) */
   needs: z.array(LinkWords.extend({

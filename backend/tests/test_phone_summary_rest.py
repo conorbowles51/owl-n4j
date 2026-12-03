@@ -110,3 +110,23 @@ def test_export_profile_as_pdf_prints_the_summary_and_lists_in_the_phones_histor
     mine = [h for h in hist if h["export_id"] == made["export_id"]]
     assert mine and mine[0]["source"] == "phone_profile" and mine[0]["phones"] == [str(ext)]
     assert mine[0]["file"]["filename"] == "phone-summary.pdf" or mine[0]["file"]["filename"].endswith(".pdf")
+
+
+def test_apps_list_every_message_and_call_including_those_whose_report_names_no_app(tmp_path):
+    """Guillen, 2 Dec: 306 of the Galaxy S5's 364 messages are SMS and MMS whose report names no app; the Apps list
+    left them out, so its rows did not add up to the phone's messages. A no-app row lists them, its count is what its
+    Conversations link (app null) lists, and the sentence still counts named apps only."""
+    from services.phone import profile
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, events=[msg(at(2023, 3, 13, 15)), dict(msg(at(2023, 3, 14, 15)), app=None),
+                                             dict(msg(at(2023, 3, 15, 15)), app=None)])
+        with engine.connect() as c:
+            p = profile.profile(c, str(case), ext)
+            assert p["apps"] == [{"app": "WhatsApp", "events": 1}, {"app": None, "events": 2}]
+            assert sum(a["events"] for a in p["apps"]) == 3
+            assert ", 1 app." in p["verdict"]["sentence"] and p["verdict"]["apps"] == 1
+            assert streams.shown_count(c, StreamFilter.model_validate(
+                {"case_id": str(case), "phones": [str(ext)], "apps": [None]})) == 2
+            assert dict(profile.profile_sections(p))["Apps"] == ["WhatsApp: 1", "App not recorded: 2"]

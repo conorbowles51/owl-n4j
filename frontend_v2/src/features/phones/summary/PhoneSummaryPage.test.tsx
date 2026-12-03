@@ -128,6 +128,14 @@ describe("Phone summary", () => {
     ])
   })
 
+  it("Apps lists the messages and calls whose report names no app, linked to the same filter Conversations offers", async () => {
+    api.getProfile.mockResolvedValue(profile({ apps: [{ app: "SyntheticApp", events: 6 }, { app: null, events: 306 }] }))
+    page()
+    const none = await screen.findByRole("link", { name: "App not recorded: 306" })
+    expect(none.getAttribute("href")).toBe(`${conv}?apps=not-recorded`)
+    expect(screen.getByRole("link", { name: "SyntheticApp: 6" }).getAttribute("href")).toBe(`${conv}?apps=SyntheticApp`)
+  })
+
   it("Name this phone saves the name with the reason, and asks for both first (02 section 12.3)", async () => {
     api.setPhoneLabel.mockResolvedValue({ decision_id: "d2", label: "C1", before: "Phone 1" })
     page()

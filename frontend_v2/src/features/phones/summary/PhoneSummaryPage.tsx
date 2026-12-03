@@ -25,6 +25,7 @@ import { EMPTY_SCOPE } from "../ui/scope"
 import { ScopeCrossings } from "../ui/ScopeCrossings"
 import { TypedDossierAdd } from "../ui/TypedDossierAdd"
 import { fmt } from "../ui/count-sentence"
+import { NO_APP } from "../lib/filter-url"
 import { NamePhone } from "./NamePhone"
 import { SetOwner } from "./SetOwner"
 import { HeldDifference } from "./HeldDifference"
@@ -240,9 +241,9 @@ export function PhoneFullSummary() {
         <Section name="Apps">
           <ul className="flex flex-col gap-0.5">
             {p.apps.map((a) => (
-              <li key={a.app}>
-                <Link className="underline underline-offset-2" to={`${conv}?apps=${encodeURIComponent(a.app)}`}>
-                  {a.app}: {fmt(a.events)}
+              <li key={a.app ?? NO_APP}>
+                <Link className="underline underline-offset-2" to={`${conv}?apps=${encodeURIComponent(a.app ?? NO_APP)}`}>
+                  {a.app ?? "App not recorded"}: {fmt(a.events)}
                 </Link>
               </li>
             ))}
