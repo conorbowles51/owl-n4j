@@ -266,7 +266,9 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
           <p role="status">
             {preview.messages
               ? `"${preview.find}" is in the English of ${plural(preview.messages, "message", "messages")} (${plural(preview.hits, "time", "times")}). Each change is saved as a correction; the machine translation is kept.`
-              : `"${preview.find}" is not in this conversation's English.`}
+              : wholeWords
+                ? `"${preview.find}" is not a whole word in this conversation's English. Untick Whole words only to find it inside longer words.`
+                : `"${preview.find}" is not in this conversation's English.`}
             {preview.left_out_out_of_date ? ` ${plural(preview.left_out_out_of_date, "translation is", "translations are")} left out: made from an earlier text of a corrected message.` : ""}
           </p>
           <ul className="max-h-40 overflow-auto">

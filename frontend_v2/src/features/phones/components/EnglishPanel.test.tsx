@@ -112,9 +112,11 @@ describe("English panel", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "aces" } })
     fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
     await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "aces", "", false, false, true))
+    expect(await screen.findByTestId("replace-preview")).toHaveTextContent('"aces" is not a whole word in this conversation\'s English. Untick Whole words only to find it inside longer words.')
     fireEvent.click(screen.getByRole("checkbox", { name: "Whole words only" }))
     fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
     await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "aces", "", false, false, false))
+    expect(await screen.findByTestId("replace-preview")).toHaveTextContent(`"aces" is not in this conversation's English.`)
   })
 
   it("marks the English of the ticked stretch reviewed, or of the whole conversation when all is selected", async () => {
