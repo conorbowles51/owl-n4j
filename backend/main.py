@@ -318,6 +318,10 @@ _strict_transport_on_https(app)
 # Source address, user agent and screen of every request, for the activity trail.
 from services.activity_trail import ActivityContextMiddleware
 app.add_middleware(ActivityContextMiddleware)
+# A request whose client has gone stops its database statement (services.request_cancel). Added last, so it is the
+# outermost layer and sees the server's own "client disconnected" message.
+from services.request_cancel import CancelOnDisconnectMiddleware
+app.add_middleware(CancelOnDisconnectMiddleware)
 
 # Include routers
 app.include_router(graph_router)

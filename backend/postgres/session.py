@@ -216,7 +216,11 @@ def _get_engine():
     if _engine is None:
         with _build_lock:
             if _engine is None:
-                _engine = _new_engine(_database_url())
+                engine = _new_engine(_database_url())
+                # a request's connections, so its statement stops when its client has gone (services.request_cancel)
+                from services.request_cancel import watch_engine
+                watch_engine(engine)
+                _engine = engine
     return _engine
 
 
