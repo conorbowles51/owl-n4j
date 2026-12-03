@@ -55,11 +55,13 @@ def test_tabs_split_every_thread_once_and_rows_carry_the_last_message(db):
     assert S.index_comm_events(db, F(case, threads=[by["grp"]["thread_key"]], with_calls=True))["counts"]["events"] == 1
 
 
-def test_a_chat_with_more_than_two_people_is_a_group_even_without_a_chat_type(db):
+def test_a_chat_with_more_than_two_people_or_a_broadcast_is_a_group_even_without_a_chat_type(db):
     case = make_case(db)
-    phone(db, case, events=[msg(at(2024, 2, 1), BEN, [OWNER, CAL], thread="g")],
-          threads={"g": {"chat_type": None, "members": [OWNER, BEN, CAL]}})
-    assert S.thread_list(db, F(case))["items"][0]["tab"] == "groups"
+    phone(db, case, events=[msg(at(2024, 2, 1), BEN, [OWNER, CAL], thread="g"),
+                            msg(at(2024, 2, 2), OWNER, [ANA], thread="b")],
+          threads={"g": {"chat_type": None, "members": [OWNER, BEN, CAL]},
+                   "b": {"chat_type": "Broadcast", "members": [OWNER, ANA]}})
+    assert {t["tab"] for t in S.thread_list(db, F(case))["items"]} == {"groups"}
 
 
 def _file(db, ext, parent, n, path, resolution, *, with_file):

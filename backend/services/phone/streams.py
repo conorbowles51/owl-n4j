@@ -1017,12 +1017,13 @@ THREAD_TABS = ("chats", "groups", "calls")
 
 
 def thread_tab(kind, chat_type, members: int) -> str:
-    """Calls for a call log; groups by the rule the case graph uses (a group chat type, an SMS group, or a chat with
-    more than two people, since chat_type is often absent); every other thread, emails and events in no
+    """Calls for a call log; groups for the group chat types the stream knows (Group, Broadcast), an SMS group, or a
+    chat with more than two people (chat_type is often absent); every other thread, emails and events in no
     conversation included, is a chat."""
     if kind == "call_log":
         return "calls"
-    if "group" in (chat_type or "").lower() or kind == "sms_group" or (kind == "chat" and members > 2):
+    if (chat_type in GROUP_CHAT_TYPES or "group" in (chat_type or "").lower() or kind == "sms_group"
+            or (kind == "chat" and members > 2)):
         return "groups"
     return "chats"
 
