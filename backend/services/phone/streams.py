@@ -34,6 +34,7 @@ from services.phone import labels as L
 from services.phone import replies as R
 from services.phone import time_display as T
 from services.phone.filters import StreamFilter, snapshot
+from services.phone.ids import phone_ids
 
 WINDOW_MAX = 1000
 FULL_LOAD_ROWS = 5000  # D-2, settled from 03 section 20.3: see 03 section 19
@@ -231,8 +232,8 @@ class Query:
             if keys:
                 parts.append("ev.thread_key = ANY(CAST(%s AS text[]))" % self._p(keys))
             if loose:
-                parts.append("(ev.thread_key IS NULL AND ev.extraction_id::text = ANY(CAST(%s AS text[])))"
-                             % self._p(loose))
+                parts.append("(ev.thread_key IS NULL AND ev.extraction_id = ANY(CAST(%s AS uuid[])))"
+                             % self._p(phone_ids(loose)))
             w.append("(%s)" % " OR ".join(parts))
         if f.selection:  # the records frozen in a selection of this case, read once and hash-joined
             w.append("ev.record_uid IN (SELECT CAST(unnest(s.record_uids) AS uuid) FROM phone_selections s WHERE "

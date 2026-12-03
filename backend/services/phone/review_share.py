@@ -262,6 +262,7 @@ def after_mark(conn, case_id, thread_key: str) -> None:
 
 def _totals(conn, case_id, keys) -> dict:
     """The message count each thread holds now (the active report's thread), the count a mark is compared with."""
+    from services.phone.ids import phone_ids
     from services.phone.streams import NO_THREAD_PREFIX
     out = {r.thread_key: int(r.event_count or 0) for r in conn.execute(text(
         "SELECT thread_key, event_count FROM pv_thread WHERE case_id = :c AND thread_key = ANY(:k)"),
@@ -272,7 +273,7 @@ def _totals(conn, case_id, keys) -> dict:
                 "SELECT ev.extraction_id::text, count(*) FROM phone_comm_events ev JOIN phone_interpretation_state st "
                 "ON st.extraction_id = ev.extraction_id AND st.generation = ev.generation JOIN phone_extractions e ON "
                 "e.id = ev.extraction_id AND e.standing = 'active' WHERE e.case_id = :c AND ev.thread_key IS NULL "
-                "AND ev.extraction_id::text = ANY(:e) GROUP BY 1"), {"c": str(case_id), "e": loose}):
+                "AND ev.extraction_id = ANY(CAST(:e AS uuid[])) GROUP BY 1"), {"c": str(case_id), "e": phone_ids(loose)}):
             out[NO_THREAD_PREFIX + ext] = int(n)
     return out
 

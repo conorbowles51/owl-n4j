@@ -18,3 +18,18 @@ def record_uid(extraction_id, document_index: int, ordinal: int) -> uuid.UUID:
 
 def file_uid(extraction_id, document_index: int, ordinal: int) -> uuid.UUID:
     return uuid.uuid5(PHONE_NS, f"{extraction_id}/{document_index}/f{ordinal}")
+
+
+def phone_ids(values) -> list[str]:
+    """The values that are phone ids (uuids), as text, for ``extraction_id = ANY(CAST(:p AS uuid[]))``.
+
+    Comparing the column as text (``extraction_id::text = ANY(:p)``) lets no index serve the read, so each one reads
+    the whole table (2.2 s for a phone's location count on the largest live phone, 3 ms with the cast, 3 Dec 2026).
+    A value that is not a uuid never matched a phone; it is left out here rather than failing the cast."""
+    out = []
+    for v in values or []:
+        try:
+            out.append(str(uuid.UUID(str(v))))
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return out

@@ -15,6 +15,7 @@ import zipfile
 from sqlalchemy import text
 
 from services.phone import time_display as T
+from services.phone.ids import phone_ids
 
 MISSING_WORDS = "The report refers to a file that is not in the production."
 WINDOW_MAX = 500
@@ -128,8 +129,8 @@ HAS_POSITION_SQL = (
 def _where(f: dict, p: dict) -> str:
     w = ["f.case_id = :c"]
     if f.get("phones"):
-        w.append("f.extraction_id::text = ANY(:phones)")
-        p["phones"] = [str(x) for x in f["phones"]]
+        w.append("f.extraction_id = ANY(CAST(:phones AS uuid[]))")
+        p["phones"] = phone_ids(f["phones"])
     if f.get("categories"):
         w.append("coalesce(f.category, '') = ANY(:cats)")
         p["cats"] = list(f["categories"])
@@ -184,7 +185,7 @@ def _where(f: dict, p: dict) -> str:
 # _CARRIED for the chosen phones only: a file and every reference to it belong to one phone, so the first message
 # of a file on another phone is never needed (lx-walkfix D: one phone's Media count read all 271,666 carrying links of
 # Phone reference 1's 14 phones, 62 s of a 62 s count, 3 Dec).
-_CARRIED_PHONES = _CARRIED.replace("WHERE l.case_id = :c AND", "WHERE l.case_id = :c AND l.extraction_id::text = ANY(:phones) AND")
+_CARRIED_PHONES = _CARRIED.replace("WHERE l.case_id = :c AND", "WHERE l.case_id = :c AND l.extraction_id = ANY(CAST(:phones AS uuid[])) AND")
 
 
 def _base(where, files=None, p=None):
@@ -248,7 +249,7 @@ def facets(conn, case_id, f: dict | None = None) -> dict:
                "ev2.generation = s2.generation JOIN (SELECT f.file_uid " + _base(_where(f, p), None, p) + ") sc ON sc.file_uid "
                "= l2.file_uid WHERE l2.case_id = :c AND l2.resolved AND NOT coalesce(l2.ambiguous, false)")
     if p.get("phones"):  # a file's carrying links are on its own phone (see _CARRIED_PHONES)
-        carried += " AND l2.extraction_id::text = ANY(:phones)"
+        carried += " AND l2.extraction_id = ANY(CAST(:phones AS uuid[]))"
     apps = [{"app": r[0], "files": int(r[1])} for r in conn.execute(text(
         "SELECT ev2.app, count(DISTINCT l2.file_uid) " + carried + " AND ev2.app IS NOT NULL GROUP BY 1 "
         "ORDER BY 2 DESC, 1"), p)]

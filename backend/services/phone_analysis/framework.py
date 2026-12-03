@@ -32,6 +32,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy import text
 
+from services.phone.ids import phone_ids
+
 log = logging.getLogger(__name__)
 
 APPROACHES: dict = {}
@@ -476,8 +478,8 @@ def _filters(case_id, run_id, kind=None, strength=None, start=None, end=None, ph
         p["phone"] = phone
     if phones:
         w.append("EXISTS (SELECT 1 FROM phone_analysis_result_records x WHERE x.result_id = r.id AND "
-                 "x.extraction_id::text = ANY(:phones))")
-        p["phones"] = [str(x) for x in phones]
+                 "x.extraction_id = ANY(CAST(:phones AS uuid[])))")
+        p["phones"] = phone_ids(phones)
     if identity:
         w.append("EXISTS (SELECT 1 FROM phone_analysis_result_records x JOIN phone_participations pp ON pp.record_uid = "
                  "x.record_uid WHERE x.result_id = r.id AND pp.identity_key = :ident)")

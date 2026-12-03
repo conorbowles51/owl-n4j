@@ -15,6 +15,7 @@ from sqlalchemy import text
 
 from services.phone import streams
 from services.phone import time_display as T
+from services.phone.ids import phone_ids
 from services.phone_analysis import framework as F
 
 ITEMS_MAX = 500
@@ -38,9 +39,9 @@ def _readings(conn, case_id, phones, run_id):
         "SELECT r.id, r.run_id, r.result_key, r.period_start, r.measures, x.extraction_id, x.record_uid FROM "
         "phone_analysis_results r JOIN phone_analysis_result_records x ON x.result_id = r.id AND x.role = 'evidence' "
         "JOIN phone_extractions e ON e.id = x.extraction_id AND e.standing = 'active' WHERE r.run_id = :r AND "
-        "r.case_id = :c AND r.kind = 'money_reading' AND (CAST(:p AS text[]) IS NULL OR x.extraction_id::text = "
-        "ANY(CAST(:p AS text[]))) ORDER BY r.period_start NULLS LAST, r.id"),
-        {"r": run_id, "c": str(case_id), "p": [str(x) for x in phones] if phones else None}).fetchall()
+        "r.case_id = :c AND r.kind = 'money_reading' AND (CAST(:p AS uuid[]) IS NULL OR x.extraction_id = "
+        "ANY(CAST(:p AS uuid[]))) ORDER BY r.period_start NULLS LAST, r.id"),
+        {"r": run_id, "c": str(case_id), "p": phone_ids(phones) if phones else None}).fetchall()
     decided = F._decisions_for(conn, case_id, [(r.result_key, r) for r in rows])
     rejected = sum(1 for r in rows if (decided.get(r.result_key) or [{}])[-1].get("decision") == "rejected")
     return [r for r in rows if (decided.get(r.result_key) or [{}])[-1].get("decision") != "rejected"], rejected

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from sqlalchemy import text
 
 from services.phone import time_display as T
+from services.phone.ids import phone_ids
 
 REVIEW_TASK_TITLE = "Review the phone conversations"
 REVIEW_TASK_DESCRIPTION = ("Threads marked reviewed in Conversations. Each link records who reviewed the thread, "
@@ -146,12 +147,12 @@ def mark(db, case_id, thread_key: str, user, *, scope=None, position=None) -> di
     from services.system_log_service import LogOrigin, LogType, system_log_service
     conn = db.connection()
     if thread_key.startswith(NO_THREAD_PREFIX):
-        ext = thread_key[len(NO_THREAD_PREFIX):]
-        total = conn.execute(text(
+        ext = phone_ids([thread_key[len(NO_THREAD_PREFIX):]])
+        total = ext and conn.execute(text(
             "SELECT count(*) FROM phone_comm_events ev JOIN phone_interpretation_state st ON st.extraction_id = "
             "ev.extraction_id AND st.generation = ev.generation JOIN phone_extractions e ON e.id = ev.extraction_id "
-            "WHERE e.case_id = :c AND e.standing = 'active' AND ev.thread_key IS NULL AND ev.extraction_id::text = :e"),
-            {"c": case_id, "e": ext}).scalar()
+            "WHERE e.case_id = :c AND e.standing = 'active' AND ev.thread_key IS NULL AND ev.extraction_id = CAST(:e AS uuid)"),
+            {"c": case_id, "e": ext[0]}).scalar()
         if not total:
             raise ReviewMarkError("This conversation is not in the case.")
         anchor = {"mapping_versions": {}}

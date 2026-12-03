@@ -28,6 +28,7 @@ from datetime import datetime
 from sqlalchemy import text
 
 from services.phone.entry_export import EntryExportError, store_selection
+from services.phone.ids import phone_ids
 
 SOURCES = ("analysis_result", "statement_check", "incident_window", "collection", "dossier")
 MAX_WINDOW_HOURS = 24 * 7
@@ -87,11 +88,12 @@ def _window_records(conn, case_id, ref) -> tuple:
     if (b - a).total_seconds() > MAX_WINDOW_HOURS * 3600:
         raise SourceExportError("A window export covers at most 7 days; choose a shorter window.")
     exts = [str(e) for e in ref.get("extraction_ids") or []]
+    x = phone_ids(exts)
     records = [str(r[0]) for r in conn.execute(text(
         "SELECT DISTINCT ev.record_uid FROM pv_comm_event ev JOIN phone_extractions e ON e.id = ev.extraction_id AND "
         "e.standing = 'active' WHERE ev.case_id = CAST(:c AS uuid) AND ev.sort_instant >= :a AND ev.sort_instant < :b"
-        + (" AND ev.extraction_id::text = ANY(:x)" if exts else "") + " ORDER BY 1"),
-        {"c": str(case_id), "a": a, "b": b, "x": exts})]
+        + (" AND ev.extraction_id = ANY(CAST(:x AS uuid[]))" if exts else "") + " ORDER BY 1"),
+        {"c": str(case_id), "a": a, "b": b, "x": x})]
     return records, "Every message and call on the phones from %s to %s UTC" % (
         a.strftime("%Y-%m-%d %H:%M"), b.strftime("%Y-%m-%d %H:%M"))
 

@@ -15,6 +15,7 @@ from datetime import timedelta
 from sqlalchemy import text
 
 from services.phone import time_display as T
+from services.phone.ids import phone_ids
 from services.phone.generic import MEDIA_PLACE_KIND
 
 MAP_POINTS_MAX = 5_000
@@ -32,8 +33,8 @@ SOURCE_WORDS = {"device_location": "Location services", "wifi": "WiFi network", 
 def _where(f: dict, p: dict) -> str:
     w = ["t.case_id = :c", "t.lat IS NOT NULL", "t.lon IS NOT NULL"]
     if f.get("phones"):
-        w.append("t.extraction_id::text = ANY(:phones)")
-        p["phones"] = [str(x) for x in f["phones"]]
+        w.append("t.extraction_id = ANY(CAST(:phones AS uuid[]))")
+        p["phones"] = phone_ids(f["phones"])
     if f.get("source_kinds"):
         w.append("t.source_kind = ANY(:kinds)")
         p["kinds"] = list(f["source_kinds"])
@@ -66,7 +67,7 @@ def summary(conn, case_id, f: dict | None = None) -> dict:
     pp = {"c": str(case_id), "models": list(NOT_POSITIONABLE)}
     phone_cond = ""
     if f.get("phones"):
-        phone_cond, pp["phones"] = " AND r.extraction_id::text = ANY(:phones)", [str(x) for x in f["phones"]]
+        phone_cond, pp["phones"] = " AND r.extraction_id = ANY(CAST(:phones AS uuid[]))", phone_ids(f["phones"])
     rows = conn.execute(text(
         "SELECT r.model_type, count(*) AS n, count(DISTINCT r.extraction_id) AS phones FROM phone_record_summaries r "
         "JOIN phone_interpretation_state st ON st.extraction_id = r.extraction_id AND st.generation = r.generation "
