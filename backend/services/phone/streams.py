@@ -433,6 +433,36 @@ def shown_count(conn, f: StreamFilter) -> int:
                             q.params).scalar() or 0)
 
 
+DELETED_STATES = ("Deleted", "Trash")
+
+
+def shown_counts(conn, f: StreamFilter, weeks=(), ctx=None) -> dict:
+    """``shown_count`` for several lists at once, in two reads: ``apps`` maps each app (None for "App not recorded")
+    to the count under ``f`` with only that app chosen, ``deleted`` is the count with ``DELETED_STATES`` chosen, and
+    ``weeks`` holds the count for each ``(from_instant, to_instant)`` pair with "only those with a time" on.
+
+    Each is the same number ``shown_count`` gives for that filter. Ranking copies (3.4) keeps one row per copy group
+    among the rows a filter matches, so a collapsed count is the number of distinct copy groups among them, and each
+    extra choice is the same condition ``Query`` writes for it. The Phone summary asked ``shown_count`` once per app,
+    once per busiest week and once for the deleted, each a ranked read of the phone's every event (15 reads, about 4 s
+    each at load 80, on the largest phone of the walked case)."""
+    if f.apps or f.deleted_states or f.from_instant or f.to_instant:
+        raise ValueError("shown_counts adds the app, deletion and time choices itself; the base filter has none")
+    q, _ = _query(conn, f, ctx)
+    n = ("count(DISTINCT coalesce(ev.extraction_id::text || ':' || ev.dup_group_uid, ev.event_uid::text))%s"
+         if f.collapse_copies else "count(*)%s")
+    apps = {r[0]: int(r[1]) for r in conn.execute(text(
+        "SELECT ev.app, %s FROM %s WHERE %s GROUP BY ev.app" % (n % "", q.FROM, q.where_sql())), q.params)}
+    params = dict(q.params, ps_deleted=list(DELETED_STATES))
+    cols = [n % " FILTER (WHERE ev.deleted_state = ANY(CAST(:ps_deleted AS text[])))"]
+    for i, (start, end) in enumerate(weeks):
+        g = StreamFilter.model_validate({"case_id": f.case_id, "from_instant": start, "to_instant": end})
+        params["ps_from%d" % i], params["ps_to%d" % i] = g.from_instant, g.to_instant
+        cols.append(n % (" FILTER (WHERE ev.sort_instant >= :ps_from%d AND ev.sort_instant <= :ps_to%d)" % (i, i)))
+    row = conn.execute(text("SELECT %s FROM %s WHERE %s" % (", ".join(cols), q.FROM, q.where_sql())), params).one()
+    return {"apps": apps, "deleted": int(row[0]), "weeks": [int(v) for v in row[1:]]}
+
+
 # ---- index ---------------------------------------------------------------------------------------------------------
 
 def index_comm_events(conn, f: StreamFilter) -> dict:
@@ -932,12 +962,13 @@ def _sort_threads(items, sort):
             items.sort(key=lambda x: not (x["review"] is None or x["review"]["added_since"] > 0))
 
 
-def participant_list(conn, f: StreamFilter, labels_for: int | None = None) -> dict:
+def participant_list(conn, f: StreamFilter, labels_for: int | None = None, ctx=None) -> dict:
     """People mode (6.3): every identity taking part in an event under the filter, complete in one call, with its
     event count, first and last instant, phones and apps. The owner side is the phone owner's key (D-31).
     ``labels_for``: only the first n (most events first) get a full label; the others carry their key alone (the
-    Phones page shows 8 of 12,876 on Phone reference 1, and labelling every one cost about 4 s)."""
-    q, ctx = _query(conn, f)
+    Phones page shows 8 of 12,876 on Phone reference 1, and labelling every one cost about 4 s). ``ctx``: a
+    ``LabelContext`` of the case in the filter's names mode, to reuse one already built."""
+    q, ctx = _query(conn, f, ctx)
     rows = conn.execute(text(
         "WITH m AS (%s) SELECT k, count(DISTINCT m.event_uid) AS n, min(m.sort_instant) AS first_i, "
         "max(m.sort_instant) AS last_i, array_agg(DISTINCT m.extraction_id::text) AS phones, "

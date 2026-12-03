@@ -314,23 +314,37 @@ def record_text(detail: dict) -> str:
 
 # ---- phones --------------------------------------------------------------------------------------------------------
 
-def phones(conn, case_id) -> list:
-    """``PhoneSummary`` for every phone in the case (4.4), active first, in capture order."""
-    ctx = LabelContext(conn, case_id)
+# A phone's counts on the phone list. Each names the phone's case as well as the phone, so the case-led indexes serve
+# it (each event, point and time value carries its phone's case: 0 differ on live, 3 Dec). TEXTS_APART_SQL: SMS and
+# MMS records not among the messages (lx-phoneopen; lx-phonecheck D).
+TEXTS_APART_SQL = (
+    "(SELECT count(*) FROM phone_record_summaries r JOIN phone_interpretation_state s ON s.extraction_id = "
+    "r.extraction_id AND s.generation = r.generation WHERE r.extraction_id = x.extraction_id AND r.is_top_level AND "
+    "r.model_type IN ('SMS', 'MMS') AND NOT EXISTS (SELECT 1 FROM pv_comm_event ev WHERE ev.case_id = x.case_id AND "
+    "ev.extraction_id = x.extraction_id AND ev.model_type = r.model_type))")
+COUNTS_SQL = (
+    "(SELECT count(*) FROM pv_comm_event ev WHERE ev.case_id = x.case_id AND ev.extraction_id = x.extraction_id AND "
+    "ev.kind = 'message') AS messages, (SELECT count(*) FROM pv_comm_event ev WHERE ev.case_id = x.case_id AND "
+    "ev.extraction_id = x.extraction_id AND ev.kind = 'call') AS calls, (SELECT count(*) FROM pv_comm_event ev WHERE "
+    "ev.case_id = x.case_id AND ev.extraction_id = x.extraction_id AND ev.kind = 'email') AS emails, (SELECT count(*) "
+    "FROM pv_location_point p WHERE p.case_id = x.case_id AND p.extraction_id = x.extraction_id) AS locations, "
+    "(SELECT count(*) FROM pv_file f WHERE f.extraction_id = x.extraction_id) AS files, (SELECT count(*) FROM "
+    "pv_timeline_entry t WHERE t.case_id = x.case_id AND t.extraction_id = x.extraction_id) AS timeline_entries, "
+    + TEXTS_APART_SQL + " AS texts_apart, ")
+
+
+def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
+    """``PhoneSummary`` for every phone in the case (4.4), active first, in capture order; with ``extraction_id``, that
+    phone's alone (the Phone summary needs one, and counting every phone of a large case took seconds). ``ctx``: a
+    ``LabelContext`` of the case in phone names, to reuse one already built. ``counts`` False leaves ``counts`` None,
+    for a caller that counts the same things itself (the Phone summary)."""
+    ctx = ctx or LabelContext(conn, case_id)
     rows = conn.execute(text(
-        "SELECT x.*, (SELECT count(*) FROM pv_comm_event ev WHERE ev.extraction_id = x.extraction_id AND ev.kind = "
-        "'message') AS messages, (SELECT count(*) FROM pv_comm_event ev WHERE ev.extraction_id = x.extraction_id AND "
-        "ev.kind = 'call') AS calls, (SELECT count(*) FROM pv_comm_event ev WHERE ev.extraction_id = x.extraction_id "
-        "AND ev.kind = 'email') AS emails, (SELECT count(*) FROM pv_location_point p WHERE p.extraction_id = "
-        "x.extraction_id) AS locations, (SELECT count(*) FROM pv_file f WHERE f.extraction_id = x.extraction_id) AS "
-        "files, (SELECT count(*) FROM pv_timeline_entry t WHERE t.extraction_id = x.extraction_id) AS "
-        "timeline_entries, (SELECT path FROM phone_extraction_documents d WHERE d.extraction_id = x.extraction_id AND "
-        "d.document_index = 0) AS report_path, (SELECT count(*) FROM phone_record_summaries r JOIN "
-        "phone_interpretation_state s ON s.extraction_id = r.extraction_id AND s.generation = r.generation WHERE "
-        "r.extraction_id = x.extraction_id AND r.is_top_level AND r.model_type IN ('SMS', 'MMS') AND NOT EXISTS (SELECT "
-        "1 FROM pv_comm_event ev WHERE ev.extraction_id = x.extraction_id AND ev.model_type = r.model_type)) AS "
-        "texts_apart FROM pv_extraction x WHERE x.case_id = :c ORDER BY x.standing <> "
-        "'active', x.created_at, x.extraction_id"), {"c": case_id}).fetchall()
+        "SELECT x.*, %s(SELECT path FROM phone_extraction_documents d WHERE d.extraction_id = x.extraction_id AND "
+        "d.document_index = 0) AS report_path FROM pv_extraction x WHERE x.case_id = :c%s ORDER BY x.standing <> "
+        "'active', x.created_at, x.extraction_id" % (COUNTS_SQL if counts else "",
+                                                     " AND x.extraction_id = CAST(:e AS uuid)" if extraction_id else "")),
+        {"c": case_id, "e": str(extraction_id) if extraction_id else None}).fetchall()
     out = []
     for r in rows:
         ext = str(r.extraction_id)
@@ -347,7 +361,7 @@ def phones(conn, case_id) -> list:
                                "locations": int(r.locations), "files": int(r.files),
                                "timeline_entries": int(r.timeline_entries),
                                # SMS and MMS records not among the messages (lx-phoneopen; lx-phonecheck D)
-                               "texts_apart": int(r.texts_apart or 0)},
+                               "texts_apart": int(r.texts_apart or 0)} if counts else None,
                     "capture_state": r.capture_state, "reconciliation": r.reconciliation_state})
     return out
 

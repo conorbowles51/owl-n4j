@@ -50,7 +50,7 @@ class NotFound(LookupError):
 # two link tables.
 _STAMP_READS = (
     ("interpretation", "SELECT generation, interpreted_at, updated_at FROM phone_interpretation_state "
-                       "WHERE extraction_id::text = :e"),
+                       "WHERE extraction_id = CAST(:e AS uuid)"),
     ("zone_setting", "SELECT time_zone, updated_at FROM case_display_settings WHERE case_id = :c"),
     ("case_device_zones", "SELECT count(*), min(device_zone), max(device_zone) FROM pv_extraction "
                           "WHERE case_id = :c AND standing = 'active'"),
@@ -59,8 +59,8 @@ _STAMP_READS = (
     ("dossier_links", "SELECT count(*), max(created_at) FROM dossier_links WHERE case_id = :c"),
     ("people", "SELECT count(*), max(updated_at) FROM case_profiles WHERE case_id = :c"),
     ("identities", "SELECT count(*), max(updated_at) FROM phone_identities WHERE case_id = :c"),
-    ("reconciliations", "SELECT count(*), max(ran_at) FROM phone_reconciliations WHERE extraction_id::text = :e"),
-    ("files", "SELECT count(*), max(verified_at) FROM phone_files WHERE extraction_id::text = :e"),
+    ("reconciliations", "SELECT count(*), max(ran_at) FROM phone_reconciliations WHERE extraction_id = CAST(:e AS uuid)"),
+    ("files", "SELECT count(*), max(verified_at) FROM phone_files WHERE extraction_id = CAST(:e AS uuid)"),
     # the overview names the production folder the report arrived in (lx-phoneopen A): a rename or move shows at once
     ("folders", "SELECT count(*), max(updated_at) FROM evidence_folders WHERE case_id = :c"),
     ("registry_flags", "SELECT count(*), max(raised_at), count(*) FILTER (WHERE state = 'mapping_needed') "
@@ -95,7 +95,7 @@ def change_stamp(conn, case_id, extraction_id) -> str:
     does. Serves the summary route's ETag, so a poller pays for the full build only when something changed."""
     import hashlib
     ext = str(extraction_id)
-    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id::text = :e"),
+    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id = CAST(:e AS uuid)"),
                      {"c": case_id, "e": ext}).first()
     if x is None:
         raise NotFound(ext)
@@ -229,24 +229,28 @@ def held_sentence(held) -> str:
 def profile(conn, case_id, extraction_id) -> dict:
     from services.phone import coverage, identities, records, readings, registry
     ext = str(extraction_id)
-    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id::text = :e"),
+    x = conn.execute(text("SELECT * FROM pv_extraction WHERE case_id = :c AND extraction_id = CAST(:e AS uuid)"),
                      {"c": case_id, "e": ext}).first()
     if x is None:
         raise NotFound(ext)
-    phone = next(p for p in records.phones(conn, case_id) if p["extraction_id"] == ext)
+    # one label context for the whole summary: each one reads the owner of every phone of the case
+    ctx = L.LabelContext(conn, case_id)
+    # the phone without its list counts: the summary counts the same things below and fills them in
+    phone = next(p for p in records.phones(conn, case_id, ext, ctx=ctx, counts=False) if p["extraction_id"] == ext)
     zone = streams.case_zone(conn, case_id)
     zname = zone["name"]
     zone["display_name"] = T.zone_name(zname)
     base = "/cases/%s" % case_id
     conv = "%s/phones/%s/records/conversations" % (base, ext)
-    gen = conn.execute(text("SELECT generation FROM phone_interpretation_state WHERE extraction_id::text = :e"),
+    gen = conn.execute(text("SELECT generation FROM phone_interpretation_state WHERE extraction_id = CAST(:e AS uuid)"),
                        {"e": ext}).scalar()
 
     # ---- data periods and the verdict --------------------------------------------------------------------------
     periods, spans = [], []
     for name, view, col, cond in SIGNALS:
         r = conn.execute(text("SELECT count(*) AS n, count(%s) AS dated, min(%s) AS f, max(%s) AS l FROM %s WHERE "
-                              "extraction_id::text = :e AND %s" % (col, col, col, view, cond)), {"e": ext}).one()
+                              "case_id = :c AND extraction_id = CAST(:e AS uuid) AND %s" % (col, col, col, view, cond)),
+                           {"c": case_id, "e": ext}).one()
         periods.append({"signal": name, "records": int(r.n), "dated": int(r.dated), "first_instant": T.iso(r.f),
                         "last_instant": T.iso(r.l),
                         "first_words": None, "last_words": None})
@@ -258,16 +262,26 @@ def profile(conn, case_id, extraction_id) -> dict:
             if at:
                 period[key] = T.format_decided(at, zname, T.ZONE_BASES[0] if at in decided else None)
     span = conn.execute(text("SELECT min(first_instant), max(first_instant) FROM phone_record_summaries WHERE "
-                             "extraction_id::text = :e AND generation = :g AND has_time"), {"e": ext, "g": gen}).one()
+                             "extraction_id = CAST(:e AS uuid) AND generation = :g AND has_time"), {"e": ext, "g": gen}).one()
     from services.phone.filters import StreamFilter
 
-    def listed(**kw):  # the count the linked Conversations list shows: same filter, copies collapsed
-        return streams.shown_count(conn, StreamFilter.model_validate({"case_id": str(case_id), "phones": [ext], **kw}))
+    # busiest weeks (03 section 7.3 triage block): Monday-to-Sunday weeks in the display zone, each count the one its
+    # Conversations link lists (dated rows only, copies collapsed); the candidates are the weeks with the most rows
+    from datetime import timedelta
+    week_bounds = []
+    for (wk,) in conn.execute(text(
+            "SELECT date_trunc('week', (CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :z END))::date AS w FROM pv_comm_event WHERE "
+            "case_id = :c AND extraction_id = CAST(:e AS uuid) AND sort_instant IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 "
+            "LIMIT :n"), {"c": case_id, "e": ext, "z": "UTC" if T.is_utc(zname) else zname, "n": BUSIEST_WEEKS * 2}):
+        last = wk + timedelta(days=6)
+        start, end = T.day_bounds(wk, zname)[0], T.day_bounds(last, zname)[1] - timedelta(milliseconds=1)
+        week_bounds.append((wk, last, start.isoformat(), end.isoformat()))
+    # the counts the linked Conversations lists show (same filter, copies collapsed), read together
+    listed = streams.shown_counts(conn, StreamFilter.model_validate({"case_id": str(case_id), "phones": [ext]}),
+                                  weeks=[(s, e) for _, _, s, e in week_bounds], ctx=ctx)
     # Events whose report names no app (most SMS, MMS and calls) are a row of their own, app null, so the list
     # accounts for every message and call; the Conversations filter takes null as "App not recorded".
-    app_names = [a for (a,) in conn.execute(text(
-        "SELECT DISTINCT app FROM pv_comm_event WHERE extraction_id::text = :e"), {"e": ext})]
-    apps = sorted(({"app": a, "events": listed(apps=[a])} for a in app_names),
+    apps = sorted(({"app": a, "events": n} for a, n in listed["apps"].items()),
                   key=lambda r: (r["app"] is None, -r["events"], r["app"] or ""))
     apps = [a for a in apps if a["events"]]
     named_apps = [a for a in apps if a["app"] is not None]
@@ -275,7 +289,7 @@ def profile(conn, case_id, extraction_id) -> dict:
     # 01's stored count; the captured records counted when it is not stored (live 2 November: stored on all 6
     # active phones and equal to the count of phone_records on each).
     records_total = int(x.record_count) if x.record_count is not None else int(conn.execute(text(
-        "SELECT count(*) FROM phone_records WHERE extraction_id::text = :e"), {"e": ext}).scalar() or 0)
+        "SELECT count(*) FROM phone_records WHERE extraction_id = CAST(:e AS uuid)"), {"e": ext}).scalar() or 0)
 
     def day(v):
         return T.format_day_header(T.day_of(v, zname)) if v else None
@@ -300,7 +314,7 @@ def profile(conn, case_id, extraction_id) -> dict:
         owner_words = "Worked out from messages the phone sent"
     open_readings = conn.execute(text(
         "SELECT count(*) FROM phone_mapping_judgements j JOIN phone_interpretation_state s ON s.extraction_id = "
-        "j.extraction_id AND s.generation = j.generation WHERE j.case_id = :c AND j.extraction_id::text = :e AND "
+        "j.extraction_id AND s.generation = j.generation WHERE j.case_id = :c AND j.extraction_id = CAST(:e AS uuid) AND "
         "j.status = 'open' AND j.records_touched > 0"), {"c": case_id, "e": ext}).scalar() or 0
     needs = []
     if owner_missing:
@@ -311,7 +325,7 @@ def profile(conn, case_id, extraction_id) -> dict:
                       "(%s)." % zone["display_name"], "link": "%s/phones/%s#set-zone" % (base, ext)})
     no_offset = conn.execute(text(
         "SELECT count(*) FROM phone_time_values t JOIN phone_interpretation_state s ON s.extraction_id = t.extraction_id "
-        "AND s.generation = t.generation WHERE t.case_id = :c AND t.extraction_id::text = :e AND t.effective_instant "
+        "AND s.generation = t.generation WHERE t.case_id = :c AND t.extraction_id = CAST(:e AS uuid) AND t.effective_instant "
         "IS NULL AND t.local_wall_time IS NOT NULL"), {"c": case_id, "e": ext}).scalar() or 0
     if no_offset:
         needs.append({"kind": "offsetless", "words": "%s %s written with no offset, so %s no place in time until a "
@@ -345,7 +359,7 @@ def profile(conn, case_id, extraction_id) -> dict:
     recon = []
     for r in conn.execute(text(
             "SELECT DISTINCT ON (document_index) document_index, result, source_totals, captured_totals, "
-            "difference_count FROM phone_reconciliations WHERE extraction_id::text = :e ORDER BY document_index, "
+            "difference_count FROM phone_reconciliations WHERE extraction_id = CAST(:e AS uuid) ORDER BY document_index, "
             "ran_at DESC"), {"e": ext}):
         src, got = r.source_totals or {}, r.captured_totals or {}
         recon.append({"document_index": r.document_index, "result": r.result, "differences": int(r.difference_count or 0),
@@ -354,29 +368,42 @@ def profile(conn, case_id, extraction_id) -> dict:
                                          for k in sorted(set(src) | set(got)) if src.get(k) != got.get(k)]})
 
     # ---- files, deleted, coverage --------------------------------------------------------------------------------
-    files_total = conn.execute(text("SELECT count(*) FROM pv_file WHERE extraction_id::text = :e"), {"e": ext}).scalar()
-    by_cat = {c or "not recorded": int(n) for c, n in conn.execute(text(
-        "SELECT category, count(*) FROM pv_file WHERE extraction_id::text = :e GROUP BY 1 ORDER BY 2 DESC"), {"e": ext})}
-    verification = {v or "not checked": int(n) for v, n in conn.execute(text(
-        "SELECT verification, count(*) FROM pv_file WHERE extraction_id::text = :e GROUP BY 1 ORDER BY 2 DESC"),
-        {"e": ext})}
+    # one read of the phone's files for the three figures (each was a read of its every file)
+    files_total, by_cat, verification = 0, {}, {}
+    for c, v, n in conn.execute(text(
+            "SELECT category, verification, count(*) FROM pv_file WHERE extraction_id = CAST(:e AS uuid) GROUP BY 1, 2"),
+            {"e": ext}):
+        files_total += int(n)
+        by_cat[c or "not recorded"] = by_cat.get(c or "not recorded", 0) + int(n)
+        verification[v or "not checked"] = verification.get(v or "not checked", 0) + int(n)
+    # largest first, as the page lists them
+    by_cat = dict(sorted(by_cat.items(), key=lambda kv: -kv[1]))
+    verification = dict(sorted(verification.items(), key=lambda kv: -kv[1]))
+    # the phone list's counts (records.COUNTS_SQL), from the same counts made here
+    by_signal = {p["signal"]: p["records"] for p in periods}
+    phone["counts"] = {"messages": by_signal["messages"], "calls": by_signal["calls"], "emails": by_signal["emails"],
+                       "locations": by_signal["locations"], "files": files_total,
+                       "timeline_entries": by_signal["timeline entries"],
+                       "texts_apart": int(conn.execute(text(
+                           "SELECT %s FROM pv_extraction x WHERE x.case_id = :c AND x.extraction_id = CAST(:e AS uuid)"
+                           % records.TEXTS_APART_SQL), {"c": case_id, "e": ext}).scalar() or 0)}
     deleted = []
     for r in conn.execute(text(
             "SELECT model_type, count(*) FILTER (WHERE deleted_state = 'Intact') AS intact, count(*) FILTER (WHERE "
             "deleted_state = 'Deleted') AS deleted, count(*) FILTER (WHERE deleted_state = 'Trash') AS trash, count(*) "
             "FILTER (WHERE deleted_state IS NULL OR deleted_state NOT IN ('Intact', 'Deleted', 'Trash')) AS unknown "
-            "FROM phone_record_summaries WHERE extraction_id::text = :e AND generation = :g AND is_top_level GROUP BY 1 "
+            "FROM phone_record_summaries WHERE extraction_id = CAST(:e AS uuid) AND generation = :g AND is_top_level GROUP BY 1 "
             "HAVING count(*) FILTER (WHERE deleted_state IN ('Deleted', 'Trash')) > 0 ORDER BY 3 DESC, 1"),
             {"e": ext, "g": gen}):
         deleted.append({"model_type": r.model_type, "intact": int(r.intact), "deleted": int(r.deleted),
                         "trash": int(r.trash), "unknown": int(r.unknown)})
-    comm_deleted = listed(deleted_states=["Deleted", "Trash"])
+    comm_deleted = listed["deleted"]
     # records standing on their own, records held inside another record, and the copies from another source among
     # those (02 decision 39): three figures, each opening its own list (03 section 7.5), so a nested type has a row too
     cov = {}
     for r in conn.execute(text(
             "SELECT model_type, is_top_level, interpretation_level, count(*) AS n, count(*) FILTER (WHERE "
-            "'related_copy' = ANY(flags)) AS copies FROM phone_record_summaries WHERE extraction_id::text = :e AND "
+            "'related_copy' = ANY(flags)) AS copies FROM phone_record_summaries WHERE extraction_id = CAST(:e AS uuid) AND "
             "generation = :g GROUP BY 1, 2, 3"), {"e": ext, "g": gen}):
         t = cov.setdefault(r.model_type, {"model_type": r.model_type, "records": 0, "nested": 0, "copies": 0,
                                           "levels": {}, "nested_levels": {}})
@@ -399,8 +426,8 @@ def profile(conn, case_id, extraction_id) -> dict:
     months = {}
     for m, k, n in conn.execute(text(
             "SELECT to_char((CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :z END), 'YYYY-MM') AS m, kind, count(*) FROM pv_comm_event WHERE "
-            "extraction_id::text = :e AND sort_instant IS NOT NULL GROUP BY 1, 2"),
-            {"e": ext, "z": "UTC" if T.is_utc(zname) else zname}):
+            "case_id = :c AND extraction_id = CAST(:e AS uuid) AND sort_instant IS NOT NULL GROUP BY 1, 2"),
+            {"c": case_id, "e": ext, "z": "UTC" if T.is_utc(zname) else zname}):
         months.setdefault(m, {"month": m, "messages": 0, "calls": 0, "other": 0})
         months[m]["messages" if k == "message" else "calls" if k == "call" else "other"] += int(n)
     month_rows = []
@@ -411,23 +438,23 @@ def profile(conn, case_id, extraction_id) -> dict:
             k = "%04d-%02d" % (y, mo)
             month_rows.append(months.get(k, {"month": k, "messages": 0, "calls": 0, "other": 0}))
             y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
-    # busiest weeks (03 section 7.3 triage block): Monday-to-Sunday weeks in the display zone, each count the one its
-    # Conversations link lists (dated rows only, copies collapsed)
-    from datetime import timedelta
-    week_rows = []
-    for (wk,) in conn.execute(text(
-            "SELECT date_trunc('week', (CASE WHEN sort_instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN sort_instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE sort_instant AT TIME ZONE :z END))::date AS w FROM pv_comm_event WHERE "
-            "extraction_id::text = :e AND sort_instant IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT :n"),
-            {"e": ext, "z": "UTC" if T.is_utc(zname) else zname, "n": BUSIEST_WEEKS * 2}):
-        last = wk + timedelta(days=6)
-        start, end = T.day_bounds(wk, zname)[0], T.day_bounds(last, zname)[1] - timedelta(milliseconds=1)
-        n = listed(from_instant=start.isoformat(), to_instant=end.isoformat(), include_no_time=False)
-        week_rows.append({"week": wk.isoformat(), "last_day": last.isoformat(), "events": n,
-                          "words": "Week of %s" % T.format_day_header(wk),
-                          "link": "%s?from=%s&to=%s&notime=0" % (conv, wk.isoformat(), last.isoformat())})
+    week_rows = [{"week": wk.isoformat(), "last_day": last.isoformat(), "events": n,
+                  "words": "Week of %s" % T.format_day_header(wk),
+                  "link": "%s?from=%s&to=%s&notime=0" % (conv, wk.isoformat(), last.isoformat())}
+                 for (wk, last, _, _), n in zip(week_bounds, listed["weeks"])]
     week_rows = sorted(week_rows, key=lambda w: (-w["events"], w["week"]))[:BUSIEST_WEEKS]
-    people = streams.participant_list(conn, StreamFilter.model_validate({"case_id": str(case_id), "phones": [ext]}))
-    top = [p for p in people["items"] if not p["label"].get("is_owner")][:TOP_PEOPLE]
+    # Only the first few people are shown, so only they are labelled (labelling every one of a phone's thousands of
+    # people cost seconds). The owner's keys are left out of the list, so as many more are labelled; when owners
+    # still crowd the labelled ones, every person is labelled, as before.
+    pf = StreamFilter.model_validate({"case_id": str(case_id), "phones": [ext]})
+    people = streams.participant_list(conn, pf, labels_for=TOP_PEOPLE + len(own.get("owner_identity_keys") or []) + 1,
+                                      ctx=ctx)
+
+    def top_of(items):
+        return [p for p in items if not p["label"].get("unlabelled") and not p["label"].get("is_owner")][:TOP_PEOPLE]
+    top = top_of(people["items"])
+    if len(top) < TOP_PEOPLE and any(p["label"].get("unlabelled") for p in people["items"]):
+        top = top_of(streams.participant_list(conn, pf, ctx=ctx)["items"])
     top_rows = [{"label": p["label"], "text": L.label_text(p["label"]), "events": p["events"],
                  "link": "%s?tab=people&people=%s" % (conv, quote(p["label"]["identity_key"], safe="")) if p["label"].get("identity_key")
                  else None} for p in top]
