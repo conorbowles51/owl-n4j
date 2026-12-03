@@ -207,7 +207,7 @@ APP_FROM_CHAT = "app_from_chat"
 INHERIT_CHAT_APP_SQL = (
     "UPDATE phone_comm_events ev SET app = t.app, flags = array_append(ev.flags, '%s') FROM phone_threads t "
     "WHERE t.extraction_id = ev.extraction_id AND t.generation = ev.generation AND t.thread_key = ev.thread_key AND "
-    "ev.app IS NULL AND t.app IS NOT NULL AND ev.thread_key LIKE 'chat:%%%%' AND %%s RETURNING ev.extraction_id"
+    "ev.app IS NULL AND t.app IS NOT NULL AND starts_with(ev.thread_key, 'chat:') AND %%s RETURNING ev.extraction_id"
     % APP_FROM_CHAT)
 
 
