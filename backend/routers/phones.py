@@ -1944,7 +1944,8 @@ def phone_facts(extraction_id: UUID, section: str, case_id: UUID = Query(...), d
         # the summary's change stamp moves whenever any table these sections read changes; a section is built again
         # only then (the largest live phone took 5 to 19 s a section cold, 3 Dec)
         stamp = phone_profile_service.change_stamp(conn, case_id, extraction_id)
-        key = (str(case_id), str(extraction_id), section)
+        # the asker's own view zone decides the days (view_zone), so one person's answer is never another's
+        key = (str(case_id), str(extraction_id), section, streams.case_zone(conn, case_id)["name"])
         hit = _FACTS_CACHE.get(key)
         if hit is None or hit[0] != stamp:
             body = facts.section(conn, case_id, extraction_id, section)

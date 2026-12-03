@@ -640,3 +640,23 @@ def test_phone_facts_sections_answer_and_another_case_is_404(api):
                                  params={"case_id": api["case"]}).json()["tiles"] if t["key"] == "messages")
     assert msgs["count"] == 3
     assert c.get("/api/phones/%s/facts/nope" % api["ext"], params={"case_id": api["case"]}).status_code == 404
+
+
+def test_phone_facts_follow_the_askers_own_zone_not_a_kept_answer(api):
+    """pd-facts: a kept answer is per zone; a person who picks their own view zone gets days in it at once, though
+    nothing the change stamp reads has moved."""
+    c = api["client"]
+    path, q = "/api/phones/%s/facts/shape" % api["ext"], {"case_id": api["case"]}
+    first = c.get(path, params=q).json()["zone"]["name"]
+    with api["engine"].begin() as conn:
+        owner = conn.execute(text("SELECT owner_user_id FROM cases WHERE id = :c"), {"c": api["case"]}).scalar()
+        conn.execute(text("INSERT INTO phone_person_settings (case_id, user_id, view_zone) VALUES (:c, :u, "
+                          "'Asia/Tokyo') ON CONFLICT (case_id, user_id) DO UPDATE SET view_zone = 'Asia/Tokyo'"),
+                     {"c": api["case"], "u": owner})
+    try:
+        assert first != "Asia/Tokyo"
+        assert c.get(path, params=q).json()["zone"]["name"] == "Asia/Tokyo"
+    finally:
+        with api["engine"].begin() as conn:
+            conn.execute(text("UPDATE phone_person_settings SET view_zone = NULL WHERE case_id = :c"),
+                         {"c": api["case"]})
