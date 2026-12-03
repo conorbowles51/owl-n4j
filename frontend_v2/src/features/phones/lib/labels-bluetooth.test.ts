@@ -22,3 +22,11 @@ describe("the app's system sender (lx-walkfix E)", () => {
     expect(labelText({ name: "Synthetic Ana", identifier: { kind: "app_user", subkind: null, display: "ana1" }, is_owner: false } as never)).toBe("Synthetic Ana (app id ana1)")
   })
 })
+
+describe("an app account names its app (lx-walkfix 3 Dec)", () => {
+  it("reads the app from the account's key when the field word is only 'id', as the server does", () => {
+    const id = { kind: "app_user", subkind: "id", app: "snapchat", display: "99999999-8888-4777-8666-555555555555" }
+    expect(identifierText(id as never)).toBe("Snapchat id 99999999-8888-4777-8666-555555555555")
+    expect(identifierText({ ...id, app: "unknown-app" } as never)).toBe("app id 99999999-8888-4777-8666-555555555555")
+  })
+})

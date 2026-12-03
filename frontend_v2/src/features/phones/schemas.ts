@@ -7,6 +7,8 @@ export const IdentifierSchema = lazySchema(() => z.object({
   kind: z.string(),
   display: z.string(),
   subkind: z.string().nullable().optional(),
+  // the app an app account belongs to, from its key (labels.app_of)
+  app: z.string().nullable().optional(),
   captured: z.string().nullable().optional(),
   normalised: z.boolean().optional(),
 }))

@@ -15,6 +15,7 @@ only, never rows or counts (D-8). On screen the arrow is drawn ``→``; in copie
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from sqlalchemy import text
@@ -29,6 +30,15 @@ APP_WORDS = {"whatsapp": "WhatsApp", "telegram": "Telegram", "signal": "Signal",
              "snapchat": "Snapchat", "wechat": "WeChat", "line": "LINE", "apple": "Apple", "google": "Google"}
 SENDER_ROLES = ("sender", "caller", "author", "original_sender")
 RECIPIENT_ROLES = ("recipient", "cc", "bcc", "callee")
+# an iPhone contact-label placeholder ("_$!<Other>!$_") a report sometimes gives as a name: not a name
+CONTACT_LABEL_TOKEN = re.compile(r"^_\$!<.*>!\$_$")
+UUID_FORM = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+
+
+def app_of(identity_key) -> str | None:
+    """The app an app account's key names (``app:<app>:<field>:<value>``, identifiers.py A1), or None."""
+    parts = (identity_key or "").split(":", 3)
+    return parts[1] if len(parts) == 4 and parts[0] == "app" and parts[1] != "unknown-app" else None
 
 
 class LabelContext:
@@ -52,6 +62,24 @@ class LabelContext:
             if name and str(ext) in self.owners:
                 self.owners[str(ext)]["person_name"] = name
         self._ident, self._names, self._all_names, self._persons = {}, {}, defaultdict(list), {}
+        self._own_accounts = None
+
+    def own_accounts(self, extraction_id) -> set:
+        """The keys a phone's records give only as the phone's own side (every sighting on that phone is an owner
+        party, none another party): the owner's second number or app account (lx-walkfix: a Snapchat thread titled
+        with the owner's own account name, as if another person). Read on first use, once per request (62 ms on
+        the largest case, warm)."""
+        if self._own_accounts is None:
+            self._own_accounts = defaultdict(set)
+            for ext, key in self.conn.execute(text(
+                    "SELECT c.extraction_id, c.identity_key FROM pv_owner_candidate c WHERE c.case_id = :c AND "
+                    "c.candidate_kind = 'account' AND c.identity_id IS NOT NULL AND "
+                    "coalesce((c.basis_detail::jsonb ->> 'owner_party')::int, 0) > 0 AND NOT EXISTS (SELECT 1 FROM "
+                    "phone_identity_sightings y JOIN phone_interpretation_state s ON s.extraction_id = y.extraction_id "
+                    "AND s.generation = y.generation WHERE y.identity_id = c.identity_id AND y.extraction_id = "
+                    "c.extraction_id AND y.context = 'party')"), {"c": self.case_id}):
+                self._own_accounts[str(ext)].add(key)
+        return self._own_accounts.get(str(extraction_id), set())
 
     # ---- loading -------------------------------------------------------------------------------------------------
     def load(self, keys):
@@ -91,6 +119,9 @@ class LabelContext:
         owner = self.owners.get(ext, {"keys": [], "basis": None, "names": []})
         is_owner = bool(is_phone_owner) or role == "owner_implicit" or (identity_key in owner["keys"] if identity_key
                                                                          else False)
+        if not is_owner and identity_key and is_phone_owner is None and role is None:
+            # a key alone (a thread's members): the phone's own second account is the owner too
+            is_owner = identity_key in self.own_accounts(ext)
         key = identity_key
         if is_owner and not key and owner["keys"]:
             key = owner["keys"][0]
@@ -115,6 +146,8 @@ class LabelContext:
         if ident:
             identifier = {"kind": ident["kind"], "display": ident["value_display"], "subkind": ident.get("subkind"),
                           "captured": identifier_raw, "normalised": True}
+            if ident["kind"] == "app_user" and app_of(key):
+                identifier["app"] = app_of(key)
         elif identifier_raw:
             identifier = {"kind": "other", "display": identifier_raw, "subkind": None, "captured": identifier_raw,
                           "normalised": False}
@@ -142,9 +175,29 @@ def is_system_party(label: dict) -> bool:
 
 
 def thread_title_names(labels) -> list:
-    """The names a thread's title is made of: every member but the phone's owner and the app's system sender."""
-    return [lab["name"] or identifier_text(lab["identifier"]) or NO_NAME for lab in labels
-            if not lab["is_owner"] and not is_system_party(lab)]
+    """The names a thread's title is made of: every member but the phone's owner and the app's system sender. A
+    thread whose only members are the owner's own accounts is named by the owner's names, said as the owner's, never
+    "(untitled)" (21 such threads on Phone reference 1 had their name before the owner's accounts were known)."""
+    names = [lab["name"] or title_identifier(lab["identifier"]) or NO_NAME for lab in labels
+             if not lab["is_owner"] and not is_system_party(lab)]
+    if names or any(is_system_party(lab) for lab in labels):
+        return names
+    own = list(dict.fromkeys(lab["name"] for lab in labels if lab["is_owner"] and lab["name"]
+                             and not CONTACT_LABEL_TOKEN.match(lab["name"])))
+    return ["%s (this phone's owner)" % ", ".join(own)] if own else []
+
+
+def _app_words(identifier) -> str | None:
+    return APP_WORDS.get((identifier.get("subkind") or "").split("_")[0].lower()) or \
+        APP_WORDS.get((identifier.get("app") or "").lower())
+
+
+def title_identifier(identifier) -> str | None:
+    """A nameless member in a thread's title: an app's long generated id is shortened to its first 8 characters
+    ("Snapchat user b9d81b0c"); the member's label keeps the whole id."""
+    if identifier and identifier.get("kind") == "app_user" and UUID_FORM.match(identifier.get("display") or ""):
+        return "%s user %s" % (_app_words(identifier) or "App", identifier["display"][:8])
+    return identifier_text(identifier)
 
 
 def identifier_text(identifier) -> str | None:
@@ -154,7 +207,7 @@ def identifier_text(identifier) -> str | None:
     if identifier["kind"] == "app_user" and (display or "").strip().lower() == "system message":
         return "System Message (the app's own notices)"
     if identifier["kind"] == "app_user":
-        app = APP_WORDS.get((identifier.get("subkind") or "").split("_")[0].lower(), None)
+        app = _app_words(identifier)
         return "%s id %s" % (app, display) if app else "app id %s" % display
     return display
 

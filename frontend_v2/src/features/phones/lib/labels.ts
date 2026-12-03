@@ -17,7 +17,7 @@ export function identifierText(id: ParticipantLabelData["identifier"]): string |
   // the messaging app's own sender of notices, as the server writes it (labels.identifier_text)
   if (id.kind === "app_user" && (id.display ?? "").trim().toLowerCase() === "system message") return "System Message (the app's own notices)"
   if (id.kind === "app_user") {
-    const app = APP_WORDS[(id.subkind ?? "").split("_")[0].toLowerCase()]
+    const app = APP_WORDS[(id.subkind ?? "").split("_")[0].toLowerCase()] ?? APP_WORDS[(id.app ?? "").toLowerCase()]
     return app ? `${app} id ${id.display}` : `app id ${id.display}`
   }
   // the phone's own Bluetooth identity from the report header (cb-coloc-rest B)

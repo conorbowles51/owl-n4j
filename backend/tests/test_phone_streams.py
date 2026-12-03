@@ -629,3 +629,47 @@ def test_a_report_date_left_as_year_one_lists_under_a_case_zone_west_of_utc(db):
     w = S.window_comm_events(db, f, snapshot_token=idx["snapshot"], day="0001-01-01", offset=0, limit=10)
     assert len(w["items"]) == 1 and w["items"][0]["time"]["row"] == "12:00 AM"
     assert S.thread_list(db, f)["items"]
+
+
+def test_a_thread_title_leaves_out_the_owners_own_app_account_and_names_its_app(db):
+    """lx-walkfix 3 Dec: a Snapchat thread on Phone reference 1 was titled "app id b9d81b0c-..., senderchapin502":
+    the nameless member by its raw id with no app, and the phone owner's own account (every sighting on that phone
+    an owner party) as if another person. The owner's account is the owner; a nameless app member reads "Snapchat
+    user <first 8>"; an account the records also give as another party stays in the title."""
+    from tests.phone_streams_fixture import GEN, ensure_identity
+    case = make_case(db)
+    own = "app:snapchat:id:11111111-2222-4333-8444-555555555555"
+    other = "app:snapchat:id:99999999-8888-4777-8666-555555555555"
+    mixed = "app:snapchat:id:mixedsynth"
+    ext, evs = phone(db, case, contacts={own: "synthowner1"},
+                     threads={"s": {"chat_type": "OneOnOne", "title": None, "members": [own, other, mixed]},
+                              "o": {"chat_type": "OneOnOne", "title": None, "members": [own]}},
+                     events=[dict(kind="message", instant=at(2023, 3, 1), body="hi", thread="s", app="Snapchat",
+                                  direction="outgoing", parties=[(own, "sender", True, None, None),
+                                                                 (other, "recipient", False, None, None),
+                                                                 (mixed, "recipient", False, None, None)]),
+                             dict(kind="message", instant=at(2023, 3, 2), body="note", thread="o", app="Snapchat",
+                                  direction="outgoing", parties=[(own, "sender", True, None, None)])])
+    for key, ctx in ((own, None), (mixed, "party")):
+        iid = ensure_identity(db, case, key, subkind="id")
+        db.execute(text(
+            "INSERT INTO phone_owner_candidates (case_id, extraction_id, candidate_kind, identity_id, identity_key, "
+            "tier, occurrences, basis, basis_detail, generation) VALUES (:c, :e, 'account', :i, :k, NULL, 3, "
+            "'account', '{\"owner_party\": 3}', :g)"), {"c": case, "e": ext, "i": iid, "k": key, "g": GEN})
+        if ctx:
+            db.execute(text(
+                "INSERT INTO phone_identity_sightings (sighting_uid, case_id, extraction_id, identity_id, identity_key, "
+                "record_uid, root_record_uid, field_path, identifier_raw, context, generation) VALUES "
+                "(gen_random_uuid(), :c, :e, :i, :k, :r, :r, '', 'mixedsynth', 'party', :g)"),
+                {"c": case, "e": ext, "i": iid, "k": key, "r": evs[0]["record_uid"], "g": GEN})
+    ensure_identity(db, case, other, subkind="id")
+    items = {i["thread_key"]: i for i in S.thread_list(db, F(case))["items"]}
+    # a thread of the owner's own account alone keeps a name, said as the owner's
+    assert sorted(i["title"] for i in items.values())[1] == "synthowner1 (this phone's owner)"
+    item = next(i for i in items.values() if "owner)" not in i["title"])
+    assert item["title"] == "Snapchat user 99999999, Snapchat id mixedsynth", item["title"]
+    assert "synthowner1" not in item["title"]
+    by_key = {p["identity_key"]: p for p in item["participants"]}
+    assert by_key[own]["is_owner"] and not by_key[mixed]["is_owner"]
+    assert L.label_text(by_key[other]) == "(no name on this phone) (Snapchat id 99999999-8888-4777-8666-555555555555)"
+    assert S.thread_titles(db, case, [item["thread_key"]])[item["thread_key"]]["title"] == item["title"]
