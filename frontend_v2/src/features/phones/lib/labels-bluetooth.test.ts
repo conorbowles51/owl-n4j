@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { identifierText } from "./labels"
+import { identifierText, labelText } from "./labels"
 
 describe("Bluetooth identities in plain words", () => {
   it("says what the value is", () => {
@@ -14,5 +14,11 @@ describe("Bluetooth identities in plain words", () => {
 describe("the app's system sender (lx-walkfix E)", () => {
   it("keeps the report's word and says what it is, as the server does", () => {
     expect(identifierText({ kind: "app_user", subkind: null, display: "System Message" } as never)).toBe("System Message (the app's own notices)")
+  })
+  it("names the sender once on a message line, never System Message (System Message (...))", () => {
+    const sys = { kind: "app_user", subkind: null, display: "System Message" }
+    expect(labelText({ name: "System Message", identifier: sys, is_owner: false } as never)).toBe("System Message (the app's own notices)")
+    expect(labelText({ name: null, identifier: sys, is_owner: false } as never)).toBe("System Message (the app's own notices)")
+    expect(labelText({ name: "Synthetic Ana", identifier: { kind: "app_user", subkind: null, display: "ana1" }, is_owner: false } as never)).toBe("Synthetic Ana (app id ana1)")
   })
 })

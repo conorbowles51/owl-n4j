@@ -30,6 +30,8 @@ export function labelText(l: ParticipantLabelData | null | undefined): string {
   if (!l) return "(sender not recorded)"
   const ident = identifierText(l.identifier)
   const name = l.name
+  // the app's sender of notices, its name said once
+  if (ident && l.identifier?.kind === "app_user" && ["", "system message"].includes((name ?? "").trim().toLowerCase()) && (l.identifier.display ?? "").trim().toLowerCase() === "system message") return ident
   if (l.is_owner) {
     let who = `Owner of ${l.phone_label ?? "this phone"}`
     if (l.owner_basis === "manual") who += " [Owner set by a person]"

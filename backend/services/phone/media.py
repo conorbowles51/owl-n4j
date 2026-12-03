@@ -181,10 +181,17 @@ def _where(f: dict, p: dict) -> str:
     return " AND ".join(w)
 
 
-def _base(where, files=None):
+# _CARRIED for the chosen phones only: a file and every reference to it belong to one phone, so the first message
+# of a file on another phone is never needed (lx-walkfix D: one phone's Media count read all 271,666 carrying links of
+# Phone reference 1's 14 phones, 62 s of a 62 s count, 3 Dec).
+_CARRIED_PHONES = _CARRIED.replace("WHERE l.case_id = :c AND", "WHERE l.case_id = :c AND l.extraction_id::text = ANY(:phones) AND")
+
+
+def _base(where, files=None, p=None):
     """``files``: the scope's file ids when known (a thread's), so each file's first message is read for those
-    files only, not for every carried file of the case."""
-    carried = _CARRIED if files is None else _CARRIED_LINKS
+    files only, not for every carried file of the case. ``p``: the statement's parameters; when they choose phones
+    (``_where`` sets ``phones``), the first messages are read on those phones only."""
+    carried = _CARRIED_LINKS if files is not None else _CARRIED_PHONES if (p or {}).get("phones") else _CARRIED
     return ("FROM pv_file f LEFT JOIN (%s) c ON c.file_uid = f.file_uid WHERE %s" % (carried, where))
 
 
@@ -211,7 +218,7 @@ def with_thread_files(conn, case_id, f: dict) -> dict:
 
 def index(conn, case_id, f: dict | None = None) -> dict:
     f, p = with_thread_files(conn, case_id, with_significant(conn, case_id, dict(f or {}))), {"c": str(case_id)}
-    base = _base(_where(f, p), f.get("thread_files"))
+    base = _base(_where(f, p), f.get("thread_files"), p)
     # a file with no time was carried by no message, or only by messages that carry no time: counted apart
     total, no_time, no_message, missing = conn.execute(text(
         "SELECT count(*), count(*) FILTER (WHERE c.first_at IS NULL), count(*) FILTER (WHERE c.file_uid IS NULL), "
@@ -226,7 +233,7 @@ def index(conn, case_id, f: dict | None = None) -> dict:
         g = {k: v for k, v in f.items() if k not in ("from_instant", "to_instant")}
         q = {"c": str(case_id)}
         out["outside_dates_no_time"] = int(conn.execute(text(
-            "SELECT count(*) " + _base(_where(g, q), g.get("thread_files")) + " AND c.first_at IS NULL"), q).scalar() or 0)
+            "SELECT count(*) " + _base(_where(g, q), g.get("thread_files"), q) + " AND c.first_at IS NULL"), q).scalar() or 0)
     return out
 
 
@@ -238,7 +245,7 @@ def facets(conn, case_id, f: dict | None = None) -> dict:
     p = {"c": str(case_id)}
     carried = ("FROM pv_attachment_link l2 JOIN phone_record_summaries s2 ON s2.record_uid = l2.record_uid JOIN "
                "phone_comm_events ev2 ON ev2.record_uid = coalesce(s2.root_record_uid, l2.record_uid) AND "
-               "ev2.generation = s2.generation JOIN (SELECT f.file_uid " + _base(_where(f, p)) + ") sc ON sc.file_uid "
+               "ev2.generation = s2.generation JOIN (SELECT f.file_uid " + _base(_where(f, p), None, p) + ") sc ON sc.file_uid "
                "= l2.file_uid WHERE l2.case_id = :c AND l2.resolved AND NOT coalesce(l2.ambiguous, false)")
     apps = [{"app": r[0], "files": int(r[1])} for r in conn.execute(text(
         "SELECT ev2.app, count(DISTINCT l2.file_uid) " + carried + " AND ev2.app IS NOT NULL GROUP BY 1 "
@@ -267,7 +274,7 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
     items = []
     found = conn.execute(text(
         "SELECT f.file_uid, f.extraction_id, f.category, f.local_path, f.size, f.verification, f.deleted_state, "
-        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256 " + _base(_where(f, p), f.get("thread_files")) +
+        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256 " + _base(_where(f, p), f.get("thread_files"), p) +
         " ORDER BY c.first_at NULLS LAST, f.document_index, f.ordinal, f.file_uid OFFSET :o LIMIT :l"), p).fetchall()
     from services.phone import phone_setup
     zone_decided = phone_setup.zone_decided_files(conn, case_id, [r.file_uid for r in found])
@@ -512,7 +519,7 @@ def download_plan(conn, case_id, f: dict | None = None, file_uids=None) -> dict:
         p["uids"] = [str(u) for u in file_uids]
     rows = [dict(r._mapping) for r in conn.execute(text(
         "SELECT f.file_uid, f.extraction_id, f.category, f.local_path, coalesce(f.disk_size, f.size) AS size, "
-        "f.verification, f.md5, f.sha256, f.declared_md5, f.declared_sha256, c.first_at " + _base(where) +
+        "f.verification, f.md5, f.sha256, f.declared_md5, f.declared_sha256, c.first_at " + _base(where, None, p) +
         " ORDER BY f.extraction_id, f.document_index, f.ordinal, f.file_uid"), p)]
     if file_uids and len(rows) != len(set(str(u) for u in file_uids)):
         raise DownloadRefused("Some chosen files are not in this case's media as filtered; choose again.")

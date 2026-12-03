@@ -186,6 +186,20 @@ describe("Conversations", () => {
     expect(screen.queryByText("No conversation matches these filters.")).toBeNull()
   })
 
+  it("names no thread count on the narrow rail until the list has answered, so it never reads Threads (0) (lx-walkfix H)", async () => {
+    screenWide.value = false
+    let answer: (v: unknown) => void = () => {}
+    const real = await api.getThreads.getMockImplementation()?.("case-1", {} as never)
+    api.getThreads.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    page("/cases/case-1/conversations?thread=t1")
+    const rail = await screen.findByTestId("thread-rail")
+    expect(rail).toHaveTextContent("Threads (loading)")
+    fireEvent.click(rail.querySelector("button")!)
+    expect(await screen.findByTestId("thread-count")).toHaveTextContent(/^Loading the list of threads/)
+    answer(real)
+    await waitFor(() => expect(screen.getByTestId("thread-count")).toHaveTextContent("2 threads"))
+  })
+
   it("moves off an open thread a filter has emptied, and says when nothing matches", async () => {
     api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 3 }, no_time_count: 0, items: [], zone: { label: "UTC" } })
     page("/cases/case-1/conversations?thread=gone&apps=SyntheticApp")

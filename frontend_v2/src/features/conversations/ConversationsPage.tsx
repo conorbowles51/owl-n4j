@@ -691,7 +691,9 @@ export function ConversationsPage() {
         {railed && (
           <nav aria-label="Threads and people" className="flex w-12 shrink-0 flex-col border-r bg-card" data-testid="thread-rail">
             <button type="button" className="flex-1 py-2 text-sm font-medium [writing-mode:vertical-rl] hover:bg-muted" aria-expanded={false} onClick={() => setRailOpen(true)}>
-              {view.tab === "threads" ? `Threads (${fmt(threadsQ.data?.counts.threads ?? threads.length)})` : `People (${fmt(peopleQ.data?.items.length ?? 0)})`}
+              {view.tab === "threads"
+                ? (threadsQ.isSuccess && !threadsQ.isPlaceholderData ? `Threads (${fmt(threadsQ.data.counts.threads ?? threads.length)})` : "Threads (loading)")
+                : (peopleQ.isSuccess ? `People (${fmt(peopleQ.data.items.length)})` : "People (loading)")}
             </button>
           </nav>
         )}
@@ -729,6 +731,11 @@ export function ConversationsPage() {
                 {threadsQ.data && (
                   <p className="text-xs" data-testid="thread-count">
                     {narrowed && threadsQ.data.counts.threads_total !== undefined && shownThreads.length === threads.length ? `${fmt(threads.length)} of ${fmt(threadsQ.data.counts.threads_total)} threads have messages matching these filters` : shownThreads.length < threads.length ? `Showing ${fmt(shownThreads.length)} of ${fmt(threads.length)} threads` : `${fmt(threads.length)} threads`}
+                  </p>
+                )}
+                {!threadsQ.data && !threadsQ.isError && (
+                  <p role="status" className="text-xs text-muted-foreground" data-testid="thread-count">
+                    Loading the list of threads. A large phone takes up to a minute.
                   </p>
                 )}
               </div>

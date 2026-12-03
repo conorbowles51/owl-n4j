@@ -163,6 +163,8 @@ def label_text(label: dict) -> str:
     """The text form of one label (03 section 3.3 table); the same on screen, in copy and in exports."""
     ident = identifier_text(label.get("identifier"))
     name = label.get("name")
+    if is_system_party(label) and (name or "").strip().lower() in ("", "system message"):
+        return ident  # the app's sender of notices, its name said once
     if label.get("is_owner"):
         who = "Owner of %s" % (label.get("phone_label") or "this phone")
         if label.get("owner_basis") == "manual":
