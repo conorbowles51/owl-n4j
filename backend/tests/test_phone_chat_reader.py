@@ -36,8 +36,11 @@ def test_tabs_split_every_thread_once_and_rows_carry_the_last_message(db):
     by = {t["thread_key"].rsplit(":", 1)[-1]: t for t in tl["items"]}
     assert {k: t["tab"] for k, t in by.items()} == {"ana": "chats", "grp": "groups", "ana-calls": "calls",
                                                      "ben-calls": "calls"}
-    assert tl["counts"]["tabs"] == {"chats": 1, "groups": 1, "calls": 2}
-    assert sum(tl["counts"]["tabs"].values()) == tl["counts"]["threads"]
+    tabs = {k: tl["counts"]["tab_" + k] for k in ("chats", "groups", "calls")}
+    assert tabs == {"chats": 1, "groups": 1, "calls": 2}
+    # one number per count, as the screen's schema reads them, and the three add up to the list
+    assert all(isinstance(v, int) for v in tl["counts"].values())
+    assert sum(tabs.values()) == tl["counts"]["threads"]
     assert by["ana"]["last_text"] == "leaving now. did you get it?" and by["ana"]["last_kind"] == "message"
     assert by["ana-calls"]["last_text"] is None and by["ana-calls"]["last_kind"] == "call"
     # the chat with Ana names her call log, so its calls show as slim lines in the chat; Ben's calls are not hers

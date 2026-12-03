@@ -998,10 +998,11 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
     # A thread with messages added since its review is partly reviewed and counts as not yet reviewed (J-13b).
     reviewed = sum(1 for i in items if i["review"] and not i["review"]["added_since"])
     partly = sum(1 for i in items if i["review"] and i["review"]["added_since"])
-    tabs = {k: sum(1 for i in items if i["tab"] == k) for k in THREAD_TABS}
+    # flat numbers: the list's counts are one number each ("tab_chats", "tab_groups", "tab_calls")
+    tabs = {"tab_" + k: sum(1 for i in items if i["tab"] == k) for k in THREAD_TABS}
     out = envelope(conn, g, items=items, counts={"threads": len(items), "threads_total": total_threads,
                                                  "reviewed": reviewed, "partly_reviewed": partly,
-                                                 "not_reviewed": len(items) - reviewed, "tabs": tabs})
+                                                 "not_reviewed": len(items) - reviewed, **tabs})
     out["sort"] = sort
     return out
 
