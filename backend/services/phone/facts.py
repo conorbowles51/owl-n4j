@@ -414,14 +414,28 @@ def people(conn, case_id, extraction_id, limit: int = TOP_PEOPLE) -> dict:
 
 # ---- D. completeness ------------------------------------------------------------------------------------------------
 
-def _stop_words(stop, kept_of_type, reader_name) -> str | None:
+def _stop_words(stop, entry, reader_name) -> str | None:
     if not stop:
         return None
-    line = format(int(stop["line"]), ",") if stop.get("line") else None
-    if reader_name:
-        return ("Reading stopped at line %s of the report, inside entry %s of %s, which Loupe could not read."
-                % (line or "?", format(kept_of_type + 1, ","), reader_name))
-    return "Reading stopped at line %s of the report, at a part Loupe could not read." % (line or "?")
+    line = format(int(stop["line"]), ",") if stop.get("line") else "?"
+    if reader_name and entry:
+        return ("Reading stopped at line %s of the report, inside entry %s of its %s records, which Loupe could "
+                "not read to the end." % (line, format(entry, ","), reader_name))
+    return "Reading stopped at line %s of the report, at a part Loupe could not read." % line
+
+
+def _extracted_day(value, zname):
+    """The extraction's start, as the report's header writes it ("06/15/2024 09:30:00 AM +00:00"), as a day."""
+    if not value:
+        return None
+    from dateutil import parser
+    try:
+        at = parser.parse(value)
+    except (ValueError, OverflowError):
+        return None
+    if at.tzinfo is None:
+        return None
+    return T.format_day_header(T.day_of(at.isoformat(), zname))
 
 
 def completeness(conn, case_id, extraction_id) -> dict:
@@ -459,30 +473,34 @@ def completeness(conn, case_id, extraction_id) -> dict:
             typ = m.group(1)
         reader = C.READER.get(typ, (C._words(typ),))[0] if typ else None
         kept_of_type = next((r["kept"] for r in rows if r["model_type"] == typ), 0)
+        # the entry reading stopped in is kept as a partial record when part of it was read
+        cut_kept = bool(typ) and bool(conn.execute(text(
+            "SELECT 1 FROM phone_records WHERE extraction_id = CAST(:e AS uuid) AND model_type = :t AND is_partial "
+            "LIMIT 1"), {"e": ext, "t": typ}).scalar())
+        entry = (kept_of_type if cut_kept else kept_of_type + 1) if typ else None
         last = conn.execute(text(
             "SELECT max(first_instant) FROM phone_record_summaries s JOIN phone_interpretation_state st ON "
             "st.extraction_id = s.extraction_id AND st.generation = s.generation WHERE s.extraction_id = "
             "CAST(:e AS uuid) AND s.has_time"), {"e": ext}).scalar()
         zname = streams.case_zone(conn, case_id)["name"]
-        ext_start = None
         from services.phone import identities, readings
-        items = identities.header_items(conn, ext)
-        ext_start = readings._first(items, ("DeviceInfoExtractionStartDateTime",))
+        ext_start = _extracted_day(readings._first(identities.header_items(conn, ext),
+                                                   ("DeviceInfoExtractionStartDateTime",)), zname)
         out["stop"] = {
             "line": (stop or {}).get("line"), "column": (stop or {}).get("column"),
             "document": (stop or {}).get("document"), "record_type": typ, "reader_name": reader,
-            "entry": kept_of_type + 1 if typ else None,
-            "words": _stop_words(stop, kept_of_type, reader),
+            "entry": entry, "entry_kept_in_part": cut_kept,
+            "words": _stop_words(stop, entry, reader),
             "records_read": t["records_kept"], "files_read": t["files"]["kept"],
             "last_read_instant": T.iso(last),
             "last_read_day": T.format_day_header(T.day_of(T.iso(last), zname)) if last else None,
             "extracted": ext_start,
             "missing_words": ("Everything in the report after that point is not in Loupe. The latest record Loupe "
-                              "read is from %s, so records from then until the extraction%s are the most likely to be "
+                              "read is from %s, so records from then until the phone was extracted%s are the most likely to be "
                               "missing. The report could not be counted past that point either, so how many are "
                               "missing is not known until it is read again." % (
                                   T.format_day_header(T.day_of(T.iso(last), zname)) if last else "an unknown day",
-                                  (" (%s)" % ext_start) if ext_start else "")),
+                                  (" on %s" % ext_start) if ext_start else "")),
             "means": ("Until it is read again, finding nothing on this phone after %s does not mean nothing "
                       "happened." % (T.format_day_header(T.day_of(T.iso(last), zname)) if last else "that point")),
         }

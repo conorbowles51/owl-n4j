@@ -237,8 +237,28 @@ def test_partly_read_report_says_where_reading_stopped():
     assert d["whole"] is False
     st = d["stop"]
     assert st["line"] == 9812 and st["record_type"] == "Password" and st["entry"] == 42
-    assert "entry 42 of" in st["words"] and "line 9,812" in st["words"]
+    assert "entry 42 of its Password records" in st["words"] and "line 9,812" in st["words"]
     assert st["last_read_day"] and "not known until it is read again" in st["missing_words"]
+
+
+def test_the_entry_reading_stopped_in_is_kept_in_part():
+    """When the cut entry was read in part it is kept (is_partial) and is the entry named, not the one after it
+    (live check of 3 Dec: the cut report's one Password record was named entry 2)."""
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, events=[msg(at(2023, 5, 1), person(1))], capture_state="captured_incomplete",
+                           metadata={"DeviceInfoExtractionStartDateTime": "06/15/2024 09:30:00 AM +00:00"})
+            c.execute(text("UPDATE phone_extractions SET flags = CAST(:f AS jsonb) WHERE id = :e"), {"e": ext, "f": json.dumps(
+                {"incomplete_source": {"line": 632, "open_path": "project/decodedData/modelType[Password]/model[Password]"}})})
+            c.execute(text(
+                "INSERT INTO phone_records (extraction_id, document_index, ordinal, parent_ordinal, top_ordinal, depth, "
+                "model_type, deleted_state, is_partial, body) VALUES (:e, 0, 100, NULL, 100, 0, 'Password', 'Intact', "
+                "true, CAST('[]' AS jsonb))"), {"e": ext})
+        with engine.connect() as c:
+            st = facts.completeness(c, str(case), str(ext))["stop"]
+    assert st["entry"] == 1 and st["entry_kept_in_part"] and "entry 1 of" in st["words"]
+    assert st["extracted"] and "2024" in st["extracted"] and "+00:00" not in st["missing_words"]
 
 
 def test_unknown_phone_is_not_found(world):
