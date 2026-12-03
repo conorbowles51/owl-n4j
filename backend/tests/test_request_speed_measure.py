@@ -232,8 +232,11 @@ class PageViews(Captured):
         case_block = routes[routes.index('path="/cases/:id"'):routes.index('{/* Admin routes */}')]
         live = set(re.findall(r'path="([a-z-]+)" element=\{<LazyPage[ >]|path="([a-z-]+)" element=\{<Evidence', case_block))
         live = {a or b for a, b in live}
+        # An old address that now forwards (leads -> Corroborate, phone-review -> phone setup) is still opened from
+        # bookmarks and timed under its own name before it forwards (live 3 Dec: 37 case/leads, 42 case/phone-review).
+        moved = set(re.findall(r'path="([a-z-]+)" element=\{<(?:Navigate|To[A-Z]\w*)[ />]', case_block))
         # Every case page is timed as itself: the general case routes, or a phone page (07 4.13), never "other".
-        self.assertTrue(set(rs.CASE_ROUTES) <= live, set(rs.CASE_ROUTES) - live)
+        self.assertTrue(set(rs.CASE_ROUTES) <= live | moved, set(rs.CASE_ROUTES) - live - moved)
         self.assertEqual(live - set(rs.CASE_ROUTES) - set(rs.PHONE_PAGES), set())
 
     def test_every_admin_route_is_timed_as_itself(self):
