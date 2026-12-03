@@ -124,9 +124,9 @@ def phone(c, case, *, label="C3", owner="phone:+12025550100", device_zone=None, 
             c.execute(text(
                 "INSERT INTO phone_threads (case_id, extraction_id, interpretation_level, generation, thread_key, app, "
                 "thread_kind, chat_type, title_in_record, party_identity_keys) VALUES (:c, :e, 'reviewed', :g, :t, "
-                ":app, 'chat', :ct, :ti, CAST(:m AS text[]))"),
+                ":app, :kind, :ct, :ti, CAST(:m AS text[]))"),
                 {"c": case, "e": ext, "g": GEN, "t": tkey, "app": meta.get("app", e.get("app", "WhatsApp")),
-                 "ct": meta.get("chat_type", "OneOnOne"), "ti": meta.get("title"),
+                 "ct": meta.get("chat_type", "OneOnOne"), "ti": meta.get("title"), "kind": meta.get("kind", "chat"),
                  "m": meta.get("members") or sorted({p[0] for x in events if x.get("thread") == th
                                                      for p in x.get("parties", ()) if p[0]})})
         out.append(dict(e, record_uid=str(uid), event_uid=str(ev_uid), thread_key=tkey))

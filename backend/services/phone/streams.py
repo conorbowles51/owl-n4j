@@ -715,6 +715,9 @@ def distinct_attachments(items: list) -> list:
     with no reference at all shows once, unless another reference of the message names the same file."""
     out, uids, paths, bare = [], set(), set(), set()
     found = {a["_path"] for a in items if a["file_uid"] and a["_path"]}
+    # UXP-01 (3 Dec): a reference with no file whose name is a file the message shows is that file again, reached
+    # by another path; it is not called missing beside the picture that is shown
+    found_names = {p.rsplit("/", 1)[-1] for p in found}
     named = {a["_path"].rsplit("/", 1)[-1] for a in items if a["_path"]}
     for a in items:
         key, path = a["file_uid"], a.pop("_path")
@@ -728,7 +731,7 @@ def distinct_attachments(items: list) -> list:
             if key in uids:
                 continue
             uids.add(key)
-        elif path and (path in found or path in paths):
+        elif path and (path in found or path in paths or path.rsplit("/", 1)[-1] in found_names):
             continue
         if path:
             paths.add(path)
@@ -933,7 +936,11 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
         "WITH m AS (%s) SELECT m.extraction_id, coalesce(m.thread_key, :none || m.extraction_id::text) AS tk, "
         "count(*) AS n, min(m.sort_instant) AS first_i, max(m.sort_instant) AS last_i, "
         "count(*) FILTER (WHERE lower(coalesce(m.deleted_state, '')) IN ('deleted','trash')) AS deleted, "
-        "count(*) FILTER (WHERE %s) AS unreadable, max(m.app) AS app FROM (SELECT m.*, row_number() OVER ("
+        "count(*) FILTER (WHERE %s) AS unreadable, max(m.app) AS app, "
+        # the last event's words, for the row's preview (pd-chat A): its own text as written, never reworded
+        "(array_agg(left(m.body, 160) ORDER BY m.sort_instant DESC NULLS LAST, m.event_uid DESC))[1] AS last_body, "
+        "(array_agg(m.kind ORDER BY m.sort_instant DESC NULLS LAST, m.event_uid DESC))[1] AS last_kind "
+        "FROM (SELECT m.*, row_number() OVER ("
         "PARTITION BY coalesce(m.extraction_id::text || ':' || m.dup_group_uid, m.event_uid::text), m.thread_key "
         "ORDER BY m.copy_rank) AS thread_rank FROM m) m WHERE %s "
         "GROUP BY m.extraction_id, 2" % (q.matched_sql(), UNREADABLE_SQL,
@@ -953,6 +960,7 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
     keys = {k for t in meta.values() for k in (t.party_identity_keys or [])[:5]}
     ctx.load(keys)
     marks = review_marks.marks(conn, f.case_id)
+    calls_with = _call_threads_by_person(meta, ctx)
     items = []
     from services.phone import phone_setup
     decided = phone_setup.zone_decided_instants(conn, f.case_id, [r.last_i for r in rows])
@@ -979,21 +987,63 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
                       if r.last_i else T.NO_TIME,
                       "event_count": int(r.n), "event_count_total": total, "deleted_count": int(r.deleted),
                       "has_unreadable": int(r.unreadable) > 0,
-                      "review": review_marks.review_words(mark, total) if mark else None})
+                      "review": review_marks.review_words(mark, total) if mark else None,
+                      "tab": thread_tab(t.thread_kind if t else None, t.chat_type if t else None, len(members)),
+                      "last_text": r.last_body if r.last_body and r.last_body.strip() else None,
+                      "last_kind": r.last_kind,
+                      "call_threads": _calls_for(calls_with, t, ext, ctx)})
     _sort_threads(items, sort)
     # Copies are shown once per thread, not once per case: a copy of a message in another thread (an SMS and its
     # app copy) still counts in its own thread, so no thread drops out of the list (review of 03-3).
     # A thread with messages added since its review is partly reviewed and counts as not yet reviewed (J-13b).
     reviewed = sum(1 for i in items if i["review"] and not i["review"]["added_since"])
     partly = sum(1 for i in items if i["review"] and i["review"]["added_since"])
+    tabs = {k: sum(1 for i in items if i["tab"] == k) for k in THREAD_TABS}
     out = envelope(conn, g, items=items, counts={"threads": len(items), "threads_total": total_threads,
                                                  "reviewed": reviewed, "partly_reviewed": partly,
-                                                 "not_reviewed": len(items) - reviewed})
+                                                 "not_reviewed": len(items) - reviewed, "tabs": tabs})
     out["sort"] = sort
     return out
 
 
 THREAD_SORTS = ("recent", "first", "volume", "unreviewed", "name")
+# pd-chat A: the list's three tabs. Every thread is in exactly one, so the three counts add up to the list's count.
+THREAD_TABS = ("chats", "groups", "calls")
+
+
+def thread_tab(kind, chat_type, members: int) -> str:
+    """Calls for a call log; groups by the rule the case graph uses (a group chat type, an SMS group, or a chat with
+    more than two people, since chat_type is often absent); every other thread, emails and events in no
+    conversation included, is a chat."""
+    if kind == "call_log":
+        return "calls"
+    if "group" in (chat_type or "").lower() or kind == "sms_group" or (kind == "chat" and members > 2):
+        return "groups"
+    return "chats"
+
+
+def _others(t, ctx) -> frozenset:
+    owner = set(ctx.owners.get(str(t.extraction_id), {}).get("keys") or ())
+    return frozenset(k for k in (t.party_identity_keys or []) if k not in owner)
+
+
+def _call_threads_by_person(meta: dict, ctx) -> dict:
+    """``{(phone, the one other person): [call log thread keys]}``: the calls a one-to-one chat shows as slim lines."""
+    out = defaultdict(list)
+    for t in meta.values():
+        if t.thread_kind == "call_log":
+            others = _others(t, ctx)
+            if len(others) == 1:
+                out[(str(t.extraction_id), next(iter(others)))].append(t.thread_key)
+    return out
+
+
+def _calls_for(calls_with: dict, t, ext: str, ctx) -> list:
+    """A one-to-one chat's call threads with the same person on the same phone, in key order; none for any other."""
+    if t is None or t.thread_kind == "call_log" or thread_tab(t.thread_kind, t.chat_type, len(t.party_identity_keys or [])) != "chats":
+        return []
+    others = _others(t, ctx)
+    return sorted(calls_with.get((ext, next(iter(others))), [])) if len(others) == 1 else []
 
 
 def _sort_threads(items, sort):

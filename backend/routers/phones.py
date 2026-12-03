@@ -3439,3 +3439,16 @@ def identity_registry(case_id: UUID = Query(...), q: str = Query("", max_length=
     from services.phone import people
     authorize_case(db, case_id, user, ("case", "view"))
     return people.registry(db.connection(), case_id, q=q, phone=phone, linked=linked, cursor=cursor, limit=limit)
+
+
+class ThreadFilesBody(BaseModel):
+    filter: StreamFilter
+    thread_key: str = Field(..., max_length=512)
+
+
+@router.post("/threads/files")
+def phone_thread_files(body: ThreadFilesBody, db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """A chat's files for the panel beside it (pd-chat C): each file with the message that carried it."""
+    from services.phone import thread_files
+    authorize_case(db, body.filter.case_id, user, ("case", "view"))
+    return thread_files.thread_files(db.connection(), body.filter, body.thread_key)
