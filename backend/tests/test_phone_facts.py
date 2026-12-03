@@ -265,3 +265,34 @@ def test_unknown_phone_is_not_found(world):
     with world["engine"].connect() as c:
         with pytest.raises(facts.NotFound):
             facts.counts(c, world["case"], str(uuid.uuid4()))
+
+
+def test_an_app_link_carries_the_app_name_escaped_once(world):
+    """The live "Native Messages" part linked apps=Native%2520Messages: the list read "Native%20Messages" and
+    matched nothing. Each part's link must name exactly the apps its list filters on."""
+    from urllib.parse import parse_qs, urlparse
+    with world["engine"].connect() as c:
+        tiles = {t["key"]: t for t in facts.counts(c, world["case"], world["ext"])["tiles"]}
+    apps = [p for p in tiles["messages"]["parts"] if p["list"]["filter"].get("apps")]
+    assert any(" " in a for p in apps for a in p["list"]["filter"]["apps"] if a)
+    for p in apps:
+        linked = parse_qs(urlparse(p["link"]).query)["apps"][0].split(",")
+        assert linked == ["not-recorded" if a is None else a for a in p["list"]["filter"]["apps"]]
+
+
+def test_other_phones_it_is_in_touch_with_count_its_lists_and_skip_its_own_owner():
+    """Next for this phone (pd-phone C): the case's other phones whose owner this phone talks to, by messages."""
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, events=[msg(at(2023, 3, 1, 9 + j), person(1)) for j in range(3)]
+                           + [call(at(2023, 3, 2, 9), person(1), "Established"), msg(at(2023, 3, 3, 9), person(2))])
+            b, _ = phone(c, case, label="B", owner=person(1), events=[msg(at(2023, 4, 1), person(3))])
+            phone(c, case, label="Same owner", events=[msg(at(2023, 4, 2), person(3))])
+            phone(c, case, label="Stranger", owner=person(9), events=[msg(at(2023, 4, 3), person(3))])
+        with engine.connect() as c:
+            got = facts.people(c, str(case), str(ext))["phones"]
+            assert [(g["extraction_id"], g["messages"], g["calls"]) for g in got] == [(str(b), 3, 1)]
+            f = StreamFilter.model_validate(dict(got[0]["list"]["filter"], case_id=str(case)))
+            assert got[0]["messages"] == streams.shown_count(c, f) == _stream_rows(c, f)
+            assert "people=phone:%2B" in got[0]["messages_link"]

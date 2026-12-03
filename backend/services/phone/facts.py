@@ -52,7 +52,9 @@ def _q(params) -> str:
 
 
 def _joined(values) -> str:
-    return ",".join("not-recorded" if v is None else quote(v, safe="") for v in values)
+    """Values for one link parameter, comma-joined and not yet escaped: ``_q`` escapes the whole query once (an app
+    named "Native Messages" escaped here too reached the list as "Native%20Messages" and matched nothing)."""
+    return ",".join("not-recorded" if v is None else v for v in values)
 
 
 # ---- A. counts ------------------------------------------------------------------------------------------------------
@@ -409,7 +411,48 @@ def people(conn, case_id, extraction_id, limit: int = TOP_PEOPLE) -> dict:
             "calls_link": conv + "?kinds=call&people=" + who,
             "list": {"screen": "conversations", "filter": {"phones": [ext], "participants": [k]}}})
     return {"case_id": str(case_id), "extraction_id": ext, "total": total, "items": items,
-            "everyone_link": conv + "?tab=people"}
+            "everyone_link": conv + "?tab=people", "phones": _other_phones(conn, case_id, ext, f, ctx, conv)}
+
+
+def _other_phones(conn, case_id, ext, f, ctx, conv) -> list:
+    """The case's other phones whose owner this phone is in touch with (pd-phone C): per phone, this phone's messages
+    and calls with that phone's owner (any of the owner's numbers or accounts, each record once), most messages first.
+    A replaced report, and an owner who is this phone's own owner too (two reports of one person's phones), are left
+    out. Each count opens its list on this phone; nothing here says what the other phone holds."""
+    own = set(ctx.owner_keys(ext))
+    live = {str(e) for (e,) in conn.execute(text(
+        "SELECT extraction_id FROM pv_extraction WHERE case_id = :c AND state <> 'replaced'"), {"c": str(case_id)})}
+    pk, pe = [], []
+    for other, o in ctx.owners.items():
+        if other == ext or other not in live:
+            continue
+        for k in o.get("keys") or []:
+            if k not in own:
+                pk.append(k)
+                pe.append(other)
+    if not pk:
+        return []
+    q, _ = streams._query(conn, f, ctx)
+    got = {}
+    for e, kind, n in conn.execute(text(
+            "WITH m AS (%s) SELECT op.e, m.kind, count(DISTINCT m.event_uid) FROM (SELECT m.*, %s AS k FROM m JOIN "
+            "phone_participations p ON p.record_uid = m.record_uid AND p.generation = m.generation LEFT JOIN "
+            "unnest(CAST(:oe AS uuid[]), CAST(:ok AS text[])) AS ok(e, k) ON ok.e = m.extraction_id WHERE %s) m "
+            "JOIN unnest(CAST(:fx_pk AS text[]), CAST(:fx_pe AS text[])) AS op(k, e) ON op.k = m.k GROUP BY 1, 2"
+            % (q.matched_sql(), streams.PARTY_KEY_SQL, streams._shown(f))), dict(q.params, fx_pk=pk, fx_pe=pe)):
+        got.setdefault(e, {})[kind] = int(n)
+    out = []
+    for e, by in got.items():
+        keys = [k for k, x in zip(pk, pe) if x == e]
+        who = _joined(keys)
+        out.append({"extraction_id": e, "owner_keys": keys, "messages": by.get("message", 0),
+                    "calls": by.get("call", 0),
+                    "messages_link": conv + _q([("kinds", "message"), ("people", who)]),
+                    "calls_link": conv + _q([("kinds", "call"), ("people", who)]),
+                    "list": {"screen": "conversations",
+                             "filter": {"phones": [ext], "participants": keys, "kinds": ["message"]}}})
+    out.sort(key=lambda r: (-r["messages"], -r["calls"], r["extraction_id"]))
+    return [r for r in out if r["messages"] or r["calls"]]
 
 
 # ---- D. completeness ------------------------------------------------------------------------------------------------
