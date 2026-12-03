@@ -240,21 +240,15 @@ class Query:
                      "s.id = CAST(%s AS uuid) AND s.case_id = CAST(%s AS uuid))" % (self._p(f.selection),
                                                                                     self._p(f.case_id)))
         if f.apps:
-            named = [a for a in f.apps if a is not None]
-            parts = ["ev.app = ANY(CAST(%s AS text[]))" % self._p(named)] if named else []
-            if None in f.apps:
-                parts.append("ev.app IS NULL")
-            w.append("(%s)" % " OR ".join(parts))
+            w.append(choice_sql("app", f.apps, self._p))
         if f.kinds:
             w.append("ev.kind = ANY(CAST(%s AS text[]))" % self._p(list(f.kinds)))
         if f.directions:
             w.append("ev.direction = ANY(CAST(%s AS text[]))" % self._p(list(f.directions)))
         if f.deleted_states:
-            vals = [v for v in f.deleted_states if v is not None]
-            parts = ["ev.deleted_state = ANY(CAST(%s AS text[]))" % self._p(vals)] if vals else []
-            if None in f.deleted_states:
-                parts.append("ev.deleted_state IS NULL")
-            w.append("(%s)" % " OR ".join(parts))
+            w.append(choice_sql("deleted_state", f.deleted_states, self._p))
+        if f.call_statuses:
+            w.append(choice_sql("call_status", f.call_statuses, self._p))
         dated = []
         if f.from_instant:
             dated.append("ev.sort_instant >= %s" % self._p(f.from_instant))
@@ -375,6 +369,20 @@ class Query:
         return ("SELECT ev.*, %srow_number() OVER (PARTITION BY %s ORDER BY %s DESC, ev.record_uid) AS copy_rank, "
                 "count(*) OVER (PARTITION BY %s) AS copy_count FROM %s WHERE %s"
                 % (cols, grp, populated, grp, self.FROM, self.where_sql(extra)))
+
+
+# A choice of values of one event column; None chooses "not recorded" (NULL, and for a call's outcome an empty
+# status too, as reports write both). The lists' filter and the counts of pd-facts build the same condition here.
+BLANK_IS_NONE = ("call_status",)
+
+
+def choice_sql(column, values, p) -> str:
+    named = [v for v in values if v is not None]
+    parts = ["ev.%s = ANY(CAST(%s AS text[]))" % (column, p(named))] if named else []
+    if None in values:
+        parts.append("ev.%s IS NULL" % column if column not in BLANK_IS_NONE else
+                     "coalesce(ev.%s, '') = ''" % column)
+    return "(%s)" % " OR ".join(parts)
 
 
 def _query(conn, f, ctx=None):

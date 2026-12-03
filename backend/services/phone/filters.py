@@ -75,6 +75,9 @@ class StreamFilter(BaseModel):
     kinds: List[Kind] = Field(default_factory=list)
     directions: List[Direction] = Field(default_factory=list)
     deleted_states: List[Optional[str]] = Field(default_factory=list)
+    # a call's outcome as the report records it (Established, Missed, Rejected, ...); None is "not recorded" (no
+    # status or an empty one), so every call falls under one choice (pd-facts: calls by outcome)
+    call_statuses: List[Optional[str]] = Field(default_factory=list)
     flags: Flags = Field(default_factory=Flags)
     from_instant: Optional[datetime] = None
     to_instant: Optional[datetime] = None

@@ -10,3 +10,5 @@ def install():
     sweep.register_planner(apply.plan)
     sweep.register_applier(apply.apply_extraction)
     sweep.register_sensitive_fields(lambda: loader.sensitive_fields())
+    from services.phone import comms
+    sweep.register_at_start(comms.inherit_chat_app_at_start)  # phones read before messages took their chat's app

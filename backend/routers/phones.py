@@ -610,6 +610,7 @@ class MediaScope(BaseModel):
     to_instant: Optional[datetime] = None
     significant_only: bool = False
     has_position: Optional[bool] = None
+    deleted: Optional[bool] = None  # True: only files the report marks deleted (pd-facts' deleted counts open these)
 
 
 class MediaFilter(MediaScope):
@@ -1923,6 +1924,37 @@ def phone_profile(request: Request, response: Response, extraction_id: UUID, cas
     response.headers["ETag"] = etag
     response.headers["Cache-Control"] = headers["Cache-Control"]
     return hit[1]
+
+
+@router.get("/{extraction_id}/facts/{section}")
+def phone_facts(extraction_id: UUID, section: str, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                user: User = Depends(get_current_db_user)):
+    """One section of a phone's facts (pd-facts; headless/phones-design/FACTS.md): counts, shape, people,
+    completeness or owner. Every count is the length of the list it opens. A phone of another case is 404."""
+    from services.phone import facts
+    from services.phone import profile as phone_profile_service
+    authorize_case(db, case_id, user, ("case", "view"))
+    if section not in facts.SECTIONS:
+        raise HTTPException(status_code=404, detail="No such part: choose %s." % ", ".join(facts.SECTIONS))
+    conn = db.connection()
+    try:
+        # the summary's change stamp moves whenever any table these sections read changes; a section is built again
+        # only then (the largest live phone took 5 to 19 s a section cold, 3 Dec)
+        stamp = phone_profile_service.change_stamp(conn, case_id, extraction_id)
+        key = (str(case_id), str(extraction_id), section)
+        hit = _FACTS_CACHE.get(key)
+        if hit is None or hit[0] != stamp:
+            body = facts.section(conn, case_id, extraction_id, section)
+            while len(_FACTS_CACHE) >= _FACTS_CACHE_LIMIT:
+                _FACTS_CACHE.pop(next(iter(_FACTS_CACHE)))
+            _FACTS_CACHE[key] = hit = (stamp, body)
+        return hit[1]
+    except (facts.NotFound, phone_profile_service.NotFound):
+        raise HTTPException(status_code=404, detail="This phone is not in this case.")
+
+
+_FACTS_CACHE: dict = {}
+_FACTS_CACHE_LIMIT = 160
 
 
 @router.get("/{extraction_id}/since")

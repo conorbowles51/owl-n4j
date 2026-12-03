@@ -194,7 +194,49 @@ def build(conn, ext, case_id, gen, mappings, levels):
     stats["copy_groups"], stats["copy_records"] = got["groups"], got["records"]
     _threads(conn, w, ext, case_id, gen, chat_mapping, levels, stats)
     w.flush()
+    stats["app_from_chat"] = inherit_chat_app(conn, ext, gen)
     return dict(stats)
+
+
+# A message inside a chat often names no app of its own: the report names the app once, on the chat (its Source).
+# The thread list showed the chat's app while the phone's counts and the app filter read the message's, so one phone
+# said "WhatsApp 74" in one place and "App not named in the report" in another (pd-facts, UXP-02; live 3 Dec: 6,278
+# messages in 34 phones). Each such message takes its chat's app and carries the ``app_from_chat`` flag, so where the
+# name came from stays visible. Runs after the copies are grouped and the threads written, as the backfill does.
+APP_FROM_CHAT = "app_from_chat"
+INHERIT_CHAT_APP_SQL = (
+    "UPDATE phone_comm_events ev SET app = t.app, flags = array_append(ev.flags, '%s') FROM phone_threads t "
+    "WHERE t.extraction_id = ev.extraction_id AND t.generation = ev.generation AND t.thread_key = ev.thread_key AND "
+    "ev.app IS NULL AND t.app IS NOT NULL AND ev.thread_key LIKE 'chat:%%%%' AND %%s RETURNING ev.extraction_id"
+    % APP_FROM_CHAT)
+
+
+def inherit_chat_app(conn, ext, gen) -> int:
+    """Give each message of one reading that names no app the app its chat names; returns how many."""
+    return len(conn.execute(text(INHERIT_CHAT_APP_SQL % "ev.extraction_id = CAST(:e AS uuid) AND ev.generation = :g"),
+                            {"e": str(ext), "g": gen}).fetchall())
+
+
+def inherit_chat_app_all(conn) -> dict:
+    """The same step for every phone's current reading, for phones read before it existed: {phone: messages}. The
+    phones changed get a new ``updated_at``, so the summary's change stamp and the overview's kept counts move."""
+    from collections import Counter
+    got = Counter(str(r[0]) for r in conn.execute(text(INHERIT_CHAT_APP_SQL % (
+        "EXISTS (SELECT 1 FROM phone_interpretation_state s WHERE s.extraction_id = ev.extraction_id AND "
+        "s.generation = ev.generation)"))))
+    if got:
+        conn.execute(text("UPDATE phone_interpretation_state SET updated_at = now() WHERE extraction_id = "
+                          "ANY(CAST(:e AS uuid[]))"), {"e": list(got)})
+    return dict(got)
+
+
+def inherit_chat_app_at_start(engine):
+    """Sweep start step: phones read before ``inherit_chat_app`` existed get it once (idempotent; cheap when none)."""
+    import logging
+    with engine.begin() as conn:
+        got = inherit_chat_app_all(conn)
+    if got:
+        logging.getLogger(__name__).info("chat app given to %d messages on %d phones", sum(got.values()), len(got))
 
 
 def _events(conn, w, ext, case_id, gen, m, b, levels, chats, thread_of_record, stats):

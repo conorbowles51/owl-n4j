@@ -623,3 +623,20 @@ def test_english_beside_a_conversation_is_off_until_set_and_the_case_setting_is_
     assert c.post("/api/phones/translations/reviewed", json={"case_id": case}).status_code == 422
     assert c.post("/api/phones/threads/translations/replace", json={"case_id": case, "thread_key": thread,
                                                                     "find": "x"}).json()["messages"] == 0
+
+
+def test_phone_facts_sections_answer_and_another_case_is_404(api):
+    """pd-facts: each section answers for the phone's own case; a phone of another case and an unknown part are 404;
+    a second read with nothing changed is the kept answer."""
+    c = api["client"]
+    for sec in ("counts", "shape", "people", "completeness", "owner"):
+        r = c.get("/api/phones/%s/facts/%s" % (api["ext"], sec), params={"case_id": api["case"]})
+        assert r.status_code == 200, (sec, r.text)
+        assert r.json()["extraction_id"] == api["ext"]
+        assert c.get("/api/phones/%s/facts/%s" % (api["ext"], sec), params={"case_id": api["case"]}).json() == r.json()
+        assert c.get("/api/phones/%s/facts/%s" % (api["ext"], sec),
+                     params={"case_id": api["other_case"]}).status_code in (403, 404)
+    msgs = next(t for t in c.get("/api/phones/%s/facts/counts" % api["ext"],
+                                 params={"case_id": api["case"]}).json()["tiles"] if t["key"] == "messages")
+    assert msgs["count"] == 3
+    assert c.get("/api/phones/%s/facts/nope" % api["ext"], params={"case_id": api["case"]}).status_code == 404

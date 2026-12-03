@@ -134,6 +134,8 @@ def _where(f: dict, p: dict) -> str:
     if f.get("categories"):
         w.append("coalesce(f.category, '') = ANY(:cats)")
         p["cats"] = list(f["categories"])
+    if f.get("deleted") is True:  # recovered from deletion, as the report marks the file (pd-facts: deleted by kind)
+        w.append("coalesce(f.deleted_state, '') IN ('Deleted', 'Trash')")
     if f.get("verification"):
         w.append("coalesce(f.verification, '') = ANY(:ver)")
         p["ver"] = list(f["verification"])
