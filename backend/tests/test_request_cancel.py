@@ -148,6 +148,28 @@ def _slow_route(engine, first, sleep):
     return app, outcome
 
 
+def _leaves_once_running(engine, statement):
+    """A server's ``receive``: the empty body, then "client disconnected" as soon as ``statement`` is running."""
+    from sqlalchemy import text
+    sent = []
+
+    def running():
+        with engine.connect() as c:
+            return c.execute(text("SELECT count(*) FROM pg_stat_activity WHERE query = :q AND state = 'active'"),
+                             {"q": statement}).scalar()
+
+    async def receive():
+        if not sent:
+            sent.append(1)
+            return {"type": "http.request", "body": b"", "more_body": False}
+        for _ in range(600):
+            if await asyncio.to_thread(running):
+                break
+            await asyncio.sleep(0.1)
+        return {"type": "http.disconnect"}
+    return receive
+
+
 @needs_pg
 def test_postgres_stops_the_statement_of_a_request_whose_client_left():
     """A real route, a real pool, a real statement: pg_sleep(30) stops within seconds of the client leaving."""
@@ -161,7 +183,7 @@ def test_postgres_stops_the_statement_of_a_request_whose_client_left():
              "headers": [], "http_version": "1.1", "scheme": "http", "server": ("x", 80), "client": ("y", 1),
              "root_path": "", "app": app}
     t0 = time.monotonic()
-    _run(app, scope, _server(1.0))
+    _run(app, scope, _leaves_once_running(engine, "SELECT pg_sleep(30)"))
     took = time.monotonic() - t0
     with engine.connect() as c:
         left = c.execute(text("SELECT count(*) FROM pg_stat_activity WHERE query = 'SELECT pg_sleep(30)' AND "
@@ -186,3 +208,97 @@ def test_a_request_that_has_begun_to_write_is_left_to_finish():
     _run(app, scope, _server(0.5))
     engine.dispose()
     assert outcome["ended"] == "finished"
+
+
+def _route(engine, steps):
+    """A route that runs ``steps`` in order: a number is a pause in Python (waiting for a thread or a connection, as
+    under load), a string is a statement."""
+    from fastapi import FastAPI
+    from sqlalchemy import text
+    app = FastAPI()
+    outcome = {}
+
+    @app.get("/slow")
+    def slow():
+        try:
+            with engine.connect() as c:
+                for step in steps:
+                    if isinstance(step, (int, float)):
+                        time.sleep(step)
+                    else:
+                        c.execute(text(step))
+            outcome["ended"] = "finished"
+        except Exception as exc:  # noqa: BLE001
+            outcome["ended"] = type(getattr(exc, "orig", None) or exc).__name__
+        return {}
+    return app, outcome
+
+
+def _scope(app):
+    return {"type": "http", "method": "GET", "path": "/slow", "raw_path": b"/slow", "query_string": b"",
+            "headers": [], "http_version": "1.1", "scheme": "http", "server": ("x", 80), "client": ("y", 1),
+            "root_path": "", "app": app}
+
+
+@needs_pg
+def test_a_read_that_would_start_after_the_client_left_never_starts():
+    """3 Dec, load 125: a count whose client left after 2 s had not reached the database yet, so there was nothing
+    to cancel; it started later and ran 38 s for nobody. Here the route waits 2 s before its 30 s read."""
+    from sqlalchemy import create_engine
+    from tests.phone_pg import TEMPLATE_URL, sa_url
+
+    engine = create_engine(sa_url(TEMPLATE_URL), pool_size=3)
+    RC.watch_engine(engine)
+    app, outcome = _route(engine, [2.0, "SELECT pg_sleep(30)"])
+    t0 = time.monotonic()
+    _run(app, _scope(app), _server(0.5))
+    took = time.monotonic() - t0
+    engine.dispose()
+    assert outcome["ended"] == "ClientGone"
+    assert took < 15
+
+
+@needs_pg
+def test_a_connection_that_has_written_goes_on_reading_after_the_client_left():
+    from sqlalchemy import create_engine
+    from tests.phone_pg import TEMPLATE_URL, sa_url
+
+    engine = create_engine(sa_url(TEMPLATE_URL), pool_size=3)
+    RC.watch_engine(engine)
+    app, outcome = _route(engine, ["CREATE TEMPORARY TABLE lx_wrote (x int)", 1.5, "SELECT count(*) FROM lx_wrote"])
+    _run(app, _scope(app), _server(0.3))
+    engine.dispose()
+    assert outcome["ended"] == "finished"
+
+
+def test_a_route_stopped_because_its_client_left_is_one_log_line_not_a_crash(fake_cancel, caplog):
+    async def app(scope, receive, send):
+        while not RC._CURRENT.get().gone:
+            await asyncio.sleep(0.05)
+        raise RC.ClientGone("read not started")
+    with caplog.at_level("INFO", logger=RC.__name__):
+        _run(app, SCOPE, _server(0.1))  # does not raise
+    assert any("stopped (ClientGone)" in r.getMessage() for r in caplog.records)
+
+
+def test_any_other_failure_after_the_client_left_is_still_raised(fake_cancel):
+    async def app(scope, receive, send):
+        while not RC._CURRENT.get().gone:
+            await asyncio.sleep(0.05)
+        raise ValueError("a real fault")
+    with pytest.raises(ValueError):
+        _run(app, SCOPE, _server(0.1))
+
+
+@pytest.mark.parametrize("statement, read", [
+    ("SELECT 1", True),
+    ("  with x AS (SELECT 1) SELECT * FROM x", True),
+    ("SET lock_timeout = '1s'", True),
+    ("INSERT INTO t VALUES (1)", False),
+    ("WITH d AS (DELETE FROM t RETURNING *) SELECT count(*) FROM d", False),
+    ("SELECT * FROM t FOR UPDATE", False),
+    ("SELECT nextval('s')", False),
+    ("UPDATE t SET x = 1", False),
+])
+def test_what_counts_as_a_read(statement, read):
+    assert RC.is_read(statement) is read
