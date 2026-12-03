@@ -184,6 +184,39 @@ SEARCHABLE_SQL = ("%s AND %s AND %s AND coalesce(f.verification, '') <> 'empty_p
 ELIGIBLE_SQL = ("%s AND %s AND %s AND coalesce(f.verification, '') <> 'empty_placeholder' AND NOT %s AND NOT %s AND "
                 "NOT %s" % (IMAGE_SQL, POPULATION_SQL, PRESENT_SQL, _INDEXED, _WAITING, _COULD_NOT_OPEN))
 
+# ``describe``'s counts in one statement that tests each file once. Written as one FILTER per count over the tests
+# above, it tested the population in seven of them for every image, and each test of "carried" looked up a file's
+# messages by position in the report, which no index serves: 30 to 99 minutes per call on the walked case's 365,381
+# files (live, 2 to 3 Dec). Here the case's carried files are found once (CARRIED_SQL's conditions, as a set), each
+# file's tests are worked out once (the population only for images, the index items only for files in the production),
+# and every count combines them exactly as ELIGIBLE_SQL and the rest do. Each test is NOT NULL, so the combinations
+# keep their meaning.
+_CARRIED_SET = ("SELECT DISTINCT l.file_uid FROM pv_attachment_link l JOIN phone_record_summaries s ON s.record_uid = "
+                "l.record_uid WHERE l.case_id = :c AND l.resolved AND NOT coalesce(l.ambiguous, false) AND l.file_uid "
+                "IS NOT NULL")
+DESCRIBE_SQL = (
+    "WITH carried AS MATERIALIZED (" + _CARRIED_SET + "), "
+    "tested AS MATERIALIZED (SELECT f.file_uid, f.case_id, f.category, f.verification, " + IMAGE_SQL + " AS img, "
+    + PRESENT_SQL + " AS prs, CASE WHEN " + IMAGE_SQL + " THEN (c.file_uid IS NOT NULL OR " + S.CAMERA_PATH_SQL
+    + " OR " + S.EXIF_CAMERA_SQL + ") ELSE false END AS pop FROM pv_file f JOIN phone_files pf ON pf.file_uid = "
+    "f.file_uid LEFT JOIN carried c ON c.file_uid = f.file_uid WHERE f.case_id = :c), "
+    "present AS MATERIALIZED (SELECT f.*, (f.img AND f.pop AND f.prs AND coalesce(f.verification, '') <> "
+    "'empty_placeholder') AS present FROM tested f), "
+    "t AS MATERIALIZED (SELECT f.*, CASE WHEN f.present THEN " + _INDEXED + " ELSE false END AS idx, CASE WHEN "
+    "f.present THEN " + _WAITING + " ELSE false END AS wt, CASE WHEN f.present THEN " + _LATEST_REASON + " END AS "
+    "reason FROM present f) "
+    "SELECT count(*) FILTER (WHERE img) AS images, "
+    "count(*) FILTER (WHERE img AND NOT pop) AS not_in_population, "
+    "count(*) FILTER (WHERE img AND pop AND NOT prs) AS not_in_production, "
+    "count(*) FILTER (WHERE img AND pop AND prs AND verification = 'empty_placeholder') AS placeholder, "
+    "count(*) FILTER (WHERE present AND idx) AS indexed, "
+    "count(*) FILTER (WHERE present AND NOT idx AND wt) AS waiting, "
+    "count(*) FILTER (WHERE present AND NOT idx AND NOT wt AND coalesce(reason = ANY(:perm), false)) AS could_not_open, "
+    "count(*) FILTER (WHERE present AND NOT idx AND NOT wt AND NOT coalesce(reason = ANY(:perm), false)) AS eligible, "
+    "count(*) FILTER (WHERE coalesce(category, '') IN ('', 'Uncategorized')) AS uncategorised, "
+    "(SELECT json_object_agg(x.reason, x.n) FROM (SELECT reason, count(*) AS n FROM t WHERE present AND NOT idx AND "
+    "NOT wt AND reason = ANY(:perm) GROUP BY 1) x) AS reasons FROM t")
+
 
 def describe(conn, case_id) -> dict:
     """True counts for "Index this case's images for search": the images it would index and every image it leaves
@@ -193,29 +226,9 @@ def describe(conn, case_id) -> dict:
     except ImageSearchError:
         ident = None
     w = ident["weights_sha256"] if ident else "-"
-    pop = "%s AND %s" % (IMAGE_SQL, POPULATION_SQL)
-    present = "%s AND %s AND coalesce(f.verification, '') <> 'empty_placeholder'" % (pop, PRESENT_SQL)
-    r = conn.execute(text(
-        "SELECT count(*) FILTER (WHERE " + IMAGE_SQL + ") AS images, "
-        "count(*) FILTER (WHERE " + IMAGE_SQL + " AND NOT " + POPULATION_SQL + ") AS not_in_population, "
-        "count(*) FILTER (WHERE " + pop + " AND NOT " + PRESENT_SQL + ") AS not_in_production, "
-        "count(*) FILTER (WHERE " + pop + " AND " + PRESENT_SQL + " AND f.verification = 'empty_placeholder') "
-        "AS placeholder, "
-        "count(*) FILTER (WHERE " + present + " AND " + _INDEXED + ") AS indexed, "
-        "count(*) FILTER (WHERE " + present + " AND NOT " + _INDEXED + " AND " + _WAITING + ") AS waiting, "
-        "count(*) FILTER (WHERE " + present + " AND NOT " + _INDEXED + " AND NOT " + _WAITING + " AND " +
-        _COULD_NOT_OPEN + ") AS could_not_open, "
-        "count(*) FILTER (WHERE " + ELIGIBLE_SQL + ") AS eligible, "
-        "count(*) FILTER (WHERE coalesce(f.category, '') IN ('', 'Uncategorized')) AS uncategorised " + _base()),
-        _params(case_id, w=w)).one()
-    reasons = {}
-    if r.could_not_open:
-        # the same files as the total: in the population and the production, not indexed, not waiting
-        for reason, n in conn.execute(text(
-                "SELECT x.reason, count(*) FROM (SELECT " + _LATEST_REASON + " AS reason " + _base() + " AND " +
-                present + " AND NOT " + _INDEXED + " AND NOT " + _WAITING + ") x WHERE x.reason = ANY(:perm) "
-                "GROUP BY 1"), _params(case_id, w=w)):
-            reasons[reason] = int(n)
+    r = conn.execute(text(DESCRIBE_SQL), _params(case_id, w=w)).one()
+    # the could-not-open total's files (in the population and the production, not indexed, not waiting), by reason
+    reasons = {k: int(n) for k, n in (r.reasons or {}).items()}
     vectors = indexed_counts(conn, case_id, w)["pictures"]
     return {"images": int(r.images), "eligible": int(r.eligible), "indexed": int(r.indexed),
             "indexed_contents": vectors, "waiting": int(r.waiting),
