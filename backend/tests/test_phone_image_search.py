@@ -574,8 +574,14 @@ def test_the_text_model_stays_loaded_between_searches_and_stops_when_idle_or_fai
         assert a["pid"] == b["pid"] and b["text"] == "a blue circle"
         assert server.vector("a red square", "w2")["pid"] != a["pid"]  # other weights: a fresh child
         first = server.proc
-        time.sleep(1.5)
-        assert server.proc is None and first.poll() is not None  # stopped when idle
+        # stopped when idle: the 1 s timer fires, then the child exits; at load 100+ either can be late (3 Dec,
+        # a fixed 1.5 s sleep saw the child still running), so wait on each with a cap instead of a fixed sleep
+        deadline = time.monotonic() + 30
+        while server.proc is not None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert server.proc is None
+        first.wait(timeout=30)
+        assert first.poll() is not None
         with pytest.raises(image_search.ImageSearchError, match="could not run. Nothing was sent anywhere."):
             server.vector("stop now", "w1")
         assert server.proc is None

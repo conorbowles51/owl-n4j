@@ -40,8 +40,9 @@ export function ImageSearch({ caseId, blur, onOpen }: { caseId: string; blur: bo
     refetchInterval: (q) => (q.state.data?.items.some((j) => j.state === "running") ? 1000 : false),
   })
   const running = jobs.data?.items.some((j) => j.state === "running") ?? false
-  // the counts follow the indexing: every few seconds while a job runs, and once more when it ends
-  const facts = useQuery({ queryKey: ["image-index-facts", caseId], queryFn: () => describeImageIndex(caseId), enabled: !!caseId, refetchInterval: running ? 5000 : false })
+  // the counts change only when files or index rows do, so they are read on open and once more when a job ends; the
+  // job tray shows the progress. A read takes 7 to 36 s on a loaded box (3 Dec), longer than any poll would wait.
+  const facts = useQuery({ queryKey: ["image-index-facts", caseId], queryFn: () => describeImageIndex(caseId), enabled: !!caseId })
   const wasRunning = useRef(false)
   useEffect(() => {
     if (wasRunning.current && !running) void client.invalidateQueries({ queryKey: ["image-index-facts", caseId] })

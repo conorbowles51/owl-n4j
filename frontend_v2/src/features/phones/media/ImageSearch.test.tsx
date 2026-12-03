@@ -110,6 +110,17 @@ describe("Image search by description (05 17.6)", () => {
     await waitFor(() => expect(api.describeImageIndex.mock.calls.length).toBeGreaterThan(before))
   })
 
+  it("reads the counts once while a job runs, not on a timer", async () => {
+    api.describeImageIndex.mockReset().mockResolvedValue(facts())
+    api.getImageIndexJobs.mockReset().mockResolvedValue({ case_id: "c", items: [job({ done: 3, running: 4, queued: 0 })] })
+    renderIt()
+    await screen.findByRole("button", { name: "Jobs (1 running)" })
+    await waitFor(() => expect(api.describeImageIndex).toHaveBeenCalledTimes(1))
+    await new Promise((r) => setTimeout(r, 5600))
+    expect(api.describeImageIndex).toHaveBeenCalledTimes(1)
+    expect(api.getImageIndexJobs.mock.calls.length).toBeGreaterThan(2)
+  }, 20000)
+
   it("words the coverage and a finished job with failures", () => {
     expect(coverageWords(facts({ indexed: 4, indexed_contents: 3, eligible: 2, waiting: 1 }) as never)).toBe("4 files are indexed (3 distinct pictures); 3 images are not indexed yet; 4 images cannot be indexed; 1 image is outside the search (not sent or received, not from a camera).")
     expect(imageLeftOutWords(facts({ left_out: { not_in_population: 0, not_in_production: 0, empty_placeholder: 0, could_not_open: 0, could_not_open_by_reason: {} } }) as never)).toBe("")
