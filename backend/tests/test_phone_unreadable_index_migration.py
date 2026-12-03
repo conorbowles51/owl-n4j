@@ -116,3 +116,21 @@ def test_the_first_attempt_now_does_nothing():
     first = _migration("20261203_phone_unreadable_child_idx")
     assert first.upgrade() is None and first.downgrade() is None
     assert M.down_revision == first.revision
+
+
+def test_the_second_revision_replaces_a_half_built_index_with_a_valid_one():
+    """Live after the bounded revision: the first attempt's half-built index was left in place, unused."""
+    from alembic.operations import Operations
+    from alembic.runtime.migration import MigrationContext
+    again = _migration("20261203_phone_unreadable_idx_again")
+    assert again.down_revision == M.revision
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            c.execute(text("UPDATE pg_index SET indisvalid = false WHERE indexrelid = CAST(:i AS regclass)"),
+                      {"i": M.INDEX})
+        assert _state(engine) is False
+        with engine.connect() as c:
+            with Operations.context(MigrationContext.configure(c)):
+                again.upgrade()
+            c.commit()
+        assert _state(engine) is True
