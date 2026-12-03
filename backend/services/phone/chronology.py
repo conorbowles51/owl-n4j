@@ -20,6 +20,7 @@ from datetime import date
 
 from sqlalchemy import text
 
+from services.phone import day_words as DW
 from services.phone import streams
 from services.phone import time_display as T
 from services.phone import timeline_lens as TL
@@ -158,6 +159,7 @@ def day(conn, case_id, phones, day_text: str | None, kinds=DEFAULT_KINDS) -> dic
         if x is not None:
             items.append(dict(x, kind=r.lane, kind_label=KIND_WORDS.get(r.lane, r.lane)))
     _where(conn, case_id, items)
+    _words(conn, case_id, items)
     _on_timeline(conn, case_id, items)
     counts = {}
     for it in items:
@@ -186,7 +188,9 @@ def _rows(conn, f, zone, page) -> dict:
         found = conn.execute(text("WITH m AS (%s) SELECT * FROM m WHERE event_uid = ANY(CAST(:ids AS uuid[]))"
                                   % q.matched_sql()), q.params).fetchall()
         for r, b in zip(found, streams.build_rows(conn, ctx, found, zone["name"], sf)):
+            who_words, what_words = DW.comm_words(b)
             out[str(r.event_uid)] = {
+                "who_words": who_words, "what_words": what_words,
                 "uid": str(r.event_uid), "record_uid": b["record_uid"], "source": "comm", "phone": b["phone"],
                 "time": b["time"], "app": b.get("app"), "direction": b.get("direction"), "who": _who(b),
                 "what": _what(b), "thread": b.get("thread"), "attachments": len(b.get("attachments") or []),
@@ -229,6 +233,17 @@ def _where(conn, case_id, items):
                                                             " (within %d m)" % round(acc) if acc else "")}
     for it in items:
         it["where"] = pts.get(it["record_uid"])
+
+
+def _words(conn, case_id, items):
+    """Who and what of each place, search, page and phone event in words, from the record's own report fields
+    (``day_words``); messages and calls have theirs from ``_rows``."""
+    others = [it for it in items if it["source"] == "other"]
+    fields = DW.report_fields(conn, case_id, [it["record_uid"] for it in others])
+    for it in others:
+        it["who_words"], it["what_words"] = DW.other_words(it.get("model_type"), it["kind"],
+                                                           fields.get(it["record_uid"], {}), it.get("what"),
+                                                           it.get("where"))
 
 
 def _on_timeline(conn, case_id, items):
