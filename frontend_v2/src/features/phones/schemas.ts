@@ -21,6 +21,8 @@ export const ParticipantLabelSchema = lazySchema(() => z.object({
   is_owner: z.boolean(),
   owner_basis: z.string().nullable(),
   phone_label: z.string().nullable().optional(),
+  /** The owner's phone as its short tag, "PH1" (pd-found A), for rows on screen. */
+  phone_tag: z.string().nullable().optional(),
   case_names: z.array(z.object({ phone_label: z.string(), name: z.string() })),
 }))
 export type ParticipantLabelData = z.infer<typeof ParticipantLabelSchema>

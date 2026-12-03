@@ -26,6 +26,15 @@ export function identifierText(id: ParticipantLabelData["identifier"]): string |
   return id.display
 }
 
+/**
+ * The same words as labelText for a row on screen, with the owner's phone named by its tag: "Owner of PH1: Priya
+ * Halloran (+1 717-555-0211)" (pd-found A, UXP-17). Copied text and exports keep labelText's full phone label, which
+ * the row's hover also shows.
+ */
+export function labelTextOnScreen(l: ParticipantLabelData | null | undefined): string {
+  return l?.is_owner && l.phone_tag ? labelText({ ...l, phone_label: l.phone_tag }) : labelText(l)
+}
+
 export function labelText(l: ParticipantLabelData | null | undefined): string {
   if (!l) return "(sender not recorded)"
   const ident = identifierText(l.identifier)

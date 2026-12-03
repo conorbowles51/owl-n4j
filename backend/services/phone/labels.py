@@ -112,6 +112,13 @@ class LabelContext:
     def phone_label(self, extraction_id) -> str:
         return self.phone_labels.get(str(extraction_id), "Phone")
 
+    def phone_tag(self, extraction_id):
+        """The phone's short tag, "PH3" (readings.phone_tags), read once per context on first use; None if unknown."""
+        if getattr(self, "_tags", None) is None:
+            from services.phone.readings import phone_tags
+            self._tags = phone_tags(self.conn, self.case_id)
+        return (self._tags.get(str(extraction_id)) or {}).get("tag")
+
     # ---- one label -----------------------------------------------------------------------------------------------
     def label(self, extraction_id, *, identity_key=None, name_in_record=None, identifier_raw=None,
               is_phone_owner=None, role=None) -> dict:
@@ -156,7 +163,9 @@ class LabelContext:
         return {"identity_key": key, "name": name, "name_basis": basis, "identifier": identifier,
                 "is_owner": is_owner,
                 "owner_basis": ("manual" if owner.get("person_name") else owner["basis"]) if is_owner else None,
-                "phone_label": self.phone_label(ext) if is_owner else None, "case_names": case_names}
+                "phone_label": self.phone_label(ext) if is_owner else None,
+                # the screens say "Owner of PH1" in rows; text written for files keeps the full label (pd-found A)
+                "phone_tag": self.phone_tag(ext) if is_owner else None, "case_names": case_names}
 
     def _load_all_names(self, key):
         if key in self._all_names:

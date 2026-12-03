@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { formatDate, formatDateSpan, formatDayLong, formatWhen, parseReportStamp } from "@/lib/evidence-time"
 import { extractedWords } from "../summary/extracted-words"
+import { ParticipantLabel } from "../components/ParticipantLabel"
+import { labelText, labelTextOnScreen } from "../lib/labels"
 import { swapPhoneInPath } from "./header-path"
 import { phoneTagText, switcherText, tagPhone } from "./phone-tag"
 import { PhonePageHeader } from "./PhonePageHeader"
@@ -55,6 +57,20 @@ describe("phone tag (pd-found A)", () => {
     const tag = screen.getByText("PH1").closest("[data-phone-tag]")!
     expect(tag).toHaveAttribute("title", "iPhone (Phone PH1) · May 2024 extraction")
     expect(tag.textContent).toBe("PH1Priya Halloran")
+  })
+})
+
+describe("rows name the owner's phone by its tag (UXP-17)", () => {
+  const ownerLabel = {
+    identity_key: "phone:+17175550211", name: "Priya Halloran", name_basis: "name_in_record", is_owner: true, owner_basis: "extracted",
+    identifier: { kind: "phone", display: "+1 717-555-0211" }, phone_label: "iPhone (Phone PH1) · May 2024 extraction", phone_tag: "PH1", case_names: [],
+  } as never
+  it("says 'Owner of PH1' on screen and keeps the full label for copy, export and the hover", () => {
+    expect(labelTextOnScreen(ownerLabel)).toBe("Owner of PH1: Priya Halloran (+1 717-555-0211)")
+    expect(labelText(ownerLabel)).toBe("Owner of iPhone (Phone PH1) · May 2024 extraction: Priya Halloran (+1 717-555-0211)")
+    render(<ParticipantLabel label={ownerLabel} />)
+    const row = screen.getByText("Owner of PH1: Priya Halloran (+1 717-555-0211)")
+    expect(row.getAttribute("title")).toMatch(/^Owner of iPhone \(Phone PH1\) · May 2024 extraction/)
   })
 })
 

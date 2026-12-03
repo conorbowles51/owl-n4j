@@ -1,9 +1,10 @@
-import { identifierText, labelText } from "../lib/labels"
+import { identifierText, labelText, labelTextOnScreen } from "../lib/labels"
 import type { ParticipantLabelData } from "../schemas"
 
 /**
  * One participant as 03 section 3.3 writes it: a name (or "(no name on this phone)") and an identifier (or the
- * owner form). The text is the same as the server's ``labels.label_text`` so the row, copy and export agree.
+ * owner form). The words are the server's ``labels.label_text``, except that a row on screen names the owner's phone by
+ * its tag ("Owner of PH1"); copy and export keep the full label, which the hover shows (pd-found A, UXP-17).
  */
 
 export function ParticipantLabel({ label, onClick }: { label: ParticipantLabelData | null; onClick?: (l: ParticipantLabelData) => void }) {
@@ -12,8 +13,9 @@ export function ParticipantLabel({ label, onClick }: { label: ParticipantLabelDa
   const caseHover = label.case_names.length ? label.case_names.map((n) => `${n.phone_label}: ${n.name}`).join("; ") : undefined
   const captured = label.identifier?.captured && label.identifier.captured !== label.identifier.display ? `In the report: ${label.identifier.captured}` : undefined
   const notRecognised = label.identifier && label.identifier.normalised === false ? "Not a recognised number format" : undefined
-  const title = [caseHover, captured, notRecognised].filter(Boolean).join(". ") || undefined
-  const text = labelText(label)
+  const text = labelTextOnScreen(label)
+  const full = text !== labelText(label) ? labelText(label) : undefined
+  const title = [full, caseHover, captured, notRecognised].filter(Boolean).join(". ") || undefined
   const inner = (
     <span title={title} data-participant={label.identity_key ?? ""}>
       {text}

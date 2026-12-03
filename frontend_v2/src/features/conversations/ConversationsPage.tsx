@@ -573,8 +573,9 @@ export function ConversationsPage() {
   const readingMarked = useMemo(() => streamReadingMarked(stream), [stream])
   const chosen = !!view.thread || view.people.length > 0 || !!view.record || !!view.selection
   const folded = chosen && !filtersOpen
+  const fixedSummary = fixedPhone ? phones.find((p) => p.extraction_id === fixedPhone) : undefined
   const phoneWords = fixedPhone
-    ? (phones.find((p) => p.extraction_id === fixedPhone)?.label ?? "This phone")
+    ? (fixedSummary?.short_name ?? fixedSummary?.label ?? "This phone")
     : scope.phones.length ? scope.phones.map((p) => p.label).join(", ") : "Every phone"
 
   if (phonesQ.isSuccess && phones.length === 0) {
@@ -629,9 +630,21 @@ export function ConversationsPage() {
     </>
   )
 
+  // On one phone they sit in the phone page header's line, so the messages start one line higher (pd-found E)
+  const reviewControls = counts && (
+    <>
+      <p className="text-sm" data-testid="not-reviewed" data-guide="conversations-review">
+        Not yet reviewed: {fmt(counts.not_reviewed ?? 0)} of {fmt(counts.threads ?? 0)} threads
+      </p>
+      <Button size="sm" variant="outline" onClick={() => setSplitting(true)}>
+        Split for review…
+      </Button>
+    </>
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {fixedPhone && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} />}
+      {fixedPhone && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} actions={reviewControls} />}
       <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2 empty:hidden">
         {!fixedPhone && <h1 className="text-lg font-semibold">Conversations</h1>}
         {view.selection && (
@@ -664,16 +677,7 @@ export function ConversationsPage() {
             </button>
           </p>
         )}
-        {counts && (
-          <p className="text-sm" data-testid="not-reviewed" data-guide="conversations-review">
-            Not yet reviewed: {fmt(counts.not_reviewed ?? 0)} of {fmt(counts.threads ?? 0)} threads
-          </p>
-        )}
-        {counts && (
-          <Button size="sm" variant="outline" onClick={() => setSplitting(true)}>
-            Split for review…
-          </Button>
-        )}
+        {!fixedPhone && reviewControls}
         {splitting && (
           <Suspense fallback={null}>
             <SplitForReview caseId={caseId} filter={listFilter} scopeWords={chipWords ? `${scopeWords(scope)}, ${chipWords}` : scopeWords(scope)} open={splitting} onClose={() => setSplitting(false)} />

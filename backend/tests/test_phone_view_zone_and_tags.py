@@ -109,6 +109,8 @@ def test_each_phone_has_a_stable_short_tag(api):  # noqa: F811
     first = cl.get("/api/phones", params={"case_id": case}).json()["phones"]
     assert [p["tag"] for p in first] == ["PH1"]
     assert first[0]["short_name"].startswith("PH1 · ")
+    # the owner's label names the phone by its tag too, for rows on screen (UXP-17)
+    assert first[0]["owner"]["phone_tag"] == "PH1" and first[0]["owner"]["phone_label"] == first[0]["label"]
     with api["engine"].begin() as c:
         second, _ = phone(c, uuid.UUID(case), label="C4", owner="phone:+12025550999",
                           events=[msg(at(2023, 4, 1), "phone:+12025550999", [ANA])])
