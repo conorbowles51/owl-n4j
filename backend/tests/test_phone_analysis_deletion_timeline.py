@@ -333,7 +333,8 @@ def test_hole_confirmed_by_counterpart_cites_the_other_phones_messages_in_the_ga
     # the result rests on the same two bounding records as an unconfirmed hole: a decision carries over
     assert [r["role"] for r in h["records"]] == ["before_gap", "after_gap"]
     assert counts["holes_confirmed_by_counterpart"] == 1
-    assert D.VERSION == "3.3"
+    # counterpart confirmation arrived in 3.3; later versions keep it
+    assert tuple(int(n) for n in D.VERSION.split(".")) >= (3, 3)
 
 
 @needs_template
