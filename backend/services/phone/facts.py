@@ -538,17 +538,110 @@ def completeness(conn, case_id, extraction_id) -> dict:
             "last_read_instant": T.iso(last),
             "last_read_day": T.format_day_header(T.day_of(T.iso(last), zname)) if last else None,
             "extracted": ext_start,
-            "missing_words": ("Everything in the report after that point is not in Loupe. The latest record Loupe "
-                              "read is from %s, so records from then until the phone was extracted%s are the most likely to be "
-                              "missing. The report could not be counted past that point either, so how many are "
-                              "missing is not known until it is read again." % (
-                                  T.format_day_header(T.day_of(T.iso(last), zname)) if last else "an unknown day",
-                                  (" on %s" % ext_start) if ext_start else "")),
+            "missing_words": _missing_words(
+                T.format_day_header(T.day_of(T.iso(last), zname)) if last else None, ext_start),
             "means": ("Until it is read again, finding nothing on this phone after %s does not mean nothing "
                       "happened." % (T.format_day_header(T.day_of(T.iso(last), zname)) if last else "that point")),
         }
     out["state"] = x.state
+    for r in out["rows"]:
+        r["why"] = _row_why(r, out)
+        if out["stop"] and r["model_type"] == out["stop"]["record_type"]:
+            r["state"], r["state_words"] = "stopped", "Reading stopped in entry %s" % format(out["stop"]["entry"] or 0, ",")
+        elif not out["whole"] and r["state"] == "same":
+            r["state_words"] = "Same, up to the stop"
+    out["answer"] = _answer(out)
+    out["again"] = _again(conn, ext, out)
+    at = conn.execute(text("SELECT captured_at FROM phone_extractions WHERE id = CAST(:e AS uuid)"), {"e": ext}).scalar()
+    out["counted_words"] = ("\u201cIn the report\u201d is the report's own count of each category, the count Cellebrite "
+                            "Reader shows, read from the report's text. Loupe counted it%s." % (
+                                (" on %s" % T.format_full(at, zname_of(conn, case_id))) if at else ""))
     return out
+
+
+def zname_of(conn, case_id):
+    return streams.case_zone(conn, case_id)["name"]
+
+
+def _missing_words(last_day, extracted) -> str:
+    """What is most likely missing after the stop, by date; never a count (the report's counter stops there too)."""
+    if last_day and extracted and last_day == extracted:
+        when = ("The latest record Loupe read is from %s, the day the phone was extracted, so the missing records are "
+                "most likely from that day." % last_day)
+    elif last_day:
+        when = ("The latest record Loupe read is from %s, so records from then until the phone was extracted%s are the "
+                "most likely to be missing." % (last_day, (" on %s" % extracted) if extracted else ""))
+    else:
+        when = "Loupe read no dated record before the stop, so the missing records could be from any day."
+    return ("Everything in the report after that point is not in Loupe. %s The report could not be counted past "
+            "that point either, so how many are missing is not known until it is read again." % when)
+
+
+def _row_why(r, out) -> str | None:
+    """The "Why, and what to do" cell: nothing for a category that matches and opens in full; else the reason."""
+    if r["state"] != "same":
+        gap = abs(r["report"] - r["kept"])
+        return ("The report holds %s; Loupe kept %s, %s %s. Loupe read this category wrongly: your system owner "
+                "sees it on Set up." % (format(r["report"], ","), format(r["kept"], ","), format(gap, ","),
+                                        "fewer" if r["kept"] < r["report"] else "more"))
+    reason = r.get("reason") or ""
+    rest = reason.split(". ", 1)[1] if ". " in reason else ""
+    if rest in ("", "Each one opens from the link.", "Each one is in Conversations."):
+        return None
+    return rest
+
+
+def _answer(out) -> dict:
+    """The answer first, as one headline with numbers, then what is missing and what it means (COMMON rule 4: never
+    "complete" unless it is)."""
+    n = lambda v: format(int(v or 0), ",")  # noqa: E731
+    files = out["files"]
+    if not out["whole"]:
+        st = out["stop"] or {}
+        return {"state": "partly",
+                "headline": "Partly read. Loupe holds the %s records and %s files read before the report stopped; "
+                            "the rest of the report is not in Loupe." % (n(out["records_kept"]), n(files["kept"])),
+                "detail": " ".join(w for w in (st.get("words"), st.get("missing_words")) if w),
+                "means": st.get("means")}
+    fewer = sum(r["report"] - r["kept"] for r in out["rows"] if r["kept"] < r["report"])
+    more = sum(r["kept"] - r["report"] for r in out["rows"] if r["kept"] > r["report"])
+    if not out["differences"]:
+        return {"state": "complete",
+                "headline": "Complete. Every record (%s) and every file (%s) the report lists is in Loupe." % (
+                    n(out["records_kept"]), n(files["kept"])), "detail": None, "means": None}
+    bits = []
+    if fewer:
+        bits.append("%s of the report's %s records are not in Loupe" % (n(fewer), n(out["records_report"])))
+    if more:
+        bits.append("Loupe holds %s records the report does not list" % n(more))
+    if not files["same"]:
+        bits.append("the report lists %s files and Loupe holds %s" % (n(files["report"]), n(files["kept"])))
+    head = "; ".join(bits)
+    return {"state": "differs", "headline": "Not complete. %s." % (head[0].upper() + head[1:]),
+            "detail": "Each category that differs is marked in the table below with the reason.",
+            "means": ("Until this is fixed, finding nothing in a category marked below does not mean the phone held "
+                      "nothing of that kind.") if fewer else None}
+
+
+def _again(conn, ext, out) -> dict | None:
+    """Reading the report again: offered when the reading was made by an earlier reader (read_again.check); else why
+    it would not help. A reading that stops on a fault in the report stops at the same place every time: the parser
+    cannot go on past a broken entry, and skipping it would mean guessing where it ends (pd-trust STATUS C)."""
+    if out["whole"]:
+        return None
+    from services.phone import read_again
+    v = read_again.check(conn, ext)
+    if v["can"]:
+        return {"can": True, "button": "Read it again",
+                "words": "An earlier version of Loupe's reader made this reading; the current one reads past more "
+                         "faults. The reading in use stays until the new one is ready, and is kept after."}
+    if v["why"] == read_again.SAME_READER:
+        words = ("Reading it again would stop at the same place: Loupe cannot read past this entry, and skipping it "
+                 "would mean guessing where it ends. Your system owner sees this on Set up and can check the report "
+                 "file.")
+    else:
+        words = v["why"]
+    return {"can": False, "button": None, "words": words, "why": v["why"]}
 
 
 # ---- E. owner clues -------------------------------------------------------------------------------------------------

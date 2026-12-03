@@ -1974,6 +1974,20 @@ _FACTS_CACHE: dict = {}
 _FACTS_CACHE_LIMIT = 160
 
 
+@router.get("/{extraction_id}/record-check")
+def phone_record_check(extraction_id: UUID, case_id: UUID = Query(...), q: str = Query("", max_length=500),
+                       category: Optional[str] = Query(None, max_length=128), db: Session = Depends(get_db),
+                       user: User = Depends(get_current_db_user)):
+    """Check a record yourself (pd-trust B): words, a record id or an entry number from Cellebrite Reader, found on
+    this phone or said why not (services.phone.record_check)."""
+    from services.phone import record_check
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        return record_check.check(db.connection(), case_id, extraction_id, q, model_type=category or None)
+    except record_check.NotFound:
+        raise HTTPException(status_code=404, detail="This phone is not in this case.")
+
+
 @router.get("/{extraction_id}/since")
 def phone_since(extraction_id: UUID, case_id: UUID = Query(...), since: datetime = Query(...),
                 db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
