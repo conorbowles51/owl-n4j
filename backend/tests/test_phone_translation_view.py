@@ -94,6 +94,35 @@ def test_find_and_replace_lists_every_change_then_saves_each_as_a_correction_kep
         assert old.get("machine_text", {"total": 0})["total"] == 0  # only the corrected text is searched
 
 
+def test_find_matches_whole_words_by_default_so_aces_leaves_places_alone():
+    """lx-walkfix 2 Dec: on Phone reference 1, 28 of 117 English lines holding 'aces' had it inside another word, so
+    fixing 'aces' (Spanish 'haces') would also have turned 'places' into 'pldo'."""
+    from services.phone import translation_view as TV
+    line = "You aces it? Places, faces. ACES!"
+    assert TV._pattern("aces", False).sub("do", line) == "You do it? Places, faces. do!"
+    assert TV._pattern("aces", True).sub("do", line) == "You do it? Places, faces. ACES!"
+    assert TV._pattern("you aces", False).sub("you do", line) == "you do it? Places, faces. ACES!"
+    assert TV._pattern("aces", False, whole_words=False).sub("do", line) == "You do it? Pldo, fdo. do!"
+    # an end that is punctuation matches as typed; accented letters count as letters
+    assert TV._pattern("aces!", False).sub("do!", "ACES! places!") == "do! places!"
+    assert TV._pattern("maña", False).sub("x", "mañana maña") == "mañana x"
+
+
+def test_find_and_replace_leaves_part_of_a_longer_word_unless_asked(world, monkeypatch):
+    from services.phone import translation_view as TV
+    w = world
+    _translated(w, monkeypatch)
+    user = _user(w)
+    with Session(w["engine"]) as db:
+        whole = TV.replace(db, case_id=w["case"], thread_key=w["thread"], find="age", replacement="X",
+                           match_case=False, user=user, apply=False)
+        assert (whole["messages"], whole["hits"]) == (0, 0)  # only inside "package"
+        part = TV.replace(db, case_id=w["case"], thread_key=w["thread"], find="age", replacement="X",
+                          match_case=False, user=user, apply=False, whole_words=False)
+        assert (part["messages"], part["hits"]) == (1, 1)
+        assert part["items"][0]["after"].endswith("Bring the blue packX.")
+
+
 def test_a_find_with_no_words_is_refused(world):
     from services.phone import translation_view as TV
     with Session(world["engine"]) as db, pytest.raises(TV.ViewError):

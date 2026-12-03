@@ -1217,6 +1217,7 @@ class TranslationReplaceBody(BaseModel):
     find: str = Field(min_length=1, max_length=200)
     replacement: str = Field(default="", max_length=2000)
     match_case: bool = False
+    whole_words: bool = True
     reason: str = Field(default="", max_length=2000)
     apply: bool = False
 
@@ -1231,7 +1232,7 @@ def phone_translation_replace(body: TranslationReplaceBody, db: Session = Depend
     try:
         out = TV.replace(db, case_id=body.case_id, thread_key=body.thread_key, find=body.find,
                          replacement=body.replacement, match_case=body.match_case, user=user, apply=body.apply,
-                         reason=body.reason)
+                         reason=body.reason, whole_words=body.whole_words)
     except TV.ViewError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except LookupError as exc:

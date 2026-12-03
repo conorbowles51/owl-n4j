@@ -182,6 +182,7 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
   const [find, setFind] = useState("")
   const [replacement, setReplacement] = useState("")
   const [matchCase, setMatchCase] = useState(false)
+  const [wholeWords, setWholeWords] = useState(true)
   const [preview, setPreview] = useState<ReplacePreview | null>(null)
   const [finding, setFinding] = useState(false)
   const [note, setNote] = useState<string | null>(null)
@@ -235,7 +236,7 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
           className="flex flex-wrap items-center gap-1"
           onSubmit={(e) => {
             e.preventDefault()
-            void run(async () => setPreview(await replaceInThread(caseId, threadKey, find, replacement, matchCase, false)))
+            void run(async () => setPreview(await replaceInThread(caseId, threadKey, find, replacement, matchCase, false, wholeWords)))
           }}
         >
           <input aria-label="Find in the English" placeholder="Find in the English" className="w-36 rounded border bg-background px-1 py-0.5" value={find} onChange={(e) => (setFind(e.target.value), setPreview(null))} />
@@ -243,6 +244,10 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
           <label className="inline-flex items-center gap-1">
             <input type="checkbox" checked={matchCase} onChange={(e) => (setMatchCase(e.target.checked), setPreview(null))} />
             Match case
+          </label>
+          <label className="inline-flex items-center gap-1" title="When off, finding aces also changes places.">
+            <input type="checkbox" checked={wholeWords} onChange={(e) => (setWholeWords(e.target.checked), setPreview(null))} />
+            Whole words only
           </label>
           <Button size="sm" variant="outline" type="submit" disabled={busy || !find.trim()}>
             Show the changes
@@ -278,7 +283,7 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
-                    const got = await replaceInThread(caseId, threadKey, preview.find, preview.replacement, matchCase, true)
+                    const got = await replaceInThread(caseId, threadKey, preview.find, preview.replacement, matchCase, true, wholeWords)
                     await refresh()
                     setPreview(null)
                     setNote(`Replaced in ${plural(got.saved ?? 0, "message", "messages")}. Each keeps its machine translation.`)

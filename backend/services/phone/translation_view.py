@@ -96,21 +96,30 @@ def _editable(t) -> bool:
     return bool(t and t["state"] == "done" and t["outcome"] == "translated" and not t["stale"])
 
 
-def _pattern(find: str, match_case: bool):
-    return re.compile(re.escape(find), 0 if match_case else re.IGNORECASE)
+def _pattern(find: str, match_case: bool, whole_words: bool = True):
+    """Whole words: an end of ``find`` that is a letter or digit must not touch another one in the text, so finding
+    "aces" leaves "places" alone. An end that is punctuation or a space matches as typed."""
+    body = re.escape(find)
+    if whole_words:
+        if re.match(r"\w", find):
+            body = r"(?<!\w)" + body
+        if re.search(r"\w$", find):
+            body += r"(?!\w)"
+    return re.compile(body, 0 if match_case else re.IGNORECASE)
 
 
 def replace(db, *, case_id, thread_key, find: str, replacement: str, match_case: bool, user, apply: bool,
-            reason: str = "") -> dict:
+            reason: str = "", whole_words: bool = True) -> dict:
     """Find and replace across one conversation's English. Without ``apply``: every change it would make, before and
     after, so a person sees them first. With ``apply``: each change saved as a correction (the machine translation
-    kept). Translations of an earlier text of a corrected message are left out and counted."""
+    kept). Translations of an earlier text of a corrected message are left out and counted. Whole words (the
+    default) never changes part of a longer word."""
     find = find or ""
     if not find.strip():
         raise ViewError("Type the words to find.")
     if len(find) > MAX_FIND:
         raise ViewError("The words to find are longer than %d characters." % MAX_FIND)
-    pat = _pattern(find, match_case)
+    pat = _pattern(find, match_case, whole_words)
     items, out_of_date = [], 0
     for m in thread_translations(db.connection(), case_id, thread_key):
         t = m["translation"]

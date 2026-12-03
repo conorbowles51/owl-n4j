@@ -922,8 +922,9 @@ export interface ReplacePreview {
   items: { translation_id: string; event_uid: string; before: string; after: string; hits: number }[]
   saved?: number
 }
-export async function replaceInThread(caseId: string, threadKey: string, find: string, replacement: string, matchCase: boolean, apply: boolean) {
-  return fetchAPI<ReplacePreview>("/api/phones/threads/translations/replace", { method: "POST", body: { case_id: caseId, thread_key: threadKey, find, replacement, match_case: matchCase, apply } })
+/** Whole words (the default) never changes part of a longer word: "aces" leaves "places" alone. */
+export async function replaceInThread(caseId: string, threadKey: string, find: string, replacement: string, matchCase: boolean, apply: boolean, wholeWords = true) {
+  return fetchAPI<ReplacePreview>("/api/phones/threads/translations/replace", { method: "POST", body: { case_id: caseId, thread_key: threadKey, find, replacement, match_case: matchCase, whole_words: wholeWords, apply } })
 }
 export interface ReviewedCounts {
   asked: number

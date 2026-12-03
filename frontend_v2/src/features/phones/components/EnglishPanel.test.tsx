@@ -95,12 +95,26 @@ describe("English panel", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "packet" } })
     fireEvent.change(screen.getByRole("textbox", { name: "Replace with" }), { target: { value: "package" } })
     fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
-    await waitFor(() => expect(api.replaceInThread).toHaveBeenCalledWith("c1", "th", "packet", "package", false, false))
+    await waitFor(() => expect(api.replaceInThread).toHaveBeenCalledWith("c1", "th", "packet", "package", false, false, true))
     expect(await screen.findByTestId("replace-preview")).toHaveTextContent('"packet" is in the English of 2 messages (3 times).')
     expect(screen.getByTestId("replace-preview")).toHaveTextContent("1 translation is left out: made from an earlier text of a corrected message.")
     fireEvent.click(screen.getByRole("button", { name: "Replace in 2 messages" }))
-    await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "packet", "package", false, true))
+    await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "packet", "package", false, true, true))
     expect(await screen.findByTestId("english-note")).toHaveTextContent("Replaced in 2 messages. Each keeps its machine translation.")
+  })
+
+  it("finds whole words unless the person unticks it, so part of a longer word is changed only when asked", async () => {
+    const none = { find: "aces", replacement: "do", messages: 0, hits: 0, left_out_out_of_date: 0, items: [] }
+    api.replaceInThread.mockResolvedValue(none)
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: false }} />)
+    fireEvent.click(screen.getByRole("button", { name: "Find and replace" }))
+    expect(screen.getByRole("checkbox", { name: "Whole words only" })).toBeChecked()
+    fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "aces" } })
+    fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
+    await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "aces", "", false, false, true))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Whole words only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Show the changes" }))
+    await waitFor(() => expect(api.replaceInThread).toHaveBeenLastCalledWith("c1", "th", "aces", "", false, false, false))
   })
 
   it("marks the English of the ticked stretch reviewed, or of the whole conversation when all is selected", async () => {
