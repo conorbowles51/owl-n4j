@@ -411,6 +411,13 @@ export const ThreadRowSchema = lazySchema(() => z.object({
   deleted_count: z.number(),
   has_unreadable: z.boolean(),
   review: ReviewSchema.nullable(),
+  /** pd-chat A: the list tab this thread sits in; every thread is in one. */
+  tab: z.enum(["chats", "groups", "calls"]).optional(),
+  /** The last event's own words (first 160 characters), or null when it has none, and its kind. */
+  last_text: z.string().nullable().optional(),
+  last_kind: z.string().nullable().optional(),
+  /** A one-to-one chat's call logs with the same person on the same phone, shown as slim lines in the chat. */
+  call_threads: z.array(z.string()).optional(),
 }))
 export type ThreadRow = z.infer<typeof ThreadRowSchema>
 

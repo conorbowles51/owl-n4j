@@ -69,6 +69,8 @@ class StreamFilter(BaseModel):
     case_id: str
     phones: List[str] = Field(default_factory=list)
     threads: List[str] = Field(default_factory=list)
+    # pd-chat B: with a one-to-one chat in ``threads``, its calls with the same person on the same phone too
+    with_calls: bool = False
     participants: List[str] = Field(default_factory=list)
     participant_mode: Literal["any", "all", "between", "sent_by", "sent_to"] = "any"
     expand_person_identities: bool = False

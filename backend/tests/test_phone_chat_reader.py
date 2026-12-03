@@ -48,6 +48,11 @@ def test_tabs_split_every_thread_once_and_rows_carry_the_last_message(db):
     assert by["grp"]["call_threads"] == [] and by["ana-calls"]["call_threads"] == []
     both = S.index_comm_events(db, F(case, threads=[by["ana"]["thread_key"], *by["ana"]["call_threads"]]))
     assert both["counts"]["events"] == 3
+    # the filter names the chat alone and asks for its calls, so the list stays the same whether or not the thread
+    # list has arrived
+    with_calls = S.index_comm_events(db, F(case, threads=[by["ana"]["thread_key"]], with_calls=True))
+    assert with_calls["counts"]["events"] == 3
+    assert S.index_comm_events(db, F(case, threads=[by["grp"]["thread_key"]], with_calls=True))["counts"]["events"] == 1
 
 
 def test_a_chat_with_more_than_two_people_is_a_group_even_without_a_chat_type(db):

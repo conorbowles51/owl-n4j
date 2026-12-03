@@ -190,7 +190,7 @@ class Query:
     of active phones (the rows ``pv_comm_event`` returns), with ``ok`` the owner key of each phone."""
 
     def __init__(self, conn, f: StreamFilter, owner_keys: dict):
-        self.conn, self.f = conn, f
+        self.conn, self.f, self.owner_keys = conn, f, owner_keys
         self.params = {"case": f.case_id,
                        "oe": [e for e in owner_keys if owner_keys[e]],
                        "ok": [owner_keys[e][0] for e in owner_keys if owner_keys[e]]}
@@ -240,6 +240,9 @@ class Query:
         if f.threads:
             # "none:<phone>" is the pseudo-thread of a phone's events that sit in no conversation (thread_list).
             keys = [t for t in f.threads if not t.startswith(NO_THREAD_PREFIX)]
+            if f.with_calls and keys:
+                # pd-chat B: a one-to-one chat's calls with the same person on the same phone, as slim lines
+                keys = keys + [k for k in calls_for_threads(self.conn, f.case_id, keys, self.owner_keys) if k not in keys]
             loose = [t[len(NO_THREAD_PREFIX):] for t in f.threads if t.startswith(NO_THREAD_PREFIX)]
             parts = []
             if keys:
@@ -960,7 +963,8 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
     keys = {k for t in meta.values() for k in (t.party_identity_keys or [])[:5]}
     ctx.load(keys)
     marks = review_marks.marks(conn, f.case_id)
-    calls_with = _call_threads_by_person(meta, ctx)
+    owner_keys = {e: o["keys"] for e, o in ctx.owners.items()}
+    calls_with = _call_threads_by_person(meta, owner_keys)
     items = []
     from services.phone import phone_setup
     decided = phone_setup.zone_decided_instants(conn, f.case_id, [r.last_i for r in rows])
@@ -991,7 +995,7 @@ def thread_list(conn, f: StreamFilter, *, sort: str = "recent") -> dict:
                       "tab": thread_tab(t.thread_kind if t else None, t.chat_type if t else None, len(members)),
                       "last_text": r.last_body if r.last_body and r.last_body.strip() else None,
                       "last_kind": r.last_kind,
-                      "call_threads": _calls_for(calls_with, t, ext, ctx)})
+                      "call_threads": _calls_for(calls_with, t, owner_keys)})
     _sort_threads(items, sort)
     # Copies are shown once per thread, not once per case: a copy of a message in another thread (an SMS and its
     # app copy) still counts in its own thread, so no thread drops out of the list (review of 03-3).
@@ -1023,28 +1027,40 @@ def thread_tab(kind, chat_type, members: int) -> str:
     return "chats"
 
 
-def _others(t, ctx) -> frozenset:
-    owner = set(ctx.owners.get(str(t.extraction_id), {}).get("keys") or ())
+def _others(t, owner_keys: dict) -> frozenset:
+    """The thread's people other than its phone's owner. ``owner_keys``: ``{phone id: [owner identity keys]}``."""
+    owner = set(owner_keys.get(str(t.extraction_id)) or ())
     return frozenset(k for k in (t.party_identity_keys or []) if k not in owner)
 
 
-def _call_threads_by_person(meta: dict, ctx) -> dict:
+def _call_threads_by_person(meta: dict, owner_keys: dict) -> dict:
     """``{(phone, the one other person): [call log thread keys]}``: the calls a one-to-one chat shows as slim lines."""
     out = defaultdict(list)
     for t in meta.values():
         if t.thread_kind == "call_log":
-            others = _others(t, ctx)
+            others = _others(t, owner_keys)
             if len(others) == 1:
                 out[(str(t.extraction_id), next(iter(others)))].append(t.thread_key)
     return out
 
 
-def _calls_for(calls_with: dict, t, ext: str, ctx) -> list:
+def _calls_for(calls_with: dict, t, owner_keys: dict) -> list:
     """A one-to-one chat's call threads with the same person on the same phone, in key order; none for any other."""
-    if t is None or t.thread_kind == "call_log" or thread_tab(t.thread_kind, t.chat_type, len(t.party_identity_keys or [])) != "chats":
+    if t is None or thread_tab(t.thread_kind, t.chat_type, len(t.party_identity_keys or [])) != "chats":
         return []
-    others = _others(t, ctx)
-    return sorted(calls_with.get((ext, next(iter(others))), [])) if len(others) == 1 else []
+    others = _others(t, owner_keys)
+    return sorted(calls_with.get((str(t.extraction_id), next(iter(others))), [])) if len(others) == 1 else []
+
+
+def calls_for_threads(conn, case_id, keys: list, owner_keys: dict) -> list:
+    """The call log threads that ``thread_list`` names for these chats (``call_threads``), read for the stream filter's
+    ``with_calls``."""
+    rows = conn.execute(text(
+        "SELECT t.thread_key, t.extraction_id, t.thread_kind, t.chat_type, t.party_identity_keys FROM pv_thread t "
+        "WHERE t.case_id = :c AND (t.thread_key = ANY(:k) OR t.thread_kind = 'call_log')"),
+        {"c": str(case_id), "k": list(keys)}).fetchall()
+    calls_with = _call_threads_by_person({r.thread_key: r for r in rows}, owner_keys)
+    return sorted({c for r in rows if r.thread_key in keys for c in _calls_for(calls_with, r, owner_keys)})
 
 
 def _sort_threads(items, sort):
