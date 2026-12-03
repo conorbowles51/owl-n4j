@@ -27,7 +27,8 @@ import {
  * and bytes received of the answer's own length when the server gives it) and, when it can be worked out, time
  * left worded as an estimate: from the rate this answer is arriving at, or from how long this view took on this
  * case last time in this browser. It redraws every half second; when nothing has moved for 3 s it says so; past
- * 10 s, or when a part fails, it names that part and offers to try again. The bar never goes backwards and never
+ * 10 s, or when a part fails, it offers to try again (naming a failed part; the time it gives is the one the panel
+ * shows, since the page opened). The bar never goes backwards and never
  * reaches 100% before the data is shown (the last part is drawing the page). Nothing here runs on a timer alone:
  * every number comes from the reads the page made (lib/request-progress.ts) and from the steps of the page's own
  * work (`work`, e.g. a large graph being arranged: its true step count), which keeps the panel open until done.
@@ -243,7 +244,7 @@ function ViewLoadProgress({ caseId, page, opened, work }: { caseId: string; page
 
   if (elapsed < SHOW_AFTER_MS && !failures.length) return null
   const sentence = stalled
-    ? `Still ${view.step.charAt(0).toLowerCase()}${view.step.slice(1)}${longerThanUsual ? " — taking longer than usual" : ` — no change for ${seconds(now - movedAt)} s`}`
+    ? `Still ${view.step.charAt(0).toLowerCase()}${view.step.slice(1)}${longerThanUsual ? ", taking longer than usual" : `, no change for ${seconds(now - movedAt)} s`}`
     : view.step
   const slow = elapsed >= SLOW_MS
   return (
@@ -277,7 +278,7 @@ function ViewLoadProgress({ caseId, page, opened, work }: { caseId: string; page
           <span className={failures.length ? "text-destructive" : undefined}>
             {failures.length
               ? failures.map((read) => `Loading ${read.what} failed: ${read.failed}.`).join(" ")
-              : `${view.current ? `${view.step} has taken ${seconds(now - view.current.started)} s.` : `This page has taken ${seconds(elapsed)} s.`} You can keep waiting or try again.`}
+              : `This page has taken ${seconds(elapsed)} s. You can keep waiting or try again.`}
           </span>
           <Button
             size="sm"

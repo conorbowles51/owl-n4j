@@ -50,10 +50,14 @@ it("says what is loading with true counts, says when it has not moved, and offer
   expect(screen.getByRole("status").textContent).toMatch(/Receiving payments…1\.0 MB of 4\.0 MB/)
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("12")
   act(() => vi.advanceTimersByTime(3500))
-  expect(screen.getByRole("status").textContent).toMatch(/Still receiving payments — no change for \d+ s/)
+  expect(screen.getByRole("status").textContent).toMatch(/Still receiving payments, no change for \d+ s/)
   expect(screen.queryByText("Try again")).toBeNull()
   act(() => vi.advanceTimersByTime(6500))
-  expect(screen.getByText(/Receiving payments has taken \d+ s\. You can keep waiting or try again\./)).toBeTruthy()
+  // One time in both lines: the hint gives the time since the page opened, as the status line does.
+  const hint = screen.getByText(/This page has taken \d+ s\. You can keep waiting or try again\./).textContent ?? ""
+  const shown = (screen.getByRole("status").textContent ?? "").match(/· (\d+) s/)?.[1]
+  expect(shown).toBeTruthy()
+  expect(hint).toContain(`has taken ${shown} s.`)
   expect(screen.getByText("Try again")).toBeTruthy()
   // Bytes received never move the bar backwards when a new part starts.
   act(() => {
@@ -174,7 +178,7 @@ it("counts the page's own work as a part with its true steps and stays open unti
   expect(Number(screen.getByRole("progressbar").getAttribute("aria-valuenow"))).toBeGreaterThan(before)
   // No step for 3 s: it says so.
   act(() => vi.advanceTimersByTime(3500))
-  expect(screen.getByRole("status").textContent).toMatch(/Still arranging 35,692 nodes: step 25 of 50 — no change for \d+ s/)
+  expect(screen.getByRole("status").textContent).toMatch(/Still arranging 35,692 nodes: step 25 of 50, no change for \d+ s/)
   view.rerender(
     <QueryClientProvider client={client}>
       <LoadProgress caseId="case-1" page="case/graph" work={null} />
