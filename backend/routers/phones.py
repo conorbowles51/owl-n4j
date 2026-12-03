@@ -1943,12 +1943,14 @@ def phone_facts(extraction_id: UUID, section: str, case_id: UUID = Query(...), d
     try:
         # the summary's change stamp moves whenever any table these sections read changes; a section is built again
         # only then (the largest live phone took 5 to 19 s a section cold, 3 Dec)
-        stamp = phone_profile_service.change_stamp(conn, case_id, extraction_id)
-        # the asker's own view zone decides the days (view_zone), so one person's answer is never another's
-        key = (str(case_id), str(extraction_id), section, streams.case_zone(conn, case_id)["name"])
+        # the asker's own view zone decides the days (view_zone), so one person's answer is never another's: the
+        # stamp carries the zone, and the disk copy (shared by both workers, filled ahead by the phone sweep) too
+        from services.phone import facts_memo
+        stamp = facts_memo.stamp(conn, case_id, extraction_id)
+        key = (str(case_id), str(extraction_id), section, stamp.rsplit("|", 1)[1])
         hit = _FACTS_CACHE.get(key)
         if hit is None or hit[0] != stamp:
-            body = facts.section(conn, case_id, extraction_id, section)
+            body = facts_memo.build(conn, case_id, extraction_id, section, stamp)
             while len(_FACTS_CACHE) >= _FACTS_CACHE_LIMIT:
                 _FACTS_CACHE.pop(next(iter(_FACTS_CACHE)))
             _FACTS_CACHE[key] = hit = (stamp, body)

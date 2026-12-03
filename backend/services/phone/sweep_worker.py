@@ -58,6 +58,8 @@ def main() -> int:
     availability.install()  # availability bands and the hourly rollup, after the activity events (5.3)
     from services.pattern_of_life import places
     places.install()  # place observations, towers and WiFi anchors, after the activity events (04 section 6)
+    from services.phone import facts_memo
+    facts_memo.install()  # the facts of each large phone, built ahead so its first open is a file read
     generic.PACE["factor"] = float(os.environ.get("LOUPE_PHONE_SWEEP_PACE", DEFAULT_PACE))
     engine = _get_engine()
     holder = engine.connect()

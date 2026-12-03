@@ -18,8 +18,6 @@ from typing import Optional
 from fastapi import Depends, Request
 from sqlalchemy import text
 
-from routers.users import get_current_db_user  # noqa: F401 - the dependency the scope reads the person from
-
 _VIEWER: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("phone_viewer_zone", default=None)
 
 # Paths whose output leaves the screen (files, previews of files): always in the case's zone.
@@ -53,17 +51,32 @@ def remember(case_id, zone: Optional[str]) -> None:
         scope["zones"][str(case_id)] = zone
 
 
-async def viewer_scope(request: Request, user=Depends(get_current_db_user)):
-    """Router dependency: for this request, phone times follow the asking person's own zone (see the module note)."""
-    path = request.url.path
-    if any(part in path for part in _EXPORT_PARTS):
-        yield
-        return
-    token = _VIEWER.set({"user_id": str(user.id), "zones": {}})
-    try:
-        yield
-    finally:
-        _VIEWER.reset(token)
+def _viewer_scope():
+    from routers.users import get_current_db_user  # the dependency the scope reads the person from
+
+    async def viewer_scope(request: Request, user=Depends(get_current_db_user)):
+        """Router dependency: for this request, phone times follow the asking person's own zone (see the module
+        note)."""
+        path = request.url.path
+        if any(part in path for part in _EXPORT_PARTS):
+            yield
+            return
+        token = _VIEWER.set({"user_id": str(user.id), "zones": {}})
+        try:
+            yield
+        finally:
+            _VIEWER.reset(token)
+    return viewer_scope
+
+
+def __getattr__(name):
+    """``viewer_scope`` is made on first use, so a process without the routers (the phone sweep, reading phone times
+    in the case's zone) can import this module: importing ``routers.users`` here at load imported every router, and
+    the phone routers import this module back (a circular import that failed when this module came first)."""
+    if name == "viewer_scope":
+        made = globals()["viewer_scope"] = _viewer_scope()
+        return made
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
 class scoped:
