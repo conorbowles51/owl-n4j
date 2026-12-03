@@ -247,6 +247,8 @@ def facets(conn, case_id, f: dict | None = None) -> dict:
                "phone_comm_events ev2 ON ev2.record_uid = coalesce(s2.root_record_uid, l2.record_uid) AND "
                "ev2.generation = s2.generation JOIN (SELECT f.file_uid " + _base(_where(f, p), None, p) + ") sc ON sc.file_uid "
                "= l2.file_uid WHERE l2.case_id = :c AND l2.resolved AND NOT coalesce(l2.ambiguous, false)")
+    if p.get("phones"):  # a file's carrying links are on its own phone (see _CARRIED_PHONES)
+        carried += " AND l2.extraction_id::text = ANY(:phones)"
     apps = [{"app": r[0], "files": int(r[1])} for r in conn.execute(text(
         "SELECT ev2.app, count(DISTINCT l2.file_uid) " + carried + " AND ev2.app IS NOT NULL GROUP BY 1 "
         "ORDER BY 2 DESC, 1"), p)]

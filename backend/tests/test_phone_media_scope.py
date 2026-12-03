@@ -45,3 +45,11 @@ def test_every_phone_reads_every_link():
     media.index(conn, "00000000-0000-0000-0000-000000000001", {})
     assert _carried(conn.sql)
     assert not any("ANY(:phones)" in s for s in _carried(conn.sql))
+
+
+def test_one_phones_filter_lists_read_that_phones_links_only():
+    conn = _Conn()
+    media.facets(conn, "00000000-0000-0000-0000-000000000001", {"phones": ["00000000-0000-0000-0000-0000000000aa"]})
+    outer = [q for q in conn.sql if "FROM pv_attachment_link l2" in q]
+    assert len(outer) == 2
+    assert all("l2.extraction_id::text = ANY(:phones)" in q for q in outer)
