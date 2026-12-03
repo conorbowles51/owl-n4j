@@ -126,3 +126,19 @@ def test_tag_words_fall_back_in_order():
     assert tag_words("PH3", None, None) == "PH3 · owner not known"
     # an owner no person has set is a suggestion, never shown as fact
     assert tag_words("PH1", "Priya Halloran", None, confirmed=False) == "PH1 · Priya Halloran?"
+
+
+def test_the_phone_summary_is_never_answered_from_another_zone(api):  # noqa: F811
+    """The summary keeps one built answer per phone and answers 304 to a matching ETag; both follow the stamp, which
+    carries the asker's own zone, so choosing a zone gives a new ETag and a fresh answer (pd-facts m120321585024473)."""
+    cl, case, ext = api["client"], api["case"], api["ext"]
+    url = "/api/phones/%s/profile" % ext
+    first = cl.get(url, params={"case_id": case})
+    assert first.status_code == 200, first.text
+    etag = first.headers["ETag"]
+    assert cl.get(url, params={"case_id": case}, headers={"If-None-Match": etag}).status_code == 304
+    cl.put("/api/phones/settings/my-zone", json={"case_id": case, "time_zone": "UTC"})
+    again = cl.get(url, params={"case_id": case}, headers={"If-None-Match": etag})
+    assert again.status_code == 200 and again.headers["ETag"] != etag
+    cl.put("/api/phones/settings/my-zone", json={"case_id": case, "time_zone": None})
+    assert cl.get(url, params={"case_id": case}, headers={"If-None-Match": etag}).status_code == 304
