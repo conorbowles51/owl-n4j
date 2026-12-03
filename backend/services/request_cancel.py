@@ -165,6 +165,12 @@ def _stopped_by_us(exc: BaseException) -> bool:
     return False
 
 
+def stopped_because_client_left(exc: BaseException) -> bool:
+    """``exc`` is the cancel or refusal this module caused for the current request, whose client has gone."""
+    held = _CURRENT.get()
+    return bool(held is not None and held.gone and _stopped_by_us(exc))
+
+
 class CancelOnDisconnectMiddleware:
     """Pure ASGI, the outermost layer, so it sees the server's own messages."""
 
@@ -222,7 +228,7 @@ class CancelOnDisconnectMiddleware:
         try:
             await self.app(scope, app_receive, app_send)
         except Exception as exc:
-            if not (held.gone and not held.responding and _stopped_by_us(exc)):
+            if held.responding or not stopped_because_client_left(exc):
                 raise
             log.info("client left before the answer: %s %s stopped (%s)", scope.get("method"), scope.get("path"),
                      type(exc).__name__)

@@ -302,3 +302,41 @@ def test_any_other_failure_after_the_client_left_is_still_raised(fake_cancel):
 ])
 def test_what_counts_as_a_read(statement, read):
     assert RC.is_read(statement) is read
+
+
+def _speed_status(app, receive):
+    """The status the request-speed records keep for one request through both layers, as main.py stacks them."""
+    from unittest.mock import patch
+    from services import request_speed as rs
+    rs._queue.clear()
+    with patch.object(rs._writer, "ensure_started"), patch.object(rs, "install_sql_timing"):
+        stack = RC.CancelOnDisconnectMiddleware(rs.RequestSpeedMiddleware(app))
+        scope = dict(SCOPE, path="/api/slow", route=None)
+        out = []
+
+        async def send(message):
+            out.append(message)
+
+        async def main():
+            await stack(scope, receive, send)
+        try:
+            asyncio.run(main())
+        except Exception:  # noqa: BLE001 - a fault still reaches the server; the record is what is checked here
+            pass
+    statuses = [item[5] for item in rs._queue]
+    rs._queue.clear()
+    return statuses
+
+
+def test_the_speed_records_keep_a_stopped_request_as_client_left_not_a_server_error(fake_cancel):
+    async def stopped(scope, receive, send):
+        while not RC._CURRENT.get().gone:
+            await asyncio.sleep(0.05)
+        raise RC.ClientGone("read not started")
+
+    async def fault(scope, receive, send):
+        while not RC._CURRENT.get().gone:
+            await asyncio.sleep(0.05)
+        raise ValueError("a real fault")
+    assert _speed_status(stopped, _server(0.1)) == [499]
+    assert _speed_status(fault, _server(0.1)) == [500]

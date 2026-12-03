@@ -278,7 +278,10 @@ class RequestSpeedMiddleware:
             await self.app(scope, receive, measured)
         except BaseException as error:
             if outcome[0] is None:
-                outcome[0] = 500 if isinstance(error, Exception) else 499
+                # 499: the client left (the task was cancelled, or services/request_cancel.py stopped its database
+                # work because the client had gone); 500 only for a fault
+                from services.request_cancel import stopped_because_client_left
+                outcome[0] = 500 if isinstance(error, Exception) and not stopped_because_client_left(error) else 499
             raise
         finally:
             _person.reset(token)
