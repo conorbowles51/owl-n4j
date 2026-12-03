@@ -164,7 +164,11 @@ def data_sequence(conn, case_id) -> str:
     # The case time zone sets the day bounds of every list shown in it; a change re-reads the index.
     zone = conn.execute(text("SELECT time_zone FROM case_display_settings WHERE case_id = :c"),
                         {"c": case_id}).scalar() or ""
-    return "%s|%s|%s" % (phones, decisions, zone)
+    # A person's own view zone (view_zone) moves day bounds for that person only, so it is part of the key too:
+    # a cached answer is never handed to someone reading in another zone.
+    from services.phone import view_zone
+    own = view_zone.active_own_zone(conn, case_id) or ""
+    return "%s|%s|%s|%s" % (phones, decisions, zone, own)
 
 
 def snapshot(conn, f: StreamFilter, *, extra: str = "") -> str:

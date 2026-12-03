@@ -4,6 +4,10 @@ import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { InfoTip } from "@/components/ui/info-tip"
 import { failureText } from "../api"
+import { extractedWords } from "./extracted-words"
+import { PhoneTag } from "../common/PhoneTag"
+import { useCasePhoneTags } from "../common/use-phone-tags"
+import { useViewZone } from "../common/use-view-zone"
 import { folderWords, getOverview, getOverviewCounts, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 
 const n = (x: number) => x.toLocaleString("en-US")
@@ -173,13 +177,13 @@ function WhoseBlock({ caseId, extraction, o, canEdit }: { caseId: string; extrac
   )
 }
 
-function DeviceBlock({ o }: { o: Overview }) {
+function DeviceBlock({ o, zone }: { o: Overview; zone: string }) {
   const d = o.device
   const rows: [string, string | null][] = [
     ["Device", [d.make, d.model].filter(Boolean).join(" ") || null],
     ["System", d.os],
     ["Extraction type", d.extraction_types.join("; ") || null],
-    ["Extracted", d.extraction_start ?? d.extraction_month],
+    ["Extracted", extractedWords(d.extraction_start, zone) ?? d.extraction_month],
     ["Tool and version", d.tool.join("; ") || null],
     ["Report file", d.report_file],
     ["Received as", d.received_as],
@@ -242,6 +246,8 @@ function CompareWithReader({ caseId, extraction }: { caseId: string; extraction:
  * Everything else comes after a choice: Conversations, Media, and the full summary. */
 export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseId: string; extraction: string; canEdit: boolean; children?: React.ReactNode }) {
   const q = useQuery({ queryKey: ["phone-overview", caseId, extraction], queryFn: () => getOverview(caseId, extraction), enabled: !!caseId && !!extraction })
+  const { zone } = useViewZone(caseId)
+  const tag = useCasePhoneTags(caseId).byId.get(extraction)
   if (q.isPending) return <p role="status" className="p-4 text-sm">Loading the phone</p>
   if (q.isError || !q.data)
     return (
@@ -254,9 +260,10 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
   const phone = `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}`
   return (
     <div className="flex flex-col gap-3" data-testid="phone-overview">
-      <div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {tag && <PhoneTag phone={tag} className="text-base" />}
         <RenameInPlace caseId={caseId} extraction={extraction} label={o.name.label ?? "This phone"} canEdit={canEdit} />
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="basis-full text-xs text-muted-foreground">
           {o.name.set_by_person ? `Named by ${o.name.by ?? "a person"}${o.name.at ? ` on ${o.name.at}` : ""}.` : "Named from the report: the device model and when it was extracted."}
         </p>
       </div>
@@ -277,7 +284,7 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
       </div>
       <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
         <WhoseBlock caseId={caseId} extraction={extraction} o={o} canEdit={canEdit} />
-        <DeviceBlock o={o} />
+        <DeviceBlock o={o} zone={zone} />
         <HoldsBlock caseId={caseId} extraction={extraction} />
       </div>
       {CellebriteTable && <CompareWithReader caseId={caseId} extraction={extraction} />}

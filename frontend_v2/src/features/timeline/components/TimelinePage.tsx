@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useCallback, useRef, useState } from "react"
 import { CaseZoneContext, useCaseZoneName } from "@/features/phones/ui/case-zone"
-import { CaseZonePicker } from "@/features/phones/ui/CaseZonePicker"
+import { TimesIn } from "@/features/phones/common/TimesIn"
 import { PHONE_LIST_COLUMN } from "@/features/phones/lib/phone-list-size"
 import { TimelineWindowBar } from "@/features/pattern/components/WindowPanel"
 import { toWindowEvent } from "../lib/timeline-utils"
@@ -430,7 +430,7 @@ export function TimelinePage() {
       {windowBar}
       {caseId && (
         <div className="flex items-center justify-end border-b px-4 py-1">
-          <CaseZonePicker caseId={caseId} />
+          <TimesIn caseId={caseId} />
         </div>
       )}
       {requestedKey && (

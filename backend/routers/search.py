@@ -5,6 +5,7 @@ from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from services.phone.view_zone import viewer_scope
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -103,7 +104,7 @@ def search_group(case_id: UUID = Query(...), q: str = Query(..., max_length=500)
 
 # ---- Search every phone (Phones screen 2) ---------------------------------------------------------------------------
 
-@router.get("/phones")
+@router.get("/phones", dependencies=[Depends(viewer_scope)])
 def search_phones(case_id: UUID = Query(...), q: str = Query(..., max_length=500), exact: bool = False,
                   phones: Optional[str] = None, start: Optional[str] = Query(None, alias="from"),
                   end: Optional[str] = Query(None, alias="to"), people: bool = True, db: Session = Depends(get_db),
@@ -123,7 +124,7 @@ def search_phones(case_id: UUID = Query(...), q: str = Query(..., max_length=500
     return out
 
 
-@router.get("/phones/kind")
+@router.get("/phones/kind", dependencies=[Depends(viewer_scope)])
 def search_phones_kind(case_id: UUID = Query(...), q: str = Query(..., max_length=500), kind: str = Query(...),
                        cursor: Optional[str] = None, limit: int = 200, exact: bool = False,
                        phones: Optional[str] = None, start: Optional[str] = Query(None, alias="from"),
@@ -140,7 +141,7 @@ def search_phones_kind(case_id: UUID = Query(...), q: str = Query(..., max_lengt
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-@router.get("/phones/people")
+@router.get("/phones/people", dependencies=[Depends(viewer_scope)])
 def search_phones_people(case_id: UUID = Query(...), q: str = Query(..., max_length=500), exact: bool = False,
                          phones: Optional[str] = None, db: Session = Depends(get_db),
                          user: User = Depends(get_current_db_user)):
@@ -154,7 +155,7 @@ def search_phones_people(case_id: UUID = Query(...), q: str = Query(..., max_len
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-@router.get("/phones/elsewhere")
+@router.get("/phones/elsewhere", dependencies=[Depends(viewer_scope)])
 def search_phones_elsewhere(case_id: UUID = Query(...), q: str = Query(..., max_length=500), exact: bool = False,
                             db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
     """The same words in the case's documents and payments, and the corroborate step, asked after the first results
@@ -167,7 +168,7 @@ def search_phones_elsewhere(case_id: UUID = Query(...), q: str = Query(..., max_
         raise HTTPException(status_code=422, detail=str(exc))
 
 
-@router.get("/phones/context")
+@router.get("/phones/context", dependencies=[Depends(viewer_scope)])
 def search_phones_context(case_id: UUID = Query(...), event_uid: UUID = Query(...), db: Session = Depends(get_db),
                           user: User = Depends(get_current_db_user)):
     """A message, call or email hit with the messages around it in its thread, on its day."""

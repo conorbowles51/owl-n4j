@@ -13,6 +13,7 @@ from uuid import UUID
 from datetime import date as date_type
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from services.phone.view_zone import viewer_scope
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,7 +26,7 @@ from routers.users import get_current_db_user, require_admin
 from services.pattern_of_life import availability, grid, subjects
 from services.pattern_of_life.places import PLACE_LABEL_WORDS
 
-router = APIRouter(prefix="/api/pattern", tags=["pattern-of-life"])
+router = APIRouter(prefix="/api/pattern", tags=["pattern-of-life"], dependencies=[Depends(viewer_scope)])
 
 MAX_RANGE_DAYS = 3660  # a request over ten years is refused as an invalid range, never clipped
 

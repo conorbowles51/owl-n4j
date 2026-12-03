@@ -13,7 +13,7 @@ vi.mock("../api", async (orig) => ({
 }))
 
 // the case time zone control is lx-phonetimes' and tested there; here it only has to be in the header
-vi.mock("../ui/CaseZonePicker", () => ({ CaseZonePicker: () => <span>Times in Eastern Time</span> }))
+vi.mock("../common/TimesIn", () => ({ TimesIn: () => <span>Times in Eastern Time</span> }))
 
 import { PhoneDayPage } from "./PhoneDayPage"
 import { zoneWords } from "./chrono-api"

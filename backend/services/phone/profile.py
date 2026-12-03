@@ -99,7 +99,8 @@ def change_stamp(conn, case_id, extraction_id) -> str:
                      {"c": case_id, "e": ext}).first()
     if x is None:
         raise NotFound(ext)
-    parts = [repr(tuple(x))]
+    from services.phone import view_zone
+    parts = [repr(tuple(x)), "own_zone=%s" % (view_zone.active_own_zone(conn, case_id) or "")]
     for _, sql in _STAMP_READS:
         parts.append(repr([tuple(r) for r in conn.execute(text(sql), {"c": case_id, "e": ext})]))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:32]

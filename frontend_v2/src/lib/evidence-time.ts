@@ -212,3 +212,71 @@ export function zoneLabel(day: string, zone: string): string {
 export function dayRange(day: string, zone: string): { from: string; to: string } {
   return { from: new Date(dayStart(day, zone)).toISOString(), to: new Date(dayStart(nextDay(day), zone) - 1).toISOString() }
 }
+
+/*
+ * The phone screens' reading forms (pd-found D, the redesign of 3 Dec 2026): day before month, words never numbers,
+ * no seconds and no zone abbreviation, because the page header states the zone once ("Times in Eastern Time").
+ * Detail views, copied text and exports keep formatFull, which carries seconds and the zone.
+ */
+
+/** "Fri 12 Jan 2024, 9:31 AM"; "No time recorded" when there is no instant. */
+export function formatWhen(iso: string | null | undefined, zone: string): string {
+  if (!iso) return NO_TIME
+  const l = localAt(parseInstant(iso), zone)
+  return `${WEEKDAYS[l.weekday].slice(0, 3)} ${l.day} ${MONTHS[l.month - 1].slice(0, 3)} ${l.year}, ${clock(l.hour, l.minute, null)}`
+}
+
+/** "12 Jan 2024" for an instant in ``zone``, or for a calendar day ("2024-01-12") when no zone is given. */
+export function formatDate(isoOrDay: string | null | undefined, zone?: string): string {
+  if (!isoOrDay) return NO_TIME
+  const day = zone ? dayOf(isoOrDay, zone) : isoOrDay.slice(0, 10)
+  const [y, m, d] = (day as string).split("-").map(Number)
+  return `${d} ${MONTHS[m - 1].slice(0, 3)} ${y}`
+}
+
+/** "Friday 12 January 2024", a day header on the phone screens, from a calendar day ("2024-01-12"). */
+export function formatDayLong(day: string): string {
+  const [y, m, d] = day.split("-").map(Number)
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+  return `${WEEKDAYS[wd]} ${d} ${MONTHS[m - 1]} ${y}`
+}
+
+/** "3 Jan to 14 May 2024"; "3 Dec 2023 to 14 May 2024" across a year; one date when both are the same day. */
+export function formatDateSpan(from: string | null | undefined, to: string | null | undefined, zone?: string): string {
+  if (!from || !to) return formatDate(from ?? to, zone)
+  const a = formatDate(from, zone)
+  const b = formatDate(to, zone)
+  if (a === b) return a
+  const [ay, by] = [a.split(" ")[2], b.split(" ")[2]]
+  return ay === by ? `${a.split(" ").slice(0, 2).join(" ")} to ${b}` : `${a} to ${b}`
+}
+
+/**
+ * Reads a time as a phone report prints it ("05/20/2024 09:30:00 AM +00:00", "2024-05-20 09:30:00 +00:00") into an
+ * ISO instant, so a raw stamp is never shown as it is. Null when the text carries no offset (the instant is unknown),
+ * is not a time, or writes a slash date whose day and month cannot be told apart (both 12 or under and different):
+ * reports from other countries write the day first, so such a date is shown as the report wrote it, the same rule
+ * as the phone's extraction month (backend readings.extraction_month).
+ */
+export function parseReportStamp(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const s = raw.trim()
+  const off = s.match(/(Z|[+-]\d{2}:?\d{2})$/)
+  if (!off) return null
+  const z = off[1] === "Z" ? "+00:00" : off[1].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i)
+  let y: number, mo: number, d: number, h: number, mi: number, sec: number
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])]
+    if (a <= 12 && b <= 12 && a !== b) return null
+    ;[mo, d, y, h, mi, sec] = (a > 12 ? [m[2], m[1], m[3], m[4], m[5], m[6] ?? "0"] : [m[1], m[2], m[3], m[4], m[5], m[6] ?? "0"]).map(Number)
+    if (m[7]) h = (h % 12) + (m[7].toUpperCase() === "PM" ? 12 : 0)
+  } else {
+    m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/)
+    if (!m) return null
+    ;[y, mo, d, h, mi, sec] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? "0"].map(Number)
+  }
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const iso = `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(sec)}${z}`
+  return Number.isNaN(Date.parse(iso)) ? null : iso
+}

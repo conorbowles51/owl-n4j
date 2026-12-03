@@ -12,6 +12,7 @@ from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from services.phone.view_zone import viewer_scope
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -22,7 +23,7 @@ from routers.users import get_current_db_user
 from services.elsewhere import service, subject as S
 from services.elsewhere import words as W
 
-router = APIRouter(prefix="/api/cases", tags=["elsewhere"])
+router = APIRouter(prefix="/api/cases", tags=["elsewhere"], dependencies=[Depends(viewer_scope)])
 Part = Literal["phones", "financial", "documents", "timeline"]
 
 

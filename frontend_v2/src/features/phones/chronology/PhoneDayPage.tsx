@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom"
 import type { FeatureCollection, Point } from "geojson"
 import { Button } from "@/components/ui/button"
 import { getPhones } from "../api"
-import { CaseZonePicker } from "../ui/CaseZonePicker"
+import { TimesIn } from "../common/TimesIn"
 import { phoneMark } from "../lib/phone-palette"
 import {
   addedWords, addToCaseTimeline, CHRONO_KINDS, chronoDayQuery, chronoDaysQuery, chronoError, DEFAULT_CHRONO_KINDS,
@@ -116,7 +116,7 @@ export function PhoneDayPage() {
         <span className="text-sm">{others.length ? `${phones.length} phones` : title}</span>
         <Link className="text-sm underline" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}`}>About this phone</Link>
         <Link className="text-sm underline" to={`/cases/${encodeURIComponent(caseId)}/timeline`}>Case timeline</Link>
-        <CaseZonePicker
+        <TimesIn
           caseId={caseId}
           className="ml-auto"
           onChanged={() => {

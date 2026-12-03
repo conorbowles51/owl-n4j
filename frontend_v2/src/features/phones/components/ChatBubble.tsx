@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { PhoneName } from "../common/PhoneName"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { chatMarks, chatSide } from "../lib/chat-side"
@@ -60,7 +61,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
             </span>
           )}
           {side === "owner" && <span className="text-muted-foreground">phone owner</span>}
-          {showSource && <span className="text-muted-foreground">{row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not named in the report"}`}</span>}
+          {showSource && <span className="text-muted-foreground"><PhoneName caseId={caseId} id={row.phone.extraction_id} label={row.phone.label} className="text-xs" />{row.kind === "record" ? "" : ` · ${row.app ?? "app not named in the report"}`}</span>}
         </div>
         <div className={cn("min-w-0 max-w-full rounded-lg border px-3 py-2 text-sm", s.bubble, marks.deleted && "border-status-deleted")} data-testid="message-body">
           <ReplyBlock row={row} onGo={onGoToOriginal} />

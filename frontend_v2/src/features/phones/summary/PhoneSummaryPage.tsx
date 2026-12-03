@@ -34,6 +34,7 @@ import { ExportHistory, ExportProfile, SinceYouLastLooked } from "./SummaryExtra
 import { flagKindWords, flagSubjectWords, type FlagSubject } from "@/features/admin/phone-registry"
 import type { Profile } from "../schemas"
 import { FirstPhoneCard } from "./FirstPhoneCard"
+import { PhonePageHeader } from "../common/PhonePageHeader"
 
 /**
  * Phone summary (03 section 7; 07 J-2, J-11, J-15): the verdict, what needs a decision, the triage block (coverage
@@ -66,6 +67,8 @@ export function PhoneSummaryPage() {
   const asked = !!location.hash || new URLSearchParams(location.search).get("full") === "1"
   const [full, setFull] = useState(asked)
   return (
+    <div className="flex flex-col">
+      <PhonePageHeader caseId={caseId} extraction={extraction} />
     <div className="flex flex-col gap-3 p-4">
       <PhoneOverview key={extraction} caseId={caseId} extraction={extraction} canEdit={canEdit}>
         <div>
@@ -76,6 +79,7 @@ export function PhoneSummaryPage() {
         </div>
       </PhoneOverview>
       {(full || asked) && <PhoneFullSummary />}
+    </div>
     </div>
   )
 }

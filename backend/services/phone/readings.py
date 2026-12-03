@@ -183,6 +183,33 @@ def phone_labels(conn, case_id) -> dict:
     return {e: by_report[key] for e, key in report_of.items()}
 
 
+def phone_tags(conn, case_id) -> dict:
+    """``{extraction_id: {"tag": "PH3", "number": 3, "person_label": str | None}}``: each phone's short tag (pd-found A).
+
+    The number is the report's place in the case's capture order, counted over every report the case has held, so it
+    never changes: a phone added later takes the next number, a report read again keeps its number (labels belong to
+    the report, as in ``phone_labels``), and a replaced report keeps its number, so the numbers of the others do not
+    move. ``person_label`` is the name a person gave the phone (``set_phone_label``), else None."""
+    rows = conn.execute(text(
+        "SELECT e.id, e.report_set_sha256 FROM phone_extractions e WHERE e.case_id = :c ORDER BY e.created_at, e.id"),
+        {"c": case_id}).fetchall()
+    number_of, report_of = {}, {}
+    for e, key in rows:
+        key = key or str(e)
+        report_of[str(e)] = key
+        number_of.setdefault(key, len(number_of) + 1)
+    named = {}
+    for subject, after in conn.execute(text(
+            "SELECT a.subject_id, a.after FROM adjudications a JOIN phone_extractions e ON e.id = a.subject_id "
+            "WHERE a.case_id = :c AND a.subject_type = 'phone_extraction' AND a.decision = 'set_phone_label' "
+            "ORDER BY a.created_at, a.subject_sequence"), {"c": case_id}):
+        key = report_of.get(str(subject))
+        if key is not None:
+            named[key] = (after or {}).get("label") or None
+    return {e: {"tag": "PH%d" % number_of[key], "number": number_of[key], "person_label": named.get(key)}
+            for e, key in report_of.items()}
+
+
 def plural(words):
     if words.endswith("s"):
         return words

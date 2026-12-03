@@ -186,6 +186,13 @@ export type StreamWindow = z.infer<typeof StreamWindowSchema>
 export const PhoneSummarySchema = lazySchema(() => z.object({
   extraction_id: z.string(),
   label: z.string(),
+  /** The short tag, "PH3": its number is the report's place in the case's capture order and never changes (pd-found A). */
+  tag: z.string().optional(),
+  tag_number: z.number().nullable().optional(),
+  /** The name a person gave the phone, if any. */
+  person_label: z.string().nullable().optional(),
+  /** "PH1 · Priya Halloran", "PH3 · owner not known": the phone's name in rows and sentences. */
+  short_name: z.string().optional(),
   owner: ParticipantLabelSchema,
   device: z.object({
     manufacturer: z.string().nullable(),

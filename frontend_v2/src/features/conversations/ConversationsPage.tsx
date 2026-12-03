@@ -59,6 +59,8 @@ import { labelText } from "@/features/phones/lib/labels"
 import type { ReplyTarget, StreamRow, ThreadRow } from "@/features/phones/schemas"
 import { AddToMenu } from "@/features/phones/ui/AddToMenu"
 import { fmt } from "@/features/phones/ui/count-sentence"
+import { PhonePageHeader } from "@/features/phones/common/PhonePageHeader"
+import { PhoneName } from "@/features/phones/common/PhoneName"
 import { ScopeBar, type Scope } from "@/features/phones/ui/ScopeBar"
 import { PhoneLayers } from "@/features/phones/ui/PhoneLayers"
 import { layersOn as phonesOn, phoneLayersEnabled } from "@/features/phones/lib/phone-layers"
@@ -629,8 +631,9 @@ export function ConversationsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2">
-        <h1 className="text-lg font-semibold">Conversations</h1>
+      {fixedPhone && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} />}
+      <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2 empty:hidden">
+        {!fixedPhone && <h1 className="text-lg font-semibold">Conversations</h1>}
         {view.selection && (
           // a saved link to a whole result opens on its frozen records, said as such (07 6.1)
           <p role="status" className="w-full text-sm" data-testid="saved-selection">
@@ -829,7 +832,7 @@ export function ConversationsPage() {
           <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-sm">
             {current ? (
               <span className="font-medium">
-                {current.title} on {current.phone.label}
+                {current.title} on <PhoneName caseId={caseId} id={current.phone.extraction_id} label={current.phone.label} />
                 {current.app ? `, ${current.app}` : ""}
               </span>
             ) : null}
@@ -981,6 +984,7 @@ export function ConversationsPage() {
           )}
           {streamFilter ? (
             <StreamList
+              zoneInHeader={!!fixedPhone}
               // A new thread, person or filter starts with nothing selected (review of 03-3: Select all carried over).
               key={JSON.stringify(streamFilter)}
               className={PHONE_LIST_SIZE}
@@ -1075,7 +1079,7 @@ export function ConversationsPage() {
                   {aroundQ.data.items.map((t) => (
                     <li key={t.thread_key}>
                       <button type="button" className="w-full rounded px-1 py-0.5 text-left hover:bg-muted" onClick={() => (setView({ tab: "threads", thread: t.thread_key, people: [] }), setAround(null))}>
-                        {t.title} on {t.phone.label}: {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
+                        {t.title} on <PhoneName caseId={caseId} id={t.phone.extraction_id} label={t.phone.label} />: {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
                       </button>
                     </li>
                   ))}

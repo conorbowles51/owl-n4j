@@ -29,7 +29,8 @@ export function CaseZonePicker({ caseId, onChanged, className }: { caseId: strin
     },
   })
   if (!q.data) return null
-  const z = q.data.effective
+  // the case's own zone, not this person's own view zone (pd-found D): this control sets the case's
+  const z = q.data.case_effective ?? q.data.effective
   const state = zoneState(z)
   const mark = zoneMark(z)
   const others = otherZones(ZONES(), z.name)

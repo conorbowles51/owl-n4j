@@ -346,12 +346,17 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
                                                      " AND x.extraction_id = CAST(:e AS uuid)" if extraction_id else "")),
         {"c": case_id, "e": str(extraction_id) if extraction_id else None}).fetchall()
     out = []
+    from services.phone.readings import phone_tags
+    tags = phone_tags(conn, case_id)
     for r in rows:
         ext = str(r.extraction_id)
         keys = ctx.owner_keys(ext)
         owner = ctx.label(ext, identity_key=keys[0] if keys else None, role="owner_implicit")
         device = _device(conn, ext)
+        tag = tags.get(ext) or {"tag": "PH", "number": None, "person_label": None}
         out.append({"extraction_id": ext, "label": ctx.phone_label(ext), "owner": owner, "device": device,
+                    "tag": tag["tag"], "tag_number": tag["number"], "person_label": tag["person_label"],
+                    "short_name": tag_words(tag["tag"], owner.get("name"), tag["person_label"]),
                     "state": r.state, "standing": r.standing, "ingest_progress": None if r.state == "ingested" else
                     _progress(conn, ext), "device_zone": r.device_zone, "device_zone_basis": r.device_zone_basis,
                     "examiner_zone": r.examiner_zone, "report_version": r.report_version, "form": r.form,
@@ -364,6 +369,12 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
                                "texts_apart": int(r.texts_apart or 0)} if counts else None,
                     "capture_state": r.capture_state, "reconciliation": r.reconciliation_state})
     return out
+
+
+def tag_words(tag: str, owner_name, person_label) -> str:
+    """A phone's short name in rows, sentences and exports (pd-found A): "PH1 · Priya Halloran", the owner's name,
+    else the name a person gave the phone, else "PH1 · owner not known". The full label stays on the phone's page."""
+    return "%s · %s" % (tag, owner_name or person_label or "owner not known")
 
 
 def _device(conn, ext) -> dict:

@@ -1,0 +1,18 @@
+/**
+ * Shared parts of the phone screens (pd-found, redesign of 3 Dec 2026). Use these; never copy them. The guide is
+ * headless/phones-design/PARTS.md.
+ */
+export { PhoneTag } from "./PhoneTag"
+export { PhoneName } from "./PhoneName"
+export { tagPhone, phoneTagText, switcherText, colourIndex, OWNER_NOT_KNOWN, type TaggedPhone } from "./phone-tag"
+export { useCasePhoneTags, type CasePhoneTags } from "./use-phone-tags"
+export { ReadByLoupe } from "./ReadByLoupe"
+export { readByLoupeWords, readByLoupeExplanation, READ_BY_LOUPE, type LoupeReading, type LoupeReadingState } from "./read-by-loupe"
+export { StatusPill } from "./StatusPill"
+export { readStatusOf, readingProgressWords, READ_STATUS_WORDS, READ_STATUS_MEANING, type ReadStatus } from "./read-status"
+export { TimesIn } from "./TimesIn"
+export { timesInChoices, VIEW_ZONE_CHANGED } from "./times-in-words"
+export { useViewZone, type ViewZone } from "./use-view-zone"
+export { PhonePageHeader } from "./PhonePageHeader"
+export { swapPhoneInPath } from "./header-path"
+export { formatWhen, formatDate, formatDayLong, formatDateSpan, parseReportStamp } from "@/lib/evidence-time"

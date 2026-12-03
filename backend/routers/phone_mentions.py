@@ -5,6 +5,7 @@ from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from services.phone.view_zone import viewer_scope
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,7 +15,7 @@ from routers.case_access import require_case_edit, require_case_view
 from routers.users import get_current_db_user
 from services.mentions import service
 
-router = APIRouter(prefix="/api/cases", tags=["phone-mentions"])
+router = APIRouter(prefix="/api/cases", tags=["phone-mentions"], dependencies=[Depends(viewer_scope)])
 
 
 def _fail(exc: service.MentionError):

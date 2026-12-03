@@ -1,4 +1,5 @@
 import { memo, useCallback, useRef } from "react"
+import { PhoneName } from "@/features/phones/common/PhoneName"
 import { observeElementRect, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual"
 import { fmt } from "@/features/phones/ui/count-sentence"
 import type { ThreadRow } from "@/features/phones/schemas"
@@ -47,7 +48,7 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
           const newPhone = multiPhone && byName && (v.index === 0 || threads[v.index - 1].phone.extraction_id !== t.phone.extraction_id)
           return (
             <li key={v.key} ref={virtualizer.measureElement} data-index={v.index} role="presentation" className="absolute left-0 top-0 w-full" style={{ transform: `translateY(${v.start}px)` }}>
-              {newPhone && <p className="px-2 pt-2 text-xs font-semibold">{t.phone.label}</p>}
+              {newPhone && <p className="px-2 pt-2 text-xs font-semibold"><PhoneName id={t.phone.extraction_id} label={t.phone.label} /></p>}
               <div
                 role="option"
                 tabIndex={0}
@@ -62,7 +63,7 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
               >
                 <span className="block truncate font-medium">{t.title}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {multiPhone ? `${t.phone.label} · ` : ""}
+                  {multiPhone ? <><PhoneName id={t.phone.extraction_id} label={t.phone.label} tagOnly className="text-xs" />{" · "}</> : ""}
                   {t.app ?? "app not named in the report"} · {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
                   {t.deleted_count ? ` · ${fmt(t.deleted_count)} deleted` : ""}
                   {t.has_unreadable ? " · has unreadable content" : ""}

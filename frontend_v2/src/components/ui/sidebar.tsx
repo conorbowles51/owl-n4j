@@ -401,6 +401,24 @@ export function AppSidebar() {
           </Tooltip>
         )}
 
+        {/* Phones sits high, under the case search, so it shows without scrolling at 1440 by 900 (pd-found F, UXP-13). */}
+        {caseId && !hasPhones && (
+          // A case with no phone still shows where phones go: one entry to the page that adds a phone report.
+          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
+            <SidebarLink
+              item={{ label: "Phones — add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true }}
+              expanded={sidebarExpanded}
+              active={pathname === `/cases/${caseId}/phones`}
+            />
+          </SidebarSection>
+        )}
+
+        {caseId && hasPhones && (
+          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
+            <SidebarLink item={getPhonesNav(caseId)} expanded={sidebarExpanded} active={phonesEntryActive(pathname, caseId)} />
+          </SidebarSection>
+        )}
+
         {caseId && (
           <SidebarSection label="Workspace" expanded={sidebarExpanded} separated>
             {getCaseWorkspaceNav(caseId).map((item) => (
@@ -445,23 +463,6 @@ export function AppSidebar() {
                 active={pathname.startsWith(`/cases/${caseId}/phones-prototype`)}
               />
             )}
-          </SidebarSection>
-        )}
-
-        {caseId && !hasPhones && (
-          // A case with no phone still shows where phones go: one entry to the page that adds a phone report.
-          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
-            <SidebarLink
-              item={{ label: "Phones — add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true }}
-              expanded={sidebarExpanded}
-              active={pathname === `/cases/${caseId}/phones`}
-            />
-          </SidebarSection>
-        )}
-
-        {caseId && hasPhones && (
-          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
-            <SidebarLink item={getPhonesNav(caseId)} expanded={sidebarExpanded} active={phonesEntryActive(pathname, caseId)} />
           </SidebarSection>
         )}
 

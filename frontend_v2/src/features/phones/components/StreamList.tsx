@@ -1,5 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { CaseZonePicker } from "../ui/CaseZonePicker"
+import { PhoneName } from "../common/PhoneName"
+import { TimesIn } from "../common/TimesIn"
+import { VIEW_ZONE_CHANGED } from "../common/times-in-words"
 import { useTopRow } from "./use-top-row"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -81,6 +83,8 @@ export interface StreamListProps {
   /** lx-transview's slot: what shows under a message's original text, inside its bubble. */
   translationSlot?: (row: StreamRow) => React.ReactNode
   className?: string
+  /** The page header carries "Times in" (PhonePageHeader), so the list does not show a second one. */
+  zoneInHeader?: boolean
 }
 
 /** The fields of a key event the list reads; both React and DOM keyboard events have them. */
@@ -120,6 +124,7 @@ export function StreamList({
   layout = "rows",
   showSource = false,
   translationSlot,
+  zoneInHeader = false,
   className,
 }: StreamListProps) {
   const parentRef = useRef<HTMLDivElement>(null)
@@ -143,6 +148,13 @@ export function StreamList({
   // Asked again when the visible range, the list or its loaded rows change, not on every render of the page (what
   // ensure asks for depends only on these).
   const { ensure, count: streamCount, rowsVersion } = stream
+  // a person's zone changed ("Times in", wherever it sits): read the list again in the new zone
+  const { reload } = stream
+  useEffect(() => {
+    const again = () => reload()
+    document.addEventListener(VIEW_ZONE_CHANGED, again)
+    return () => document.removeEventListener(VIEW_ZONE_CHANGED, again)
+  }, [reload])
   useEffect(() => {
     if (streamCount) ensure(first, last)
   }, [first, last, ensure, streamCount, rowsVersion])
@@ -385,8 +397,8 @@ export function StreamList({
           </span>
         )}
         {stream.index && (stream.index.zone.mode ?? "case") === "case" ? (
-          // One control for the case time zone; it carries the note (proposed, or why UTC) behind its marker.
-          <CaseZonePicker caseId={caseId} onChanged={stream.reload} className="ml-auto" />
+          // "Times in" (pd-found D): the case's zone, or this person's own; a page with the phone header shows it there
+          !zoneInHeader && <TimesIn caseId={caseId} className="ml-auto" />
         ) : (
           stream.index?.zone.note && <span className="text-muted-foreground">{stream.index.zone.note}</span>
         )}
@@ -566,7 +578,8 @@ export function StreamList({
                 <div className="min-w-0 flex-1 basis-full @md:basis-0" data-testid="message-body">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>
-                      {row.kind === "record" ? row.phone.label : `${row.phone.label} · ${row.app ?? "app not named in the report"}`}
+                      <PhoneName caseId={caseId} id={row.phone.extraction_id} label={row.phone.label} className="text-xs" />
+                      {row.kind === "record" ? "" : ` · ${row.app ?? "app not named in the report"}`}
                     </span>
                     {marks.reading && <ReadingMark words={marks.reading} />}
                     <StateBadges badges={marks.badges} />

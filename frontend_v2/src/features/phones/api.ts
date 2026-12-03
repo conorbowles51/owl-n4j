@@ -196,7 +196,12 @@ export async function revealValue(caseId: string, recordUid: string, fieldPath: 
 export interface PhoneSettings {
   case_id: string
   time_zone: string | null
-  effective: { name: string; basis: string; note: string | null; confirmed?: boolean }
+  /** The zone this person's screens show: their own view zone (basis "own_view") when they chose one, else the case's. */
+  effective: { name: string; basis: string; note: string | null; confirmed?: boolean; case?: { name: string; basis: string } }
+  /** The case's zone, which exports use; only someone who can edit the case changes it. */
+  case_effective?: { name: string; basis: string; note: string | null; confirmed?: boolean; proposal?: unknown }
+  /** This person's own view zone for this case ("just for me"), or null to follow the case. */
+  own_zone?: string | null
   updated_at: string | null
   updated_by: string | null
   media_blur?: MediaBlurDefault
@@ -276,6 +281,11 @@ export async function setExternalProcessing(caseId: string, extraction: string, 
 /** The Significant sentence on phone screens (07 XF-11), from the set the toggle narrows by. */
 export async function getSignificantSummary(caseId: string) {
   return fetchAPI<{ case_id: string; significant: number; total: number; words: string }>(`/api/phones/significant?case_id=${encodeURIComponent(caseId)}`)
+}
+
+/** This person's own view zone ("just for me"); null follows the case's zone again. Anyone who can view the case. */
+export async function putOwnZone(caseId: string, timeZone: string | null) {
+  return fetchAPI<PhoneSettings>(`/api/phones/settings/my-zone`, { method: "PUT", body: { case_id: caseId, time_zone: timeZone } })
 }
 
 export async function putSettings(caseId: string, timeZone: string) {

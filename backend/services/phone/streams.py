@@ -123,6 +123,19 @@ def propose_zone(zones) -> dict:
 
 
 def case_zone(conn, case_id) -> dict:
+    """The zone the case's phone times are shown in. Inside a phone screen request (``view_zone.viewer_scope``) by a
+    person who chose their own view zone: that zone, basis ``own_view``, with the case's zone under ``case``.
+    Otherwise the case time zone (``the_case_zone``)."""
+    from services.phone import view_zone
+    own = view_zone.active_own_zone(conn, case_id)
+    case = the_case_zone(conn, case_id)
+    if own and T.valid_zone(own) and own != case["name"]:
+        return {"name": own, "basis": "own_view", "confirmed": True, "proposal": None, "case": case,
+                "note": "Your own choice, just for you. The case's time zone is %s." % T.zone_name(case["name"])}
+    return case
+
+
+def the_case_zone(conn, case_id) -> dict:
     """The case time zone (4.6): the zone a person chose for the case; else the one proposed from the phones' reports
     (``propose_zone``), marked unconfirmed with where it came from; else UTC with the reason."""
     z = conn.execute(text("SELECT time_zone FROM case_display_settings WHERE case_id = :c"), {"c": case_id}).scalar()

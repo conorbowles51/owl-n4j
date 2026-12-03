@@ -11,6 +11,8 @@ from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from services.phone import view_zone
+from services.phone.view_zone import viewer_scope
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
@@ -22,7 +24,8 @@ from services.financial.quarantine_row import ActorError, actor_from_user
 from services.phone import (corrections, coverage, external_processing, identities, identity_decisions, phone_setup,
                            readings, registry)
 
-router = APIRouter(prefix="/api/phones", tags=["phones"])
+# Phone times follow the asking person's own view zone on every screen route; exports keep the case zone (view_zone).
+router = APIRouter(prefix="/api/phones", tags=["phones"], dependencies=[Depends(viewer_scope)])
 
 FlagState = Literal["open", "acknowledged", "mapping_needed", "mapped", "dismissed"]
 
@@ -2335,7 +2338,11 @@ def get_settings(case_id: UUID = Query(...), db: Session = Depends(get_db), user
         "SELECT s.time_zone, s.updated_at, u.name FROM case_display_settings s LEFT JOIN users u ON u.id = s.updated_by "
         "WHERE s.case_id = :c"), {"c": case_id}).first()
     zone = streams.case_zone(db.connection(), case_id)
+    # ``effective`` is the zone this person's screens show (their own view zone when they chose one);
+    # ``case_effective`` is the case's, which exports use and only someone who can edit the case changes.
     return {"case_id": str(case_id), "time_zone": row.time_zone if row else None, "effective": zone,
+            "case_effective": streams.the_case_zone(db.connection(), case_id),
+            "own_zone": view_zone.own_zone(db.connection(), case_id, user.id),
             "updated_at": time_display.iso(row.updated_at) if row else None, "updated_by": row.name if row else None,
             "media_blur": media_blur_default(db.connection(), case_id),
             "own_media_blur": _own_blur(db.connection(), case_id, user),
@@ -2452,6 +2459,30 @@ def put_own_blur(body: OwnBlur, db: Session = Depends(get_db), user: User = Depe
         "ON CONFLICT (case_id, user_id) DO UPDATE SET media_blur = EXCLUDED.media_blur, updated_at = now()"),
         {"c": body.case_id, "u": user.id, "b": body.blur})
     db.commit()
+    return get_settings(case_id=body.case_id, db=db, user=user)
+
+
+class OwnZone(BaseModel):
+    """A person's own view zone in this case ("just for me"); null follows the case's zone again."""
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    time_zone: Optional[str] = Field(default=None, min_length=1, max_length=64)
+
+
+@router.put("/settings/my-zone")
+def put_own_zone(body: OwnZone, db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """One person's own zone for reading this case's times: anyone who can view the case, viewers included. It
+    changes only what this person sees; the case's zone, and every export, stay as the case set them."""
+    authorize_case(db, body.case_id, user, ("case", "view"))
+    if body.time_zone is not None and not time_display.valid_zone(body.time_zone):
+        raise HTTPException(status_code=422, detail="Not a time zone name Loupe knows (for example America/New_York).")
+    from sqlalchemy import text as sql
+    db.connection().execute(sql(
+        "INSERT INTO phone_person_settings (case_id, user_id, view_zone, updated_at) VALUES (:c, :u, :z, now()) "
+        "ON CONFLICT (case_id, user_id) DO UPDATE SET view_zone = EXCLUDED.view_zone, updated_at = now()"),
+        {"c": body.case_id, "u": user.id, "z": body.time_zone})
+    db.commit()
+    view_zone.remember(body.case_id, body.time_zone)
     return get_settings(case_id=body.case_id, db=db, user=user)
 
 

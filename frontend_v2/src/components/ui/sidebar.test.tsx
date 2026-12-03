@@ -130,6 +130,17 @@ describe("AppSidebar case navigation", () => {
     expect(within(group).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
     expect(screen.queryByText("Phones (prototype)")).not.toBeInTheDocument()
   })
+
+  it("puts Phones right under the case search, above every other case group, so it shows without scrolling (pd-found F)", async () => {
+    phones.list = [{ extraction_id: "e1", label: "C1" }]
+    sidebar()
+    await screen.findByText("Phones", { selector: "span" }, { timeout: 15_000 })
+    const groups = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))
+    // at 1440 by 900 the side menu shows about 755 px before it scrolls; under Workspace, Case views and Full case data
+    // the Phones link started at 836 px (measured live, 3 Dec)
+    expect(groups.indexOf("Phones")).toBeGreaterThan(-1)
+    for (const later of ["Workspace", "Case views", "Full case data"]) expect(groups.indexOf("Phones")).toBeLessThan(groups.indexOf(later))
+  })
 })
 
 describe("AppSidebar Phones entry (phones redesign, screen 1)", () => {

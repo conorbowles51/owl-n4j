@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { ThreadRow } from "@/features/phones/schemas"
@@ -11,7 +12,8 @@ const thread = (i: number, phone = "e1"): ThreadRow => ({
 })
 const many = Array.from({ length: 942 }, (_, i) => thread(i))
 const list = (threads: ThreadRow[], extra: Partial<Parameters<typeof ThreadList>[0]> = {}) =>
-  render(<div style={{ height: 800, display: "flex", flexDirection: "column" }}><ThreadList threads={threads} total={threads.length} open={null} multiPhone={false} byName={false} onPick={vi.fn()} {...extra} /></div>)
+  // rows name their phone with PhoneName, which reads the case's phones from the query cache (empty here: the label shows)
+  render(<QueryClientProvider client={new QueryClient()}><div style={{ height: 800, display: "flex", flexDirection: "column" }}><ThreadList threads={threads} total={threads.length} open={null} multiPhone={false} byName={false} onPick={vi.fn()} {...extra} /></div></QueryClientProvider>)
 
 describe("ThreadList", () => {
   it("puts only the rows in view in the page, and names the whole list", () => {
