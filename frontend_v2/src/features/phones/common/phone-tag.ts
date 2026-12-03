@@ -14,6 +14,8 @@ export interface TaggedPhone {
   number: number
   /** The owner's name, else a person's name for the phone; null when neither is known. */
   name: string | null
+  /** False when the name is an owner suggested from the phone's own records that no person has confirmed. */
+  confirmed: boolean
   /** "PH1 · Priya Halloran" or "PH3 · owner not known" */
   shortName: string
   /** The report's full label, for the phone's own page and hovers. */
@@ -30,28 +32,39 @@ export function tagPhone(p: Pick<PhoneSummary, "extraction_id" | "label" | "owne
   const number = p.tag_number ?? position + 1
   const tag = p.tag ?? `PH${number}`
   const name = p.owner?.name ?? p.person_label ?? null
+  // a person set the owner ("manual"), or the name is a person's own name for the phone: confirmed
+  const confirmed = !p.owner?.name || p.owner?.owner_basis === "manual"
   return {
     id: p.extraction_id,
     tag,
     number,
     name,
-    shortName: phoneTagText(tag, name),
+    confirmed,
+    shortName: phoneTagText(tag, name, confirmed),
     label: p.label,
     model: p.device?.model ?? null,
     active: p.standing !== "superseded",
   }
 }
 
-/** "PH1 · Priya Halloran"; "PH3 · owner not known". Plain words for sentences, copied text and exports. */
-export function phoneTagText(tag: string, name: string | null | undefined): string {
-  return `${tag} · ${name || OWNER_NOT_KNOWN}`
+/** "PH1 · Priya Halloran"; "PH1 · Priya Halloran?" for an owner no person has confirmed; "PH3 · owner not known".
+ * Plain words for sentences, copied text and exports. */
+export function phoneTagText(tag: string, name: string | null | undefined, confirmed = true): string {
+  return name ? `${tag} · ${name}${confirmed ? "" : "?"}` : `${tag} · ${OWNER_NOT_KNOWN}`
 }
+
+/** The hover of an owner no person has confirmed. */
+export const OWNER_SUGGESTED = "Suggested from the phone’s own records. No one has confirmed whose phone this is."
 
 /** The phone switcher's words: "PH1 · Priya Halloran’s iPhone 13", "PH4 · Moto G Power, owner not known". */
 export function switcherText(p: TaggedPhone): string {
-  if (p.name && p.model) return `${p.tag} · ${possessive(p.name)} ${p.model}`
+  // a model name that carries a phone tag of its own ("Phone PH3", in reports named by tag) would put two tags in
+  // one name, so it is left out
+  const model = p.model && !/\bPH\d+\b/i.test(p.model) ? p.model : null
+  if (p.name && !p.confirmed) return model ? `${p.tag} · ${p.name}? (${model})` : `${p.tag} · ${p.name}?`
+  if (p.name && model) return `${p.tag} · ${possessive(p.name)} ${model}`
   if (p.name) return `${p.tag} · ${p.name}`
-  return p.model ? `${p.tag} · ${p.model}, ${OWNER_NOT_KNOWN}` : `${p.tag} · ${OWNER_NOT_KNOWN}`
+  return model ? `${p.tag} · ${model}, ${OWNER_NOT_KNOWN}` : `${p.tag} · ${OWNER_NOT_KNOWN}`
 }
 
 function possessive(name: string): string {

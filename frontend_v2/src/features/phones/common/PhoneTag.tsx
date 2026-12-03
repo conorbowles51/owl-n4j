@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn"
 import { phoneMark } from "../lib/phone-palette"
 import { PhoneShape } from "../ui/PhoneChip"
-import { colourIndex, OWNER_NOT_KNOWN, type TaggedPhone } from "./phone-tag"
+import { colourIndex, OWNER_NOT_KNOWN, OWNER_SUGGESTED, type TaggedPhone } from "./phone-tag"
 
 /**
  * The phone tag (pd-found A): the phone's colour and shape, its short tag "PH1", then the owner's name (or a person's
@@ -25,7 +25,9 @@ export function PhoneTag({ phone, tagOnly, className, title }: { phone: TaggedPh
         {phone.tag}
       </span>
       {!tagOnly && (
-        <span className={cn("min-w-0 truncate", !phone.name && "text-muted-foreground")}>{phone.name ?? OWNER_NOT_KNOWN}</span>
+        <span className={cn("min-w-0 truncate", !phone.name && "text-muted-foreground")} title={phone.name && !phone.confirmed ? OWNER_SUGGESTED : undefined}>
+          {phone.name ? `${phone.name}${phone.confirmed ? "" : "?"}` : OWNER_NOT_KNOWN}
+        </span>
       )}
     </span>
   )

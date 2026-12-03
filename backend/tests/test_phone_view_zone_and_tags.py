@@ -122,3 +122,5 @@ def test_tag_words_fall_back_in_order():
     assert tag_words("PH1", "Priya Halloran", "Work phone") == "PH1 · Priya Halloran"
     assert tag_words("PH2", None, "Work phone") == "PH2 · Work phone"
     assert tag_words("PH3", None, None) == "PH3 · owner not known"
+    # an owner no person has set is a suggestion, never shown as fact
+    assert tag_words("PH1", "Priya Halloran", None, confirmed=False) == "PH1 · Priya Halloran?"

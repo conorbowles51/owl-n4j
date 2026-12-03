@@ -356,7 +356,8 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
         tag = tags.get(ext) or {"tag": "PH", "number": None, "person_label": None}
         out.append({"extraction_id": ext, "label": ctx.phone_label(ext), "owner": owner, "device": device,
                     "tag": tag["tag"], "tag_number": tag["number"], "person_label": tag["person_label"],
-                    "short_name": tag_words(tag["tag"], owner.get("name"), tag["person_label"]),
+                    "short_name": tag_words(tag["tag"], owner.get("name"), tag["person_label"],
+                                            confirmed=owner.get("owner_basis") == "manual"),
                     "state": r.state, "standing": r.standing, "ingest_progress": None if r.state == "ingested" else
                     _progress(conn, ext), "device_zone": r.device_zone, "device_zone_basis": r.device_zone_basis,
                     "examiner_zone": r.examiner_zone, "report_version": r.report_version, "form": r.form,
@@ -371,10 +372,14 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
     return out
 
 
-def tag_words(tag: str, owner_name, person_label) -> str:
+def tag_words(tag: str, owner_name, person_label, confirmed: bool = True) -> str:
     """A phone's short name in rows, sentences and exports (pd-found A): "PH1 · Priya Halloran", the owner's name,
-    else the name a person gave the phone, else "PH1 · owner not known". The full label stays on the phone's page."""
-    return "%s · %s" % (tag, owner_name or person_label or "owner not known")
+    else the name a person gave the phone, else "PH1 · owner not known". An owner no person has set is a suggestion
+    from the phone's own records, so it carries a question mark: "PH1 · Priya Halloran?". The full label stays on the
+    phone's page."""
+    if owner_name:
+        return "%s · %s%s" % (tag, owner_name, "" if confirmed else "?")
+    return "%s · %s" % (tag, person_label or "owner not known")
 
 
 def _device(conn, ext) -> dict:

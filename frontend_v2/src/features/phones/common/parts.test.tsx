@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({ putOwnZone: vi.fn(), putSettings: vi.fn(), role:
 vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), putOwnZone: api.putOwnZone, putSettings: api.putSettings }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: api.role } }) }))
 
-const owner = (name: string | null) => ({ identity_key: null, name, name_basis: name ? "name_in_record" : "none", identifier: null, is_owner: true, owner_basis: null, case_names: [] }) as never
+const owner = (name: string | null, set = true) => ({ identity_key: null, name, name_basis: name ? (set ? "set_by_person" : "name_in_record") : "none", identifier: null, is_owner: true, owner_basis: name ? (set ? "manual" : "extracted") : null, case_names: [] }) as never
 const phone = (id: string, n: number, name: string | null, extra: Record<string, unknown> = {}) => ({
   extraction_id: id, label: `iPhone (Phone PH${n}) · May 2024 extraction`, tag: `PH${n}`, tag_number: n, person_label: null,
   owner: owner(name), standing: "active", device: { manufacturer: "Apple", model: "iPhone 13", os: "iOS" }, ...extra,
@@ -31,6 +31,13 @@ describe("phone tag (pd-found A)", () => {
     expect(tagPhone({ ...phone("a", 2, null), person_label: "Work phone" }).shortName).toBe("PH2 · Work phone")
     expect(tagPhone(phone("a", 4, null)).shortName).toBe("PH4 · owner not known")
   })
+  it("never shows an owner no one has confirmed as fact: it carries a question mark and says why", () => {
+    const suggested = tagPhone({ ...phone("a", 1, null), owner: owner("Priya Halloran", false) })
+    expect(suggested.shortName).toBe("PH1 · Priya Halloran?")
+    expect(switcherText(suggested)).toBe("PH1 · Priya Halloran? (iPhone 13)")
+    render(<PhoneTag phone={suggested} />)
+    expect(screen.getByText("Priya Halloran?")).toHaveAttribute("title", expect.stringMatching(/No one has confirmed/))
+  })
   it("keeps the server's number, so a phone's tag does not move with the list order", () => {
     expect(tagPhone(phone("a", 7, "Nell Ashby"), 0).tag).toBe("PH7")
     expect(tagPhone({ ...phone("a", 7, "Nell Ashby"), tag: undefined, tag_number: undefined }, 2).tag).toBe("PH3")
@@ -39,6 +46,9 @@ describe("phone tag (pd-found A)", () => {
     expect(switcherText(tagPhone(phone("a", 1, "Priya Halloran")))).toBe("PH1 · Priya Halloran’s iPhone 13")
     expect(switcherText(tagPhone(phone("a", 1, "James")))).toBe("PH1 · James’ iPhone 13")
     expect(switcherText(tagPhone(phone("a", 4, null)))).toBe("PH4 · iPhone 13, owner not known")
+    // never two tags in one name: a model named after a tag is left out
+    const named = { ...phone("a", 2, "Marisol Teague"), device: { manufacturer: "Synthetic", model: "Phone PH3", os: "Android" } }
+    expect(switcherText(tagPhone(named))).toBe("PH2 · Marisol Teague")
   })
   it("shows the tag in words beside its colour, with the full label on hover", () => {
     render(<PhoneTag phone={tagPhone(phone("a", 1, "Priya Halloran"))} />)
