@@ -122,3 +122,28 @@ def test_the_second_revision_builds_the_index_a_skipped_first_run_left_missing()
                 again.upgrade()
             c.commit()
         assert _state(engine) is True
+
+
+@needs_template
+def test_the_plain_revision_builds_the_index_while_an_old_read_is_open():
+    """Live, 4 Dec: both bounded revisions declined, a read had been open 17 h. The plain revision waits only for
+    writers, so it builds the index while that read stays open; a second run keeps it."""
+    import time
+    spec = importlib.util.spec_from_file_location("_plain", PATH.replace(".py", "_plain.py"))
+    plain = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plain)
+    with fresh_engine() as engine:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+            c.execute(text(M.DROP))
+        held = engine.connect()
+        held.execute(text("SELECT count(*) FROM phone_record_summaries")).scalar()   # an open read, as pid 4039342
+        try:
+            time.sleep(1.5)
+            assert _build(engine, window=1, old_seconds=1, poll=0.2) == "skipped"
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+                assert plain.build(c, old_seconds=1) == "built"
+                assert plain.build(c, old_seconds=1) == "kept"
+        finally:
+            held.rollback()
+            held.close()
+        assert _state(engine) is True
