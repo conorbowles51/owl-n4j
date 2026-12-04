@@ -29,6 +29,10 @@ export interface ChronoItem {
   direction: string | null
   who: string | null
   what: string
+  /** Who or what it came from, in words ("WhatsApp, from Nell", "Location from Apple Maps"). */
+  who_words?: string | null
+  /** What it says, as the report wrote it (a message's text, a place's address, a search's words). */
+  what_words?: string
   thread: { thread_key: string; title: string | null } | null
   attachments: number
   deleted: boolean

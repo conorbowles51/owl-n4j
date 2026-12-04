@@ -17,6 +17,10 @@ export interface PlacesMapLayers {
   lines?: FeatureCollection<LineString>
   places?: FeatureCollection<Polygon>
   pairs?: FeatureCollection<LineString>
+  /** Numbered pins (property `n`), drawn over everything; Day by day numbers them to its list. */
+  pins?: FeatureCollection<Point>
+  /** A dashed line joining places in time order: not a recorded route, and the screen says so. */
+  path?: FeatureCollection<LineString>
 }
 
 /**
@@ -36,6 +40,7 @@ export function PlacesMap({ layers, height = 360, route }: {
     for (const f of layers.dots?.features ?? []) coords.push(f.geometry.coordinates as [number, number])
     for (const f of layers.places?.features ?? []) coords.push(...(f.geometry.coordinates[0] as [number, number][]))
     for (const f of layers.pairs?.features ?? []) coords.push(...(f.geometry.coordinates as [number, number][]))
+    for (const f of layers.pins?.features ?? []) coords.push(f.geometry.coordinates as [number, number])
     return boundsOf(coords)
   }, [layers])
   const initial = bounds
@@ -86,6 +91,14 @@ export function PlacesMap({ layers, height = 360, route }: {
               "circle-stroke-width": ["match", ["get", "accuracy"], "not recorded", 0, 1.5],
               "circle-opacity": ["match", ["get", "accuracy"], "not recorded", 0.45, 0.9],
             }} />
+          </Source>
+          <Source id="pm-path" type="geojson" data={layers.path ?? EMPTY}>
+            <Layer id="pm-path" type="line" paint={{ "line-color": "#2563eb", "line-width": 2, "line-opacity": 0.85, "line-dasharray": [2, 2] }} />
+          </Source>
+          <Source id="pm-pins" type="geojson" data={layers.pins ?? EMPTY}>
+            <Layer id="pm-pins" type="circle" paint={{ "circle-radius": 10, "circle-color": "#2563eb", "circle-stroke-color": "#ffffff", "circle-stroke-width": 1.5 }} />
+            <Layer id="pm-pins-n" type="symbol" layout={{ "text-field": ["to-string", ["get", "n"]], "text-font": ["Noto Sans Medium"], "text-size": 11, "text-allow-overlap": true, "icon-allow-overlap": true }}
+              paint={{ "text-color": "#ffffff" }} />
           </Source>
           {basemapNote && <BasemapNote text={basemapNote} />}
           <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-background/90 px-2 py-1 text-xs font-medium shadow">

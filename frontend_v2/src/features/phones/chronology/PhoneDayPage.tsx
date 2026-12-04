@@ -1,33 +1,64 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import type { FeatureCollection, Point } from "geojson"
+import type { FeatureCollection, LineString, Point } from "geojson"
 import { Button } from "@/components/ui/button"
 import { getPhones } from "../api"
-import { TimesIn } from "../common/TimesIn"
-import { phoneMark } from "../lib/phone-palette"
+import { liveCollectClient, type CollectLink } from "../collect.api"
+import { PhonePageHeader } from "../common/PhonePageHeader"
+import { useCollectTargets } from "../hooks/use-collect"
+import { AddToMenu } from "../ui/AddToMenu"
 import {
   addedWords, addToCaseTimeline, CHRONO_KINDS, chronoDayQuery, chronoDaysQuery, chronoError, DEFAULT_CHRONO_KINDS,
-  locateRecord, removeFromCaseTimeline, zoneWords, type ChronoDay, type ChronoItem, type ChronoKind,
+  locateRecord, removeFromCaseTimeline, type ChronoDay, type ChronoItem, type ChronoKind,
 } from "./chrono-api"
-import { groupRows, runWords } from "./group"
+import { buildMonths, openingDay, shapeQuery, shortDay, spanWords, type CalMonth, type PhoneShape } from "./day-calendar"
+import { groupRows, numberPlaces, rowKey, runWords, type ChronoRow, type DayPin } from "./group"
 
 const PlacesMap = lazy(() => import("@/features/map/components/PlacesMap").then((m) => ({ default: m.PlacesMap })))
 
-const MAIN = new Set<ChronoKind>(DEFAULT_CHRONO_KINDS)
+/** The toggles, in the design's order and words; the kinds after "Phone events" show only when the phone has some. */
+const KIND_TOGGLES: { key: ChronoKind; label: string; always: boolean }[] = [
+  { key: "messages", label: "Messages", always: true },
+  { key: "calls", label: "Calls", always: true },
+  { key: "locations", label: "Places", always: true },
+  { key: "navigation", label: "Maps and directions", always: true },
+  { key: "web", label: "Web and searches", always: true },
+  { key: "device", label: "Phone events", always: true },
+  { key: "apps", label: "Apps", always: false },
+  { key: "emails", label: "Emails", always: false },
+  { key: "media", label: "Photos and media", always: false },
+  { key: "accounts", label: "Accounts and contacts", always: false },
+  { key: "sensor", label: "Sensor readings", always: false },
+  { key: "other", label: "Other records", always: false },
+]
 const KIND_SHORT: Record<ChronoKind, string> = {
-  messages: "Message", calls: "Call", navigation: "Navigation", locations: "Place", emails: "Email", media: "Media",
-  web: "Web", apps: "App", accounts: "Account", device: "Device", sensor: "Sensor", other: "Other",
+  messages: "Message", calls: "Call", navigation: "Directions", locations: "Place", emails: "Email", media: "Media",
+  web: "Web", apps: "App", accounts: "Account", device: "Phone event", sensor: "Sensor", other: "Other",
 }
+const KIND_TONE: Partial<Record<ChronoKind, string>> = {
+  messages: "text-sky-700 dark:text-sky-300", calls: "text-orange-700 dark:text-orange-300",
+  navigation: "text-emerald-700 dark:text-emerald-300", locations: "text-emerald-700 dark:text-emerald-300",
+  web: "text-violet-700 dark:text-violet-300",
+}
+const SHADE = [
+  "border border-border bg-muted/40",
+  "bg-sky-200 dark:bg-sky-900",
+  "bg-sky-400 dark:bg-sky-700",
+  "bg-sky-600 dark:bg-sky-500",
+  "bg-sky-800 dark:bg-sky-300",
+]
 
 function parseKinds(v: string | null): ChronoKind[] {
   const ks = (v ?? "").split(",").filter((k): k is ChronoKind => (CHRONO_KINDS as readonly string[]).includes(k))
   return ks.length ? ks : DEFAULT_CHRONO_KINDS
 }
 
-/** One phone's day (lx-phonechrono): messages, calls, navigation and places in time order in the case time zone,
- * grouped by day, with a small map of the day's places. A person chooses records and adds them to the case timeline;
- * a record already there is marked and comes off in one click. Other phones are one choice away ("Add a phone"). */
+/** A phone, day by day (pd-day, design Day.dc.html). It opens on the phone's busiest day. A calendar shades every day
+ * by its count from pd-facts, with the busiest days and the empty stretches linked. One time-ordered list holds the
+ * kinds ticked above it, each row saying who and what in words. The day's places are numbered on a map in the
+ * list's order, joined by a dashed line that is not a recorded route. Ticked rows go to the case timeline or a
+ * finding from one bar; rows already on the timeline say so. */
 export function PhoneDayPage() {
   const { id: caseId = "", extraction = "" } = useParams()
   const [params, setParams] = useSearchParams()
@@ -36,7 +67,6 @@ export function PhoneDayPage() {
   const phones = useMemo(() => [extraction, ...others], [extraction, others])
   const kinds = useMemo(() => parseKinds(params.get("kinds")), [params])
   const record = params.get("record")
-  const [moreKinds, setMoreKinds] = useState(() => kinds.some((k) => !MAIN.has(k)))
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [note, setNote] = useState<string | null>(null)
 
@@ -49,14 +79,18 @@ export function PhoneDayPage() {
     setParams(q, { replace: false })
   }
 
-  const phonesQ = useQuery({ queryKey: ["phones", caseId], queryFn: () => getPhones(caseId), enabled: !!caseId })
+  const phonesQ = useQuery({ queryKey: ["phones", caseId], queryFn: () => getPhones(caseId), enabled: !!caseId && others.length > 0 })
+  const shapeQ = useQuery({ ...shapeQuery(caseId, extraction), enabled: !!caseId && !!extraction })
   const daysQ = useQuery({ ...chronoDaysQuery(caseId, phones, kinds), enabled: !!caseId && !!extraction, placeholderData: (prev) => prev })
   // Show on Timeline arrives with a record and no day: find the record's day once
   const locQ = useQuery({ queryKey: ["phone-chrono-locate", caseId, record], queryFn: () => locateRecord(caseId, record!), enabled: !!record && !params.get("day"), retry: false })
-  const days = daysQ.data?.days ?? []
+  const days = useMemo(() => daysQ.data?.days ?? [], [daysQ.data])
   const noTime = params.get("day") === "none" || (!!record && !params.get("day") && locQ.data?.day === null)
-  const day = noTime ? null : params.get("day") ?? locQ.data?.day ?? (record ? null : days[0]?.day ?? null)
+  const asked = params.get("day") ?? locQ.data?.day ?? null
   const waitingForLocate = !!record && !params.get("day") && locQ.isLoading
+  // the busiest day comes from pd-facts; until it answers (or if it fails) the first day with records stands in
+  const waitingForShape = !asked && !record && shapeQ.isLoading
+  const day = noTime ? null : record && !asked ? null : openingDay(asked, shapeQ.data, waitingForShape ? null : days[0]?.day ?? null)
   const dayQ = useQuery({
     ...chronoDayQuery(caseId, phones, kinds, day),
     enabled: !!caseId && !waitingForLocate && (noTime || !!day),
@@ -91,13 +125,14 @@ export function PhoneDayPage() {
     },
   })
 
-  const phoneList = useMemo(() => phonesQ.data?.phones ?? [], [phonesQ.data])
-  const me = phoneList.find((p) => p.extraction_id === extraction)
-  const indexOf = useCallback((id: string) => Math.max(0, phoneList.findIndex((p) => p.extraction_id === id)), [phoneList])
   const dayIndex = day ? days.findIndex((d) => d.day === day) : -1
-  const prev = dayIndex > 0 ? days[dayIndex - 1].day : null
-  const next = dayIndex >= 0 && dayIndex < days.length - 1 ? days[dayIndex + 1].day : null
-  const title = me ? `${me.label}${me.owner?.name ? ` · ${me.owner.name}` : ""}` : "This phone"
+  const prev = dayIndex > 0 ? days[dayIndex - 1].day : day ? [...days].reverse().find((d) => d.day < day)?.day ?? null : null
+  const next = dayIndex >= 0 ? days[dayIndex + 1]?.day ?? null : day ? days.find((d) => d.day > day)?.day ?? null : null
+  const rows = useMemo(() => (dayQ.data ? groupRows(dayQ.data.items) : []), [dayQ.data])
+  const pins = useMemo(() => numberPlaces(rows), [rows])
+  const pinOf = useMemo(() => new Map(pins.map((p) => [p.key, p.n])), [pins])
+  const items = useMemo(() => new Map((dayQ.data?.items ?? []).map((i) => [i.record_uid, i])), [dayQ.data])
+  const phoneLabel = (id: string) => phonesQ.data?.phones.find((p) => p.extraction_id === id)?.label ?? "a phone"
 
   const toggle = (uids: string[], on: boolean) =>
     setChosen((s) => {
@@ -111,87 +146,75 @@ export function PhoneDayPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b px-4 py-3">
-        <h1 className="text-lg font-semibold">Day by day</h1>
-        <span className="text-sm">{others.length ? `${phones.length} phones` : title}</span>
-        <Link className="text-sm underline" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}`}>About this phone</Link>
-        <Link className="text-sm underline" to={`/cases/${encodeURIComponent(caseId)}/timeline`}>Case timeline</Link>
-        <TimesIn
-          caseId={caseId}
-          className="ml-auto"
-          onChanged={() => {
-            void qc.invalidateQueries({ queryKey: ["phone-chrono-days", caseId] })
-            void qc.invalidateQueries({ queryKey: ["phone-chrono-day", caseId] })
-          }}
-        />
-      </header>
+      <PhonePageHeader caseId={caseId} extraction={extraction} page="Day by day" />
 
-      <div className="flex flex-col gap-3 px-4 py-3">
-        {daysQ.data && (
-          <p className="text-sm text-muted-foreground">
-            {zoneWords(daysQ.data.zone)} Navigation means searches and trips in maps, ride and navigation apps, picked out by the app's name.
-          </p>
-        )}
+      <div className="flex flex-col gap-3 px-4 pt-3 sm:px-7">
+        <div className="flex flex-wrap items-start gap-x-7 gap-y-3">
+          <div className="min-w-0 max-w-full">
+            <h1 className="text-xl font-bold">Day by day</h1>
+            <p className="mb-2 mt-0.5 text-sm text-muted-foreground">This phone's own record of each day. Tick what matters to put it on the case timeline.</p>
+            {shapeQ.data && <Calendar shape={shapeQ.data} day={day} onDay={(d) => set({ day: d, record: null })} />}
+            {shapeQ.isError && <p role="alert" className="text-sm">{chronoError(shapeQ.error, "The calendar of this phone's days could not be read. Reload the page.")}</p>}
+          </div>
+          <DayHeading
+            shape={shapeQ.data}
+            day={day}
+            noTime={noTime}
+            header={dayQ.data?.header ?? null}
+            shown={dayQ.data?.total ?? null}
+            defaultKinds={kindsKey === DEFAULT_CHRONO_KINDS.join(",")}
+            prev={prev}
+            next={next}
+            onDay={(d) => set({ day: d, record: null })}
+          />
+        </div>
 
-        <DayPicker
-          days={days}
-          day={day}
-          noTime={noTime}
-          noTimeCount={daysQ.data?.no_time ?? 0}
-          prev={prev}
-          next={next}
-          onDay={(d) => set({ day: d, record: null })}
-        />
-
-        <fieldset className="flex flex-wrap items-center gap-2" aria-label="Kinds of record">
-          <legend className="sr-only">Kinds of record</legend>
-          {(daysQ.data?.kinds ?? []).filter((k) => moreKinds || MAIN.has(k.key) || kinds.includes(k.key)).map((k) => {
-            const on = kinds.includes(k.key)
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What to show">
+          {KIND_TOGGLES.map((t) => {
+            const k = daysQ.data?.kinds.find((x) => x.key === t.key)
+            const on = kinds.includes(t.key)
+            if (!k || (!t.always && !k.count && !on)) return null
             return (
-              <label key={k.key} className="flex items-center gap-1.5 rounded border px-2 py-1 text-sm">
+              <label key={t.key} className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-medium ${on ? "border-sky-500/60 bg-sky-500/10" : "bg-background"}`}>
                 <input
                   type="checkbox"
                   checked={on}
                   disabled={on && kinds.length === 1}
-                  onChange={() => set({ kinds: (on ? kinds.filter((x) => x !== k.key) : [...kinds, k.key]).join(",") })}
+                  onChange={() => set({ kinds: (on ? kinds.filter((x) => x !== t.key) : [...kinds, t.key]).join(",") })}
                 />
-                {k.label} <span className="text-muted-foreground">{k.count.toLocaleString()}</span>
+                {t.label} <span className="font-mono text-xs text-muted-foreground">{k.count.toLocaleString()}</span>
               </label>
             )
           })}
-          <Button size="sm" variant="ghost" aria-expanded={moreKinds} onClick={() => setMoreKinds((v) => !v)}>
-            {moreKinds ? "Fewer kinds" : "More kinds"}
-          </Button>
-        </fieldset>
-
-        <PhonesChoice
-          phones={phoneList.map((p) => ({ id: p.extraction_id, label: p.label }))}
-          current={extraction}
-          others={others}
-          onChange={(ids) => set({ with: ids.filter((x) => x !== extraction).join(",") || null })}
-        />
+          {others.length > 0 && (
+            <span className="flex items-center gap-2 text-sm">
+              Also showing {others.map(phoneLabel).join(", ")}
+              <Button size="sm" variant="ghost" onClick={() => set({ with: null })}>This phone only</Button>
+            </span>
+          )}
+        </div>
 
         {note && <p role="status" className="text-sm">{note}</p>}
         {(add.isError || remove.isError) && (
           <p role="alert" className="text-sm">{chronoError(add.error ?? remove.error, "The case timeline could not be changed. Reload the page and try again.")}</p>
         )}
+        {daysQ.isError && <p role="alert" className="text-sm">{chronoError(daysQ.error, "This phone's days could not be read. Reload the page.")}</p>}
+        {daysQ.data && !days.length && !daysQ.data.no_time && (
+          <p className="text-sm">This phone holds no records of the kinds ticked. Tick more kinds above.</p>
+        )}
+        {locQ.isError && <p role="alert" className="text-sm">{chronoError(locQ.error, "That record could not be found on this phone. Choose a day on the calendar.")}</p>}
       </div>
 
-      {daysQ.isError && <p role="alert" className="px-4 text-sm">{chronoError(daysQ.error, "This phone's days could not be read. Reload the page.")}</p>}
-      {daysQ.data && !days.length && !daysQ.data.no_time && (
-        <p className="px-4 text-sm">This phone holds no records of the kinds chosen. Choose more kinds above.</p>
-      )}
-      {locQ.isError && <p role="alert" className="px-4 text-sm">{chronoError(locQ.error, "That record could not be found on this phone. Choose a day above.")}</p>}
-
-      <div className="grid min-h-0 gap-4 px-4 pb-24 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section aria-label="The day's records" className="min-w-0">
-          {(dayQ.isLoading || waitingForLocate) && <p role="status" className="text-sm">Reading the day</p>}
-          {dayQ.isError && <p role="alert" className="text-sm">{chronoError(dayQ.error, "This day could not be read. Reload the page.")}</p>}
+      <div className="mt-3 grid min-h-0 flex-1 border-t lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]">
+        <section aria-label={dayQ.data ? `Records on ${dayQ.data.header}` : "The day's records"} className="min-w-0">
+          {(dayQ.isLoading || waitingForLocate || waitingForShape) && <p role="status" className="px-7 py-3 text-sm">Reading the day</p>}
+          {dayQ.isError && <p role="alert" className="px-7 py-3 text-sm">{chronoError(dayQ.error, "This day could not be read. Reload the page.")}</p>}
           {dayQ.data && (
             <DayList
               d={dayQ.data}
+              rows={rows}
+              pinOf={pinOf}
               many={phones.length > 1}
-              indexOf={indexOf}
               chosen={chosen}
               focus={record}
               onToggle={toggle}
@@ -200,131 +223,187 @@ export function PhoneDayPage() {
             />
           )}
         </section>
-        <aside aria-label="The day's places" className="lg:sticky lg:top-0 lg:self-start">
-          {dayQ.data && <DayMap d={dayQ.data} indexOf={indexOf} />}
+        <aside aria-label={dayQ.data ? `Places on ${dayQ.data.header}` : "The day's places"} className="border-t bg-muted/20 px-5 py-4 lg:sticky lg:top-0 lg:self-start lg:border-l lg:border-t-0">
+          {dayQ.data && <DayMap caseId={caseId} phones={phones} day={day} pins={pins} d={dayQ.data} />}
         </aside>
       </div>
 
       {chosen.size > 0 && (
-        <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-background px-4 py-2" role="region" aria-label="Chosen records">
-          <span className="text-sm">{chosen.size} chosen</span>
-          <Button size="sm" disabled={add.isPending} onClick={() => add.mutate([...chosen])}>
-            Add to case timeline
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setChosen(new Set())}>
-            Clear
-          </Button>
-          {add.isPending && <span role="status" className="text-sm">Adding</span>}
+        <ChosenBar
+          caseId={caseId}
+          chosen={[...chosen]}
+          items={items}
+          adding={add.isPending}
+          onAdd={() => add.mutate([...chosen])}
+          onClear={() => setChosen(new Set())}
+        />
+      )}
+    </div>
+  )
+}
+
+function Calendar({ shape, day, onDay }: { shape: PhoneShape; day: string | null; onDay: (d: string) => void }) {
+  const months = useMemo(() => buildMonths(shape.days, shape.first_day, shape.last_day), [shape])
+  const box = useRef<HTMLDivElement>(null)
+  const month = day?.slice(0, 7)
+  useEffect(() => {
+    const el = month ? box.current?.querySelector<HTMLElement>(`[data-month="${month}"]`) : null
+    if (el && box.current) box.current.scrollTop = el.offsetTop - box.current.offsetTop - 18
+  }, [month])
+  if (!months.length) return <p className="text-sm">No day on this phone has a record of these kinds, so the calendar is empty.</p>
+  const first = shortDay(shape.first_day!)
+  const last = shortDay(shape.last_day!)
+  return (
+    <div
+      ref={box}
+      role="grid"
+      aria-label={`Records per day, ${first} to ${last}. Darker is busier. Choose a day to open it.`}
+      className="flex max-h-[128px] max-w-full flex-col gap-[3px] overflow-auto pr-1"
+    >
+      {months.map((m: CalMonth) => (
+        <div key={m.key} role="row" data-month={m.key} className="flex items-center gap-[3px]">
+          <span role="rowheader" className="w-[42px] shrink-0 text-[11px] text-muted-foreground">{m.name}</span>
+          {m.cells.map((c, i) =>
+            c.day ? (
+              <button
+                key={i}
+                type="button"
+                role="gridcell"
+                aria-label={c.label}
+                aria-selected={c.day === day}
+                title={c.label}
+                onClick={() => onDay(c.day!)}
+                className={`block size-[15px] shrink-0 rounded-[3px] ${SHADE[c.level]} ${c.day === day ? "outline outline-2 outline-offset-1 outline-foreground" : ""}`}
+              />
+            ) : (
+              <span key={i} aria-hidden="true" className="block size-[15px] shrink-0" />
+            ),
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function DayHeading({ shape, day, noTime, header, shown, defaultKinds, prev, next, onDay }: {
+  shape: PhoneShape | undefined
+  day: string | null
+  noTime: boolean
+  header: string | null
+  shown: number | null
+  defaultKinds: boolean
+  prev: string | null
+  next: string | null
+  onDay: (d: string) => void
+}) {
+  const [allGaps, setAllGaps] = useState(false)
+  const n = day ? shape?.days.find((d) => d.day === day)?.count ?? 0 : shape?.no_time ?? 0
+  const busiest = !!day && shape?.busiest_days[0]?.day === day
+  const gaps = useMemo(() => [...(shape?.gaps ?? [])].sort((a, b) => b.days - a.days || a.first_day.localeCompare(b.first_day)), [shape])
+  const GAPS_SHOWN = 2
+  const gapsShown = allGaps ? gaps : gaps.slice(0, GAPS_SHOWN)
+  return (
+    <div className="flex min-w-[280px] flex-[1_1_300px] flex-col gap-2 pt-1.5">
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="outline" aria-label="Previous day with records" disabled={!prev} onClick={() => prev && onDay(prev)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </Button>
+        <h2 className="text-lg font-bold">{noTime ? "Records with no time" : header ?? (day ? shortDay(day) : "")}</h2>
+        <Button size="sm" variant="outline" aria-label="Next day with records" disabled={!next} onClick={() => next && onDay(next)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </Button>
+      </div>
+      {shape && (
+        <p className="text-sm">
+          {n.toLocaleString()} {n === 1 ? "record" : "records"}{noTime ? " with no time recorded" : ""}.
+          {busiest ? " The busiest day on this phone." : ""}
+          {!defaultKinds && shown != null ? ` ${shown.toLocaleString()} shown with the kinds ticked.` : ""}
+        </p>
+      )}
+      {shape && (shape.busiest_days.length > 0 || gaps.length > 0 || shape.no_time > 0) && (
+        <div className="text-sm leading-relaxed text-muted-foreground">
+          {shape.busiest_days.length > 0 && (
+            <div>
+              Busiest days:{" "}
+              {shape.busiest_days.slice(0, 3).map((b, i) => (
+                <span key={b.day}>
+                  {i > 0 && " · "}
+                  <a href={`?day=${b.day}`} className="underline underline-offset-2 hover:text-foreground" onClick={(e) => (e.preventDefault(), onDay(b.day))}>
+                    {shortDay(b.day, false)} ({b.count.toLocaleString()})
+                  </a>
+                </span>
+              ))}
+            </div>
+          )}
+          {gaps.length > 0 && (
+            <div>
+              Nothing recorded:{" "}
+              {gapsShown.map((g, i) => (
+                <span key={g.first_day}>
+                  {i > 0 && " · "}
+                  <a
+                    href={`?day=${g.before.day}`}
+                    title={`${g.words}. Opens ${shortDay(g.before.day)}, the last day with records before it.`}
+                    className="underline underline-offset-2 hover:text-foreground"
+                    onClick={(e) => (e.preventDefault(), onDay(g.before.day))}
+                  >
+                    {spanWords(g.first_day, g.last_day)}
+                  </a>
+                </span>
+              ))}
+              {gaps.length > GAPS_SHOWN && (
+                <Button size="sm" variant="link" className="ml-1 h-auto p-0 text-sm" aria-expanded={allGaps} onClick={() => setAllGaps((v) => !v)}>
+                  {allGaps ? "fewer" : `and ${gaps.length - GAPS_SHOWN} more`}
+                </Button>
+              )}
+            </div>
+          )}
+          {shape.no_time > 0 && (
+            <div>
+              No time recorded:{" "}
+              <a href="?day=none" className="underline underline-offset-2 hover:text-foreground" onClick={(e) => (e.preventDefault(), onDay("none"))}>
+                {shape.no_time.toLocaleString()} {shape.no_time === 1 ? "record" : "records"}
+              </a>
+            </div>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-function DayPicker({ days, day, noTime, noTimeCount, prev, next, onDay }: {
-  days: { day: string; header: string; count: number }[]
-  day: string | null
-  noTime: boolean
-  noTimeCount: number
-  prev: string | null
-  next: string | null
-  onDay: (d: string) => void
-}) {
-  if (!days.length && !noTimeCount) return null
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="outline" disabled={!prev} onClick={() => prev && onDay(prev)}>
-        Day before
-      </Button>
-      <label className="flex items-center gap-2 text-sm">
-        <span className="sr-only">Day</span>
-        <select className="rounded border bg-background px-2 py-1" value={noTime ? "none" : day ?? ""} onChange={(e) => onDay(e.target.value)}>
-          {!day && !noTime && <option value="">Choose a day</option>}
-          {days.map((d) => (
-            <option key={d.day} value={d.day}>
-              {d.header} ({d.count.toLocaleString()})
-            </option>
-          ))}
-          {noTimeCount > 0 && <option value="none">No time recorded ({noTimeCount.toLocaleString()})</option>}
-        </select>
-      </label>
-      <Button size="sm" variant="outline" disabled={!next} onClick={() => next && onDay(next)}>
-        Next day
-      </Button>
-      <span className="text-sm text-muted-foreground">{days.length.toLocaleString()} days with records</span>
-    </div>
-  )
-}
-
-function PhonesChoice({ phones, current, others, onChange }: {
-  phones: { id: string; label: string }[]
-  current: string
-  others: string[]
-  onChange: (ids: string[]) => void
-}) {
-  const rest = phones.filter((p) => p.id !== current)
-  if (!rest.length) return null
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      {others.length ? (
-        <>
-          <span>With {others.map((o) => phones.find((p) => p.id === o)?.label ?? "a phone").join(", ")}</span>
-          <Button size="sm" variant="ghost" onClick={() => onChange([])}>
-            This phone only
-          </Button>
-        </>
-      ) : null}
-      <label className="flex items-center gap-1.5">
-        <span>Add a phone</span>
-        <select
-          className="rounded border bg-background px-2 py-1"
-          value=""
-          onChange={(e) => e.target.value && onChange([...others, e.target.value])}
-        >
-          <option value="">Choose</option>
-          {rest.filter((p) => !others.includes(p.id)).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-  )
-}
-
-function DayList({ d, many, indexOf, chosen, focus, onToggle, onRemove, removing }: {
+function DayList({ d, rows, pinOf, many, chosen, focus, onToggle, onRemove, removing }: {
   d: ChronoDay
+  rows: ChronoRow[]
+  pinOf: Map<string, number>
   many: boolean
-  indexOf: (id: string) => number
   chosen: Set<string>
   focus: string | null
   onToggle: (uids: string[], on: boolean) => void
   onRemove: (key: string) => void
   removing: boolean
 }) {
-  const rows = useMemo(() => groupRows(d.items), [d.items])
   const [open, setOpen] = useState<Set<string>>(new Set())
-  if (!d.items.length) return <p className="text-sm">No records of the kinds chosen on this day.</p>
+  if (!d.items.length) return <p className="px-7 py-3 text-sm">No records of the kinds ticked on this day. Tick more kinds above, or choose another day.</p>
   return (
-    <div>
-      <h2 className="sticky top-0 z-[1] bg-background py-1 text-base font-semibold">
-        {d.header} <span className="text-sm font-normal text-muted-foreground">{d.total.toLocaleString()} records</span>
-      </h2>
-      <ol className="divide-y" aria-label={`Records on ${d.header}`}>
-        {rows.map((r) => {
-          if (r.type === "one") return <Row key={r.item.uid} it={r.item} many={many} indexOf={indexOf} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />
-          const w = runWords(r.items)
-          const isOpen = open.has(r.key) || r.items.some((i) => i.record_uid === focus)
-          const uids = r.items.map((i) => i.record_uid)
-          const all = uids.every((u) => chosen.has(u))
-          return (
-            <li key={r.key} className="py-1.5">
-              <div className="grid grid-cols-[1.5rem_5.5rem_minmax(0,1fr)] items-start gap-2 text-sm">
-                <input type="checkbox" aria-label={`Choose all ${r.items.length} place records`} checked={all} onChange={() => onToggle(uids, !all)} className="mt-1" />
-                <span className="tabular-nums text-muted-foreground">{w.span}</span>
-                <span>
-                  <span className="mr-2 rounded bg-muted px-1.5 py-0.5 text-xs">Places</span>
+    <ol className="divide-y" aria-label={`Records on ${d.header}`}>
+      {rows.map((r) => {
+        const pin = pinOf.get(rowKey(r))
+        if (r.type === "one") return <Row key={r.item.uid} it={r.item} pin={pin} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />
+        const w = runWords(r.items)
+        const isOpen = open.has(r.key) || r.items.some((i) => i.record_uid === focus)
+        const free = r.items.filter((i) => !i.on_case_timeline).map((i) => i.record_uid)
+        const all = free.length > 0 && free.every((u) => chosen.has(u))
+        const src = r.items[0].who_words
+        return (
+          <li key={r.key} className={all ? "bg-sky-500/10" : ""}>
+            <div className="flex items-start gap-3 px-4 py-2.5 sm:px-7">
+              <input type="checkbox" aria-label={`Tick all ${r.items.length} place records, ${w.span}`} checked={all} disabled={!free.length} onChange={() => onToggle(free, !all)} className="mt-1 size-4 shrink-0" />
+              <span className="w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">{w.span}</span>
+              <span className={`w-[82px] shrink-0 pt-0.5 text-xs font-semibold ${KIND_TONE.locations}`}>Places</span>
+              <div className="min-w-0 flex-1">
+                {src && <div className="text-xs text-muted-foreground">{src}</div>}
+                <div className="mt-0.5 text-sm">
                   {w.title}{" "}
                   <Button size="sm" variant="link" className="h-auto p-0" aria-expanded={isOpen} onClick={() => setOpen((s) => {
                     const n = new Set(s)
@@ -334,25 +413,34 @@ function DayList({ d, many, indexOf, chosen, focus, onToggle, onRemove, removing
                   })}>
                     {isOpen ? "Hide them" : "Show each"}
                   </Button>
-                </span>
+                </div>
               </div>
-              {isOpen && (
-                <ol className="ml-8 divide-y border-l pl-2">
-                  {r.items.map((it) => <Row key={it.uid} it={it} many={many} indexOf={indexOf} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />)}
-                </ol>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-    </div>
+              {pin != null && <PinMark n={pin} />}
+            </div>
+            {isOpen && (
+              <ol className="ml-10 divide-y border-l">
+                {r.items.map((it) => <Row key={it.uid} it={it} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />)}
+              </ol>
+            )}
+          </li>
+        )
+      })}
+    </ol>
   )
 }
 
-function Row({ it, many, indexOf, chosen, focus, onToggle, onRemove, removing }: {
+function PinMark({ n }: { n: number }) {
+  return (
+    <span aria-label={`Place ${n} on the map`} className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-blue-600 font-mono text-xs font-semibold text-white">
+      {n}
+    </span>
+  )
+}
+
+function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
   it: ChronoItem
+  pin?: number
   many: boolean
-  indexOf: (id: string) => number
   chosen: Set<string>
   focus: string | null
   onToggle: (uids: string[], on: boolean) => void
@@ -360,64 +448,125 @@ function Row({ it, many, indexOf, chosen, focus, onToggle, onRemove, removing }:
   removing: boolean
 }) {
   const on = chosen.has(it.record_uid)
-  const m = phoneMark(indexOf(it.phone.extraction_id))
+  const who = it.who_words ?? it.who
+  const what = it.what_words ?? it.what
   return (
-    <li data-record={it.record_uid} className={`py-1.5 ${focus === it.record_uid ? "bg-amber-500/15" : ""}`}>
-      <div className="grid grid-cols-[1.5rem_5.5rem_minmax(0,1fr)] items-start gap-2 text-sm">
+    <li data-record={it.record_uid} className={focus === it.record_uid ? "bg-sky-500/20" : on ? "bg-sky-500/10" : ""}>
+      <div className="flex items-start gap-3 px-4 py-2.5 sm:px-7">
         <input
           type="checkbox"
-          aria-label={`Choose the ${KIND_SHORT[it.kind].toLowerCase()} at ${it.time.row}`}
+          aria-label={`Tick the ${KIND_SHORT[it.kind].toLowerCase()} at ${it.time.row}`}
           checked={on}
           disabled={!!it.on_case_timeline}
           onChange={() => onToggle([it.record_uid], !on)}
-          className="mt-1"
+          className="mt-1 size-4 shrink-0"
         />
-        <span className="tabular-nums" title={it.time.full}>{it.time.row}</span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2">
-            <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{KIND_SHORT[it.kind]}</span>
-            {many && (
-              <span className="text-xs font-medium" style={{ color: m.light }}>
-                {it.phone.label}
-              </span>
-            )}
-            {it.who && <span className="font-medium">{it.who}</span>}
-            {it.app && <span className="text-xs text-muted-foreground">{it.app}</span>}
-            {it.deleted && <span className="text-xs">Deleted on the phone</span>}
+        <span className="w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground" title={it.time.full}>{it.time.row}</span>
+        <span className={`w-[82px] shrink-0 pt-0.5 text-xs font-semibold ${KIND_TONE[it.kind] ?? "text-muted-foreground"}`}>{KIND_SHORT[it.kind]}</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs text-muted-foreground">
+            {many && <span className="mr-1 font-medium text-foreground">{it.phone.label} ·</span>}
+            {who}
+            {it.deleted && <span> · Deleted on the phone</span>}
+            {it.attachments > 0 && <span> · {it.attachments === 1 ? "1 attachment" : `${it.attachments} attachments`}</span>}
           </div>
-          <p className="line-clamp-3 whitespace-pre-wrap break-words">{it.what}</p>
-          {it.where && <p className="text-xs text-muted-foreground">{it.where.text}</p>}
-          {it.attachments > 0 && <p className="text-xs text-muted-foreground">{it.attachments === 1 ? "1 attachment" : `${it.attachments} attachments`}</p>}
-          {it.on_case_timeline && (
-            <p className="flex items-center gap-2 text-xs">
-              <span className="font-medium">On the case timeline</span>
-              <Button size="sm" variant="link" className="h-auto p-0 text-xs" disabled={removing} onClick={() => onRemove(it.on_case_timeline!)}>
-                Remove
-              </Button>
-            </p>
-          )}
+          {what && <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-sm">{what}</p>}
         </div>
+        {pin != null && <PinMark n={pin} />}
+        {it.on_case_timeline && (
+          <span className="flex shrink-0 items-center gap-2 text-[11px]">
+            <span className="whitespace-nowrap rounded border border-emerald-600/50 px-1.5 py-px text-emerald-700 dark:text-emerald-300">On the case timeline</span>
+            <Button size="sm" variant="link" className="h-auto p-0 text-[11px]" disabled={removing} onClick={() => onRemove(it.on_case_timeline!)}>
+              Remove
+            </Button>
+          </span>
+        )}
       </div>
     </li>
   )
 }
 
-function DayMap({ d, indexOf }: { d: ChronoDay; indexOf: (id: string) => number }) {
-  const dots = useMemo<FeatureCollection<Point>>(() => ({
-    type: "FeatureCollection",
-    features: d.places.map((p) => ({
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-      properties: { colour: phoneMark(indexOf(p.phone)).light, accuracy: p.radius_m == null ? "not recorded" : "recorded" },
-    })),
-  }), [d.places, indexOf])
-  if (!d.places.length)
-    return <p className="text-sm text-muted-foreground">No record shown for this day holds a position, so there is no map. Places named only by a Wi-Fi network or a cell tower have no position of their own.</p>
+function DayMap({ caseId, phones, day, pins, d }: { caseId: string; phones: string[]; day: string | null; pins: DayPin[]; d: ChronoDay }) {
+  const layers = useMemo(() => {
+    const dots: FeatureCollection<Point> = {
+      type: "FeatureCollection",
+      features: d.places.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { accuracy: p.radius_m == null ? "not recorded" : "recorded" } })),
+    }
+    const pinFc: FeatureCollection<Point> = {
+      type: "FeatureCollection",
+      features: pins.map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] }, properties: { n: p.n } })),
+    }
+    const path: FeatureCollection<LineString> = {
+      type: "FeatureCollection",
+      features: pins.length > 1 ? [{ type: "Feature", geometry: { type: "LineString", coordinates: pins.map((p) => [p.lon, p.lat]) }, properties: {} }] : [],
+    }
+    return { dots, pins: pinFc, path }
+  }, [d.places, pins])
+  const mapHref = `/cases/${encodeURIComponent(caseId)}/map?${new URLSearchParams({ phones: phones.join(","), ...(day ? { from: day, to: day } : {}) })}`
   return (
-    <Suspense fallback={<p role="status" className="text-sm">Loading the map</p>}>
-      <PlacesMap layers={{ dots }} height={300} />
-      <p className="mt-1 text-xs text-muted-foreground">{d.places.length.toLocaleString()} {d.places.length === 1 ? "position" : "positions"} on this day.</p>
-    </Suspense>
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-bold">Where the phone was</h2>
+        <Link to={mapHref} className="text-xs underline underline-offset-2">Open on the case map</Link>
+      </div>
+      {!pins.length ? (
+        <p className="text-sm text-muted-foreground">No record of the kinds ticked holds a position on this day. Places named only by a WiFi network or a mobile mast have none of their own.</p>
+      ) : (
+        <>
+          <Suspense fallback={<p role="status" className="text-sm">Loading the map</p>}>
+            <PlacesMap layers={layers} height={280} />
+          </Suspense>
+          <ol aria-label="The day's places in time order" className="max-h-[220px] list-decimal overflow-y-auto pl-5 text-[13px] leading-relaxed">
+            {pins.map((p) => <li key={p.key}>{p.time}, {p.words}</li>)}
+          </ol>
+          <p className="text-xs text-muted-foreground">{pins.length > 1 ? "The dashed line joins the places in time order. The phone did not record the route between them." : "One place on this day."}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+function ChosenBar({ caseId, chosen, items, adding, onAdd, onClear }: {
+  caseId: string
+  chosen: string[]
+  items: Map<string, ChronoItem>
+  adding: boolean
+  onAdd: () => void
+  onClear: () => void
+}) {
+  const targets = useCollectTargets(caseId)
+  const picked = chosen.map((u) => items.get(u)).filter((i): i is ChronoItem => !!i)
+  const words = picked.slice(0, 3).map((i) => `${i.time.row} ${KIND_SHORT[i.kind].toLowerCase()}`).join(", ") + (picked.length > 3 ? `, and ${picked.length - 3} more` : "")
+  const links: CollectLink[] = picked.map((i) => ({
+    target_type: "phone_record", target_id: i.record_uid, label: `${i.time.full}: ${(i.what_words ?? i.what).slice(0, 80)}`,
+    source_anchor: { extraction_id: i.phone.extraction_id, origin: "phone_day" },
+  }))
+  return (
+    <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2.5 border-t border-sky-500/40 bg-background px-4 py-3 sm:px-7" role="region" aria-label="Ticked records">
+      <span className="text-sm font-semibold">{chosen.length} ticked</span>
+      <span className="min-w-0 truncate text-sm text-muted-foreground">{words}</span>
+      <span className="flex-1" />
+      <Button disabled={adding} onClick={onAdd}>
+        Add {chosen.length} to the case timeline
+      </Button>
+      <AddToMenu
+        caseId={caseId}
+        links={links}
+        noun="records"
+        targets={targets.data ?? []}
+        client={liveCollectClient}
+        origin="Added from Day by day"
+        kinds={["finding"]}
+        label="Add to a finding"
+        keys={false}
+        corroborate={false}
+        buttonClassName="h-9 border border-input bg-background text-foreground shadow-none hover:bg-muted"
+      />
+      <Button variant="outline" onClick={onClear}>
+        Clear
+      </Button>
+      {adding && <span role="status" className="text-sm">Adding</span>}
+    </div>
   )
 }
 
