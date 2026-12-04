@@ -96,7 +96,7 @@ h3.day { font-size: 10.5pt; margin: 12pt 0 4pt 0; border-bottom: 0.5pt solid #99
 .origin { font-size: 8pt; font-weight: 700; }
 .machine { font-size: 8pt; color: #333; white-space: pre-wrap; overflow-wrap: anywhere; }
 table.pair { width: 100%%; border-collapse: collapse; table-layout: fixed; }
-table.pair td { width: 50%%; vertical-align: top; padding: 0 6pt 0 0; }
+table.pair td { width: 50%%; box-sizing: border-box; vertical-align: top; padding: 0 6pt 0 0; }
 table.pair td.en { border-left: 0.5pt solid #999; padding: 0 0 0 6pt; }
 table.appendix { border-collapse: collapse; font-size: 8.5pt; } table.appendix td { padding: 1pt 6pt 1pt 0; }
 """

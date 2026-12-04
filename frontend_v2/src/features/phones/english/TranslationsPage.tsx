@@ -30,7 +30,9 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const use = async () => {
+  // what the rule would change, shown before anything changes: every line using the word, not only the doubted ones
+  const [preview, setPreview] = useState<{ english: string; lines: number; left: number } | null>(null)
+  const check = async () => {
     setBusy(true)
     setError(null)
     try {
@@ -39,7 +41,20 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
         setError(`No line has “${w.machine_english}” in its English for “${w.es}”. Correct those lines one at a time.`)
         return
       }
-      const got = await makeRule(caseId, w.es, w.machine_english, value)
+      setPreview({ english: value.trim(), lines: p.lines, left: p.left })
+    } catch (e) {
+      setError(failureText(e, e instanceof Error && e.message ? e.message : "The lines could not be counted. Nothing changed."))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const use = async () => {
+    if (!preview) return
+    setBusy(true)
+    setError(null)
+    try {
+      const got = await makeRule(caseId, w.es, w.machine_english, preview.english)
+      setPreview(null)
       onChanged(`“${got.source_word}” is now “${got.english}” in ${plural(got.changed, "line", "lines")}.${got.left ? ` ${plural(got.left, "line uses", "lines use")} the word with other English; check ${got.left === 1 ? "it" : "them"} below.` : ""}`)
     } catch (e) {
       setError(failureText(e, e instanceof Error && e.message ? e.message : "The word rule could not be saved. Nothing changed."))
@@ -58,7 +73,19 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
         <label className="sr-only" htmlFor={`word-${w.es}`}>
           Your English for {w.es}
         </label>
-        <input id={`word-${w.es}`} className="h-8 w-full min-w-28 rounded-md border bg-background px-2 text-sm" placeholder="your English" value={value} onChange={(e) => setValue(e.target.value)} />
+        <input
+          id={`word-${w.es}`}
+          className="h-8 w-full min-w-28 rounded-md border bg-background px-2 text-sm"
+          placeholder="your English"
+          value={value}
+          onChange={(e) => (setValue(e.target.value), setPreview(null))}
+        />
+        {preview && (
+          <p role="status" className="mt-1 text-xs">
+            “{w.es}” as “{preview.english}” changes {plural(preview.lines, "line", "lines")}.
+            {preview.left ? ` ${plural(preview.left, "line uses", "lines use")} the word with other English and stay as they are.` : ""}
+          </p>
+        )}
         {error && (
           <p role="alert" className="mt-1 text-xs">
             {error}
@@ -66,9 +93,20 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
         )}
       </td>
       <td className="py-2 text-right">
-        <Button size="sm" variant="outline" disabled={busy || !value.trim()} onClick={() => void use()}>
-          Use in {plural(w.lines, "line", "lines")}
-        </Button>
+        {preview ? (
+          <span className="flex justify-end gap-1">
+            <Button size="sm" disabled={busy} onClick={() => void use()}>
+              Change {plural(preview.lines, "line", "lines")}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPreview(null)}>
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <Button size="sm" variant="outline" disabled={busy || !value.trim()} onClick={() => void check()}>
+            See the lines it changes
+          </Button>
+        )}
       </td>
     </tr>
   )
@@ -351,7 +389,7 @@ export default function TranslationsPage() {
                             The machine's English
                           </th>
                           <th scope="col" className="pb-1 font-medium">
-                            Lines
+                            Lines unsure
                           </th>
                           <th scope="col" className="pb-1 font-medium">
                             Your English
@@ -366,7 +404,7 @@ export default function TranslationsPage() {
                               {r.es}
                             </td>
                             <td className="py-2 pr-3 text-muted-foreground">{r.machine_english}</td>
-                            <td className="py-2 pr-3 font-mono">{n(r.lines)}</td>
+                            <td className="py-2 pr-3" />
                             <td className="py-2 pr-3">{r.english}</td>
                             <td className="py-2 text-right text-xs">
                               <span className="text-muted-foreground">

@@ -277,3 +277,27 @@ def test_a_translation_made_now_stores_the_models_doubts_with_it(models):
            "doubts": {"min": 0.08, "words": [{"en": "workshop", "es": "taller", "p": 0.08}]}}
     res = translate.result(src, p, got)
     assert res["doubt_min"] == 0.08 and res["doubts"][0]["es"] == "taller" and res["doubt_scorer"] == D.SCORER
+
+
+def test_english_beside_a_sent_message_stays_inside_the_page():
+    """The two columns fit the row: on a sent message the English ran over the side bar that marks it as sent."""
+    pytest.importorskip("weasyprint")
+    fitz = pytest.importorskip("fitz")
+    from services.phone.exports import pdf
+    long_en = "So, well, I'm getting a photo of how he's going to go to school, and then we will see about the rest."
+    row = {"kind": "message", "direction": "outgoing", "time": {"full": "Wed, Jun 5, 2024, 12:48:56 PM EDT"},
+           "phone": {"label": "P1"}, "app": "WhatsApp", "line": "Owner -> Ana", "record_uid": "r1",
+           "body": "Así que bien me manda fotito de cómo va ir al cole y luego vemos lo demás",
+           "translation": {"text": long_en, "detected_language_name": "Spanish", "model": "opus-mt-es-en",
+                           "model_version": "c96e2c5", "origin": {"state": "machine"}}}
+    doc, _ = pdf.build_html(title="T", case_name="C", generated="G", export_id="E", contains=[],
+                            days=[("Wednesday, June 5, 2024", [row])], participants=[])
+    d = fitz.open(stream=pdf.render(doc), filetype="pdf")
+    page = d[0]
+    words = page.get_text("words")
+    assert any(w[4] == "school," for w in words)
+    # the sent message's side bar is the rightmost line drawn; no word may run over it or past it
+    bar = max(dr["rect"].x1 for dr in page.get_drawings())
+    footer = page.rect.height - 18 / 25.4 * 72  # "Page 1 of 1" sits in the bottom margin
+    over = [(w[4], round(w[2], 1)) for w in words if w[2] > bar - 1 and w[1] < footer]
+    assert not over, "words over the side bar at %.1f pt: %s" % (bar, over)
