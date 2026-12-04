@@ -184,4 +184,14 @@ describe("The mention mark on a message", () => {
     expect(fetchAPI.mock.calls.filter(([u]) => String(u).includes("/marks"))).toHaveLength(1)
     expect(String(fetchAPI.mock.calls[0][0])).toContain("records=u1%2Cu2")
   })
+
+  it("marks the mention as a model's reading wherever it is shown, not only in the chat", async () => {
+    // pd-walk, 4 Dec 2026: Search showed "Travel · Fits weakly" under a hit with nothing saying a model read it
+    fetchAPI.mockReset().mockImplementation((url: string) => route(url))
+    wrap(<MentionMark caseId="c9" recordUid="u1" />, "/x")
+    const chip = await screen.findByRole("link", { name: /Travel.*Fits weakly/ })
+    const marker = chip.parentElement!.querySelector("[data-read-by-loupe]")
+    expect(marker).toHaveAttribute("data-read-by-loupe", "not_checked")
+    expect(marker).toHaveTextContent(/Read by Loupe/)
+  })
 })
