@@ -102,3 +102,23 @@ def test_a_long_open_read_makes_the_build_skip_and_leaves_no_index():
             held.rollback()
             held.close()
         assert _state(engine) is None
+
+
+@needs_template
+def test_the_second_revision_builds_the_index_a_skipped_first_run_left_missing():
+    """Live: the first revision skipped (a read open for hours); the next release's revision builds it."""
+    from alembic.operations import Operations
+    from alembic.runtime.migration import MigrationContext
+    spec = importlib.util.spec_from_file_location("_again", PATH.replace(".py", "_again.py"))
+    again = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(again)
+    assert again.down_revision == M.revision
+    with fresh_engine() as engine:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+            c.execute(text(M.DROP))
+        assert _state(engine) is None
+        with engine.connect() as c:
+            with Operations.context(MigrationContext.configure(c)):
+                again.upgrade()
+            c.commit()
+        assert _state(engine) is True
