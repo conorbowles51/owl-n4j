@@ -110,3 +110,14 @@ def test_thread_files_lists_each_file_once_with_its_message_and_a_missing_one_on
     assert got == [(evs[1]["event_uid"], "IMG_4471.jpg", True, None),
                    (evs[2]["event_uid"], "PTT-20240209.opus", False, "missing")]
     assert out["complete"] and out["items"][0]["from"]["is_owner"] and out["items"][0]["time"]["row"]
+
+
+def test_a_message_record_names_its_thread_and_event_so_show_it_in_the_chat_lands_inside_the_chat(db):
+    case = make_case(db)
+    ext, evs = phone(db, case, events=[msg(at(2024, 1, 5), OWNER, [ANA], body="this one?", thread="ana"),
+                                       msg(at(2024, 1, 6), BEN, [OWNER], body="loose")])
+    got = TF.place(db, case, evs[0]["record_uid"])
+    assert got == {"thread_key": evs[0]["thread_key"], "event_uid": evs[0]["event_uid"], "extraction_id": str(ext)}
+    loose = TF.place(db, case, evs[1]["record_uid"])
+    assert loose["thread_key"] == S.NO_THREAD_PREFIX + str(ext) and loose["event_uid"] == evs[1]["event_uid"]
+    assert TF.place(db, case, "00000000-0000-0000-0000-00000000dead") is None

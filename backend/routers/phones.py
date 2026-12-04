@@ -3452,3 +3452,15 @@ def phone_thread_files(body: ThreadFilesBody, db: Session = Depends(get_db), use
     from services.phone import thread_files
     authorize_case(db, body.filter.case_id, user, ("case", "view"))
     return thread_files.thread_files(db.connection(), body.filter, body.thread_key)
+
+
+@router.get("/records/{record_uid}/place")
+def phone_record_place(record_uid: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                       user: User = Depends(get_current_db_user)):
+    """The thread and message a record sits in, so a link to a message opens it inside its chat (pd-chat E)."""
+    from services.phone import thread_files
+    authorize_case(db, case_id, user, ("case", "view"))
+    got = thread_files.place(db.connection(), case_id, record_uid)
+    if got is None:
+        raise HTTPException(status_code=404, detail="No conversation holds this record.")
+    return got

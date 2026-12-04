@@ -75,3 +75,18 @@ def thread_files(conn, f: StreamFilter, thread_key: str, limit: int = FILES_MAX)
                           "taken": taken.get(a["file_uid"]) if a["file_uid"] else None})
     return {"thread_key": thread_key, "items": items, "complete": complete, "messages_shown": min(len(rows), limit),
             "zone": zone}
+
+
+def place(conn, case_id, record_uid) -> dict | None:
+    """Where a record sits in the conversations: its message's thread and event (pd-chat E: Media's "Show it in the
+    chat" names the message's record). A record with no event of its own (an attachment record) is found through its
+    parent message. None when no conversation holds it."""
+    r = conn.execute(text(
+        "SELECT ev.thread_key, ev.event_uid::text AS event_uid, ev.extraction_id::text AS extraction_id FROM pv_comm_event ev "
+        "WHERE ev.case_id = CAST(:c AS uuid) AND ev.record_uid IN (CAST(:r AS uuid), (SELECT s.parent_record_uid FROM "
+        "phone_record_summaries s WHERE s.record_uid = CAST(:r AS uuid) LIMIT 1)) "
+        "ORDER BY (ev.record_uid = CAST(:r AS uuid)) DESC LIMIT 1"), {"c": str(case_id), "r": str(record_uid)}).first()
+    if r is None:
+        return None
+    return {"thread_key": r.thread_key or (S.NO_THREAD_PREFIX + r.extraction_id), "event_uid": r.event_uid,
+            "extraction_id": r.extraction_id}
