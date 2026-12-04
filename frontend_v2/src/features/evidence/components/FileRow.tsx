@@ -228,6 +228,13 @@ export function FileRow({
           </TooltipTrigger>
           <TooltipContent>{file.original_filename}</TooltipContent>
         </Tooltip>
+        {/* a phone report says what its reading is in words, under its name where there is room for them */}
+        {phoneRow && (
+          <div className="mt-1 whitespace-normal text-xs text-muted-foreground" data-testid="phone-report-records">
+            {phoneRow.detail}
+            {phoneRow.elsewhere && <span className="block">{phoneRow.elsewhere}</span>}
+          </div>
+        )}
         {financialLine(provenance) && (
           <div
             className="mt-1 truncate text-xs text-emerald-700 dark:text-emerald-400"
@@ -341,12 +348,7 @@ export function FileRow({
 
       {/* Entity count */}
       <TableCell className="font-mono text-xs text-muted-foreground">
-        {phoneRow ? (
-          <span className="block max-w-[18rem] whitespace-normal font-sans text-xs" data-testid="phone-report-records">
-            {phoneRow.detail}
-            {phoneRow.elsewhere && <span className="mt-0.5 block text-muted-foreground">{phoneRow.elsewhere}</span>}
-          </span>
-        ) : file.status === "processed" && isPhoneReport(file) ? (
+        {phoneRow ? null : file.status === "processed" && isPhoneReport(file) ? (
           <span title={PHONE_NOT_READ_FOR_ENTITIES} data-testid="phone-report-records">{recordWords(file.entity_count)}</span>
         ) : file.status === "processed" ? (
           <>

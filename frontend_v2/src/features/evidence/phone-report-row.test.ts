@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import type { PhoneSummary } from "@/features/phones/schemas"
 import type { EvidenceJob } from "@/types/evidence.types"
 import type { PhoneReport } from "./phone-reports"
-import { phoneReportRow, phoneRowNeedsSomeone } from "./phone-report-row"
+import { followReading, phoneReportRow, phoneRowNeedsSomeone } from "./phone-report-row"
 
 const report = (over: Partial<PhoneReport>): PhoneReport => ({
   id: "ext7", case_id: "c1", label: "PH7.zip", standing: "active", capture_state: "captured", record_count: 869, file_count: 3,
@@ -57,5 +57,16 @@ describe("A phone report's Evidence row (pd-list C)", () => {
   })
   it("a file that holds no phone report gets no phone row", () => {
     expect(phoneReportRow("other", "c1", [report({})], [phone({})], [])).toBeNull()
+  })
+})
+
+describe("followReading (pd-list C)", () => {
+  it("keeps asking for the phones after the report's capture ends, until the phone says it is read", () => {
+    const sum = (state: string, extraction_id = "ext7") => ({ extraction_id, state, standing: "active", capture_state: "captured" }) as unknown as PhoneSummary
+    expect(followReading([{ capture_state: "capturing" }], [])).toBe(true)
+    expect(followReading([{ capture_state: "captured" }], [sum("interpreting")])).toBe(true)
+    expect(followReading([{ capture_state: "captured" }], [sum("ingested")])).toBe(false)
+    expect(followReading([{ capture_state: "captured" }], [sum("ingested", "other")], "ext7")).toBe(true)
+    expect(followReading([{ capture_state: "captured" }], [sum("ingested")], "ext7")).toBe(false)
   })
 })

@@ -9,7 +9,7 @@ import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { evidenceAPI } from "@/features/evidence/api"
 import { useJobs } from "@/features/evidence/hooks/use-jobs"
 import { CANCEL_KEEPS } from "@/features/evidence/phone-readiness"
-import { phoneReportRow, PHONE_ROW_WORDS } from "@/features/evidence/phone-report-row"
+import { followReading, phoneReportRow, PHONE_ROW_WORDS } from "@/features/evidence/phone-report-row"
 import { phoneReportsAPI, phoneReportsKey, type PhoneReport } from "@/features/evidence/phone-reports"
 import { describeUploadProgress, formatBytes, type UploadProgress } from "@/features/evidence/upload-progress"
 import { phonesQuery } from "../phones-query"
@@ -69,14 +69,13 @@ export default function AddPhonePage() {
     refetchInterval: (q) => (watching && !(q.state.data ?? []).some((r) => (r.id === reportParam || r.evidence_files?.some((f) => f.evidence_file_id === fileParam)) && DONE_STATES.includes(r.capture_state)) ? 3000 : false),
   })
   const report: PhoneReport | undefined = reports.data?.find((r) => r.id === reportParam || (!!fileParam && r.evidence_files?.some((f) => f.evidence_file_id === fileParam)))
-  const reading = !!report && !DONE_STATES.includes(report.capture_state)
-  const phones = useQuery({ ...phonesQuery(caseId), enabled: !!caseId, refetchInterval: reading ? 5000 : false })
+  const phones = useQuery({ ...phonesQuery(caseId), enabled: !!caseId, refetchInterval: (q) => (report && followReading([report], q.state.data?.phones, report.id) ? 5000 : false) })
   const jobs = useJobs(caseId, watching)
   const terms = useQuery({ queryKey: ["phone-add-terms"], queryFn: () => fetchAPI<AddTerms>("/api/phone-extractions/add-terms"), staleTime: 3_600_000 })
   const entry = report?.evidence_files?.find((f) => f.evidence_file_id === fileParam) ?? report?.evidence_files?.find((f) => f.first)
   const row = report && entry ? phoneReportRow(entry.evidence_file_id, caseId, reports.data, phones.data?.phones, jobs.data) : null
   const job = report?.engine_job_id ? jobs.data?.find((j) => j.id === report.engine_job_id) : undefined
-  const progress = reading ? reportProgress(job) : null
+  const progress = row?.state === "reading" ? reportProgress(job) : null
   const choices: AddedChoices | null = entry?.added_choices ?? null
   const people = [...new Set((phones.data?.phones ?? []).map((p) => (p.owner?.owner_basis === "manual" ? p.owner.name : null)).filter((x): x is string => !!x))].sort()
 
@@ -113,8 +112,8 @@ export default function AddPhonePage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <PhonePageHeader caseId={caseId} page="Add a phone report" />
-      <div className="flex max-w-3xl flex-col gap-4 px-4 pb-8 pt-5 md:px-8">
+      <PhonePageHeader caseId={caseId} page="Add a phone report" className="shrink-0" />
+      <div className="flex max-w-3xl shrink-0 flex-col gap-4 px-4 pb-8 pt-5 md:px-8">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Add a phone report</h1>
           <p className="mt-1 text-sm text-muted-foreground">Three steps. You can leave once it starts reading: Phones shows the progress.</p>

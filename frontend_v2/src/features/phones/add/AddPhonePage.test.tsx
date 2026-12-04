@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { addTermsWords, appliedWords, choicesBody, mentionsWaitingWords } from "./add-words"
 
-const data = vi.hoisted(() => ({ reports: [] as unknown[], phones: [] as unknown[], jobs: [] as unknown[] }))
+const data = vi.hoisted(() => ({ reports: [] as unknown[], phones: [] as unknown[], jobs: [] as unknown[], later: null as unknown[] | null, asked: 0 }))
 vi.mock("@/lib/api-client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api-client")>()),
   fetchAPI: vi.fn(async (url: string) => {
@@ -18,7 +18,7 @@ vi.mock("@/features/evidence/hooks/use-jobs", () => ({ useJobs: () => ({ data: d
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: "owner" }, isLoading: false }) }))
 vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: true, canUploadEvidence: true }) }))
 vi.mock("../common/PhonePageHeader", () => ({ PhonePageHeader: () => <div>Evidence / Phones / Add a phone report</div> }))
-vi.mock("../phones-query", () => ({ phonesQuery: (c: string) => ({ queryKey: ["phones", c], queryFn: async () => ({ phones: data.phones }) }) }))
+vi.mock("../phones-query", () => ({ phonesQuery: (c: string) => ({ queryKey: ["phones", c], queryFn: async () => ({ phones: data.asked++ > 0 && data.later ? data.later : data.phones }) }) }))
 
 import AddPhonePage from "./AddPhonePage"
 
@@ -71,4 +71,16 @@ describe("Add a phone report (pd-list B)", () => {
     expect(screen.getByRole("button", { name: "Stop reading" })).toBeInTheDocument()
     expect(screen.queryByText(/(^|[^\d,])0 records/)).toBeNull()
   })
+  it("keeps asking after the report's first pass, until the phone itself says it is read (it never stays on Reading)", async () => {
+    data.asked = 0
+    data.reports = [{ id: "ext8", case_id: "c1", label: "C6.zip", standing: "active", capture_state: "captured", record_count: 869, engine_job_id: "j8", possible_same_device: [],
+      evidence_files: [{ evidence_file_id: "f8", name: "C6.zip", first: true, same_file_in_case: null, added_choices: null }] }]
+    data.phones = [{ extraction_id: "ext8", tag: "PH2", label: "C6", owner: { name: null }, state: "interpreting", standing: "active", capture_state: "captured" }]
+    data.later = [{ extraction_id: "ext8", tag: "PH2", label: "C6", owner: { name: null }, state: "ingested", standing: "active", capture_state: "captured", reconciliation: "exact" }]
+    data.jobs = []
+    show("/cases/c1/phones/add?file=f8")
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Reading the report" })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ready" })).toBeInTheDocument(), { timeout: 12000 })
+    expect(screen.getByTestId("add-progress")).toHaveAttribute("data-state", "ready")
+  }, 20000)
 })

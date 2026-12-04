@@ -85,3 +85,17 @@ export function phoneReportRow(fileId: string, caseId: string, reports: PhoneRep
 export function phoneRowNeedsSomeone(row: PhoneReportRow | null): boolean {
   return !!row && (row.state === "failed" || row.state === "partly")
 }
+
+const REPORT_DONE = ["captured", "captured_incomplete", "failed", "reconciliation_failed"]
+
+/**
+ * True while a screen must keep asking for the case's phones: a report is still being captured, a phone in the list
+ * still says it is being read (the report's capture ends before its records are sorted into messages, calls and
+ * places), or the phone being watched is not in the list yet. Deciding from the reports alone left the phone's last
+ * answer, "Reading", on screen for good.
+ */
+export function followReading(reports: Pick<PhoneReport, "capture_state">[] | undefined, phones: PhoneSummary[] | undefined, watching?: string): boolean {
+  if (reports?.some((r) => !REPORT_DONE.includes(r.capture_state))) return true
+  if (phones?.some((p) => readStatusOf(p) === "reading")) return true
+  return !!watching && !!phones && !phones.some((p) => p.extraction_id === watching)
+}
