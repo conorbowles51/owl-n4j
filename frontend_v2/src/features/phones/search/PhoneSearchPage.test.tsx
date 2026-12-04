@@ -191,6 +191,18 @@ describe("Search every phone", () => {
     await waitFor(() => expect(within(pane).getAllByText("Corroborate")).toHaveLength(1))
   })
 
+  it("names the owner's phone by its tag above the owner's messages in context, not the report's long label", async () => {
+    // pd-walk, 4 Dec 2026: each of the owner's messages in context began "Owner of iPhone (Phone PH1) · May 2024 extraction: …"
+    const owner = { name: "Synthetic Owner", identifier: { kind: "phone", display: "+1 202-555-0101" }, is_owner: true, phone_label: "iPhone (Phone PH2) · May 2024 extraction", phone_tag: "PH2" }
+    api.context.mockResolvedValue({ event_uid: "e1", extraction_id: "p2", phone: "Phone 2", thread_key: "t1", thread_title: "Front desk", thread_count: 14, deleted: false, note: null,
+      items: [{ event_uid: "e0", from: owner, time: { instant: "2024-03-12T13:40:00Z", row: "1:40 PM" }, flags: [], body: "on my way" }],
+      day: { date: "2024-03-12", from: "2024-03-12T04:00:00Z", to: "2024-03-13T03:59:59.999999Z", zone: "America/New_York" } })
+    open()
+    const pane = await screen.findByRole("region", { name: "In context" })
+    const line = await within(pane).findByText(/Owner of PH2: Synthetic Owner \(\+1 202-555-0101\)/)
+    expect(line.textContent).not.toContain("May 2024 extraction")
+  })
+
   it("warns when a phone is only partly read, with the last day read", async () => {
     api.search.mockResolvedValue({ ...result, complete: false, limits: [{ kind: "phone_incomplete", phone: "p2", state: "partial", message: "Phone 2's report could only be partly read." }] })
     open()

@@ -9,7 +9,7 @@ import { liveCollectClient } from "@/features/phones/collect.api"
 import { formatDate, formatWhen, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useKeptScroll, useViewZone, withResponseTags, type TaggedPhone } from "@/features/phones/common"
 import { useCollectTargets } from "@/features/phones/hooks/use-collect"
 import { MentionMark } from "@/features/phones/mentions/MentionMark"
-import { labelText } from "@/features/phones/lib/labels"
+import { labelTextOnScreen } from "@/features/phones/lib/labels"
 import { momentHref } from "@/features/phones/person/person-api"
 import { AddToMenu } from "@/features/phones/ui/AddToMenu"
 import { LookInto } from "@/features/relations/LookInto"
@@ -560,7 +560,7 @@ function ContextPane({ caseId, hit, q, exact, tags, stepScope }: { caseId: strin
           return (
             <div key={r.event_uid} className={cn("flex max-w-[85%] flex-col gap-0.5 rounded-lg border px-3 py-2", mine ? "self-end bg-muted" : "self-start bg-background", isHit && "border-2 border-foreground")} aria-current={isHit ? "true" : undefined}>
               <span className={cn("text-xs", mine ? "text-foreground" : "text-muted-foreground")}>
-                {labelText(r.from)} · {r.time.instant ? formatWhen(r.time.instant, zone) : r.time.row}{r.flags.includes("deleted") ? " · deleted, recovered from the phone" : ""}
+                {labelTextOnScreen(r.from)} · {r.time.instant ? formatWhen(r.time.instant, zone) : r.time.row}{r.flags.includes("deleted") ? " · deleted, recovered from the phone" : ""}
               </span>
               {isHit ? <HitWords hit={hit} full /> : <span className="break-words">{r.body ?? r.call?.words ?? r.subject ?? "(no text)"}</span>}
             </div>
