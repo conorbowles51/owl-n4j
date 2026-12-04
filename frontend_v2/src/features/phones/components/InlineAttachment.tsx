@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
 import { MediaPlayer } from "../media/MediaPlayer"
+import { useMediaBlur } from "../media/use-media-blur"
 import type { StreamRow } from "../schemas"
 import { VoiceTranscript } from "./VoiceTranscript"
 
@@ -70,23 +71,30 @@ function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileU
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const [bigFailed, setBigFailed] = useState(false)
+  // Where the person's blur setting for the case is on, the picture stays blurred until they press it (03 section 8.3).
+  const blur = useMediaBlur(caseId)
+  const [revealed, setRevealed] = useState(false)
+  const hidden = blur.on && !revealed
   return (
     <>
       <button
         type="button"
-        className="flex h-40 w-40 max-w-full items-center justify-center overflow-hidden rounded border bg-muted text-xs"
+        className="relative flex h-40 w-40 max-w-full items-center justify-center overflow-hidden rounded border bg-muted text-xs"
         onClick={(e) => {
           e.stopPropagation()
-          if (onOpen) onOpen(fileUid)
+          if (hidden) setRevealed(true)
+          else if (onOpen) onOpen(fileUid)
           else setOpen(true)
         }}
-        aria-label={onOpen ? `Show the picture ${name} beside the chat` : `Open the picture ${name}`}
+        aria-label={hidden ? `Show the blurred picture ${name}` : onOpen ? `Show the picture ${name} beside the chat` : `Open the picture ${name}`}
+        data-blurred={hidden || undefined}
       >
         {failed ? (
           <span className="px-2">No preview could be shown. Open it to try the original.</span>
         ) : (
-          <img src={thumbnailHref(caseId, fileUid)} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setFailed(true)} />
+          <img src={thumbnailHref(caseId, fileUid)} alt={name} loading="lazy" decoding="async" className={`h-full w-full object-contain ${hidden ? "blur-md" : ""}`} onError={() => setFailed(true)} />
         )}
+        {hidden && !failed && <span className="absolute inset-x-0 bottom-0 bg-background/80 px-1 py-0.5 text-center">Blurred. Press to show it.</span>}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[min(96vw,1200px)]">

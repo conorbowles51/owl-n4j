@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 
 import type { ThreadFile } from "@/features/phones/api"
+import { InlineAttachment } from "@/features/phones/components/InlineAttachment"
 import { ChatFiles } from "./ChatFiles"
 
 // pd-chat C (4 Dec 2026), synthetic files only: a chat's files beside the conversation.
@@ -66,5 +67,23 @@ describe("files in a chat", () => {
     const [thumb] = await screen.findAllByRole("button", { name: /^Picture sent/ })
     expect(thumb.querySelector("img")!.className).not.toContain("blur")
     expect(screen.getByTestId("viewer")).toHaveAttribute("data-blurred", "false")
+  })
+})
+
+describe("a picture in a message", () => {
+  it("stays blurred until pressed where the blur setting is on, then opens beside the chat", () => {
+    blur.on = true
+    const onOpen = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InlineAttachment caseId="c" attachment={{ file_uid: "f9", filename: "IMG_9.jpg", category: "Image", verification: null, mechanism: "" }} onOpenPicture={onOpen} />
+      </QueryClientProvider>,
+    )
+    const thumb = screen.getByRole("button", { name: "Show the blurred picture IMG_9.jpg" })
+    expect(thumb.querySelector("img")!.className).toContain("blur-md")
+    fireEvent.click(thumb)
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Show the picture IMG_9.jpg beside the chat" }))
+    expect(onOpen).toHaveBeenCalledWith("f9")
   })
 })
