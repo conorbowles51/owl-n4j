@@ -231,3 +231,32 @@ def test_the_records_with_no_time_have_their_own_index(world):
     with world["engine"].connect() as c:
         d = c.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_phone_record_summaries_no_time'"))
         assert "NOT has_time" in d.scalar()
+
+
+def test_the_index_is_built_again_while_an_old_read_is_open(world):
+    """The 12:28 release on 4 Dec declined the concurrent build: a read had been open 13 h. The second revision
+    builds it plainly then, which waits only for writers."""
+    import importlib.util
+    import os
+    import time
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "postgres", "alembic", "versions")
+
+    def load(name):
+        spec = importlib.util.spec_from_file_location("_t_" + name[:-3], os.path.join(folder, name))
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+    again = load("20261204_phone_no_time_idx_again.py")
+    first = load("20261204_phone_no_time_idx.py")
+    engine = world["engine"]
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+        c.execute(text("DROP INDEX ix_phone_record_summaries_no_time"))
+    with engine.connect() as old:
+        old.execute(text("SELECT count(*) FROM phone_record_summaries"))   # an open read, as pid 4039342 was
+        time.sleep(1.2)
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as c:
+            assert first._bounded().build(c, window=1, old_seconds=1, poll=0.2) == "skipped"
+            assert again.build(c, old_seconds=1) == "built"
+            assert again.build(c, old_seconds=1) == "kept"
+            assert c.execute(text("SELECT i.indisvalid FROM pg_index i JOIN pg_class x ON x.oid = i.indexrelid WHERE "
+                                  "x.relname = 'ix_phone_record_summaries_no_time'")).scalar() is True
