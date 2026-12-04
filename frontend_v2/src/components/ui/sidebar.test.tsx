@@ -50,14 +50,14 @@ vi.mock("@/features/phones/marks", () => ({
   },
 }))
 
-function sidebar() {
+function sidebar(drawer = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/cases/case-1/workspace"]}>
         <TooltipProvider>
           <Routes>
-            <Route path="/cases/:id/*" element={<AppSidebar />} />
+            <Route path="/cases/:id/*" element={<AppSidebar drawer={drawer} />} />
           </Routes>
         </TooltipProvider>
       </MemoryRouter>
@@ -172,5 +172,15 @@ describe("AppSidebar navigation intent", () => {
     fireEvent.focus(second)
     expect(preloadRouteIntent).toHaveBeenLastCalledWith(second.getAttribute("href"))
     expect(preloadRouteIntent).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("AppSidebar as the phone-width drawer (pd-chat D)", () => {
+  it("shows every place with its name even when the menu is folded, and has no fold button", () => {
+    shell.expanded = false
+    sidebar(true)
+    expect(screen.getByRole("link", { name: /Workspace/ })).toHaveTextContent("Workspace")
+    expect(screen.queryByRole("button", { name: /Expand sidebar|Collapse sidebar/ })).toBeNull()
+    shell.expanded = true
   })
 })

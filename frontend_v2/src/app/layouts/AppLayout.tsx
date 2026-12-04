@@ -100,7 +100,7 @@ export function AppLayout() {
           <div ref={setMenuToolsSlot} className="flex shrink-0 flex-col bg-background empty:hidden" data-testid="menu-tools" />
           <div className="flex min-h-0 flex-1">
             <div className="h-full" onClick={(e) => (e.target as HTMLElement).closest("a") && setMenuDrawer(false)}>
-              <AppSidebar />
+              <AppSidebar drawer />
             </div>
             <button type="button" className="flex-1 bg-black/40" aria-label="Close the menu" onClick={() => setMenuDrawer(false)} />
           </div>

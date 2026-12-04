@@ -80,7 +80,8 @@ import { TranslationPanelSlot } from "@/features/phones/components/translation-p
 import { useChatLayout } from "./use-chat-layout"
 import { undatedSentence } from "@/features/phones/lib/stream-words"
 import { ArrowLeft, Menu, MoreHorizontal, Search } from "lucide-react"
-import { formatDateSpan } from "@/features/phones/common"
+import { formatDateSpan, TimesIn } from "@/features/phones/common"
+import { cn } from "@/lib/cn"
 import { getRecordPlace, getThreadFiles, type ThreadFile } from "@/features/phones/api"
 import { ChatFiles } from "./ChatFiles"
 import { initialsOf } from "./chat-list-words"
@@ -622,9 +623,13 @@ export function ConversationsPage() {
   const narrowList = narrow && (listShown || !chosen)
   const fixedSummary = fixedPhone ? phones.find((p) => p.extraction_id === fixedPhone) : undefined
   const ownerName = fixedSummary?.person_label ?? (current ? phones.find((p) => p.extraction_id === current.phone.extraction_id)?.person_label : null)
+  // "Times in" (pd-found D) for the chat: in the footer line on a wide screen (the phone header holds it on one phone's
+  // page), behind More at phone width; the stream's own tool row, which held it, is hidden in the reader
+  const zoneChoosable = (stream.index?.zone.mode ?? "case") === "case"
+  const zoneInFooter = layout === "chat" && zoneChoosable && !narrow && !fixedPhone
+  const sideWords = view.thread && layout === "chat" ? `${ownerName ? `${ownerName}'s` : "The phone owner's"} messages are on the right.` : null
   const footerWords = [
-    view.thread ? `${ownerName ? `${ownerName}'s` : "The phone owner's"} messages are on the right.` : null,
-    `Times in ${zoneDisplayName(stream.index?.zone.name ?? zoneName)}.`,
+    zoneInFooter ? null : `Times in ${zoneDisplayName(stream.index?.zone.name ?? zoneName)}.`,
     stream.index?.no_time_count ? undatedSentence(stream.index.no_time_count, { one: "message", many: "messages" }, stream.index.no_time_position ?? "last") : null,
     readingMarked ? "A small ring by a time means Loupe read who sent it by rule; point at it for more." : null,
     "Point at a message to choose it, open its record, or see what Loupe read in it.",
@@ -949,7 +954,9 @@ export function ConversationsPage() {
             </Button>
           </header>
           <div className="flex flex-wrap items-center gap-2 px-3 text-sm empty:hidden [&:not(:empty)]:border-b [&:not(:empty)]:py-1.5">
-            <span id="conversation-more" data-folded={!moreOpen} className={moreOpen ? "flex w-full flex-wrap items-center gap-1" : "hidden"}>
+            <span id="conversation-more" data-folded={!moreOpen}
+              // at phone width every control in it is at least 44 px tall (the Narrow design)
+              className={moreOpen ? cn("flex w-full flex-wrap items-center gap-1", narrow && "[&_button]:min-h-11 [&_select]:min-h-11") : "hidden"}>
               {primaryActions}
               {view.thread && (
                 <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
@@ -1046,6 +1053,7 @@ export function ConversationsPage() {
                 onGo={(day) => { setGoOpen(false); setMoreOpen(false); setJump({ day, seq: Date.now() }) }} />
             )}
             {narrow && moreOpen && view.thread && englishSwitch}
+            {narrow && moreOpen && zoneChoosable && layout === "chat" && <TimesIn caseId={caseId} className="w-full" />}
             {narrow && moreOpen && current && (
               <Button size="sm" variant="outline" onClick={() => (setFilesOpen(true), setMoreOpen(false))}>
                 Files{filesQ.data ? ` ${fmt(filesQ.data.items.length)}` : ""}
@@ -1121,10 +1129,11 @@ export function ConversationsPage() {
           {streamFilter && <AcrossBadgesSource run={across.run} />}
           {streamFilter ? (
             <StreamList
-              zoneInHeader={!!fixedPhone}
+              zoneInHeader={!!fixedPhone || layout === "chat"}
               // A new thread, person or filter starts with nothing selected (review of 03-3: Select all carried over).
               key={JSON.stringify(streamFilter)}
-              className={PHONE_LIST_SIZE}
+              // at phone width the chat fills down to its footer: its controls sit behind More, not above it
+              className={narrow && layout === "chat" ? "min-h-[60dvh] flex-1" : PHONE_LIST_SIZE}
               stream={stream}
               caseId={caseId}
               caseName={caseQ.data?.title ?? "This case"}
@@ -1189,9 +1198,17 @@ export function ConversationsPage() {
           {streamFilter && (
             // the one footer line (pd-chat B): which side is whose, the zone, and what pointing at a message does
             <footer className="flex min-h-[30px] shrink-0 items-center border-t bg-card px-4 py-1 text-xs text-muted-foreground" data-testid="chat-footer">
-              <p className="truncate" title={readingMarked ? READING_NOTE : undefined}>
-                {footerWords}
-              </p>
+              {zoneInFooter ? (
+                <>
+                  {sideWords && <span className="shrink-0">{sideWords}</span>}
+                  <TimesIn caseId={caseId} className="mx-3 shrink-0 text-xs" />
+                  <p className="min-w-0 truncate" title={readingMarked ? READING_NOTE : undefined}>{footerWords}</p>
+                </>
+              ) : (
+                <p className="truncate" title={readingMarked ? READING_NOTE : undefined}>
+                  {[sideWords, footerWords].filter(Boolean).join(" ")}
+                </p>
+              )}
             </footer>
           )}
           {stripShown && strip.length > 0 && (

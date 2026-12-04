@@ -552,7 +552,8 @@ export function StreamList({
                 >
                   <input
                     type="checkbox"
-                    className={cn("mt-3 h-4 w-4 shrink-0", !isSel && !allSelected && selectionCount === 0 && "opacity-0 focus:opacity-100 group-hover/row:opacity-100", isCall && "invisible")}
+                    // a touch screen has no pointer to show it: at phone width the box is left out and the messages take the width
+                    className={cn("mt-3 h-4 w-4 shrink-0 max-md:hidden", !isSel && !allSelected && selectionCount === 0 && "opacity-0 focus:opacity-100 group-hover/row:opacity-100", isCall && "invisible")}
                     aria-label="Choose this message"
                     checked={isSel}
                     onChange={() => undefined}

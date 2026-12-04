@@ -287,7 +287,8 @@ function LogoMark({ expanded }: { expanded: boolean }) {
   )
 }
 
-export function AppSidebar() {
+/** `drawer`: opened as a drawer over a phone-width conversation (pd-chat D), so it shows its labels, not icons only. */
+export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
   const { id: caseId } = useParams()
   const { pathname, search } = useLocation()
   // ?phone-prototype=on|off turns the prototype switch on or off for this browser (07 12.1 item D).
@@ -299,7 +300,7 @@ export function AppSidebar() {
                                enabled: !!caseId && leadsOn, staleTime: 30_000 })
   const { sidebarExpanded: storedSidebarExpanded, toggleSidebar } = useAppStore()
   const narrowViewport = useMediaQuery("(max-width: 767px)")
-  const sidebarExpanded = storedSidebarExpanded && !narrowViewport
+  const sidebarExpanded = drawer || (storedSidebarExpanded && !narrowViewport)
   const user = useAuthStore((s) => s.user)
   const role = user?.global_role ?? user?.role
   const canSeeAdmin = role === "admin" || role === "super_admin"
@@ -499,7 +500,7 @@ export function AppSidebar() {
           expanded={sidebarExpanded}
           active={isItemActive(pathname, settingsItem)}
         />
-        {sidebarExpanded ? (
+        {drawer ? null : sidebarExpanded ? (
           toggleButton
         ) : (
           <Tooltip>
