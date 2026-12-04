@@ -38,3 +38,15 @@ export function whoWords(hit: Pick<PhoneHit, "sender" | "receivers">): string | 
   const toWords = to.length > 3 ? `${to.slice(0, 2).join(", ")} and ${to.length - 2} more` : to.join(", ")
   return `${from ?? "Sender not recorded"} → ${toWords || "no receiver recorded"}`
 }
+
+/** A report's placeholder for "no date" (year 1, as some reports write it) is not a date to show as one. */
+export function usableInstant(iso: string | null | undefined): boolean {
+  return !!iso && Number(iso.slice(0, 4)) >= 1900
+}
+
+/** When a hit happened, in words: its date and time, what the report gave when that is a placeholder, else that no
+ * time is recorded. */
+export function hitWhenWords(instant: string | null | undefined, format: (iso: string) => string): string {
+  if (!instant) return "No time recorded"
+  return usableInstant(instant) ? format(instant) : `No usable date (the report gives ${instant.slice(0, 10)})`
+}

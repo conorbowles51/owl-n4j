@@ -136,6 +136,12 @@ describe("Search every phone", () => {
     expect(screen.queryByText(/hunter|Pellucid/)).toBeNull()
   })
 
+  it("says when a hit has no time recorded, so no row is left without a date or a reason (check 14)", async () => {
+    open()
+    const typed = within(await screen.findByRole("region", { name: "Results" })).getByRole("region", { name: "Typed words" })
+    expect(within(typed).getByRole("button", { pressed: false })).toHaveTextContent("No time recorded")
+  })
+
   it("files a hit found through its English as a message, the Spanish shown and the English marked as Loupe's reading (UXP-04)", async () => {
     open()
     const results = await screen.findByRole("region", { name: "Results" })

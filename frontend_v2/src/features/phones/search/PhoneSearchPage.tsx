@@ -23,7 +23,7 @@ import { recordPath } from "@/lib/record-links"
 import { cn } from "@/lib/cn"
 import { hitContext, searchPhones, searchPhonesElsewhere, searchPhonesKind, searchPhonesPeople, type KindCount, type MatchedPerson, type NextStep, type PhoneHit, type PhoneSearchResult } from "./api"
 import { PartlyRead } from "./PartlyRead"
-import { betweenHref, personName, whoWords } from "./search-words"
+import { betweenHref, hitWhenWords, personName, usableInstant, whoWords } from "./search-words"
 import { stepPath, withElsewhere, withPeople, type StepScope } from "./step-path"
 
 const n = (v: number) => v.toLocaleString("en-US")
@@ -377,7 +377,7 @@ function HitRow({ caseId, hit, tags, selected, onPick }: { caseId: string; hit: 
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           {tag ? <PhoneTag phone={tag} tagOnly title={tag.shortName} /> : <span className="font-semibold text-foreground">{hit.phone_label}</span>}
           <span>{hitWhere(hit)}</span>
-          {hit.instant ? <span>{formatWhen(hit.instant, zone)}</span> : hit.event_uid ? <span>No time recorded</span> : null}
+          <span>{hitWhenWords(hit.instant, (iso) => formatWhen(iso, zone))}</span>
           {who && <span className="text-foreground">{who}</span>}
           {hit.deleted && <span className="rounded-sm border px-1 font-medium text-foreground">Deleted, recovered</span>}
           {hit.masked && <span className="rounded-sm border px-1 font-medium text-foreground">Hidden value</span>}
@@ -523,13 +523,13 @@ function ContextPane({ caseId, hit, q, exact, tags, stepScope }: { caseId: strin
   const tag = hit.extraction_id ? tags.get(hit.extraction_id) : undefined
   const [copied, setCopied] = useState<string | null>(null)
   useEffect(() => setCopied(null), [hit])
-  const at = hit.instant ? Date.parse(hit.instant) : NaN
+  const at = hit.instant && usableInstant(hit.instant) ? Date.parse(hit.instant) : NaN
   const copy = () => {
     const words = hit.matched_in && hit.matched_in !== "words" ? (hit.body ?? "") : hit.snippet ? `${hit.snippet.before}${hit.snippet.match}${hit.snippet.after}` : ""
     const lines = [
       words,
       hit.english ? `English (${hit.english.machine ? "Read by Loupe, not checked" : "corrected by a person"}): ${hit.english.text}` : null,
-      [tag?.shortName ?? hit.phone_label, hitWhere(hit), hit.instant ? `${formatWhen(hit.instant, zone)} (${zone})` : null, whoWords(hit)].filter(Boolean).join(" · "),
+      [tag?.shortName ?? hit.phone_label, hitWhere(hit), hitWhenWords(hit.instant, (iso) => `${formatWhen(iso, zone)} (${zone})`), whoWords(hit)].filter(Boolean).join(" · "),
     ].filter(Boolean)
     setCopied(copyInGesture({ text: lines.join("\n") }) ? "Copied with its source." : "The browser refused to copy. Select the words and press Ctrl+C.")
   }
@@ -543,7 +543,7 @@ function ContextPane({ caseId, hit, q, exact, tags, stepScope }: { caseId: strin
         </p>
         {isComm && ctx.data && (
           <p className="text-xs text-muted-foreground">
-            {[hit.instant ? formatDate(hit.instant, zone) : null, ctx.data.thread_count != null ? plural(ctx.data.thread_count, "message in this chat", "messages in this chat") : ctx.data.note].filter(Boolean).join(" · ")}
+            {[hit.instant && usableInstant(hit.instant) ? formatDate(hit.instant, zone) : null, ctx.data.thread_count != null ? plural(ctx.data.thread_count, "message in this chat", "messages in this chat") : ctx.data.note].filter(Boolean).join(" · ")}
             {ctx.data.deleted ? " · this one is deleted, recovered from the phone" : ""}
           </p>
         )}
@@ -611,7 +611,7 @@ function RecordContext({ caseId, hit, zone }: { caseId: string; hit: PhoneHit; z
   }, [hit.record_uid, hit.file_uid])
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">{hit.where ?? hit.title}{hit.instant ? ` · ${formatWhen(hit.instant, zone)}` : ""}{hit.folder ? ` · in ${hit.folder}` : ""}</p>
+      <p className="text-xs text-muted-foreground">{hit.where ?? hit.title} · {hitWhenWords(hit.instant, (iso) => formatWhen(iso, zone))}{hit.folder ? ` · in ${hit.folder}` : ""}</p>
       <p className="break-words"><HitWords hit={hit} full /></p>
       {hit.masked && hit.record_uid && hit.field_path && (
         <div className="flex flex-col items-start gap-1">
