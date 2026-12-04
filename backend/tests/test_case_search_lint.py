@@ -114,8 +114,14 @@ ALLOWED: dict[str, tuple[int, str]] = {
     "services/financial/category_breakdown.py": (2, "a ledger filter whose rows are summed into totals: a ranked page "
                                                     "would drop rows from the sum"),
     "services/financial/brokerage_ledger.py": (1, "an instrument's ticker or name as typed: " + IDENT),
-    "services/phone/streams.py": (2, "the stream's text facet beside its other filters (exact-characters mode "
-                                     "included), and the fixed 'sync' label: " + IDENT),
+    "services/phone/streams.py": (3, "the stream's text facet beside its other filters, on the message and on its "
+                                     "English translation (the translation half came with df8fec5e9), and the fixed "
+                                     "'sync' label: " + IDENT),
+    "services/phone/media.py": (1, "the Media grid's words filter (words read in a picture or heard in audio) beside "
+                                   "its source, phone and kind filters: every matching file, not a ranked page"),
+    "services/phone/translation_fix.py": (1, "a translation word rule's preview: every current line whose original "
+                                             "holds the word as a whole word, so the rule changes all of them; a "
+                                             "ranked page would leave lines unchanged"),
     "services/phone/timeline_lens.py": (1, "the timeline's text facet, the same facet as the streams'"),
     "services/phone/link_edges.py": (2, "every payment between two people's accounts that names the other person: "
                                         "an exhaustive evidence count, like Corroborate's"),
