@@ -25,7 +25,7 @@ function WordsIn({ caseId, fileUid, category, filename }: { caseId: string; file
               <span className="text-xs font-semibold">{x.kind === "transcript" ? "Words said in it" : "Words in the picture"}</span>
               {r ? <ReadByLoupe reading={r} /> : <span className="text-xs text-muted-foreground">Corrected by {x.corrected_by ?? "a person"}</span>}
             </div>
-            <p className="whitespace-pre-wrap text-sm">{x.effective_text ?? x.text ?? "No words were found."}</p>
+            <p className="whitespace-pre-wrap text-sm">{(x.effective_text ?? x.text ?? "").trim() || (x.kind === "transcript" ? "No words were heard in it." : "No words were found in it.")}</p>
             {x.corrected_text != null && x.text != null && (
               <p className="text-xs text-muted-foreground">As Loupe read it: <span className="italic">{x.text}</span></p>
             )}
@@ -122,7 +122,7 @@ export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onC
             ) : shown ? (
               shown.type.startsWith("image/") ? (
                 <button type="button" className="relative" onClick={blurred ? onReveal : undefined} aria-label={blurred ? `Show ${name}` : undefined} disabled={!blurred}>
-                  <img src={shown.url} alt={`${name}, shown large`} className={`max-h-80 object-contain ${blurred ? "blur-xl" : ""}`} />
+                  <img src={shown.url} alt={`${name}, shown large`} className={`max-h-80 min-h-24 w-full object-contain ${blurred ? "blur-xl" : ""}`} />
                   {blurred && <span className="absolute inset-0 flex items-center justify-center text-xs font-medium">Blurred for this case. Press to show it.</span>}
                 </button>
               ) : shown.type.startsWith("video/") || shown.type.startsWith("audio/") ? (

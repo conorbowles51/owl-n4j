@@ -234,6 +234,17 @@ describe("Pictures, video and audio (pd-media)", () => {
     api.getDerivedTexts.mockResolvedValue({ file_uid: "f1", items: [] })
   })
 
+  it("a reading that found no words says so, never an empty line", async () => {
+    api.getDerivedTexts.mockResolvedValue({ file_uid: "f1", items: [
+      { id: "d2", file_uid: "f1", kind: "ocr", state: "done", text: "", effective_text: "", origin: { state: "machine", words: null, confirmed: false }, segments: [], label: "x", machine_generated: true },
+    ] })
+    page("/cases/c/phones/e1/records/media?file=f1")
+    const panel = await screen.findByRole("complementary", { name: "Chosen file" })
+    const words = await within(panel).findByText("Words in the picture")
+    expect(within(words.closest("div.rounded-lg") as HTMLElement).getByText("No words were found in it.")).toBeInTheDocument()
+    api.getDerivedTexts.mockResolvedValue({ file_uid: "f1", items: [] })
+  })
+
   it("moves to the next and previous file with the buttons and the arrow keys", async () => {
     page("/cases/c/phones/e1/records/media?file=f1")
     const panel = await screen.findByRole("complementary", { name: "Chosen file" })

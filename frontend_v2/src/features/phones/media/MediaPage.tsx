@@ -185,7 +185,7 @@ export default function MediaPage() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PhonePageHeader caseId={caseId} extraction={extraction} page="Pictures, video and audio" />
-      <div className="flex flex-wrap items-center gap-2.5 border-b px-4 py-2.5 md:px-7" role="group" aria-label="Choose what to show">
+      <div className={`flex-wrap items-center gap-2 border-b px-3 py-2 md:gap-2.5 md:px-7 md:py-2.5 ${open ? "hidden md:flex" : "flex"}`} role="group" aria-label="Choose what to show">
         <div role="radiogroup" aria-label="Kind" className="flex rounded-lg border bg-muted/40 p-0.5">
           {(["all", "pictures", "video", "audio"] as const).map((k) => {
             const f = kinds.find((x) => x.key === k)
@@ -193,7 +193,7 @@ export default function MediaPage() {
             return (
               <button key={k} type="button" role="radio" aria-checked={on}
                 onClick={() => set({ category: k === "all" ? null : KIND_CATEGORIES[k].join(","), source: null, linked: null, deleted: null })}
-                className={`h-8 min-w-11 rounded-md px-3 text-[13px] font-medium ${on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                className={`h-10 min-w-11 whitespace-nowrap rounded-md px-2 text-[13px] font-medium md:h-8 md:px-3 ${on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                 {f?.label ?? k[0].toUpperCase() + k.slice(1)}{f ? ` ${n(f.count)}` : ""}
               </button>
             )
@@ -201,18 +201,18 @@ export default function MediaPage() {
         </div>
         <label className="sr-only" htmlFor="media-from">Where from</label>
         <select id="media-from" value={from ?? ""} onChange={(e) => set({ source: e.target.value || null, linked: null, deleted: null })}
-          className="h-8 rounded-lg border bg-background px-2 text-[13px]">
+          className="h-10 max-w-[55%] rounded-lg border bg-background px-2 text-[13px] md:h-8 md:max-w-none">
           <option value="">From anywhere</option>
           {(kindFacts?.sources ?? []).filter((s) => s.count > 0 || s.key === from).map((s) => (
             <option key={s.key} value={s.key}>{s.label} ({n(s.count)})</option>
           ))}
           {from && !kindFacts && <option value={from}>{from}</option>}
         </select>
-        <label className="flex h-8 items-center gap-1.5 text-[13px]">
+        <label className="flex h-10 items-center gap-1.5 whitespace-nowrap text-[13px] md:h-8">
           <input type="checkbox" checked={deletedOnly} onChange={(e) => set({ deleted: e.target.checked ? "only" : null })} />
           Deleted, recovered only{deletedCount != null ? ` (${n(deletedCount)})` : ""}
         </label>
-        <form role="search" className="flex h-8 min-w-56 flex-[1_1_280px] items-center gap-2 rounded-lg border bg-muted/40 px-2.5"
+        <form role="search" className="flex h-10 min-w-0 flex-[1_1_220px] items-center md:h-8 md:min-w-56 gap-2 rounded-lg border bg-muted/40 px-2.5"
           onSubmit={(e) => { e.preventDefault(); set({ q: draft.trim() || null }) }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="text-muted-foreground"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <label className="sr-only" htmlFor="media-words">Find words seen in pictures or said in audio</label>
@@ -276,7 +276,7 @@ export default function MediaPage() {
           </div>
         </section>
         {open ? (
-          <div className="w-full shrink-0 border-l bg-muted/20 md:w-[380px]">
+          <div className="flex min-h-0 w-full shrink-0 flex-col overflow-auto border-l bg-muted/20 md:w-[380px]">
             <MediaViewer caseId={caseId} fileUid={open} onClose={() => choose(null)} onPrev={onPrev} onNext={onNext}
               blurred={blur.on && !revealed.has(open)} onReveal={() => setRevealed((r) => new Set(r).add(open))} />
           </div>
