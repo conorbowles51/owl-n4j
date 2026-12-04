@@ -2,9 +2,11 @@ import { memo, useCallback, useRef } from "react"
 import { PhoneName } from "@/features/phones/common/PhoneName"
 import { observeElementRect, useVirtualizer, type Virtualizer } from "@tanstack/react-virtual"
 import { fmt } from "@/features/phones/ui/count-sentence"
+import { formatDate } from "@/features/phones/common"
 import type { ThreadRow } from "@/features/phones/schemas"
+import { initialsOf, lastWords, rowMeta } from "./chat-list-words"
 
-const ROW_HEIGHT = 65
+const ROW_HEIGHT = 76
 const OVERSCAN = 8
 /** A list not yet laid out draws this much, so a thread is never missing before the first measure. */
 const UNMEASURED_HEIGHT = 900
@@ -15,7 +17,10 @@ const UNMEASURED_HEIGHT = 900
  * the browser's work between the list arriving and the first message (lx-convspeed). Every thread stays in the list,
  * in order and reachable by scrolling; the box above it finds by name, app or participant across all of them.
  */
-export const ThreadList = memo(function ThreadList({ threads, total, open, multiPhone, byName, onPick }: {
+
+
+
+export const ThreadList = memo(function ThreadList({ threads, total, open, multiPhone, byName, onPick, zone, noun = "Threads" }: {
   threads: ThreadRow[]
   /** How many threads the list holds before the find box, for its accessible name. */
   total: number
@@ -23,6 +28,10 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
   multiPhone: boolean
   byName: boolean
   onPick: (threadKey: string) => void
+  /** The zone the row dates are read in (the page's "Times in"). */
+  zone?: string
+  /** The list's name for screen readers: Chats, Groups or Calls. */
+  noun?: string
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   // TanStack Virtual returns functions the React Compiler cannot memoise; it skips this component, as it must.
@@ -42,7 +51,7 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
   })
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-auto" data-testid="thread-scroll">
-      <ul role="listbox" aria-label={`Threads (${fmt(total)})`} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+      <ul role="listbox" aria-label={`${noun} (${fmt(total)})`} className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((v) => {
           const t = threads[v.index]
           const newPhone = multiPhone && byName && (v.index === 0 || threads[v.index - 1].phone.extraction_id !== t.phone.extraction_id)
@@ -59,16 +68,21 @@ export const ThreadList = memo(function ThreadList({ threads, total, open, multi
                 onKeyDown={(e) => {
                   if (e.key === "Enter") onPick(t.thread_key)
                 }}
-                className="cursor-pointer border-b px-2 py-1.5 text-sm hover:bg-muted aria-selected:bg-accent"
+                className="flex cursor-pointer gap-2.5 border-b px-3 py-2.5 text-sm hover:bg-muted aria-selected:bg-accent border-l-[3px] border-l-transparent aria-selected:border-l-primary"
               >
-                <span className="block truncate font-medium">{t.title}</span>
-                <span className="block text-xs text-muted-foreground">
-                  {multiPhone ? <><PhoneName id={t.phone.extraction_id} label={t.phone.label} tagOnly className="text-xs" />{" · "}</> : ""}
-                  {t.app ?? "app not named in the report"} · {fmt(t.event_count)} {t.event_count === 1 ? "message" : "messages"}
-                  {t.deleted_count ? ` · ${fmt(t.deleted_count)} deleted` : ""}
-                  {t.has_unreadable ? " · has unreadable content" : ""}
+                <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initialsOf(t.title)}</span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-semibold">{t.title}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground" data-testid="thread-date">{t.last_instant ? formatDate(t.last_instant, zone ?? "UTC") : "No date"}</span>
+                  </span>
+                  <span className="truncate text-[13px] text-muted-foreground" data-testid="thread-last">{lastWords(t)}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {multiPhone ? <><PhoneName id={t.phone.extraction_id} label={t.phone.label} tagOnly className="text-xs" />{" · "}</> : ""}
+                    {rowMeta(t)}
+                    {t.review ? ` · ${t.review.words}` : ""}
+                  </span>
                 </span>
-                <span className="block text-xs">{t.review ? t.review.words : "Not yet reviewed"}</span>
               </div>
             </li>
           )

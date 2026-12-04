@@ -15,11 +15,19 @@ export function FindInResults({
   snapshot,
   onGo,
   onQuery,
+  label = "Find in these results",
+  buttonContent,
+  buttonClassName,
 }: {
   filter: StreamFilter
   snapshot: string | undefined
   onGo: (m: Match) => void
   onQuery?: (q: string | null) => void
+  /** The button's accessible name and the box's placeholder ("Find in this chat"). */
+  label?: string
+  /** What the closed button shows (an icon and a word); the label when not given. */
+  buttonContent?: React.ReactNode
+  buttonClassName?: string
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -72,18 +80,18 @@ export function FindInResults({
 
   if (!open)
     return (
-      <Button size="sm" variant="outline" onClick={() => { setOpen(true); window.setTimeout(() => input.current?.focus(), 0) }} title="Ctrl/Cmd+F">
-        Find in these results
+      <Button size="sm" variant="outline" className={buttonClassName} aria-label={buttonContent ? label : undefined} onClick={() => { setOpen(true); window.setTimeout(() => input.current?.focus(), 0) }} title="Ctrl/Cmd+F">
+        {buttonContent ?? label}
       </Button>
     )
   return (
-    <span role="search" aria-label="Find in these results" className="flex flex-wrap items-center gap-2 text-xs">
+    <span role="search" aria-label={label} className="flex flex-wrap items-center gap-2 text-xs">
       <input
         ref={input}
-        aria-label="Find in these results"
+        aria-label={label}
         className="w-48 rounded border bg-background px-2 py-1"
         value={text}
-        placeholder="Find in these results"
+        placeholder={label}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {

@@ -4,6 +4,7 @@ import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
 import { MediaPlayer } from "../media/MediaPlayer"
 import type { StreamRow } from "../schemas"
+import { VoiceTranscript } from "./VoiceTranscript"
 
 type Attachment = StreamRow["attachments"][number]
 
@@ -14,7 +15,14 @@ type Attachment = StreamRow["attachments"][number]
  * names but the extraction lacks says so. Nothing is fetched until the message is on screen, and sound or video
  * only when Play is pressed.
  */
-export function InlineAttachment({ caseId, attachment }: { caseId: string; attachment: Attachment }) {
+export function InlineAttachment({ caseId, attachment, onOpenPicture, withTranscript }: {
+  caseId: string
+  attachment: Attachment
+  /** The chat's files panel: a picture opens beside the chat instead of over it (pd-chat C). */
+  onOpenPicture?: (fileUid: string) => void
+  /** Show "What is said" under a voice note (pd-chat B). */
+  withTranscript?: boolean
+}) {
   const name = attachment.filename ?? "File not named in the report"
   const outcome = attachment.verification ? FILE_OUTCOME_BADGE[attachment.verification] ?? null : null
   if (!attachment.file_uid && attachment.verification === "record_only") return <RecordOnly attachment={attachment} />
@@ -33,9 +41,12 @@ export function InlineAttachment({ caseId, attachment }: { caseId: string; attac
   return (
     <div className="flex flex-col gap-1" data-testid={`attachment-${kind}`}>
       {kind === "image" ? (
-        <PictureThumb caseId={caseId} fileUid={attachment.file_uid} name={name} />
+        <PictureThumb caseId={caseId} fileUid={attachment.file_uid} name={name} onOpen={onOpenPicture} />
       ) : kind === "audio" || kind === "video" ? (
-        <PlayInPlace caseId={caseId} fileUid={attachment.file_uid} name={name} kind={kind} />
+        <>
+          <PlayInPlace caseId={caseId} fileUid={attachment.file_uid} name={name} kind={kind} />
+          {withTranscript && kind === "audio" && <VoiceTranscript caseId={caseId} fileUid={attachment.file_uid} />}
+        </>
       ) : (
         <span className="flex flex-wrap items-center gap-2 text-xs">
           <span className="break-all">{name}</span>
@@ -52,7 +63,7 @@ export function InlineAttachment({ caseId, attachment }: { caseId: string; attac
   )
 }
 
-function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: string; name: string }) {
+function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileUid: string; name: string; onOpen?: (fileUid: string) => void }) {
   // The browser loads the small preview itself (lazily, decoded off the main thread, kept in its cache for five
   // minutes by the server), so scrolling past many pictures stays smooth. Measured live (2 Dec) on a 6,920-message
   // thread: fetching each preview by script made the chat scroll about three times slower than without pictures.
@@ -66,9 +77,10 @@ function PictureThumb({ caseId, fileUid, name }: { caseId: string; fileUid: stri
         className="flex h-40 w-40 max-w-full items-center justify-center overflow-hidden rounded border bg-muted text-xs"
         onClick={(e) => {
           e.stopPropagation()
-          setOpen(true)
+          if (onOpen) onOpen(fileUid)
+          else setOpen(true)
         }}
-        aria-label={`Open the picture ${name}`}
+        aria-label={onOpen ? `Show the picture ${name} beside the chat` : `Open the picture ${name}`}
       >
         {failed ? (
           <span className="px-2">No preview could be shown. Open it to try the original.</span>

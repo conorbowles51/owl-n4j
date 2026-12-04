@@ -24,6 +24,8 @@ import { MentionMark } from "../mentions/MentionMark"
 import { TimeCell } from "./TimeCell"
 import { corroAttrs } from "@/features/corroborate/item-target"
 import { ChatBubble } from "./ChatBubble"
+import { ReaderBubble } from "./ReaderBubble"
+import { formatDayLong } from "@/lib/evidence-time"
 
 /**
  * The one virtual list for phone rows (03 sections 3.1, 3.7, 3.9, 5.1), used by Conversations, the Timeline lens
@@ -41,6 +43,8 @@ const HEADER = 44
 const ROW = 76
 const ROW_COMPACT = 44
 const BUBBLE = 104
+const READER_HEADER = 40
+const READER_BUBBLE = 60
 
 export interface StreamListProps {
   stream: UseStream
@@ -87,6 +91,9 @@ export interface StreamListProps {
   className?: string
   /** The page header carries "Times in" (PhonePageHeader), so the list does not show a second one. */
   zoneInHeader?: boolean
+  /** The conversation reader (pd-chat B): day pills, the time inside each bubble, calls as slim lines, the toolbar
+   * and the explanations only when they say something, each message's extras on hover. Chat layout only. */
+  reader?: { namedSenders: boolean; onOpenPicture?: (fileUid: string, row: StreamRow) => void }
 }
 
 /** The fields of a key event the list reads; both React and DOM keyboard events have them. */
@@ -128,8 +135,10 @@ export function StreamList({
   showSource = false,
   translationSlot,
   zoneInHeader = false,
+  reader,
   className,
 }: StreamListProps) {
+  const inReader = !!reader && layout === "chat"
   const parentRef = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [allSelected, setAllSelected] = useState(false)
@@ -141,7 +150,7 @@ export function StreamList({
   const virtualizer = useVirtualizer({
     count: stream.count,
     getScrollElement: () => parentRef.current,
-    estimateSize: (i) => (stream.item(i).type === "header" ? HEADER : layout === "chat" ? BUBBLE : density === "compact" ? ROW_COMPACT : ROW),
+    estimateSize: (i) => (stream.item(i).type === "header" ? (inReader ? READER_HEADER : HEADER) : layout === "chat" ? (inReader ? READER_BUBBLE : BUBBLE) : density === "compact" ? ROW_COMPACT : ROW),
     overscan: 8,
   })
   const virtualItems = virtualizer.getVirtualItems()
@@ -390,7 +399,7 @@ export function StreamList({
 
   return (
     <div data-stream-root className={cn("@container flex min-h-0 flex-1 flex-col", className)} onKeyDown={onKeyDown}>
-      <div className="flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm" data-testid="stream-toolbar">
+      <div className={cn("flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm", inReader && selectionCount === 0 && copyState.kind === "idle" && !stream.notice && "sr-only")} data-testid="stream-toolbar">
         <span data-testid="stream-total" className="font-medium">
           {stream.index ? totalWords(stream, noun) : ""}
         </span>
@@ -445,7 +454,7 @@ export function StreamList({
           ))}
         </div>
       )}
-      {readingMarked && (
+      {readingMarked && !inReader && (
         <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
       )}
       {rowAside && asideHeader}
@@ -456,6 +465,15 @@ export function StreamList({
             const style = { position: "absolute" as const, top: 0, left: 0, width: "100%", transform: `translateY(${v.start}px)` }
             if (it.type === "header") {
               const s = stream.segments[it.segment]
+              if (inReader) {
+                return (
+                  <div key={`h${it.segment}`} ref={virtualizer.measureElement} data-index={v.index} style={style} className="flex justify-center px-3 py-1.5" data-day={s.day ?? "none"}>
+                    <span role="heading" aria-level={3} className="rounded-full border bg-muted px-3 py-1 text-xs font-semibold" title={s.day === null ? undefined : `${plural(s.count, noun)}${s.zoneLabel ? `, times in ${s.zoneLabel}` : ""}`}>
+                      {s.day === null ? undatedWords(s.count, noun, stream.index?.no_time_position ?? "last") : formatDayLong(s.day)}
+                    </span>
+                  </div>
+                )
+              }
               return (
                 <div key={`h${it.segment}`} ref={virtualizer.measureElement} data-index={v.index} style={style} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/60 px-3 py-2 text-sm" data-day={s.day ?? "none"}>
                   {s.day === null ? (
@@ -509,6 +527,54 @@ export function StreamList({
                 )}
               </p>
             )
+            if (inReader) {
+              const isCall = row.kind === "call"
+              return (
+                <div
+                  key={row.event_uid}
+                  ref={virtualizer.measureElement}
+                  data-index={v.index}
+                  data-event={row.event_uid}
+                  {...corroAttrs("phone_record", row.record_uid, row.body ? row.body.slice(0, 120) : undefined)}
+                  style={style}
+                  data-layout="chat"
+                  className={cn("group/row flex items-start gap-2 px-4 py-1 select-text", rowAside && "flex-wrap @3xl:flex-nowrap", focusIndex === v.index && "bg-accent/30", isSel && "bg-accent/40")}
+                  onClick={() => setFocusIndex(v.index)}
+                >
+                  <input
+                    type="checkbox"
+                    className={cn("mt-3 h-4 w-4 shrink-0", !isSel && !allSelected && selectionCount === 0 && "opacity-0 focus:opacity-100 group-hover/row:opacity-100", isCall && "invisible")}
+                    aria-label="Choose this message"
+                    checked={isSel}
+                    onChange={() => undefined}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggle(row, v.index, e.shiftKey)
+                    }}
+                  />
+                  <ReaderBubble
+                    row={row}
+                    caseId={caseId}
+                    zone={zone}
+                    zoneBasis={zoneBasis}
+                    namedSenders={reader!.namedSenders}
+                    showSource={showSource}
+                    body={bodyText}
+                    focused={focusIndex === v.index}
+                    onGoToOriginal={onGoToOriginal}
+                    translation={translationSlot?.(row)}
+                    extra={rowExtra?.(row)}
+                    onOpenRecord={onOpenRecord}
+                    onOpenPicture={reader!.onOpenPicture}
+                  />
+                  {rowAside && (
+                    <div className="min-w-0 basis-full border-t border-dashed pt-1 @3xl:basis-[42%] @3xl:shrink-0 @3xl:self-stretch @3xl:border-t-0 @3xl:border-l @3xl:border-solid @3xl:pl-3 @3xl:pt-1" data-testid="row-aside">
+                      {rowAside(row)}
+                    </div>
+                  )}
+                </div>
+              )
+            }
             if (layout === "chat") {
               return (
                 <div

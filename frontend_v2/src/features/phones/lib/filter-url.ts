@@ -16,8 +16,14 @@ export type OneDeletion = "Deleted" | "Trash" | null
 /** The `apps` value that means "the report names no app": about one event in six on the reference phones. */
 export const NO_APP = "not-recorded"
 
+/** The conversation list's tab (pd-chat A): one-to-one chats, groups, or call logs. */
+export type ListKind = "chats" | "groups" | "calls"
+
 export interface ConversationView {
   tab: Tab
+  list: ListKind
+  /** Calls by outcome as the report records it (pd-facts' link ``call_status=``); "not-recorded" is none. */
+  callStatuses: string[]
   thread: string | null
   record: string | null
   people: string[]
@@ -54,7 +60,7 @@ export interface ConversationView {
 }
 
 export const DEFAULT_VIEW: ConversationView = {
-  tab: "threads", thread: null, record: null, people: [], mode: "involving", expand: false, phones: [], from: null,
+  tab: "threads", list: "chats", callStatuses: [], thread: null, record: null, people: [], mode: "involving", expand: false, phones: [], from: null,
   to: null, kinds: [], apps: [], directions: [], deleted: null, oneDeletion: null, unreadable: null, attachment: null, text: "",
   exact: false, everyCopy: false, allChannels: false, sort: "oldest_first", threadSort: "recent", zone: "case",
   names: "phone", hl: "", hlExact: false, at: null, selection: null, noTime: true, significant: false,
@@ -71,6 +77,9 @@ export function viewFromSearch(search: string, fixedPhone?: string | null): Conv
   const people = list(q, "people")
   return {
     tab: pick("tab", ["threads", "people"] as const, people.length ? "people" : "threads"),
+    // a link that asks for calls by outcome opens on the Calls tab
+    list: pick("list", ["chats", "groups", "calls"] as const, q.get("call_status") ? "calls" : "chats"),
+    callStatuses: list(q, "call_status"),
     thread: q.get("thread"),
     record: q.get("record"),
     people,
@@ -109,6 +118,8 @@ export function viewToSearch(v: ConversationView, fixedPhone?: string | null): s
     if (val && val !== skip) q.set(k, val)
   }
   set("tab", v.tab, v.people.length ? "people" : "threads")
+  set("list", v.list, v.callStatuses.length ? "calls" : "chats")
+  set("call_status", v.callStatuses.join(","))
   set("thread", v.thread)
   set("record", v.record)
   set("people", v.people.join(","))
@@ -163,7 +174,12 @@ export function viewToFilter(caseId: string, v: ConversationView, zoneName: stri
   const f: StreamFilter = { case_id: caseId, zone: { mode: v.zone, phone: v.zone === "phone" && v.phones.length === 1 ? v.phones[0] : null } }
   if (v.phones.length) f.phones = v.phones
   if (v.selection) f.selection = v.selection
-  if (withThread && v.thread && v.tab === "threads") f.threads = [v.thread]
+  if (withThread && v.thread && v.tab === "threads") {
+    f.threads = [v.thread]
+    // a one-to-one chat shows its calls with the same person as slim lines (pd-chat B); the server finds them
+    if (v.list === "chats" && !v.kinds.length && !v.callStatuses.length) f.with_calls = true
+  }
+  if (v.callStatuses.length) f.call_statuses = v.callStatuses.map((c) => (c === "not-recorded" ? null : c))
   // Between A and B: B is the second person, or with one person the owner of each phone (07 J-3)
   const between = v.mode === "between" && (v.people.length === 2 || v.people.length === 1)
   if (v.people.length) {
@@ -209,6 +225,12 @@ export interface FilterChip {
 }
 
 /** What the view narrows by beyond people, phones and kinds (the scope bar's own chips), in words, each removable. */
+/** The report's call outcomes in the words the phone's counts use (pd-facts calls tile). */
+const CALL_STATUS_WORDS: Record<string, string> = {
+  established: "answered", missed: "missed", rejected: "declined", canceled: "cancelled", cancelled: "cancelled", busyline: "busy",
+  voicemail: "went to voicemail", notestablishedunknownreason: "not connected", unknown: "status not recorded",
+}
+
 export function filterChips(v: ConversationView): FilterChip[] {
   const out: FilterChip[] = []
   for (const a of v.apps) out.push({ key: `app:${a}`, text: a === NO_APP ? "App not named in the report" : a, clear: { apps: v.apps.filter((x) => x !== a) } })
@@ -222,12 +244,16 @@ export function filterChips(v: ConversationView): FilterChip[] {
   if (v.attachment !== null) out.push({ key: "attachment", text: v.attachment ? "Has an attachment" : "No attachment", clear: { attachment: null } })
   if (v.text.trim()) out.push({ key: "text", text: `Contains "${v.text.trim()}"${v.exact ? ", exact characters" : ""}`, clear: { text: "", exact: false } })
   if (!v.noTime) out.push({ key: "notime", text: "Only those with a time", clear: { noTime: true } })
+  if (v.callStatuses.length) {
+    const words = v.callStatuses.map((c) => (c === "not-recorded" ? "outcome not recorded" : CALL_STATUS_WORDS[c.replace(/\s+/g, "").toLowerCase()] ?? c))
+    out.push({ key: "call_status", text: `Calls: ${words.join(", ")}`, clear: { callStatuses: [] } })
+  }
   return out
 }
 
 /** Every narrowing the filter bar sets, cleared at once. People, phones and the open thread are left alone. */
 export const NO_FILTERS: Partial<ConversationView> = {
-  from: null, to: null, kinds: [], apps: [], directions: [], deleted: null, oneDeletion: null, unreadable: null, attachment: null, text: "", exact: false, noTime: true,
+  from: null, to: null, kinds: [], apps: [], directions: [], deleted: null, oneDeletion: null, unreadable: null, attachment: null, text: "", exact: false, noTime: true, callStatuses: [],
 }
 
 export function hasFilters(v: ConversationView): boolean {

@@ -2,7 +2,7 @@ import { useState } from "react"
 import { PhoneName } from "../common/PhoneName"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
-import { chatMarks, chatSide } from "../lib/chat-side"
+import { chatMarks, chatSide, shownAttachments } from "../lib/chat-side"
 import type { ReplyTarget, StreamRow } from "../schemas"
 import { MentionMark } from "../mentions/MentionMark"
 import { InlineAttachment } from "./InlineAttachment"
@@ -75,7 +75,7 @@ export function ChatBubble({ row, caseId, zone, zoneBasis, showSource, body, onG
           )}
           {row.attachments.length > 0 && (
             <div className="mt-1 flex flex-col gap-2">
-              {row.attachments.map((a, k) => (
+              {shownAttachments(row.attachments).map((a, k) => (
                 <InlineAttachment key={`${a.file_uid ?? a.filename ?? ""}-${k}`} caseId={caseId} attachment={a} />
               ))}
             </div>

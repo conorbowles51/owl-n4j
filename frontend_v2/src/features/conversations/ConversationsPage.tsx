@@ -78,6 +78,13 @@ import { useNotebookStore } from "@/features/notebook/notebook.store"
 import { READING_NOTE, streamReadingMarked } from "@/features/phones/lib/chat-side"
 import { TranslationPanelSlot } from "@/features/phones/components/translation-panel-slot"
 import { useChatLayout } from "./use-chat-layout"
+import { undatedSentence } from "@/features/phones/lib/stream-words"
+import { ArrowLeft, Menu, MoreHorizontal, Search } from "lucide-react"
+import { formatDateSpan } from "@/features/phones/common"
+import { getRecordPlace, getThreadFiles, type ThreadFile } from "@/features/phones/api"
+import { ChatFiles } from "./ChatFiles"
+import { initialsOf } from "./chat-list-words"
+import type { ListKind } from "@/features/phones/lib/filter-url"
 
 // Opened by a press, so their code is not in the page's first-paint path (lx-convcost: 61 scripts vs 44 on the
 // old build). Each mounts only once its surface is asked for.
@@ -166,13 +173,18 @@ export function ConversationsPage() {
     queryFn: () => getParticipants(listFilter),
     enabled: !!caseId && settingsQ.isSuccess && (view.tab === "people" || view.people.length > 0),
   })
-  const threads = useMemo(() => threadsQ.data?.items ?? [], [threadsQ.data])
+  const allThreads = useMemo(() => threadsQ.data?.items ?? [], [threadsQ.data])
+  // pd-chat A: Chats, Groups and Calls are separate tabs; the list and the thread opened on arrival are the tab's own
+  const threads = useMemo(() => allThreads.filter((t) => (t.tab ?? "chats") === view.list), [allThreads, view.list])
   const narrowed = hasFilters(view)
 
   // 07 section 4.3: below 1440 px the thread list collapses to a 48 px rail, and picking a thread collapses it again
   const wide = useMediaQuery("(min-width: 1440px)")
   const [railOpen, setRailOpen] = useState(false)
-  const railed = !wide && !railOpen
+  // pd-chat C: the chat's files open beside it and the chat list folds to a rail of initials
+  const [filesOpen, setFilesOpen] = useState(false)
+  const [chosenFile, setChosenFile] = useState<string | null>(null)
+  const railed = (filesOpen || !wide) && !railOpen
   const { density, setDensity, saveFailed } = useStreamDensity()
   // lx-chatreader A/B: one conversation reads as a chat; the filters and the less used actions fold to one line once
   // a conversation or a person is chosen, and open again on a click.
@@ -180,6 +192,11 @@ export function ConversationsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const narrow = useMediaQuery("(max-width: 767px)")
+  // pd-chat D: at phone width the list and the conversation take the whole width in turn; Back shows the list
+  const [listShown, setListShown] = useState(false)
+  const [findOpen, setFindOpen] = useState(false)
+  void findOpen
+  const [stripShown, setStripShown] = useState(false)
 
   // D-38: the first thread opens on arrival, so j, r, m and c act at once (07 J-8b, J-12, J-13). A saved selection
   // opens whole: its frozen total and the list's total agree until a thread is picked.
@@ -190,19 +207,39 @@ export function ConversationsPage() {
   // the list says so. Only once the list of this filter has arrived, and never away from a thread opened with no filter.
   useEffect(() => {
     if (view.tab !== "threads" || !(narrowed || view.phones.length > 0 || view.from || view.to) || !view.thread || !threadsQ.isSuccess || threadsQ.isPlaceholderData) return
-    if (threads.some((t) => t.thread_key === view.thread)) return
+    if (allThreads.some((t) => t.thread_key === view.thread)) return
     setView({ thread: threads[0]?.thread_key ?? null, at: null }, true)
-  }, [view.tab, view.thread, view.phones.length, view.from, view.to, narrowed, threads, threadsQ.isSuccess, threadsQ.isPlaceholderData, setView])
+  }, [view.tab, view.thread, view.phones.length, view.from, view.to, narrowed, threads, allThreads, threadsQ.isSuccess, threadsQ.isPlaceholderData, setView])
 
+  // A link to a message's record (Media's "Show it in the chat") opens that message inside its own chat, with the
+  // record beside it; a record no conversation holds keeps the old reading of every message (pd-chat E).
+  const placeQ = useQuery({
+    queryKey: ["phone-record-place", caseId, view.record],
+    queryFn: () => getRecordPlace(caseId, view.record!),
+    enabled: !!caseId && !!view.record && !view.thread && view.tab === "threads" && !view.selection,
+    retry: false,
+    staleTime: Infinity,
+  })
+  useEffect(() => {
+    if (placeQ.data && view.record && !view.thread) setView({ thread: placeQ.data.thread_key, at: placeQ.data.event_uid }, true)
+  }, [placeQ.data, view.record, view.thread, setView])
   // A link to one record (?record=) reads every message of the phones in scope with that record open beside it; a
   // saved selection (?selection=) reads its frozen records.
-  const ready = view.tab === "threads" ? !!view.thread || !!view.record || !!view.selection : view.people.length > 0
+  const ready = view.tab === "threads" ? !!view.thread || (!!view.record && !placeQ.isPending) || !!view.selection : view.people.length > 0
   const streamFilter = useMemo(() => (ready && settingsQ.isSuccess ? viewToFilter(caseId, view, zoneName, true) : null), [ready, settingsQ.isSuccess, caseId, view, zoneName])
   const stream = useStream(streamFilter)
+  // The chat's files: the header's count and the panel read the same list (pd-chat C)
+  const filesFilter = useMemo(() => (view.thread && view.tab === "threads" && settingsQ.isSuccess ? viewToFilter(caseId, { ...view, thread: null }, zoneName, false) : null), [view, caseId, zoneName, settingsQ.isSuccess])
+  const filesQ = useQuery({
+    queryKey: ["phone-thread-files", filesFilter, view.thread],
+    queryFn: () => getThreadFiles(filesFilter!, view.thread!),
+    enabled: !!filesFilter && !!view.thread,
+    staleTime: 30_000,
+  })
   // A scope can leave out the open thread: until the new thread list has answered, a count read from that thread says
   // 0 for a view the page is about to move off (07 4.5).
   const threadUnsure = view.tab === "threads" && !!view.thread && (narrowed || view.phones.length > 0 || !!view.from || !!view.to)
-    && (!threadsQ.isSuccess || threadsQ.isPlaceholderData || !threads.some((t) => t.thread_key === view.thread))
+    && (!threadsQ.isSuccess || threadsQ.isPlaceholderData || !allThreads.some((t) => t.thread_key === view.thread))
   // the toggle states what it hides (07 XF-11): the same view without it, counted by the same index
   const allRecords = useQuery({
     queryKey: ["phone-stream-all", streamFilter],
@@ -218,17 +255,25 @@ export function ConversationsPage() {
   const shownThreads = useMemo(() => {
     const q = find.trim().toLowerCase()
     if (!q) return threads
-    return threads.filter((t) => `${t.title} ${t.app ?? ""} ${t.participants.map(labelText).join(" ")}`.toLowerCase().includes(q))
+    return threads.filter((t) => `${t.title} ${t.app ?? ""} ${t.participants.map(labelText).join(" ")} ${t.last_text ?? ""}`.toLowerCase().includes(q))
   }, [threads, find])
   const multiPhone = new Set(threads.map((t) => t.phone.extraction_id)).size > 1
-  const current: ThreadRow | undefined = threads.find((t) => t.thread_key === view.thread)
+  const current: ThreadRow | undefined = allThreads.find((t) => t.thread_key === view.thread)
+  // a link to a thread of another tab (a call log, a group) opens that tab
+  useEffect(() => {
+    if (current?.tab && current.tab !== view.list) setView({ list: current.tab }, true)
+  }, [current, view.list, setView])
   // Continue reading on the Phone summary (07 J-15): the threads opened here, on this browser.
   useEffect(() => {
     if (current) rememberSpot(caseId, { thread: current.thread_key, extraction: current.phone.extraction_id, at: new Date().toISOString() })
   }, [caseId, current])
 
   // ---- record panel, focus, selection --------------------------------------------------------------------------
-  const pickThread = useCallback((thread: string) => { setRailOpen(false); setFiltersOpen(false); setView({ thread, record: null }) }, [setView])
+  const pickThread = useCallback((thread: string) => {
+    setRailOpen(false); setFiltersOpen(false); setListShown(false); setChosenFile(null); setFindOpen(false)
+    setView({ thread, record: null })
+  }, [setView])
+  const pickList = useCallback((list: ListKind) => setView({ list, thread: null, record: null, tab: "threads", people: [] }), [setView])
   const [recordUid, setRecordUid] = useState<string | null>(view.record)
   const [focused, setFocused] = useState<StreamRow | null>(null)
   const [selection, setSelection] = useState<{ rows: StreamRow[]; all: boolean }>({ rows: [], all: false })
@@ -572,8 +617,18 @@ export function ConversationsPage() {
   // The reading marks' one explanation shows only when a message on screen carries one.
   const readingMarked = useMemo(() => streamReadingMarked(stream), [stream])
   const chosen = !!view.thread || view.people.length > 0 || !!view.record || !!view.selection
-  const folded = chosen && !filtersOpen
+  // the filters wait behind More ("Change phone or filters"); a line says what narrows the view while one does
+  const folded = !filtersOpen
+  const narrowList = narrow && (listShown || !chosen)
   const fixedSummary = fixedPhone ? phones.find((p) => p.extraction_id === fixedPhone) : undefined
+  const ownerName = fixedSummary?.person_label ?? (current ? phones.find((p) => p.extraction_id === current.phone.extraction_id)?.person_label : null)
+  const footerWords = [
+    view.thread ? `${ownerName ? `${ownerName}'s` : "The phone owner's"} messages are on the right.` : null,
+    `Times in ${zoneDisplayName(stream.index?.zone.name ?? zoneName)}.`,
+    stream.index?.no_time_count ? undatedSentence(stream.index.no_time_count, { one: "message", many: "messages" }, stream.index.no_time_position ?? "last") : null,
+    readingMarked ? "A small ring by a time means Loupe read who sent it by rule; point at it for more." : null,
+    "Point at a message to choose it, open its record, or see what Loupe read in it.",
+  ].filter(Boolean).join(" ")
   const phoneWords = fixedPhone
     ? (fixedSummary?.short_name ?? fixedSummary?.label ?? "This phone")
     : scope.phones.length ? scope.phones.map((p) => p.label).join(", ") : "Every phone"
@@ -587,7 +642,26 @@ export function ConversationsPage() {
     )
   }
 
-  // On a phone screen every action waits under More actions, so the messages start near the top (lx-chatreader B).
+  // English beside the messages: one switch in the header (pd-trans owns the column it opens)
+  const englishSwitch = (
+    <Button size="sm" variant="outline" className="h-8" aria-pressed={showEnglish}
+      disabled={setEnglish.isPending || englishQ.isLoading || (!englishThread && !canEditCase)}
+      title="Your own choice for this conversation. Translating goes on either way, so Spanish text is found by its English in search."
+      onClick={() => setEnglish.mutate({ thread: englishThread, shown: !showEnglish })}>
+      English: {showEnglish ? "on" : "off"}
+    </Button>
+  )
+  // The header line names the person's number when it is not the title, the app, the count and the dates
+  const other = current?.participants.find((p) => !p.is_owner)
+  const headerWords = current
+    ? [
+        other?.identifier && !current.title.includes(other.identifier.display) ? other.identifier.display : null,
+        current.app ?? "app not named in the report",
+        `${fmt(current.event_count)} ${current.tab === "calls" ? (current.event_count === 1 ? "call" : "calls") : current.event_count === 1 ? "message" : "messages"}${current.first_instant ? `, ${formatDateSpan(current.first_instant, current.last_instant, zoneName)}` : ""}`,
+        multiPhone || !fixedPhone ? (fixedSummary?.short_name ?? current.phone.label) : null,
+      ].filter((w): w is string => !!w)
+    : []
+  // Every other action waits under More, so the messages start near the top (pd-chat B).
   const primaryActions = (
     <>
               <Button size="sm" variant="outline" disabled={!streamFilter} onClick={() => setExporting(true)}>
@@ -598,24 +672,7 @@ export function ConversationsPage() {
                   Translate this conversation
                 </Button>
               )}
-              <label className="inline-flex items-center gap-1 text-xs" title="Your own choice for this conversation. Translating goes on either way, so Spanish text is found by its English in search.">
-                <input type="checkbox" checked={showEnglish} disabled={setEnglish.isPending || englishQ.isLoading || (!englishThread && !canEditCase)} onChange={(e) => setEnglish.mutate({ thread: englishThread, shown: e.target.checked })} />
-                Show English translations
-              </label>
               {setEnglish.isError && <span role="alert" className="text-xs">{failureText(setEnglish.error, setEnglish.error instanceof Error && setEnglish.error.message ? setEnglish.error.message : "The choice could not be saved.")}</span>}
-              {view.thread && (
-                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
-                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
-                </Button>
-              )}
-              {stream.index && (
-                <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this thread" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
-                  onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
-              )}
-              {streamFilter && (
-                <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl}
-                  onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
-              )}
               <AddToMenu
                 caseId={caseId}
                 links={links}
@@ -677,7 +734,6 @@ export function ConversationsPage() {
             </button>
           </p>
         )}
-        {!fixedPhone && reviewControls}
         {splitting && (
           <Suspense fallback={null}>
             <SplitForReview caseId={caseId} filter={listFilter} scopeWords={chipWords ? `${scopeWords(scope)}, ${chipWords}` : scopeWords(scope)} open={splitting} onClose={() => setSplitting(false)} />
@@ -695,54 +751,56 @@ export function ConversationsPage() {
         )}
       </header>
       <div className="flex min-h-0 flex-1">
-        {railed && (
-          <nav aria-label="Threads and people" className="flex w-12 shrink-0 flex-col border-r bg-card" data-testid="thread-rail">
-            <button type="button" className="flex-1 py-2 text-sm font-medium [writing-mode:vertical-rl] hover:bg-muted" aria-expanded={false} onClick={() => setRailOpen(true)}>
-              {view.tab === "threads"
-                ? (threadsQ.isSuccess && !threadsQ.isPlaceholderData ? `Threads (${fmt(threadsQ.data.counts.threads ?? threads.length)})` : "Threads (loading)")
-                : (peopleQ.isSuccess ? `People (${fmt(peopleQ.data.items.length)})` : "People (loading)")}
-            </button>
+        {railed && !narrow && (
+          <nav aria-label="Chats, folded" className="flex w-14 shrink-0 flex-col items-center gap-2 border-r bg-card py-2" data-testid="thread-rail">
+            <Button size="icon" variant="outline" className="size-10" aria-label={`Show the list of ${view.tab === "people" ? "people" : view.list}`} aria-expanded={false} onClick={() => setRailOpen(true)}>
+              <Menu className="size-4" aria-hidden />
+            </Button>
+            {view.tab === "threads" && shownThreads.slice(0, 12).map((t) => (
+              <button key={t.thread_key} type="button" aria-label={t.title} title={t.title} aria-current={t.thread_key === view.thread}
+                onClick={() => pickThread(t.thread_key)}
+                className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground aria-[current=true]:bg-primary/15 aria-[current=true]:ring-2 aria-[current=true]:ring-primary">
+                {initialsOf(t.title)}
+              </button>
+            ))}
           </nav>
         )}
-        {!railed && <nav aria-label="Threads and people" className="flex w-80 shrink-0 flex-col border-r bg-card" data-guide="conversations-list">
-          <div className="flex gap-1 border-b p-2" role="group" aria-label="List">
-            <Button size="sm" variant={view.tab === "threads" ? "secondary" : "ghost"} aria-pressed={view.tab === "threads"} onClick={() => setView({ tab: "threads", people: [] })}>
-              Threads
-            </Button>
-            <Button size="sm" variant={view.tab === "people" ? "secondary" : "ghost"} aria-pressed={view.tab === "people"} onClick={() => setView({ tab: "people", thread: null })}>
-              People
-            </Button>
-            {!wide && (
-              <Button size="sm" variant="ghost" className="ml-auto" aria-label="Collapse the list" onClick={() => setRailOpen(false)}>
-                Collapse
+        {(!railed || narrow) && (!narrow || narrowList) && <nav aria-label="Conversations on this phone" className={`flex shrink-0 flex-col border-r bg-card ${narrow ? "w-full" : "w-[340px]"}`} data-guide="conversations-list">
+          <div role="tablist" aria-label="Kind" className="flex items-center gap-5 border-b px-4">
+            {(["chats", "groups", "calls"] as const).map((k) => {
+              const n = threadsQ.data && !threadsQ.isPlaceholderData ? threadsQ.data.counts[`tab_${k}`] : undefined
+              return (
+                <button key={k} type="button" role="tab" aria-selected={view.tab === "threads" && view.list === k} onClick={() => pickList(k)}
+                  className="min-h-11 border-b-2 border-transparent py-2.5 text-sm text-muted-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground">
+                  {{ chats: "Chats", groups: "Groups", calls: "Calls" }[k]}{n !== undefined ? ` ${fmt(n)}` : ""}
+                </button>
+              )
+            })}
+            {!wide && !narrow && (
+              <Button size="sm" variant="ghost" className="ml-auto" aria-label="Fold the list" onClick={() => setRailOpen(false)}>
+                Fold
               </Button>
             )}
           </div>
           {view.tab === "threads" ? (
             <>
-              <div className="flex flex-col gap-1 border-b p-2 text-sm">
-                <label className="text-xs font-medium" htmlFor="thread-find">
-                  Find a thread
-                </label>
-                <input id="thread-find" className="rounded border bg-background px-2 py-1" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Name, number or app" />
-                <label className="flex items-center gap-1 text-xs">
-                  Order
-                  <select className="rounded border bg-card px-1 py-0.5" value={view.threadSort} onChange={(e) => setView({ threadSort: e.target.value as ThreadSort })}>
-                    {(Object.keys(SORT_WORDS) as ThreadSort[]).map((k) => (
-                      <option key={k} value={k}>
-                        {SORT_WORDS[k]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {threadsQ.data && (
-                  <p className="text-xs" data-testid="thread-count">
-                    {narrowed && threadsQ.data.counts.threads_total !== undefined && shownThreads.length === threads.length ? `${fmt(threads.length)} of ${fmt(threadsQ.data.counts.threads_total)} threads have messages matching these filters` : shownThreads.length < threads.length ? `Showing ${fmt(shownThreads.length)} of ${fmt(threads.length)} threads` : `${fmt(threads.length)} threads`}
+              <div className="border-b px-3 py-2.5 text-sm">
+                <label className="sr-only" htmlFor="thread-find">Find a chat</label>
+                <input id="thread-find" type="search" className="h-10 w-full rounded-md border bg-background px-2.5" value={find} onChange={(e) => setFind(e.target.value)}
+                  placeholder="Find a person or a word in these chats" />
+                {threadsQ.data && (narrowed || shownThreads.length < threads.length) && (
+                  <p className="mt-1 text-xs" data-testid="thread-count">
+                    {narrowed && threadsQ.data.counts.threads_total !== undefined && shownThreads.length === threads.length ? `${fmt(threads.length)} here ${threads.length === 1 ? "has" : "have"} messages matching these filters` : `Showing ${fmt(shownThreads.length)} of ${fmt(threads.length)}`}
                   </p>
                 )}
                 {!threadsQ.data && !threadsQ.isError && (
-                  <p role="status" className="text-xs text-muted-foreground" data-testid="thread-count">
-                    Loading the list of threads. A large phone takes up to a minute.
+                  <p role="status" className="mt-1 text-xs text-muted-foreground" data-testid="thread-count">
+                    Loading the list of chats. A large phone takes up to a minute.
+                  </p>
+                )}
+                {threadsQ.data && !threadsQ.isPlaceholderData && threads.length === 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {narrowed ? "None here matches the filters. Clear them under More." : `This phone has no ${view.list === "calls" ? "call logs" : view.list}.`}
                   </p>
                 )}
               </div>
@@ -754,10 +812,12 @@ export function ConversationsPage() {
                   </Button>
                 </div>
               )}
-              <ThreadList threads={shownThreads} total={threads.length} open={view.thread} multiPhone={multiPhone} byName={view.threadSort === "name"} onPick={pickThread} />
+              <ThreadList threads={shownThreads} total={threads.length} open={view.thread} multiPhone={multiPhone} byName={view.threadSort === "name"} onPick={pickThread}
+                zone={zoneName} noun={{ chats: "Chats", groups: "Groups", calls: "Calls" }[view.list]} />
             </>
           ) : (
             <ul role="listbox" aria-label={`People (${fmt(peopleQ.data?.items.length ?? 0)})`} className="min-h-0 flex-1 overflow-auto">
+              <li role="presentation" className="border-b px-3 py-1.5 text-xs text-muted-foreground">People in these conversations. Choose one to read every message with them.</li>
               {peopleQ.isError && <li role="alert" className="p-2 text-sm">{failureText(peopleQ.error, "The list of people could not be loaded.")}</li>}
               {(peopleQ.data?.items ?? []).map((p) => {
                 const key = p.label.identity_key
@@ -768,9 +828,9 @@ export function ConversationsPage() {
                       tabIndex={0}
                       aria-selected={!!key && view.people.includes(key)}
                       aria-disabled={!key}
-                      onClick={() => key && setView({ people: [key], thread: null, record: null })}
+                      onClick={() => key && (setListShown(false), setView({ people: [key], thread: null, record: null }))}
                       onKeyDown={(e) => e.key === "Enter" && key && setView({ people: [key], thread: null, record: null })}
-                      className="cursor-pointer border-b px-2 py-1.5 text-sm hover:bg-muted aria-selected:bg-accent"
+                      className="cursor-pointer border-b px-3 py-2 text-sm hover:bg-muted aria-selected:bg-accent"
                     >
                       <span className="block truncate font-medium">{labelText(p.label)}</span>
                       <span className="block text-xs text-muted-foreground">
@@ -785,8 +845,8 @@ export function ConversationsPage() {
         </nav>}
         {/* Below 768 px the filters and actions fill a phone screen: the pane scrolls as one column and the messages keep
             their own height, so a touch user scrolls past the filters to them (lx-corrorest 17 Nov, 390 wide). */}
-        <section aria-label="Conversation" className={`flex min-w-0 flex-1 flex-col max-md:block ${PHONE_LIST_COLUMN}`} ref={listRoot}>
-          {chosen && (
+        {!(narrow && narrowList) && <section aria-label={current ? `Conversation with ${current.title}` : "Conversation"} className={`flex min-w-0 flex-1 flex-col bg-background ${PHONE_LIST_COLUMN}`} ref={listRoot}>
+          {(filtersOpen || narrowed || view.significant || (!fixedPhone && view.phones.length > 0)) && (
             <div className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-1.5 text-sm" data-testid="filters-summary">
               <span className="min-w-0 truncate">
                 <span className="font-medium">{phoneWords}</span>
@@ -833,33 +893,91 @@ export function ConversationsPage() {
             <ScopeCrossings caseId={caseId} scope={scope} here="conversations" />
           </ScopeBar>
           </div>
-          <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-sm">
-            {current ? (
-              <span className="font-medium">
-                {current.title} on <PhoneName caseId={caseId} id={current.phone.extraction_id} label={current.phone.label} />
-                {current.app ? `, ${current.app}` : ""}
-              </span>
-            ) : null}
-            {current && (
-              <ThreadAttachments caseId={caseId} extraction={current.phone.extraction_id} threadKey={current.thread_key} title={current.title}
-                back={`${location.pathname}?${viewToSearch({ ...view, at: focused?.event_uid ?? view.at }, fixedPhone)}`} />
-            )}
-            {alsoOn && current && <SavedNames data={alsoMarks.data} />}
-            {(view.deleted === true || !!view.oneDeletion) && (
-              // 07 J-11: a deletion state never carries a time; say what it does and does not establish.
-              <span className="w-full text-xs">Deleted at some time between the message's own time and the extraction. The report does not record when.</span>
-            )}
-            {!current && view.tab === "people" && !view.people.length ? (
-              <span>Pick a person to read every message with them.</span>
-            ) : null}
-            <span className="ml-auto flex flex-wrap items-center gap-1" data-guide="conversations-actions">
-              {!narrow && primaryActions}
-              <Button size="sm" variant="outline" aria-expanded={moreOpen} aria-controls="conversation-more" onClick={() => setMoreOpen((o) => !o)}>
-                {moreOpen ? "Fewer actions" : "More actions"}
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4 max-md:gap-1 max-md:px-1" data-testid="chat-header">
+            {narrow && (
+              <Button size="icon" variant="ghost" className="size-11 shrink-0" aria-label={view.tab === "people" ? "Back to the people" : "Back to the chats"} onClick={() => setListShown(true)}>
+                <ArrowLeft className="size-5" aria-hidden />
               </Button>
-            </span>
-            <span id="conversation-more" data-folded={!moreOpen} className={moreOpen ? "flex w-full flex-wrap items-center justify-end gap-1" : "hidden"}>
-              {narrow && primaryActions}
+            )}
+            {current && !narrow && (
+              <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initialsOf(current.title)}</span>
+            )}
+            <div className={narrow ? "min-w-0 flex-1 leading-tight" : "min-w-0 flex-1 truncate"} data-testid="chat-title">
+              {current ? (
+                narrow ? (
+                  <>
+                    <div className="truncate text-[15px] font-bold">{current.title}</div>
+                    <div className="truncate text-xs text-muted-foreground">{headerWords.join(" · ")}</div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="inline text-[15px] font-bold">{current.title}</h2>
+                    <span className="text-[13px] text-muted-foreground">{headerWords.length ? ` · ${headerWords.join(" · ")}` : ""}</span>
+                  </>
+                )
+              ) : view.tab === "people" ? (
+                <span className="text-sm">{view.people.length ? `Every message with ${scope.people.map((p) => p.label).join(" and ")}` : "Pick a person to read every message with them."}</span>
+              ) : view.selection || view.record ? (
+                <span className="text-sm">{filterWords}</span>
+              ) : null}
+            </div>
+            {streamFilter && (
+              <FindInResults filter={streamFilter} snapshot={stream.index?.snapshot} onQuery={setFindHl} label={view.thread ? "Find in this chat" : "Find in these messages"}
+                buttonContent={<><Search className="size-4" aria-hidden />{narrow ? null : "Find"}</>} buttonClassName={narrow ? "size-11 px-0" : "h-8"}
+                onGo={(m) => setJump({ day: m.day, offset: m.offset, seq: Date.now() })} />
+            )}
+            {!narrow && stream.index && (
+              <GoToDate days={stream.index.items} where={view.thread && !view.people.length ? "in this chat" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
+                onGo={(day) => { setGoOpen(false); setJump({ day, seq: Date.now() }) }} />
+            )}
+            {!narrow && view.thread && englishSwitch}
+            {!narrow && current && (
+              <Button size="sm" variant="outline" className="h-8" aria-pressed={filesOpen} aria-controls="chat-files" onClick={() => setFilesOpen((o) => !o)}>
+                Files{filesQ.data ? ` ${fmt(filesQ.data.items.length)}` : ""}
+              </Button>
+            )}
+            {selection.rows.length > 0 && !narrow && (
+              <AddToMenu caseId={caseId} links={links} noun={addNoun} targets={targets.data ?? []} client={liveCollectClient} origin="Added from Conversations"
+                onAdded={onAdded} onUndo={onUndoAdd} disabledReason={addDisabled} />
+            )}
+            <Button size="icon" variant="outline" className={narrow ? "size-11 shrink-0" : "size-8 shrink-0"} aria-label="More: export, add to the case, review, filters and view"
+              aria-expanded={moreOpen} aria-controls="conversation-more" onClick={() => setMoreOpen((o) => !o)}>
+              <MoreHorizontal className="size-4" aria-hidden />
+            </Button>
+          </header>
+          <div className="flex flex-wrap items-center gap-2 px-3 text-sm empty:hidden [&:not(:empty)]:border-b [&:not(:empty)]:py-1.5">
+            <span id="conversation-more" data-folded={!moreOpen} className={moreOpen ? "flex w-full flex-wrap items-center gap-1" : "hidden"}>
+              {primaryActions}
+              {view.thread && (
+                <Button size="sm" variant="outline" disabled={review.isPending} onClick={() => review.mutate({ thread: view.thread!, undo: false })}>
+                  Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
+                </Button>
+              )}
+              {!fixedPhone && reviewControls}
+              <Button size="sm" variant="outline" aria-expanded={filtersOpen} aria-controls="conversation-filters" onClick={() => setFiltersOpen((o) => !o)}>
+                {filtersOpen ? "Fold the filters" : "Change phone or filters"}
+              </Button>
+              <Button size="sm" variant="outline" aria-pressed={view.tab === "people"} onClick={() => (setListShown(true), setRailOpen(true), setView(view.tab === "people" ? { tab: "threads", people: [] } : { tab: "people", thread: null }))}>
+                {view.tab === "people" ? "Back to the chats" : "Read by person"}
+              </Button>
+              <label className="inline-flex items-center gap-1 text-xs">
+                Order of the list
+                <select className="rounded border bg-card px-1 py-0.5" value={view.threadSort} onChange={(e) => setView({ threadSort: e.target.value as ThreadSort })}>
+                  {(Object.keys(SORT_WORDS) as ThreadSort[]).map((k) => (
+                    <option key={k} value={k}>
+                      {SORT_WORDS[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={stripShown} onChange={(e) => setStripShown(e.target.checked)} />
+                Show the days strip
+              </label>
+              {current && (
+                <ThreadAttachments caseId={caseId} extraction={current.phone.extraction_id} threadKey={current.thread_key} title={current.title}
+                  back={`${location.pathname}?${viewToSearch({ ...view, at: focused?.event_uid ?? view.at }, fixedPhone)}`} />
+              )}
               <label className="inline-flex items-center gap-1 text-xs">
                 Show messages as
                 <select className="rounded border bg-card px-1 py-0.5" value={layout} onChange={(e) => setLayout(e.target.value as "chat" | "rows")}>
@@ -920,6 +1038,21 @@ export function ConversationsPage() {
               )}
               {saveThisView.isError && <span role="alert" className="text-xs">{failureText(saveThisView.error, "The view could not be saved.")}</span>}
             </span>
+            {narrow && moreOpen && stream.index && (
+              <GoToDate days={stream.index.items} where={view.thread ? "in this chat" : "in these results"} open={goOpen} onOpenChange={setGoOpen}
+                onGo={(day) => { setGoOpen(false); setMoreOpen(false); setJump({ day, seq: Date.now() }) }} />
+            )}
+            {narrow && moreOpen && view.thread && englishSwitch}
+            {narrow && moreOpen && current && (
+              <Button size="sm" variant="outline" onClick={() => (setFilesOpen(true), setMoreOpen(false))}>
+                Files{filesQ.data ? ` ${fmt(filesQ.data.items.length)}` : ""}
+              </Button>
+            )}
+            {(view.deleted === true || !!view.oneDeletion) && (
+              // 07 J-11: a deletion state never carries a time; say what it does and does not establish.
+              <span className="w-full text-xs">Deleted at some time between the message's own time and the extraction. The report does not record when.</span>
+            )}
+            {alsoOn && current && <SavedNames data={alsoMarks.data} />}
             {copyNote && (
               <p role="status" className="w-full text-xs">
                 {copyNote.text}{" "}
@@ -983,9 +1116,6 @@ export function ConversationsPage() {
           )}
           {alsoOn && <Suspense fallback={<p role="status" className="px-3 text-xs">Opening the list…</p>}><AlsoElsewherePanel caseId={caseId} /></Suspense>}
           {streamFilter && <AcrossBadgesSource run={across.run} />}
-          {streamFilter && layout === "chat" && readingMarked && (
-            <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
-          )}
           {streamFilter ? (
             <StreamList
               zoneInHeader={!!fixedPhone}
@@ -1009,6 +1139,10 @@ export function ConversationsPage() {
               density={density}
               onGoToOriginal={(target, row) => void goToOriginal(target, row)}
               layout={layout}
+              reader={{
+                namedSenders: !current || current.tab !== "chats" || (current.participant_count ?? 0) > 2,
+                onOpenPicture: current ? (fileUid) => { setChosenFile(fileUid); setFilesOpen(true) } : undefined,
+              }}
               showSource={!view.thread}
               rowAside={showEnglish ? (row) => <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} /> : undefined}
               asideHeader={
@@ -1049,12 +1183,32 @@ export function ConversationsPage() {
                 : view.tab !== "threads" ? "" : threads.length === 0 ? "No conversation matches these filters." : "Choose a conversation from the list to read it."}
             </p>
           )}
-          {strip.length > 0 && (
+          {streamFilter && (
+            // the one footer line (pd-chat B): which side is whose, the zone, and what pointing at a message does
+            <footer className="flex min-h-[30px] shrink-0 items-center border-t bg-card px-4 py-1 text-xs text-muted-foreground" data-testid="chat-footer">
+              <p className="truncate" title={readingMarked ? READING_NOTE : undefined}>
+                {footerWords}
+              </p>
+            </footer>
+          )}
+          {stripShown && strip.length > 0 && (
             <div role="group" aria-label="Message density" data-guide="conversations-strip">
               <TimeStrip days={strip} zone={stream.index?.zone.label ?? zoneName} onPickDay={(day) => setJump({ day, seq: Date.now() })} />
             </div>
           )}
-        </section>
+        </section>}
+        {filesOpen && current && filesFilter && (
+          <div id="chat-files" className="contents">
+            <ChatFiles caseId={caseId} filter={filesFilter} threadKey={current.thread_key} zone={stream.index?.zone.name ?? zoneName}
+              chosen={chosenFile} onClose={() => setFilesOpen(false)} onOpenRecord={(uid) => setRecordUid(uid)}
+              onChoose={(f: ThreadFile) => { if (f.file_uid) setChosenFile(f.file_uid); void goTo(f.event_uid); if (narrow) setFilesOpen(false) }}
+              addTo={(f: ThreadFile) => (
+                <AddToMenu caseId={caseId} links={[{ target_type: "phone_record", target_id: f.record_uid, label: f.filename ?? "A picture from this chat", source_anchor: { event_uid: f.event_uid, thread_key: current.thread_key } }]}
+                  noun="message that sent this picture" targets={targets.data ?? []} client={liveCollectClient} origin="Added from a chat's files" onAdded={onAdded} onUndo={onUndoAdd}
+                  label="Add to the case" keys={false} />
+              )} />
+          </div>
+        )}
         {TranslationPanelSlot && view.thread && (
           <aside data-slot="translation-panel" aria-label="Translation" className="flex w-96 shrink-0 flex-col border-l bg-card max-lg:hidden">
             <TranslationPanelSlot caseId={caseId} threadKey={view.thread} />

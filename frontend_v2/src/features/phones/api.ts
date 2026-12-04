@@ -18,6 +18,7 @@ import {
   type ThreadList,
   type StreamIndex,
   type StreamWindow,
+  type StreamRow,
 } from "./schemas"
 import { lazySchema } from "@/lib/lazy-schema"
 
@@ -49,6 +50,10 @@ export interface StreamFilter {
   selection?: string
   /** The Significant layer's toggle (07 XF-11): only events with an identity the case's manifest covers. */
   significant_only?: boolean
+  /** A call's outcome as the report records it; null is "not recorded" (pd-facts' calls by outcome). */
+  call_statuses?: (string | null)[]
+  /** With a one-to-one chat in threads, its calls with the same person on the same phone too (pd-chat B). */
+  with_calls?: boolean
 }
 
 /** A window asked for under a snapshot the server no longer holds (3.1 rule 3). */
@@ -1147,4 +1152,29 @@ export interface PeriodCrossing {
 }
 export async function getPeriodCrossing(caseId: string, from: string, to: string) {
   return fetchAPI<PeriodCrossing>(`/api/phones/crossings/period?case_id=${encodeURIComponent(caseId)}&from=${from}&to=${to}`)
+}
+
+/** One file of a chat for the files panel (pd-chat C), with the message that carried it. */
+export interface ThreadFile {
+  event_uid: string
+  record_uid: string
+  time: StreamRow["time"]
+  from: StreamRow["from"]
+  direction: string | null
+  file_uid: string | null
+  filename: string | null
+  category: string | null
+  verification: string | null
+  url?: string | null
+  size: number | null
+  taken: { time: string | null; place: string | null } | null
+}
+export async function getThreadFiles(filter: StreamFilter, threadKey: string) {
+  return fetchAPI<{ thread_key: string; items: ThreadFile[]; complete: boolean; messages_shown: number }>("/api/phones/threads/files", {
+    method: "POST", body: { filter: { ...filter, threads: [], with_calls: false }, thread_key: threadKey }, read: true,
+  })
+}
+/** The thread and message a record sits in (pd-chat E), so a link to a message opens it inside its chat. */
+export async function getRecordPlace(caseId: string, recordUid: string) {
+  return fetchAPI<{ thread_key: string; event_uid: string; extraction_id: string }>(`/api/phones/records/${encodeURIComponent(recordUid)}/place?case_id=${encodeURIComponent(caseId)}`)
 }

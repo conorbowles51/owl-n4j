@@ -25,13 +25,13 @@ describe("ThreadList", () => {
     expect(rows[0]).toHaveAttribute("aria-setsize", "942")
     expect(rows[0]).toHaveAttribute("aria-posinset", "1")
     // the sizer holds every thread, so the scrollbar is the whole list
-    expect(box.style.height).toBe(`${942 * 65}px`)
+    expect(box.style.height).toBe(`${942 * 76}px`)
   })
 
   it("reaches the last thread by scrolling", () => {
     list(many)
     const scroller = screen.getByTestId("thread-scroll")
-    fireEvent.scroll(scroller, { target: { scrollTop: 942 * 65 } })
+    fireEvent.scroll(scroller, { target: { scrollTop: 942 * 76 } })
     const last = screen.getByRole("option", { name: /Synthetic 941/ })
     expect(last).toHaveAttribute("aria-posinset", "942")
   })

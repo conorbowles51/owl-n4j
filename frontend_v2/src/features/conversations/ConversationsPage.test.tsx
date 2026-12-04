@@ -31,7 +31,8 @@ const api = vi.hoisted(() => ({
   setTranslationView: vi.fn(),
 }))
 const screenWide = vi.hoisted(() => ({ value: true }))
-vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? !screenWide.value : screenWide.value) }))
+const screenPhone = vi.hoisted(() => ({ value: false }))
+vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? screenPhone.value : screenWide.value) }))
 vi.mock("@/features/phones/api", async (orig) => ({ ...(await orig<object>()), ...api }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { title: "Synthetic case" } }) }))
 vi.mock("@/features/phones/hooks/use-collect", () => ({
@@ -76,7 +77,7 @@ const thread = (key: string, title: string, reviewed = false) => ({
   review: reviewed ? { by: "Synthetic Reviewer", at: "2026-11-02T09:00:00Z", record_count: 3, added_since: 0, words: "Reviewed by Synthetic Reviewer on Mon, Nov 2, 2026 (3 messages)" } : null,
 })
 
-const threadOptions = async () => within(await screen.findByRole("listbox", { name: /^Threads/ })).findAllByRole("option")
+const threadOptions = async () => within(await screen.findByRole("listbox", { name: /^Chats/ })).findAllByRole("option")
 
 const seen = { search: "" }
 function Where() {
@@ -117,6 +118,7 @@ describe("Conversations", () => {
   afterEach(() => {
     vi.clearAllMocks()
     screenWide.value = true
+    screenPhone.value = false
     streamState.index = null
     streamState.status = "idle"
     threadMatches.value = { isLoading: false, data: undefined }
@@ -134,7 +136,7 @@ describe("Conversations", () => {
     expect(document.getElementById("conversation-filters")).toHaveAttribute("data-folded", "false")
     expect(within(summary).getByRole("button", { name: "Fold the filters" })).toHaveAttribute("aria-expanded", "true")
     // the less used actions wait under one button
-    const more = screen.getByRole("button", { name: "More actions" })
+    const more = screen.getByRole("button", { name: /^More/ })
     expect(document.getElementById("conversation-more")).toHaveAttribute("data-folded", "true")
     fireEvent.click(more)
     expect(document.getElementById("conversation-more")).toHaveAttribute("data-folded", "false")
@@ -186,18 +188,19 @@ describe("Conversations", () => {
     expect(screen.queryByText("No conversation matches these filters.")).toBeNull()
   })
 
-  it("names no thread count on the narrow rail until the list has answered, so it never reads Threads (0) (lx-walkfix H)", async () => {
+  it("names no count on the tabs until the list has answered, so a tab never reads 0 while it loads (lx-walkfix H)", async () => {
     screenWide.value = false
     let answer: (v: unknown) => void = () => {}
-    const real = await api.getThreads.getMockImplementation()?.("case-1", {} as never)
     api.getThreads.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     page("/cases/case-1/conversations?thread=t1")
     const rail = await screen.findByTestId("thread-rail")
-    expect(rail).toHaveTextContent("Threads (loading)")
-    fireEvent.click(rail.querySelector("button")!)
-    expect(await screen.findByTestId("thread-count")).toHaveTextContent(/^Loading the list of threads/)
-    answer(real)
-    await waitFor(() => expect(screen.getByTestId("thread-count")).toHaveTextContent("2 threads"))
+    expect(rail).not.toHaveTextContent(/\d/)
+    fireEvent.click(within(rail).getByRole("button", { name: "Show the list of chats" }))
+    expect(await screen.findByTestId("thread-count")).toHaveTextContent(/^Loading the list of chats/)
+    expect(screen.getByRole("tab", { name: "Chats" })).toBeInTheDocument()
+    answer({ case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { threads: 2, threads_total: 2, reviewed: 0, not_reviewed: 2, tab_chats: 2, tab_groups: 0, tab_calls: 0 }, items: [thread("t1", "Synthetic A"), thread("t2", "Synthetic B")], sort: "recent" })
+    expect(await screen.findByRole("tab", { name: "Chats 2" })).toBeInTheDocument()
+    expect(screen.getByRole("tab", { name: "Calls 0" })).toBeInTheDocument()
   })
 
   it("moves off an open thread a filter has emptied, and says when nothing matches", async () => {
@@ -207,7 +210,7 @@ describe("Conversations", () => {
     api.getThreads.mockResolvedValue({ case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { threads: 0, threads_total: 2, reviewed: 0, not_reviewed: 0 }, items: [], sort: "recent" })
     fireEvent.change(screen.getByLabelText("Attachment"), { target: { value: "only" } })
     expect(await screen.findByText("No conversation matches these filters.")).toBeInTheDocument()
-    expect(await screen.findByTestId("thread-count")).toHaveTextContent("0 of 2 threads have messages matching these filters")
+    expect(await screen.findByTestId("thread-count")).toHaveTextContent("0 here have messages matching these filters")
   })
 
   it("phone layers: lists every phone with its messages under the other filters, and switching one off puts only the others in the address", async () => {
@@ -259,11 +262,11 @@ describe("Conversations", () => {
   it("collapses the thread list to a rail below 1440 px and back when a thread is picked (07 4.3)", async () => {
     screenWide.value = false
     page("/cases/case-1/conversations?thread=t1")
-    const rail = await screen.findByRole("button", { name: "Threads (2)" })
-    expect(screen.queryByRole("listbox", { name: /^Threads/ })).not.toBeInTheDocument()
+    const rail = await screen.findByRole("button", { name: "Show the list of chats" })
+    expect(screen.queryByRole("listbox", { name: /^Chats/ })).not.toBeInTheDocument()
     fireEvent.click(rail)
     fireEvent.click((await threadOptions())[1])
-    expect(await screen.findByRole("button", { name: "Threads (2)" })).toBeInTheDocument()
+    expect(await screen.findByRole("button", { name: "Show the list of chats" })).toBeInTheDocument()
     await waitFor(() => expect(seen.search).toContain("thread=t2"))
   })
 
@@ -273,9 +276,9 @@ describe("Conversations", () => {
     page("/cases/case-1/conversations?thread=t0")
     const rows = await threadOptions()
     expect(rows.length).toBeLessThanOrEqual(40)
-    expect(screen.getByRole("listbox", { name: "Threads (942)" })).toBeInTheDocument()
+    expect(screen.getByRole("listbox", { name: "Chats (942)" })).toBeInTheDocument()
     expect(screen.queryByRole("option", { name: /Synthetic 900/ })).toBeNull()
-    fireEvent.change(screen.getByPlaceholderText(/^Name, n/), { target: { value: "Synthetic 900" } })
+    fireEvent.change(screen.getByPlaceholderText(/^Find a person/), { target: { value: "Synthetic 900" } })
     expect(await screen.findByRole("option", { name: /Synthetic 900/ })).toBeInTheDocument()
   })
 
@@ -455,7 +458,7 @@ describe("Conversations", () => {
     expect((listProps.last as unknown as { translationSlot?: unknown }).translationSlot).toBeUndefined() // never inside the bubble
     api.setTranslationView.mockResolvedValue({})
     api.getTranslationView.mockResolvedValue({ shown: true, basis: "conversation", case: { shown: false, set_by: null, set_at: null }, set_by: "x", set_at: "y" })
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show English translations" }))
+    fireEvent.click(screen.getByRole("button", { name: "English: off" }))
     await waitFor(() => expect(api.setTranslationView).toHaveBeenCalledWith("case-1", "t1", true))
     await waitFor(() => expect(props().rowAside).toBeDefined())
     // a person who can only view the case reads the English; correcting it needs edit
@@ -467,9 +470,9 @@ describe("Conversations", () => {
   it("quick-find narrows the threads and says how many are shown", async () => {
     page()
     await threadOptions()
-    fireEvent.change(screen.getByLabelText("Find a thread"), { target: { value: "synthetic b" } })
+    fireEvent.change(screen.getByLabelText("Find a chat"), { target: { value: "synthetic b" } })
     expect(await threadOptions()).toHaveLength(1)
-    expect(screen.getByText("Showing 1 of 2 threads")).toBeInTheDocument()
+    expect(screen.getByText("Showing 1 of 2")).toBeInTheDocument()
   })
 
   it("a person link opens the people tab and reads that person's messages", async () => {

@@ -101,3 +101,11 @@ export function contentHref(caseId: string, fileUid: string) {
 export function thumbnailHref(caseId: string, fileUid: string) {
   return `/api/phones/media/${encodeURIComponent(fileUid)}/thumbnail?case_id=${encodeURIComponent(caseId)}`
 }
+
+/** A message's attachments as drawn: a reference with no file whose name is a file the same message shows is that
+ * file again, so it is not drawn as missing beside the picture that is shown (UXP-01). The server drops these too;
+ * this keeps a list read before that change honest. */
+export function shownAttachments<A extends { file_uid: string | null; filename: string | null }>(items: A[]): A[] {
+  const shown = new Set(items.filter((a) => a.file_uid && a.filename).map((a) => a.filename!.toLowerCase()))
+  return items.filter((a) => a.file_uid || !a.filename || !shown.has(a.filename.toLowerCase()))
+}

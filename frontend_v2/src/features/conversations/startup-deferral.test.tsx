@@ -113,7 +113,7 @@ describe("Conversations start-up defers what the shell does not need", () => {
 
   it("reader settings and scope presets wait for the first paint and still arrive after it", async () => {
     mount(<ConversationsPage />)
-    expect(await screen.findByRole("listbox", { name: /^Threads/ })).toBeInTheDocument()
+    expect(await screen.findByRole("listbox", { name: /^Chats/ })).toBeInTheDocument()
     expect(api.getReaderSettings).not.toHaveBeenCalled()
     expect(scopePresets).not.toHaveBeenCalled()
     paint()
