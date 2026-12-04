@@ -174,9 +174,10 @@ describe("the Phones page", () => {
     expect(list.className.split(" ")).toEqual(expect.arrayContaining(["h-[70dvh]", "flex-none", "@min-[62rem]:flex-1", "@min-[62rem]:h-auto"]))
     const body = screen.getByTestId("phones-home-body")
     expect(body.className.split(" ")).toEqual(expect.arrayContaining(["@min-[62rem]:flex-1", "@min-[62rem]:flex-nowrap"]))
-    // bounded in the page's box: a content-sized minimum (min-h-min) made the list draw every row at once
-    expect(body.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["@container", "min-h-0", "flex-1"]))
-    expect(body.parentElement?.className).not.toMatch(/min-h-(min|fit|max)/)
+    // at least its own height in the page's box, so the week strip never runs under the replaced reports; that height
+    // must leave out the columns' contents, or the list's whole height counts and it draws every row at once
+    expect(body.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["@container", "min-h-min", "flex-1"]))
+    for (const column of body.children) expect(column.className.split(" ")).toContain("@min-[62rem]:[contain:size]")
     // narrow: the list comes before the filters and the panel; wide: side by side in their own order
     expect(screen.getByRole("complementary", { name: "Narrow" }).className.split(" ")).toEqual(expect.arrayContaining(["order-2", "md:order-none"]))
     expect(container.querySelector("[data-testid=phones-home-body]")).toBe(body)

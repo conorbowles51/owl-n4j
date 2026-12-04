@@ -169,9 +169,11 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   return (
     // Wide (the facets, the list and the panel side by side): the page fills its box and the list scrolls inside it.
     // Narrow: the page scrolls as a whole and the list keeps a set height, so it never takes its full content height.
-    // min-h-0, never min-h-min or min-h-fit: those count the list's whole height (every row), so the list is no
-    // longer bounded and draws every row at once (110,000 elements and growing, live on 4 December).
-    <div className="@container flex min-h-0 flex-1 flex-col">
+    // min-h-min: in the page's scroll box the page keeps at least its own height, so the week strip never runs under
+    // the replaced reports. Wide, the three columns are size-contained ([contain:size]) so that height leaves out
+    // their contents: without it the list's whole height (every row) counted, the list was no longer bounded and drew
+    // every row at once (115,000 elements and growing, live on 4 December).
+    <div className="@container flex min-h-min flex-1 flex-col">
       <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
       <header className="flex flex-col gap-1.5 border-b px-4 pb-2 pt-2.5 md:px-7">
@@ -224,7 +226,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
       </header>
 
       <div className="flex flex-wrap @min-[62rem]:min-h-[24rem] @min-[62rem]:flex-1 @min-[62rem]:flex-nowrap" data-testid="phones-home-body">
-        <aside aria-label="Narrow" className="order-2 flex w-full flex-col gap-5 border-b px-3.5 py-4 md:order-none md:w-60 md:flex-none md:border-b-0 md:border-r @min-[62rem]:overflow-y-auto">
+        <aside aria-label="Narrow" className="order-2 flex w-full flex-col gap-5 border-b px-3.5 py-4 md:order-none md:w-60 md:flex-none md:border-b-0 md:border-r @min-[62rem]:overflow-y-auto @min-[62rem]:[contain:size]">
           {facetFailed && <p role="alert" className="text-xs">Some counts could not be loaded; the list is complete without them. Reload the page to count again.</p>}
           <div className="flex flex-col gap-0.5" role="group" aria-label="What">
             <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">What</p>
@@ -265,7 +267,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
           </nav>
         </aside>
 
-        <section aria-label="Everything on the phones in time order" className="flex min-w-0 flex-[999_1_26rem] flex-col">
+        <section aria-label="Everything on the phones in time order" className="flex min-w-0 flex-[999_1_26rem] flex-col @min-[62rem]:[contain:size]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-1.5">
             <p className="min-w-[16rem] flex-[1_1_0] text-[13px] leading-snug">
               <span className="font-semibold">{what.label}</span>{" "}
@@ -307,7 +309,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
           )}
         </section>
 
-        <div className="order-3 w-full border-t bg-card/60 md:order-none md:max-w-[23rem] md:flex-[1_1_19rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
+        <div className="order-3 w-full border-t bg-card/60 md:order-none md:max-w-[23rem] md:flex-[1_1_19rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto @min-[62rem]:[contain:size]">
           <HomeRecordPanel caseId={caseId} row={focused} phoneIndex={phoneIndex} alsoOn={focused ? heldElsewhere(focused) : []} onThatDay={thatDay} />
         </div>
       </div>
