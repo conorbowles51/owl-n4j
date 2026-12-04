@@ -12,7 +12,7 @@ import { PhonePageHeader } from "../common/PhonePageHeader"
 import { PhoneTag } from "../common/PhoneTag"
 import { ReadByLoupe } from "../common/ReadByLoupe"
 import { StatusPill } from "../common/StatusPill"
-import { tagPhone, type TaggedPhone } from "../common/phone-tag"
+import { labelWithoutOtherTag, tagPhone, type TaggedPhone } from "../common/phone-tag"
 import { phoneFactsQuery } from "../common/facts"
 import { useViewZone } from "../common/use-view-zone"
 import { addHref, betweenHref, completeHref, phoneHref, searchHref, setUpHref, togetherHref } from "./phone-hrefs"
@@ -28,11 +28,14 @@ function rowName(p: PhoneSummary, tag: TaggedPhone): string {
   if (p.person_label) return p.person_label
   const model = p.device.model && !/\bPH\d+\b/i.test(p.device.model) ? p.device.model : null
   if (model && tag.name && tag.confirmed) return `${tag.name}${/s$/i.test(tag.name) ? "’" : "’s"} ${model}`
-  return model ?? p.label
+  return model ?? labelWithoutOtherTag(p.label, tag.tag)
 }
 
-function deviceLine(p: PhoneSummary, extractionType: string | null | undefined, zone: string): string {
-  const model = [p.device.manufacturer, p.device.model].filter(Boolean).join(" ")
+function deviceLine(p: PhoneSummary, tag: string, extractionType: string | null | undefined, zone: string): string {
+  const named = [p.device.manufacturer, p.device.model].filter(Boolean).join(" ")
+  // the report's own name for the device, kept as written; one that carries another phone's tag is quoted as the
+  // report's words, so the row never reads as that other phone
+  const model = named && labelWithoutOtherTag(`${named} · x`, tag) !== `${named} · x` ? `device named “${named}” in the report` : named
   const stamp = parseReportStamp(p.device.extraction_start)
   return [
     model || "Device not named in the report",
@@ -164,7 +167,7 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
                         <PhoneTag phone={r.phone} tagOnly />
                         <Link to={href} className="font-semibold hover:underline">{rowName(r.summary, r.phone)}</Link>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">{deviceLine(r.summary, report(r.phone.id)?.extraction_type as string | undefined, zone)}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{deviceLine(r.summary, r.phone.tag, report(r.phone.id)?.extraction_type as string | undefined, zone)}</p>
                     </td>
                     <td className="px-3 py-3">
                       {own ? (

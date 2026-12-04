@@ -90,6 +90,22 @@ describe("Phones list words (pd-list A)", () => {
 function Where() { const l = useLocation(); return <p data-testid="at">{l.pathname}{l.search}</p> }
 
 describe("Phones list (pd-list A)", () => {
+  it("a row never names its phone by another phone's tag: a report that calls its device 'Phone PH2' reads without it under PH9", async () => {
+    const ph9 = phone(9, { label: "Phone PH2 · June 2024 extraction (report 1 of 2)", device: { manufacturer: null, model: "Phone PH2", os: null, extraction_start: null } } as Partial<PhoneSummary>)
+    const ph2 = phone(2, { label: "Phone PH2 · May 2024 extraction", device: { manufacturer: null, model: "Phone PH2", os: null, extraction_start: null } } as Partial<PhoneSummary>)
+    data.reports = []
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TooltipProvider><MemoryRouter initialEntries={["/cases/c1/phones"]}><Routes><Route path="*" element={<PhoneList caseId="c1" phones={[ph2, ph9]} />} /></Routes></MemoryRouter></TooltipProvider>
+      </QueryClientProvider>,
+    )
+    const row9 = screen.getByTestId("phones-table").querySelector('[data-phone-row="p9"]')!
+    expect(within(row9 as HTMLElement).getByRole("link", { name: "June 2024 extraction (report 1 of 2)" })).toBeInTheDocument()
+    expect(row9.textContent).toContain("device named “Phone PH2” in the report")
+    const row2 = screen.getByTestId("phones-table").querySelector('[data-phone-row="p2"]')!
+    expect(within(row2 as HTMLElement).getByRole("link", { name: "Phone PH2 · May 2024 extraction" })).toBeInTheDocument()
+    expect(row2.textContent).not.toContain("device named")
+  })
   it("one table row per phone, ten fit; search goes to Search every phone; two chosen phones read together or between their owners", async () => {
     const phones = Array.from({ length: 10 }, (_, i) => phone(i + 1, { owner: personOwner(`Owner ${i + 1}`, "manual") }))
     for (const p of phones) {

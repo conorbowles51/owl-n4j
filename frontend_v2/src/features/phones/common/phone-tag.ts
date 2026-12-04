@@ -67,6 +67,15 @@ export function switcherText(p: TaggedPhone): string {
   return model ? `${p.tag} · ${model}, ${OWNER_NOT_KNOWN}` : `${p.tag} · ${OWNER_NOT_KNOWN}`
 }
 
+/** The report's label without a device name that carries another phone's tag: a report that names its device
+ * "Phone PH2" would otherwise call phone PH9 "Phone PH2 · June 2024 extraction" under PH9's own tag. */
+export function labelWithoutOtherTag(label: string, own: string): string {
+  const parts = label.split(" · ")
+  const other = (part: string) => (part.match(/\bPH\d+\b/gi) ?? []).some((t) => t.toUpperCase() !== own.toUpperCase())
+  if (parts.length < 2 || !other(parts[0])) return label
+  return parts.slice(1).join(" · ")
+}
+
 function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}’` : `${name}’s`
 }
