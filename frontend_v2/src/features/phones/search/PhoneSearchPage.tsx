@@ -332,9 +332,9 @@ function Marked({ s }: { s: { before: string; match: string; after: string } }) 
 
 /** The words of a hit: the words people wrote with the match marked; found through the English, the words plain and
  * the English marked; found in a name, the words plain and where the match is. */
-function HitWords({ hit, full = false }: { hit: PhoneHit; full?: boolean }) {
+function HitWords({ hit, full = false, english = true }: { hit: PhoneHit; full?: boolean; english?: boolean }) {
   const s = hit.snippet
-  const en = hit.english
+  const en = english ? hit.english : null
   const words = hit.matched_in && hit.matched_in !== "words" ? hit.body : null
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
@@ -382,8 +382,10 @@ function HitRow({ caseId, hit, tags, selected, onPick }: { caseId: string; hit: 
           {hit.deleted && <span className="rounded-sm border px-1 font-medium text-foreground">Deleted, recovered</span>}
           {hit.masked && <span className="rounded-sm border px-1 font-medium text-foreground">Hidden value</span>}
         </span>
-        <span className="text-sm"><HitWords hit={hit} /></span>
+        <span className="text-sm"><HitWords hit={hit} english={false} /></span>
       </button>
+      {/* outside the row's button: the Read by Loupe mark is a button of its own */}
+      {hit.english && <div className="-mt-1.5 px-5 pb-2.5"><English en={hit.english} /></div>}
       {hit.record_uid && <MentionMark caseId={caseId} recordUid={hit.record_uid} className="px-5 pb-2" />}
     </li>
   )

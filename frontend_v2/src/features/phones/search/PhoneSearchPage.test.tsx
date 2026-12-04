@@ -145,6 +145,8 @@ describe("Search every phone", () => {
     expect(english).toHaveTextContent("English: Does Pell know already?")
     expect(within(english).getByText("Pell", { selector: "mark" })).toBeInTheDocument()
     expect(english).toHaveTextContent("Read by Loupe")
+    // the mark is a button of its own, so it never sits inside the row's button
+    expect(english.querySelector("[data-read-by-loupe]")!.parentElement!.closest("button")).toBeNull()
     expect(screen.queryByText(/Text read from photos and audio/)).toBeNull()
   })
 
