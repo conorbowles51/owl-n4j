@@ -37,7 +37,7 @@ const KIND_SHORT: Record<ChronoKind, string> = {
   web: "Web", apps: "App", accounts: "Account", device: "Phone event", sensor: "Sensor", other: "Other",
 }
 const KIND_TONE: Partial<Record<ChronoKind, string>> = {
-  messages: "text-sky-700 dark:text-sky-300", calls: "text-orange-700 dark:text-orange-300",
+  messages: "text-sky-700 dark:text-sky-300", calls: "text-indigo-700 dark:text-indigo-300",
   navigation: "text-emerald-700 dark:text-emerald-300", locations: "text-emerald-700 dark:text-emerald-300",
   web: "text-violet-700 dark:text-violet-300",
 }
@@ -96,6 +96,8 @@ export function PhoneDayPage() {
     enabled: !!caseId && !waitingForLocate && (noTime || !!day),
     placeholderData: (prev) => prev,
   })
+  // with placeholder data the last day stays on screen while the next loads; show a day only once it is the one asked for
+  const shown = dayQ.data && (noTime ? dayQ.data.day === null : dayQ.data.day === day) ? dayQ.data : undefined
   const kindsKey = kinds.join(",")
   const phonesKey = phones.join(",")
   useEffect(() => setChosen(new Set()), [day, kindsKey, phonesKey])
@@ -128,10 +130,10 @@ export function PhoneDayPage() {
   const dayIndex = day ? days.findIndex((d) => d.day === day) : -1
   const prev = dayIndex > 0 ? days[dayIndex - 1].day : day ? [...days].reverse().find((d) => d.day < day)?.day ?? null : null
   const next = dayIndex >= 0 ? days[dayIndex + 1]?.day ?? null : day ? days.find((d) => d.day > day)?.day ?? null : null
-  const rows = useMemo(() => (dayQ.data ? groupRows(dayQ.data.items) : []), [dayQ.data])
+  const rows = useMemo(() => (shown ? groupRows(shown.items) : []), [shown])
   const pins = useMemo(() => numberPlaces(rows), [rows])
   const pinOf = useMemo(() => new Map(pins.map((p) => [p.key, p.n])), [pins])
-  const items = useMemo(() => new Map((dayQ.data?.items ?? []).map((i) => [i.record_uid, i])), [dayQ.data])
+  const items = useMemo(() => new Map((shown?.items ?? []).map((i) => [i.record_uid, i])), [shown])
   const phoneLabel = (id: string) => phonesQ.data?.phones.find((p) => p.extraction_id === id)?.label ?? "a phone"
 
   const toggle = (uids: string[], on: boolean) =>
@@ -160,8 +162,8 @@ export function PhoneDayPage() {
             shape={shapeQ.data}
             day={day}
             noTime={noTime}
-            header={dayQ.data?.header ?? null}
-            shown={dayQ.data?.total ?? null}
+            header={shown?.header ?? null}
+            shown={shown?.total ?? null}
             defaultKinds={kindsKey === DEFAULT_CHRONO_KINDS.join(",")}
             prev={prev}
             next={next}
@@ -169,13 +171,13 @@ export function PhoneDayPage() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="What to show">
+        <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="What to show">
           {KIND_TOGGLES.map((t) => {
             const k = daysQ.data?.kinds.find((x) => x.key === t.key)
             const on = kinds.includes(t.key)
             if (!k || (!t.always && !k.count && !on)) return null
             return (
-              <label key={t.key} className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-[13px] font-medium ${on ? "border-sky-500/60 bg-sky-500/10" : "bg-background"}`}>
+              <label key={t.key} className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium ${on ? "border-sky-500/60 bg-sky-500/10" : "bg-background"}`}>
                 <input
                   type="checkbox"
                   checked={on}
@@ -206,12 +208,12 @@ export function PhoneDayPage() {
       </div>
 
       <div className="mt-3 grid min-h-0 flex-1 border-t lg:grid-cols-[minmax(0,1fr)_minmax(320px,440px)]">
-        <section aria-label={dayQ.data ? `Records on ${dayQ.data.header}` : "The day's records"} className="min-w-0">
-          {(dayQ.isLoading || waitingForLocate || waitingForShape) && <p role="status" className="px-7 py-3 text-sm">Reading the day</p>}
+        <section aria-label={shown ? `Records on ${shown.header}` : "The day's records"} className="min-w-0">
+          {(dayQ.isFetching || waitingForLocate || waitingForShape) && !shown && !dayQ.isError && <p role="status" className="px-7 py-3 text-sm">Reading the day</p>}
           {dayQ.isError && <p role="alert" className="px-7 py-3 text-sm">{chronoError(dayQ.error, "This day could not be read. Reload the page.")}</p>}
-          {dayQ.data && (
+          {shown && (
             <DayList
-              d={dayQ.data}
+              d={shown}
               rows={rows}
               pinOf={pinOf}
               many={phones.length > 1}
@@ -223,8 +225,8 @@ export function PhoneDayPage() {
             />
           )}
         </section>
-        <aside aria-label={dayQ.data ? `Places on ${dayQ.data.header}` : "The day's places"} className="border-t bg-muted/20 px-5 py-4 lg:sticky lg:top-0 lg:self-start lg:border-l lg:border-t-0">
-          {dayQ.data && <DayMap caseId={caseId} phones={phones} day={day} pins={pins} d={dayQ.data} />}
+        <aside aria-label={shown ? `Places on ${shown.header}` : "The day's places"} className="border-t bg-muted/20 px-5 py-4 lg:sticky lg:top-0 lg:self-start lg:border-l lg:border-t-0">
+          {shown && <DayMap caseId={caseId} phones={phones} day={day} pins={pins} d={shown} />}
         </aside>
       </div>
 
@@ -257,7 +259,7 @@ function Calendar({ shape, day, onDay }: { shape: PhoneShape; day: string | null
     <div
       ref={box}
       role="grid"
-      aria-label={`Records per day, ${first} to ${last}. Darker is busier. Choose a day to open it.`}
+      aria-label={`Records per day, ${first} to ${last}. The stronger the colour, the busier the day. Choose a day to open it.`}
       className="flex max-h-[128px] max-w-full flex-col gap-[3px] overflow-auto pr-1"
     >
       {months.map((m: CalMonth) => (
@@ -303,12 +305,12 @@ function DayHeading({ shape, day, noTime, header, shown, defaultKinds, prev, nex
   const GAPS_SHOWN = 2
   const gapsShown = allGaps ? gaps : gaps.slice(0, GAPS_SHOWN)
   return (
-    <div className="flex min-w-[280px] flex-[1_1_300px] flex-col gap-2 pt-1.5">
+    <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2 pt-1.5 sm:min-w-[280px]">
       <div className="flex items-center gap-2">
         <Button size="sm" variant="outline" aria-label="Previous day with records" disabled={!prev} onClick={() => prev && onDay(prev)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </Button>
-        <h2 className="text-lg font-bold">{noTime ? "Records with no time" : header ?? (day ? shortDay(day) : "")}</h2>
+        <h2 className="min-w-0 text-base font-bold sm:text-lg">{noTime ? "Records with no time" : header ?? (day ? shortDay(day) : "")}</h2>
         <Button size="sm" variant="outline" aria-label="Next day with records" disabled={!next} onClick={() => next && onDay(next)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         </Button>

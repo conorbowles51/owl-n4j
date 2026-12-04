@@ -63,12 +63,15 @@ const day14 = { case_id: "c1", phones: ["e1"], day: "2023-03-14", header: "Tuesd
 ] }
 
 let calls: { url: string; method: string; body?: string }[] = []
+let hold13: Promise<void> | null = null
 beforeEach(() => {
   calls = []
+  hold13 = null
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input)
     calls.push({ url, method: init?.method ?? "GET", body: init?.body as string | undefined })
     let body: unknown = {}
+    if (hold13 && url.includes("/chronology/day?") && url.includes("day=2023-03-13")) await hold13
     if (url.includes("/facts/shape")) body = shape
     else if (url.includes("/chronology/locate")) body = { extraction_id: "e1", day: "2023-03-14", record_uid: "r-b" }
     else if (url.includes("/chronology/days")) body = days
@@ -200,6 +203,20 @@ describe("A phone, day by day", () => {
     expect(screen.getByRole("checkbox", { name: "Tick the call at 12:00 PM" })).toBeDisabled()
     fireEvent.click(screen.getByRole("button", { name: "Remove" }))
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url.includes("event_key=timeline-entry%3Ak1"))).toBe(true))
+  })
+
+  it("never shows the last day's title or rows while the chosen day is still loading", async () => {
+    let release = () => {}
+    hold13 = new Promise<void>((r) => { release = r })
+    show("/cases/c1/phones/e1/day")
+    await screen.findByText("WhatsApp, to Ana")
+    fireEvent.click(screen.getByRole("gridcell", { name: "13 Mar 2023: 1 record" }))
+    expect(await screen.findByText("Reading the day")).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Tuesday, 14 March 2023" })).not.toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "13 Mar 2023" })).toBeInTheDocument()
+    expect(screen.queryByText("From Ana")).not.toBeInTheDocument()
+    release()
+    expect(await screen.findByRole("heading", { name: "Monday, 13 March 2023" })).toBeInTheDocument()
   })
 
   it("opens on the day of the record Show on Timeline came from and marks the record", async () => {
