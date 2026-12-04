@@ -110,6 +110,7 @@ def _listing(monkeypatch, rows, **kw):
     monkeypatch.setattr(S, "_rows", lambda db, c, phones=None: rows)
     monkeypatch.setattr(S, "latest_runs", lambda db, c: {})
     monkeypatch.setattr(S.MS, "count", lambda db, c, p: 10)
+    monkeypatch.setattr(S.MS, "parts", lambda db, c, p: {"messages": 10, "emails": 0, "notes": 0, "calendar": 0, "messages_unread": 0, "texts": 10})
     monkeypatch.setattr(S, "english_for", lambda db, c, uids: {rows[0].record_uid: {"text": "Tomorrow at 8", "corrected_by": None, "machine": True}})
     return S.listing(None, CASE, **kw)
 

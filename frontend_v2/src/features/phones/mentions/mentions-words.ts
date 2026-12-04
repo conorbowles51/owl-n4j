@@ -1,5 +1,5 @@
 import { formatDate, formatWhen, readByLoupeWords, type LoupeReading } from "../common"
-import type { Mention, MentionList } from "./api"
+import type { Mention, MentionList, TextParts } from "./api"
 
 /** The words of "What people said" (pd-mentions): the reading sentence, the marker of a row and the export. */
 
@@ -20,6 +20,31 @@ function duration(seconds: number) {
 }
 
 export type PhoneState = MentionList["phones"][number]
+
+const count = (k: number, one: string, many: string) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`
+
+/** "1,094 texts (1,090 messages, 3 e-mails and 1 calendar entry)": the kinds a reading reads, when ``parts`` adds up to
+ * ``n``; "1,090 messages" when messages are all there is; "N texts" when the parts are not known. */
+export function textsWords(n: number, parts?: TextParts | null): string {
+  if (!parts || parts.texts !== n) return count(n, "text", "texts")
+  const kinds = [count(parts.messages, "message", "messages"), count(parts.emails, "e-mail", "e-mails"),
+    count(parts.notes, "note", "notes"), count(parts.calendar, "calendar entry", "calendar entries")]
+    .filter((_, i) => [parts.messages, parts.emails, parts.notes, parts.calendar][i] > 0)
+  if (kinds.length === 1 && parts.messages === n) return kinds[0]
+  return `${count(n, "text", "texts")} (${listWords(kinds)})`
+}
+
+/** The phone's messages a reading cannot read, so the counts add up to the message count on its facts. */
+export function unreadMessagesWords(unread: number): string {
+  return unread > 0 ? `${count(unread, "message has", "messages have")} no words or no time, so ${unread === 1 ? "it is" : "they are"} not read.` : ""
+}
+
+function sumParts(phones: PhoneState[]): TextParts | null {
+  if (phones.some((p) => !p.parts)) return null
+  return phones.reduce<TextParts>((a, p) => ({ messages: a.messages + p.parts!.messages, emails: a.emails + p.parts!.emails, notes: a.notes + p.parts!.notes,
+    calendar: a.calendar + p.parts!.calendar, messages_unread: a.messages_unread + p.parts!.messages_unread, texts: a.texts + p.parts!.texts }),
+  { messages: 0, emails: 0, notes: 0, calendar: 0, messages_unread: 0, texts: 0 })
+}
 export const isRead = (p: PhoneState) => p.rules?.status === "done" || p.model?.status === "done"
 export const isRunning = (p: PhoneState) => p.rules?.status === "running" || p.model?.status === "running"
 export const isStopped = (p: PhoneState) => !isRead(p) && !isRunning(p) && (p.rules?.status === "failed" || p.rules?.status === "stopped" || p.model?.status === "failed" || p.model?.status === "stopped")
@@ -45,21 +70,23 @@ export function readingSentence(data: MentionList, tag: (id: string) => string):
       : !byRules.length
         ? `through the model service the case uses, for ${money(cost)}`
         : `on this server at no charge (${byModel.length > 3 ? `${byModel.length} phones` : listWords(byModel.map((p) => tag(p.phone)))} through the model service the case uses, for ${money(cost)})`
-    parts.push(`Loupe read the ${texts.toLocaleString("en-US")} messages on ${which} for money, travel, meetings and being home or away, ${where}, and checked the ${data.all.toLocaleString("en-US")} mention${data.all === 1 ? "" : "s"} it found against the case’s statements, places and documents.`)
+    parts.push(`Loupe read the ${textsWords(texts, sumParts(read))} on ${which} for money, travel, meetings and being home or away, ${where}, and checked the ${data.all.toLocaleString("en-US")} mention${data.all === 1 ? "" : "s"} it found against the case’s statements, places and documents.`)
   }
   for (const p of running) {
     const r = p.rules?.status === "running" ? p.rules : p.model
-    parts.push(`${tag(p.phone)} is being read: ${r!.texts_read.toLocaleString("en-US")} of ${r!.texts_total.toLocaleString("en-US")} messages so far.`)
+    parts.push(`${tag(p.phone)} is being read: ${r!.texts_read.toLocaleString("en-US")} of ${r!.texts_total.toLocaleString("en-US")} texts so far.`)
   }
   for (const p of stopped) {
     const r = p.rules ?? p.model
-    parts.push(`Reading ${tag(p.phone)} stopped at ${r!.texts_read.toLocaleString("en-US")} of ${r!.texts_total.toLocaleString("en-US")} messages; its mentions so far are below.`)
+    parts.push(`Reading ${tag(p.phone)} stopped at ${r!.texts_read.toLocaleString("en-US")} of ${r!.texts_total.toLocaleString("en-US")} texts; its mentions so far are below.`)
   }
   if (unread.length) {
     const secs = unread.reduce((n, p) => n + (p.rules_estimate?.seconds ?? 0), 0)
     const texts = unread.reduce((n, p) => n + p.texts, 0)
-    parts.push(`${unreadWords} ${unread.length === 1 ? "is" : "are"} not read yet: ${texts.toLocaleString("en-US")} messages, ${duration(secs)}${read.length ? "" : " on this server, at no charge"}.`)
+    parts.push(`${unreadWords} ${unread.length === 1 ? "is" : "are"} not read yet: ${textsWords(texts, sumParts(unread))}, ${duration(secs)}${read.length ? "" : " on this server, at no charge"}.`)
   }
+  const skipped = phones.reduce((n, p) => n + (p.parts?.messages_unread ?? 0), 0)
+  if (skipped) parts.push(unreadMessagesWords(skipped))
   return { text: parts.join(" "), unread, stopped, unreadWords }
 }
 

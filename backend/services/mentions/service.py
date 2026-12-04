@@ -93,6 +93,7 @@ def start(db, case_id, extraction_id, *, user=None, reader: str = "rules", sessi
     if prev is not None and _run_view(prev)["status"] in ("stopped", "failed"):
         row = prev  # carry on from its cursor
         row.status, row.error, row.beat_at = "running", None, _now()
+        row.texts_total = MS.count(db, case_id, ext)
     else:
         row = PhoneMentionRun(id=uuid.uuid4(), case_id=uuid.UUID(str(case_id)), extraction_id=uuid.UUID(ext), reader=reader,
                               status="running", texts_total=MS.count(db, case_id, ext), started_by_name=_name(user) if user else "Loupe",
@@ -496,8 +497,9 @@ def listing(db, case_id, *, phones=None, kind=None, outcome=None, topic=None, ch
     for p in phones:
         rr = runs.get((p, "rules"))
         mr = runs.get((p, "model"))
-        n = MS.count(db, case_id, p)
-        phone_state.append({"phone": p, "phone_label": labels.get(p), "texts": n,
+        parts = MS.parts(db, case_id, p)
+        n = parts["texts"]
+        phone_state.append({"phone": p, "phone_label": labels.get(p), "texts": n, "parts": parts,
                             "rules": _run_view(rr, labels) if rr else None, "model": _run_view(mr, labels) if mr else None,
                             "model_estimate": estimate(n), "rules_estimate": rules_estimate(n)})
     total = len(sel)

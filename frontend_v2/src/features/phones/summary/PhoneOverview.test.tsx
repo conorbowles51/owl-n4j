@@ -184,6 +184,15 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     expect(within(card).queryByRole("button", { name: "Read them with the model" })).toBeNull()
   })
 
+  it("names the kinds of text read and the messages a reading cannot read", async () => {
+    mentionPhone = { ...NOT_READ, texts: 1094, parts: { messages: 1090, emails: 3, notes: 0, calendar: 1, messages_unread: 3, texts: 1094 }, model: { ...DONE_RUN, texts_total: 1094, texts_read: 1094 } }
+    page()
+    const card = await screen.findByRole("region", { name: "People, places and money in messages" })
+    expect(await within(card).findByText(/^Read on 29 Nov 2026/)).toBeTruthy()
+    expect(card.textContent).toContain("in 1,094 texts (1,090 messages, 3 e-mails and 1 calendar entry).")
+    expect(card.textContent).toContain("3 messages have no words or no time, so they are not read.")
+  })
+
   it("a phone with no texts says so and offers no reading", async () => {
     mentionPhone = { ...NOT_READ, texts: 0 }
     page()

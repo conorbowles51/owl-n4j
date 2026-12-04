@@ -92,6 +92,17 @@ export interface MentionDetail extends Mention {
   window: { start: string; end: string; label?: string | null }
 }
 
+/** What a reading of one phone reads, one count per kind (``texts`` is their sum), and its messages without words or a
+ * time, which are not read: ``messages`` + ``messages_unread`` is the message count on the phone's facts. */
+export interface TextParts {
+  messages: number
+  emails: number
+  notes: number
+  calendar: number
+  messages_unread: number
+  texts: number
+}
+
 export interface RunView {
   id: string
   phone: string
@@ -128,7 +139,7 @@ export interface MentionList {
   shown: number
   offset: number
   mentions: Mention[]
-  phones: { phone: string; phone_label: string | null; texts: number; rules: RunView | null; model: RunView | null; model_estimate: { usd: number; seconds: number; basis: string }; rules_estimate: { usd: number; seconds: number; basis: string } }[]
+  phones: { phone: string; phone_label: string | null; texts: number; parts?: TextParts; rules: RunView | null; model: RunView | null; model_estimate: { usd: number; seconds: number; basis: string }; rules_estimate: { usd: number; seconds: number; basis: string } }[]
   /** Each count is the length of the list it opens: topics under the chosen check, checks under the chosen topic. */
   topics: { topic: MentionTopic; label: string; n: number }[]
   checks: { check: MentionCheckAnswer; label: string; n: number }[]

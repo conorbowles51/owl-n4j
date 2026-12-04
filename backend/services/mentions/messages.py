@@ -101,7 +101,32 @@ def notes(db, case_id, extraction_id, people, limit=2000):
              "direction": None, "app": None, "thread": None, "speaker": owner, "addressee": [], "counterpart_values": []} for uid, mt, at, body in rows if body]
 
 
+def parts(db, case_id, extraction_id) -> dict:
+    """What a reading of the phone reads, one count per kind, and the messages it cannot read: ``messages`` and
+    ``emails`` with words and a time, ``notes`` and ``calendar`` entries with words and a time (read after the
+    messages, as ``notes`` reads them), ``texts`` their sum (what ``texts_read`` reaches), and ``messages_unread``: the
+    phone's messages without words or a time. ``messages`` + ``messages_unread`` is the phone's message count on its
+    facts page (Phones-only check C7: 1,093 messages; a reading reads 1,090 messages, 3 e-mails and 1 calendar entry,
+    1,094 texts, and 3 messages have no time)."""
+    c, e = str(case_id), str(extraction_id)
+    row = db.execute(text(
+        "SELECT count(*) FILTER (WHERE kind = 'message' AND sort_instant IS NOT NULL AND COALESCE(body, '') <> ''), "
+        "count(*) FILTER (WHERE kind = 'email' AND sort_instant IS NOT NULL AND COALESCE(body, '') <> ''), "
+        "count(*) FILTER (WHERE kind = 'message' AND (sort_instant IS NULL OR COALESCE(body, '') = '')) "
+        "FROM phone_comm_events WHERE case_id = :c AND extraction_id = :e AND kind IN ('message', 'email')"),
+        {"c": c, "e": e}).one()
+    by = dict(db.execute(text(  # the same records, order and limit as notes()
+        "SELECT model_type, count(*) FROM (SELECT r.model_type FROM pv_record r WHERE r.case_id = :c AND "
+        "r.extraction_id = :e AND r.model_type = ANY(:t) AND r.first_instant IS NOT NULL AND EXISTS (SELECT 1 FROM pv_text t "
+        "WHERE t.record_uid = r.record_uid AND t.field_path IN ('Title', 'Body', 'Summary', 'Details', 'Subject', 'Location')) "
+        "ORDER BY r.first_instant LIMIT 2000) x GROUP BY 1"), {"c": c, "e": e, "t": list(NOTE_TYPES)}).fetchall())
+    notes_n, cal = int(by.get("Note", 0)), int(by.get("CalendarEntry", 0))
+    out = {"messages": int(row[0] or 0), "emails": int(row[1] or 0), "notes": notes_n, "calendar": cal,
+           "messages_unread": int(row[2] or 0)}
+    out["texts"] = out["messages"] + out["emails"] + out["notes"] + out["calendar"]
+    return out
+
+
 def count(db, case_id, extraction_id) -> int:
-    return int(db.execute(text(
-        "SELECT count(*) FROM phone_comm_events WHERE case_id = :c AND extraction_id = :e AND kind IN ('message', 'email') "
-        "AND sort_instant IS NOT NULL AND COALESCE(body, '') <> ''"), {"c": str(case_id), "e": str(extraction_id)}).scalar() or 0)
+    """The texts a reading reads: messages and e-mails with words and a time, then notes and calendar entries."""
+    return parts(db, case_id, extraction_id)["texts"]

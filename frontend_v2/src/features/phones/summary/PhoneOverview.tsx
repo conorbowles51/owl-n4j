@@ -13,6 +13,7 @@ import { useCasePhoneTags } from "../common/use-phone-tags"
 import { useViewZone } from "../common/use-view-zone"
 import { phoneFactsQuery, type FactsTile, type PhoneFactsOwner } from "../common/facts"
 import { mentionsAPI, type MentionList } from "../mentions/api"
+import { textsWords, unreadMessagesWords } from "../mentions/mentions-words"
 import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 import { nextSteps } from "./next-steps"
 import { bothReadings, CLUES_SHOWN, dayWords, rankClues } from "./page-words"
@@ -444,7 +445,7 @@ export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: st
   const running = p?.model?.status === "running" ? p.model : p?.rules?.status === "running" ? p.rules : null
   const stopped = !run && !running ? (p?.model ?? p?.rules ?? null) : null
   const est = p?.model_estimate
-  const cost = p && est ? `Reading its ${n(p.texts)} texts with the model takes ${est.seconds < 60 ? "under a minute" : `about ${duration(est.seconds)}`} and costs ${est.usd < 0.01 ? "under $0.01" : `about ${money(est.usd)}`} (${est.basis}).` : null
+  const cost = p && est ? `Reading its ${textsWords(p.texts, p.parts)} with the model takes ${est.seconds < 60 ? "under a minute" : `about ${duration(est.seconds)}`} and costs ${est.usd < 0.01 ? "under $0.01" : `about ${money(est.usd)}`} (${est.basis}).` : null
   return (
     <Card label="People, places and money in messages">
       <CardLabel>People, places and money in messages</CardLabel>
@@ -455,11 +456,12 @@ export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: st
       )}
       {p && run && (
         <p className="mt-2 text-[13px] leading-relaxed">
-          Read{run.finished_at ? ` on ${formatDate(run.finished_at, zone)}` : ""} by {by}: <span className="font-semibold">{n(run.mentions_found)} {run.mentions_found === 1 ? "mention" : "mentions"}</span> in {n(run.texts_read)} texts.
+          Read{run.finished_at ? ` on ${formatDate(run.finished_at, zone)}` : ""} by {by}: <span className="font-semibold">{n(run.mentions_found)} {run.mentions_found === 1 ? "mention" : "mentions"}</span> in {textsWords(run.texts_read, p.parts)}.
           {run.mentions_found > 0 && <> Each one is marked <ReadByLoupe reading={{ state: "not_checked" }} /> until someone checks it.</>}
           {run.mentions_found === 0 && " Nothing in them names a place, a meeting, a plan or money that Loupe can check."}
         </p>
       )}
+      {p && p.parts && p.parts.messages_unread > 0 && <p className="mt-1 text-xs text-muted-foreground">{unreadMessagesWords(p.parts.messages_unread)}</p>}
       {p && stopped && (
         <p className="mt-2 text-[13px]">The reading stopped at {n(stopped.texts_read)} of {n(stopped.texts_total)} texts{stopped.error ? ` (${stopped.error})` : ""}. The mentions page can carry it on.</p>
       )}

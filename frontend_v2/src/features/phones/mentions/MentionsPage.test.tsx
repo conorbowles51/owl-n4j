@@ -21,7 +21,7 @@ vi.mock("../common", async (orig) => {
 vi.mock("../ui/use-phone-scope", () => ({ useUrlScope: () => ({ scope: { phones: [] }, apply: () => undefined }) }))
 
 import MentionsPage from "./MentionsPage"
-import { mentionsCsv, readingSentence } from "./mentions-words"
+import { mentionsCsv, readingSentence, textsWords } from "./mentions-words"
 import { MentionMark } from "./MentionMark"
 
 const mention = (id: string, outcome: string, label: string, phrase: string, body: string) => ({
@@ -82,8 +82,8 @@ describe("What people said, checked against the case", () => {
     wrap(<MentionsPage />)
     const sentence = await screen.findByTestId("reading-sentence")
     // fails on the code before: six per-phone rows of reader choices and costs, "Read by word rules"
-    expect(sentence).toHaveTextContent("Loupe read the 70 messages on PH1 and PH3 for money, travel, meetings and being home or away, on this server at no charge (PH3 through the model service the case uses, for under $0.01), and checked the 5 mentions it found against the case’s statements, places and documents.")
-    expect(sentence).toHaveTextContent("PH2 is not read yet: 10 messages, about 4 seconds.")
+    expect(sentence).toHaveTextContent("Loupe read the 70 texts on PH1 and PH3 for money, travel, meetings and being home or away, on this server at no charge (PH3 through the model service the case uses, for under $0.01), and checked the 5 mentions it found against the case’s statements, places and documents.")
+    expect(sentence).toHaveTextContent("PH2 is not read yet: 10 texts, about 4 seconds.")
     expect(screen.queryByText(/word rules/)).toBeNull()
     expect(screen.queryByRole("button", { name: /model too/ })).toBeNull()
     const filters = screen.getByRole("group", { name: "Filters" })
@@ -145,9 +145,23 @@ describe("What people said, checked against the case", () => {
     const phones = Array.from({ length: 9 }, (_, i) => ({ ...list.phones[1], phone: `q${i}`, texts: 100, rules_estimate: { usd: 0, seconds: 2, basis: "m" } }))
     phones[0] = { ...list.phones[0], phone: "q0" }
     const s = readingSentence({ ...list, phones } as never, (id) => `PH${Number(id.slice(1)) + 1}`)
-    expect(s.text).toContain("Loupe read the 40 messages on PH1 for money")
-    expect(s.text).toContain("8 more phones are not read yet: 800 messages, about 16 seconds.")
+    expect(s.text).toContain("Loupe read the 40 texts on PH1 for money")
+    expect(s.text).toContain("8 more phones are not read yet: 800 texts, about 16 seconds.")
     expect(s.text).not.toContain("PH9")
+  })
+
+  it("names what a reading reads and the messages it cannot, so the counts add up to the phone's messages", () => {
+    const parts = { messages: 1090, emails: 3, notes: 0, calendar: 1, messages_unread: 3, texts: 1094 }
+    const done = { ...list.phones[0].rules!, texts_total: 1094, texts_read: 1094 }
+    const s = readingSentence({ ...list, phones: [{ ...list.phones[0], texts: 1094, parts, rules: done }] } as never, () => "C7")
+    expect(s.text).toContain("Loupe read the 1,094 texts (1,090 messages, 3 e-mails and 1 calendar entry) on C7")
+    expect(s.text).toContain("3 messages have no words or no time, so they are not read.")
+    expect(s.text).not.toContain("1,094 messages")
+    const running = { ...list.phones[0].rules!, status: "running" as const, texts_total: 1094, texts_read: 600 }
+    const r = readingSentence({ ...list, phones: [{ ...list.phones[0], texts: 1094, parts, rules: running }] } as never, () => "C7")
+    expect(r.text).toContain("C7 is being read: 600 of 1,094 texts so far.")
+    expect(textsWords(260, { messages: 260, emails: 0, notes: 0, calendar: 0, messages_unread: 2, texts: 260 })).toBe("260 messages")
+    expect(textsWords(5, { messages: 260, emails: 0, notes: 0, calendar: 0, messages_unread: 2, texts: 260 })).toBe("5 texts")
   })
 
   it("exports every row with the Read by Loupe marker until a person confirms it", () => {
