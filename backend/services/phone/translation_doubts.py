@@ -33,6 +33,10 @@ from services.phone import translate_models as M
 log = logging.getLogger(__name__)
 
 SCORER = "forced decoding with the translation model, r2 (copied words, non-words and function words left out)"
+# Pieces read back per model pass, padded to the longest. Measured 4 Dec 2026 on 40 lines (64 pieces) of Phone
+# reference 1 at load about 60: one at a time 74.2 s, 8 at a time 46.4 s, 16 at a time 27.0 s, with the same doubts and
+# the same unsure lines (lowest word probability within 0.0001).
+PASS_SIZE = 16
 # Words kept per line, so the line threshold can move without scoring again.
 KEEP_BELOW = 0.5
 # A line is "Machine, unsure" when one of its words scored under this. Measured 4 Dec 2026 with this scorer on 200
@@ -83,27 +87,51 @@ def _counts(w):
 
 def score_pairs(tok, model, torch, pairs, keep_below):
     """(lowest word probability, [doubtful words]) for one translation's (original, English) pieces."""
+    got = score_items(tok, model, torch, [{"id": "one", "pairs": pairs}], keep_below)["one"]
+    return got["min"], got["words"]
+
+
+def _row(tok, torch, src, lab, probs, att, keep_below, ids):
     low, found = None, []
-    for src, tgt in pairs:
-        enc = tok([src], text_target=[tgt], return_tensors="pt", truncation=True, max_length=512)
+    p = probs[torch.arange(len(lab)), lab].tolist()
+    sw = [(w, ix) for w, ix in _words(tok.convert_ids_to_tokens(ids)) if _counts(_plain(w))]
+    source = src.lower()
+    for w, ix in _words(tok.convert_ids_to_tokens(lab)):
+        en = _plain(w)
+        if not _counts(en) or en in SKIP_WORDS or en in source:
+            continue
+        wp = min(p[i] for i in ix)
+        low = wp if low is None else min(low, wp)
+        if wp < keep_below:
+            a = att[ix].sum(0)
+            es = _plain(max(sw, key=lambda s: float(a[s[1]].sum()))[0]) if sw else ""
+            found.append({"en": w.strip(".,;:!?¿¡\"'()"), "es": es, "p": round(wp, 4)})
+    return low, found
+
+
+def score_items(tok, model, torch, items, keep_below, size=16):
+    """{id: {"min", "words"}} for many translations, their pieces read back in padded batches of ``size``."""
+    flat = [(item["id"], s, t) for item in items for s, t in item["pairs"]]
+    acc = {item["id"]: [None, []] for item in items}
+    for b in range(0, len(flat), size):
+        chunk = flat[b:b + size]
+        enc = tok([c[1] for c in chunk], text_target=[c[2] for c in chunk], return_tensors="pt", truncation=True,
+                  max_length=512, padding=True)
         o = model(input_ids=enc["input_ids"], attention_mask=enc["attention_mask"], labels=enc["labels"],
                   output_attentions=True)
-        lab = enc["labels"][0]
-        p = torch.softmax(o.logits[0], -1)[torch.arange(len(lab)), lab].tolist()
-        att = o.cross_attentions[-1][0].mean(0)
-        sw = [(w, ix) for w, ix in _words(tok.convert_ids_to_tokens(enc["input_ids"][0])) if _counts(_plain(w))]
-        source = src.lower()
-        for w, ix in _words(tok.convert_ids_to_tokens(lab)):
-            en = _plain(w)
-            if not _counts(en) or en in SKIP_WORDS or en in source:
-                continue
-            wp = min(p[i] for i in ix)
-            low = wp if low is None else min(low, wp)
-            if wp < keep_below:
-                a = att[ix].sum(0)
-                es = _plain(max(sw, key=lambda s: float(a[s[1]].sum()))[0]) if sw else ""
-                found.append({"en": w.strip(".,;:!?\u00bf\u00a1\"'()"), "es": es, "p": round(wp, 4)})
-    return (round(low, 4) if low is not None else None), found
+        probs = torch.softmax(o.logits, -1)
+        pad = tok.pad_token_id
+        for k, (iid, src, _) in enumerate(chunk):
+            n_t = int((enc["labels"][k] != pad).sum())
+            n_s = int(enc["attention_mask"][k].sum())
+            lab = enc["labels"][k][:n_t]
+            att = o.cross_attentions[-1][k].mean(0)[:n_t, :n_s]
+            low, found = _row(tok, torch, src, lab, probs[k][:n_t], att, keep_below, enc["input_ids"][k][:n_s])
+            a = acc[iid]
+            if low is not None:
+                a[0] = low if a[0] is None else min(a[0], low)
+            a[1] += found
+    return {i: {"min": (round(v[0], 4) if v[0] is not None else None), "words": v[1]} for i, v in acc.items()}
 '''
 
 _CHILD = derive.GUARD + r'''
@@ -120,11 +148,8 @@ tok = MarianTokenizer.from_pretrained(req["model_dir"], local_files_only=True)
 model = MarianMTModel.from_pretrained(req["model_dir"], local_files_only=True, attn_implementation="eager")
 model.eval()
 ''' + SCORE_FN + r'''
-answers = {}
 with torch.inference_mode():
-    for item in req["items"]:
-        low, found = score_pairs(tok, model, torch, item["pairs"], req["keep_below"])
-        answers[item["id"]] = {"min": low, "words": found}
+    answers = score_items(tok, model, torch, req["items"], req["keep_below"], req.get("size", 16))
 print(json.dumps({"answers": answers}))
 '''
 
@@ -139,7 +164,7 @@ def run_child(model_dir: str, items: list, timeout: int = TIMEOUT) -> dict:
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LOUPE_PHONE_DERIVE_MEMORY_MB")}
     env.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1",
                 "HF_HUB_DISABLE_TELEMETRY": "1", "OMP_NUM_THREADS": "2", "TOKENIZERS_PARALLELISM": "false"})
-    payload = json.dumps({"model_dir": model_dir, "items": items, "keep_below": KEEP_BELOW})
+    payload = json.dumps({"model_dir": model_dir, "items": items, "keep_below": KEEP_BELOW, "size": PASS_SIZE})
     r = subprocess.run([sys.executable, "-I", "-c", _CHILD], input=payload, capture_output=True, text=True,
                        timeout=timeout, env=env)
     if r.returncode != 0:

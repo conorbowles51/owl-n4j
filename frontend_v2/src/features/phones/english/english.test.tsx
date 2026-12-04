@@ -9,7 +9,7 @@ const english = vi.hoisted(() => ({
   saveLine: vi.fn(async () => ({ id: "tr1" })),
   undoLine: vi.fn(async () => ({ id: "tr1", english: "x" })),
   lineIsRight: vi.fn(async () => ({ id: "tr1" })),
-  previewRule: vi.fn(async () => ({ source_word: "taller", machine_english: "workshop", english: "garage", lines: 9, left: 0, items: [] })),
+  previewRule: vi.fn(async () => ({ source_word: "taller", machine_english: "workshop", english: "garage", lines: 9, left: 0, items: [] as { translation_id: string; event_uid: string; original: string; before: string; after: string }[] })),
   makeRule: vi.fn(async () => ({ rule_id: "r1", changed: 9, left: 0, source_word: "taller", english: "garage" })),
   undoRule: vi.fn(),
   getTranslationReview: vi.fn(),
@@ -150,11 +150,13 @@ describe("TranslationsPage", () => {
     expect(counts).toHaveTextContent("27corrected by a person, 7 of them by a word rule")
     expect(screen.getByTestId("word-rule")).toHaveTextContent("lana")
     // the word was doubted in 9 lines; the rule would change every line with it (15): that number shows first
-    english.previewRule.mockResolvedValueOnce({ source_word: "taller", machine_english: "workshop", english: "garage", lines: 15, left: 2, items: [] })
+    english.previewRule.mockResolvedValueOnce({ source_word: "taller", machine_english: "workshop", english: "garage", lines: 15, left: 2, items: [{ translation_id: "t1", event_uid: "e1", original: "Mañana en el taller", before: "Tomorrow at the workshop", after: "Tomorrow at the garage" }] })
     expect(screen.getByRole("button", { name: "See the lines it changes" })).toBeDisabled()
     fireEvent.change(screen.getByLabelText("Your English for taller"), { target: { value: "garage" } })
     fireEvent.click(screen.getByRole("button", { name: "See the lines it changes" }))
     expect(await screen.findByText("“taller” as “garage” changes 15 lines. 2 lines use the word with other English and stay as they are.")).toBeInTheDocument()
+    // each line it changes can be read first, the machine's English struck through beside the new English
+    expect(screen.getByTestId("rule-lines")).toHaveTextContent("Mañana en el tallerTomorrow at the workshop Tomorrow at the garage")
     expect(english.makeRule).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Change 15 lines" }))
     await waitFor(() => expect(english.makeRule).toHaveBeenCalledWith("case-1", "taller", "workshop", "garage"))

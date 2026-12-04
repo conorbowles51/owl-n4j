@@ -31,7 +31,7 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // what the rule would change, shown before anything changes: every line using the word, not only the doubted ones
-  const [preview, setPreview] = useState<{ english: string; lines: number; left: number } | null>(null)
+  const [preview, setPreview] = useState<{ english: string; lines: number; left: number; items: { translation_id: string; original: string; before: string; after: string }[] } | null>(null)
   const check = async () => {
     setBusy(true)
     setError(null)
@@ -41,7 +41,7 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
         setError(`No line has “${w.machine_english}” in its English for “${w.es}”. Correct those lines one at a time.`)
         return
       }
-      setPreview({ english: value.trim(), lines: p.lines, left: p.left })
+      setPreview({ english: value.trim(), lines: p.lines, left: p.left, items: p.items ?? [] })
     } catch (e) {
       setError(failureText(e, e instanceof Error && e.message ? e.message : "The lines could not be counted. Nothing changed."))
     } finally {
@@ -85,6 +85,20 @@ function WordRow({ caseId, w, onChanged }: { caseId: string; w: { es: string; ma
             “{w.es}” as “{preview.english}” changes {plural(preview.lines, "line", "lines")}.
             {preview.left ? ` ${plural(preview.left, "line uses", "lines use")} the word with other English and stay as they are.` : ""}
           </p>
+        )}
+        {preview && preview.items.length > 0 && (
+          <ul className="mt-1 flex max-h-56 flex-col gap-1 overflow-y-auto text-xs" aria-label={`Lines “${w.es}” as “${preview.english}” changes`} data-testid="rule-lines">
+            {preview.items.map((it) => (
+              <li key={it.translation_id} className="rounded border bg-background px-2 py-1">
+                <span className="block" lang="es">
+                  {it.original}
+                </span>
+                <span className="block text-muted-foreground">
+                  <s>{it.before}</s> {it.after}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
         {error && (
           <p role="alert" className="mt-1 text-xs">
@@ -372,7 +386,7 @@ export default function TranslationsPage() {
                   <h2 id="words" className="font-semibold">
                     Words to check · {n(d.words.open_total + d.words.rules.length)}
                   </h2>
-                  <p className="text-xs text-muted-foreground">Words the machine was unsure of in many lines, with its English beside them. Read a word's lines before you change it.</p>
+                  <p className="text-xs text-muted-foreground">Words the machine was unsure of in many lines, with its English beside them. Type your English to see each line it would change before anything changes.</p>
                   {d.words.open.length + d.words.rules.length === 0 ? (
                     <p className="mt-2 text-sm text-muted-foreground">
                       {d.counts.not_scored_yet ? "No word yet: the machine's doubts are still being read." : "No word the machine doubted appears in more than one line."}
