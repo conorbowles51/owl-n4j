@@ -1200,13 +1200,8 @@ export function ConversationsPage() {
         {filesOpen && current && filesFilter && (
           <div id="chat-files" className="contents">
             <ChatFiles caseId={caseId} filter={filesFilter} threadKey={current.thread_key} zone={stream.index?.zone.name ?? zoneName}
-              chosen={chosenFile} onClose={() => setFilesOpen(false)} onOpenRecord={(uid) => setRecordUid(uid)}
-              onChoose={(f: ThreadFile) => { if (f.file_uid) setChosenFile(f.file_uid); void goTo(f.event_uid); if (narrow) setFilesOpen(false) }}
-              addTo={(f: ThreadFile) => (
-                <AddToMenu caseId={caseId} links={[{ target_type: "phone_record", target_id: f.record_uid, label: f.filename ?? "A picture from this chat", source_anchor: { event_uid: f.event_uid, thread_key: current.thread_key } }]}
-                  noun="message that sent this picture" targets={targets.data ?? []} client={liveCollectClient} origin="Added from a chat's files" onAdded={onAdded} onUndo={onUndoAdd}
-                  label="Add to the case" keys={false} />
-              )} />
+              chosen={chosenFile} onClose={() => setFilesOpen(false)}
+              onChoose={(f: ThreadFile, leave: boolean) => { if (f.file_uid) setChosenFile(f.file_uid); void goTo(f.event_uid); if (narrow && leave) setFilesOpen(false) }} />
           </div>
         )}
         {TranslationPanelSlot && view.thread && (
