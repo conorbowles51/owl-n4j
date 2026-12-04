@@ -348,10 +348,19 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
     out = []
     from services.phone.readings import phone_tags
     tags = phone_tags(conn, case_id)
+    from services.phone import overview as OV
+    # Loupe's suggested owner names, one query for every phone, so tags name the person the owner card names
+    name_cands: dict = {}
+    for c in conn.execute(text(
+            "SELECT extraction_id, candidate_kind, name, tier, occurrences, basis_detail FROM pv_owner_candidate "
+            "WHERE extraction_id = ANY(CAST(:e AS uuid[])) AND candidate_kind = 'name' AND name IS NOT NULL"),
+            {"e": [str(r.extraction_id) for r in rows]}):
+        name_cands.setdefault(str(c.extraction_id), []).append(dict(c._mapping))
     for r in rows:
         ext = str(r.extraction_id)
         keys = ctx.owner_keys(ext)
-        owner = ctx.label(ext, identity_key=keys[0] if keys else None, role="owner_implicit")
+        owner = OV.with_suggested_name(ctx.label(ext, identity_key=keys[0] if keys else None, role="owner_implicit"),
+                                       OV.best_name(name_cands.get(ext, [])))
         device = _device(conn, ext)
         tag = tags.get(ext) or {"tag": "PH", "number": None, "person_label": None}
         out.append({"extraction_id": ext, "label": ctx.phone_label(ext), "owner": owner, "device": device,

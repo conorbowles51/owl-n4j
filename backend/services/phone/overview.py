@@ -93,15 +93,44 @@ def suggestion_words(cand) -> str:
     return "A name this phone's own records give its user."
 
 
+def best_name(cands):
+    """Loupe's suggested owner name among a phone's owner candidates: the best tier, then the most used, then by name.
+    The one rule for every screen, so a phone's tag and its "Whose phone" card name the same person."""
+    names = sorted((c for c in cands if c["candidate_kind"] == "name" and is_person_name(c.get("name"))),
+                   key=lambda c: (c["tier"] is None, c["tier"] or 0, -(c["occurrences"] or 0), c["name"]))
+    return names[0] if names else None
+
+
+# a phone book's own label placeholder ("_$!<Other>!$_", "_$!<Mobile>!$_"), never a person's name
+_LABEL_PLACEHOLDER = re.compile(r"^_\$!<.*>!\$_$")
+
+
+def is_person_name(name) -> bool:
+    """A name can be offered as whose phone it is: it has a letter or digit ("…." and "🖤" alone do not) and is not a
+    phone book's label placeholder."""
+    n = (name or "").strip()
+    return bool(n) and any(ch.isalnum() for ch in n) and not _LABEL_PLACEHOLDER.match(n)
+
+
+def with_suggested_name(owner: dict, best) -> dict:
+    """A phone summary's owner, named as the owner card names it: a person's choice stays; otherwise Loupe's suggested
+    name (``best_name``) replaces a name taken from a contact entry or a record, so the phone tag ("PH5 · Fenna
+    Merriweather?") and the card agree. The suggestion is read from the phone's own records (messages it sent, its
+    accounts), so its basis is ``name_in_record``, one of the bases the screens know. With no suggested name the owner
+    is unchanged."""
+    if owner.get("owner_basis") == "manual" or not best or owner.get("name") == best["name"]:
+        return owner
+    return {**owner, "name": best["name"], "name_basis": "name_in_record"}
+
+
 def owner_block(conn, case_id, extraction_id, own, shown, day) -> dict:
     """Whose phone: a person's choice first, else Loupe's suggestion marked as one, with every clue."""
     ext = str(extraction_id)
     named = owner_name_decision(conn, ext)
     number = own.get("decided")
     cands = own.get("candidates") or []
-    names = sorted((c for c in cands if c["candidate_kind"] == "name" and c.get("name")),
-                   key=lambda c: (c["tier"] is None, c["tier"] or 0, -(c["occurrences"] or 0), c["name"]))
-    suggested = {"name": names[0]["name"], "words": suggestion_words(names[0])} if names else None
+    best = best_name(cands)
+    suggested = {"name": best["name"], "words": suggestion_words(best)} if best else None
     computed = (own.get("computed") or {}).get("identity_key")
     suggested_number = None
     if computed:
