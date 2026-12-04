@@ -10,7 +10,6 @@ import { layersOn, toggleLayer } from "@/features/phones/lib/phone-layers"
 import { phoneSettingsQuery } from "@/features/phones/phone-queries"
 import { phonesQuery } from "@/features/phones/phones-query"
 import type { StreamRow } from "@/features/phones/schemas"
-import { PhoneShape } from "@/features/phones/ui/PhoneChip"
 import { scopeHref } from "@/features/phones/ui/scope"
 import { useCasePhones } from "@/features/phones/ui/use-case-phones"
 import { useUrlScope } from "@/features/phones/ui/use-phone-scope"
@@ -18,6 +17,9 @@ import { LENS_SOURCE, lensBuckets, lensIndex, type LensFilter } from "@/features
 import { ActivityStrip } from "./ActivityStrip"
 import { copyKey, phonesByCopy, spanWords } from "./home-words"
 import { HomeRecordPanel } from "./HomeRecordPanel"
+import { PhonePageHeader, PhoneTag, READ_STATUS_WORDS, readStatusOf, useCasePhoneTags } from "../common"
+import { completenessQuery, partlyReadWords } from "./together-api"
+import { hasRoute } from "../search/step-path"
 import { ALL_GROUP, DEFAULT_WHAT, groupCount, homeFacets, WHAT_GROUPS, whatGroup, type CopiesOn, type FacetPart, type HomeFacets, type StateKey } from "./home-api"
 
 const ExportDialog = lazy(() => import("@/features/conversations/ExportDialog").then((m) => ({ default: m.ExportDialog })))
@@ -42,6 +44,30 @@ function Facet({ label, count, on, onClick, disabledReason }: { label: string; c
       {/* on the chosen facet's grey the muted colour measured 4.49:1 in the light theme; full colour there */}
       <span className={cn("font-mono text-xs tabular-nums", on ? "text-foreground" : "text-muted-foreground")} data-testid="facet-count">{count === undefined ? "…" : count === null ? "" : n(count)}</span>
     </button>
+  )
+}
+
+/** The tags of every phone holding the row's message, its own first (Several phones together). */
+function HeldOn({ row, tags }: { row: StreamRow; tags: ReturnType<typeof useCasePhoneTags> }) {
+  const held = row.held_on ?? [{ extraction_id: row.phone.extraction_id, tag: "", label: row.phone.label, deleted: false, record_uid: row.record_uid }]
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1" data-testid="held-on">
+      {held.map((h, i) => {
+        const t = tags.byId.get(h.extraction_id)
+        return t ? <PhoneTag key={h.extraction_id} phone={t} tagOnly={held.length > 1 && i > 0} className="text-xs" /> : <span key={h.extraction_id}>{h.tag || h.label}</span>
+      })}
+      {row.kind === "record" ? "" : <span>· {row.app ?? "app not named in the report"}</span>}
+    </span>
+  )
+}
+
+/** Where the phones holding a message disagree, marked on its row. */
+function Differences({ row }: { row: StreamRow }) {
+  if (!row.differences?.length) return null
+  return (
+    <span className="mt-0.5 flex flex-wrap gap-1.5">
+      {row.differences.map((d) => <span key={d.code} data-difference={d.code} className="rounded border border-status-warning/60 bg-status-warning-soft px-1.5 text-xs text-foreground">{d.words}</span>)}
+    </span>
   )
 }
 
@@ -70,8 +96,8 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
     return { phones: f.phones, participants: f.participants, participant_mode: f.participant_mode, group_scope: f.group_scope, from_instant: f.from_instant, to_instant: f.to_instant }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature is the scope
   }, [sig, caseId, zoneName])
-  const filter = useMemo<LensFilter & { copies_on?: CopiesOn }>(() => ({
-    case_id: caseId, lens_kinds: what.kinds, lane_by: "phone", ...scoped,
+  const filter = useMemo<LensFilter & { copies_on?: CopiesOn; copies_across?: "once" }>(() => ({
+    case_id: caseId, lens_kinds: what.kinds, lane_by: "phone", copies_across: "once", ...scoped,
     ...(words.trim() ? { text: { query: words.trim() } } : {}),
     ...(state === "deleted" ? { deleted_states: ["Deleted", "Trash"] } : {}),
     ...(state === "one" || state === "many" ? { copies_on: state } : {}),
@@ -103,6 +129,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
     if (stream.count <= 20000) for (let i = 0; i < stream.count; i++) { const it = stream.item(i); if (it.type === "row" && it.row) rows.push(it.row) }
     return phonesByCopy(rows)
   }, [stream.rowsVersion, stream.count]) // eslint-disable-line react-hooks/exhaustive-deps -- rowsVersion marks new rows
+  const heldElsewhere = (row: StreamRow) => row.held_on ? row.held_on.slice(1).map((h) => tags.byId.get(h.extraction_id)?.shortName ?? h.label) : alsoOn(row)
   const alsoOn = (row: StreamRow) => { const k = copyKey(row); return k ? [...(loaded.get(k) ?? new Map<string, string>())].filter(([id]) => id !== row.phone.extraction_id).map(([, l]) => l) : [] }
 
   const [focused, setFocused] = useState<StreamRow | null>(null)
@@ -124,66 +151,66 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const togglePerson = (key: string, label: string) => carried.apply({ ...scope, people: personOn(key) ? scope.people.filter((p) => p.key !== key) : [...scope.people, { key, label }] })
   const askHref = scopeHref(`/cases/${encodeURIComponent(caseId)}/phones/ask`, scope, typed.trim() ? { q: typed.trim() } : {})
   const active = (summaries.data?.phones ?? []).filter((p) => p.standing !== "superseded")
+  const tags = useCasePhoneTags(caseId)
+  const statusOf = (id: string) => { const p = active.find((x) => x.extraction_id === id); return p ? readStatusOf(p) : null }
+  const partly = on.filter((id) => statusOf(id) === "partly")
+  const stops = useQueries({ queries: partly.map((id) => ({ ...completenessQuery(caseId, id), enabled: !!caseId })) })
+  const stopOf = new Map(partly.map((id, i) => [id, stops[i]?.data?.stop ?? null]))
+  const tagOf = (id: string) => tags.byId.get(id)?.tag ?? "A phone"
   const span = (id: string) => facets.phones?.find((s) => s.extraction_id === id)
 
   return (
     // Wide (the facets, the list and the panel side by side): the page fills its box and the list scrolls inside it.
     // Narrow: the page scrolls as a whole and the list keeps a set height, so it never takes its full content height.
     <div className="@container flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-col gap-4 border-b px-4 pb-4 pt-5 md:px-7">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted-foreground">{caseName}</p>
-            <h1 className="mt-0.5 text-2xl font-bold tracking-tight">Phones</h1>
-            <Link className="text-xs underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones`}>One phone at a time</Link>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm"><Link to={`/cases/${encodeURIComponent(caseId)}/evidence?add=phone`}>Add a phone</Link></Button>
-            <Button variant="outline" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>
-          </div>
-        </div>
-        <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))]" role="group" aria-label="Phones in this case">
+      <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
+        actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
+      <header className="flex flex-col gap-2.5 border-b px-4 pb-3 pt-3 md:px-7">
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
+          <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phones</span>
           {active.map((p) => {
             const isOn = on.includes(p.extraction_id)
+            const t = tags.byId.get(p.extraction_id)
+            const status = readStatusOf(p)
             const s = span(p.extraction_id)
+            const note = status === "partly" || status === "reading" || status === "not_read" ? READ_STATUS_WORDS[status].toLowerCase() : null
             return (
-              <div key={p.extraction_id} className={cn("flex items-start gap-3 rounded-xl border bg-card px-3.5 py-3", !isOn && "opacity-70")} data-phone-card={p.extraction_id} data-on={isOn}>
-                <PhoneShape index={phoneIndex(p.extraction_id)} className="mt-1 size-3" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex justify-between gap-2">
-                    <p className="min-w-0 text-sm font-semibold"><Link className="hover:underline" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(p.extraction_id)}`}>{p.label}</Link> <span className="font-normal text-muted-foreground">· {p.owner?.name ?? "owner not named"}</span></p>
-                    <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <input type="checkbox" checked={isOn} onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} aria-label={`${p.label} on`} />
-                      On
-                    </label>
-                  </div>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {[p.device.manufacturer, p.device.model].filter(Boolean).join(" ") || "Phone report"} · {s ? spanWords(s.first_day, s.last_day) : facetQs[3].isPending ? "dates being read" : "no dated records"}
-                  </p>
-                  <p className="mt-1.5 font-mono text-xs text-foreground/85">{n(p.counts.messages)} messages · {n(p.counts.calls)} calls · {n(p.counts.locations)} places</p>
-                  <Link className="mt-1 inline-block text-xs underline underline-offset-2" aria-label={`About this phone: ${p.label}`} to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(p.extraction_id)}`}>About this phone</Link>
-                </div>
-              </div>
+              <label key={p.extraction_id} data-phone-card={p.extraction_id} data-on={isOn}
+                title={`${p.label}${s ? `: ${spanWords(s.first_day, s.last_day)}` : ""}. ${n(p.counts.messages)} messages, ${n(p.counts.calls)} calls, ${n(p.counts.locations)} places.`}
+                className={cn("inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[13px]",
+                  isOn ? "border-primary/50 bg-accent text-foreground" : "bg-background text-muted-foreground")}>
+                <input type="checkbox" className="size-3.5" checked={isOn} aria-label={`${t?.shortName ?? p.label} on`}
+                  onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} />
+                {t ? <PhoneTag phone={t} className="max-w-[11rem] text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
+                {note && <span className="rounded border border-status-warning/60 px-1 text-[11px] text-foreground">{note}</span>}
+              </label>
             )
           })}
+          {on.length < all.length && <button type="button" className="shrink-0 text-xs underline underline-offset-2" onClick={() => setPhones([])}>Turn every phone on</button>}
         </div>
-        {on.length < all.length && <p role="status" className="text-xs text-muted-foreground">{n(on.length)} of {n(all.length)} phones are on. Every list, count and week below leaves the others out. <button type="button" className="underline" onClick={() => setPhones([])}>Turn every phone on</button></p>}
         <form role="search" onSubmit={submit} className="flex flex-wrap items-center gap-2.5">
-          <div role="radiogroup" aria-label="Search or ask" className="flex h-12 rounded-lg border bg-card p-1">
+          <div role="radiogroup" aria-label="Search or ask" className="flex h-10 rounded-lg border bg-card p-1">
             <button type="button" role="radio" aria-checked="true" className="rounded-md bg-muted px-3.5 text-sm font-semibold">Search words</button>
             <button type="button" role="radio" aria-checked="false" className="rounded-md px-3.5 text-sm text-muted-foreground hover:text-foreground disabled:opacity-60"
               disabled={!HAS_ASK} title={HAS_ASK ? undefined : "Asking questions of the phones is not on this server yet. Search words works now."}
               onClick={() => navigate(askHref)}>Ask a question</button>
           </div>
-          <label htmlFor="phones-q" className="sr-only">Search every phone that is on</label>
-          <div className="flex h-12 min-w-[14rem] flex-1 items-center gap-2.5 rounded-xl border bg-card px-3.5">
+          <label htmlFor="phones-q" className="sr-only">Search these phones</label>
+          <div className="flex h-10 min-w-[14rem] flex-1 items-center gap-2.5 rounded-xl border bg-card px-3.5">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="text-muted-foreground"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             <input id="phones-q" ref={searchBox} type="search" value={typed} onChange={(e) => setTyped(e.target.value)}
-              placeholder={`Search ${on.length === 1 ? "1 phone" : `all ${n(on.length)} phones`}: messages, calls, contacts, places, apps, web, files, deleted items`}
+              placeholder={`Search ${on.length === all.length ? `all ${n(on.length)} phones` : on.map(tagOf).join(", ")}: messages, calls, contacts, places, files`}
               className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground" />
           </div>
-          <Button type="submit" className="h-12 px-6">Search</Button>
+          <Button type="submit" className="h-10 px-6">Search</Button>
         </form>
+        {partly.map((id) => (
+          <p key={id} role="status" className="flex flex-wrap items-center gap-x-2 text-[13px]" data-testid="partly-read-line">
+            <span aria-hidden className="size-2 rounded-full bg-status-warning" />
+            <span>{partlyReadWords(tagOf(id), stopOf.get(id))}</span>
+            <Link className="underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(id)}${hasRoute("phones/:extraction/complete") ? "/complete" : ""}`}>See what is missing</Link>
+          </p>
+        ))}
         {words.trim() && <p className="text-xs text-muted-foreground">The list shows every kind of record holding "{words.trim()}" on the phones that are on. {HAS_SEARCH && <><Link className="underline" to={scopeHref(`/cases/${encodeURIComponent(caseId)}/phones/search`, scope, { q: words.trim() })}>See the matches grouped by kind and phone</Link> · </>}<button type="button" className="underline" onClick={() => { setTyped(""); set("q", null) }}>Clear the words</button></p>}
       </header>
 
@@ -233,13 +260,13 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             <p className="flex flex-wrap items-baseline gap-2">
               <span className="text-sm font-semibold">{what.label}</span>
               <span className="text-sm text-muted-foreground" role="status">
-                {stream.status === "ready" ? `${n(total)} on ${onWords}, oldest first` : stream.status === "error" ? "" : "Counting"}
+                {stream.status === "ready" ? `${n(total)} on ${onWords}, oldest first.${on.length > 1 && what.key === "comms" ? " A message on two phones is shown once." : ""}` : stream.status === "error" ? "" : "Counting"}
               </span>
             </p>
             <div className="flex flex-wrap gap-1.5">
               {state && <Button size="sm" variant="outline" className="h-7 rounded-full text-xs" onClick={() => set("state", null)}>{facets.states?.find((s) => s.key === state)?.label ?? "State"} ×</Button>}
               {scope.people.map((p) => <Button key={p.key} size="sm" variant="outline" className="h-7 rounded-full text-xs" onClick={() => togglePerson(p.key, p.label)}>{p.label} ×</Button>)}
-              {what.key === "comms" && <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to={scopeHref(`/cases/${encodeURIComponent(caseId)}/conversations`, scope)}>Group into threads</Link></Button>}
+              {what.key === "comms" && <Button asChild size="sm" variant="outline" className="h-7 text-xs"><Link to={scopeHref(`/cases/${encodeURIComponent(caseId)}/conversations`, scope)}>Group into chats</Link></Button>}
             </div>
           </div>
           {stream.status === "error" && <p role="alert" className="p-5 text-sm">{stream.error} Reload the page to try again.</p>}
@@ -256,21 +283,19 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
               zoneName={stream.index?.zone.label ?? "UTC"}
               zone={stream.index?.zone.name ?? "UTC"}
               zoneBasis={stream.index?.zone.basis}
-              noun={{ one: "phone entry", many: "phone entries" }}
+              noun={{ one: "record", many: "records" }}
               globalKeys
               onFocusRow={setFocused}
               highlight={words.trim() ? { query: words.trim(), exact: false } : null}
-              rowExtra={(row) => {
-                const others = alsoOn(row)
-                return others.length ? <span className="rounded border border-violet-400/60 px-1.5 text-xs text-violet-800 dark:text-violet-200">Also on {others.join(", ")}</span> : null
-              }}
+              rowPhones={(row) => <HeldOn row={row} tags={tags} />}
+              rowExtra={(row) => <Differences row={row} />}
               className="h-[70dvh] flex-none @min-[62rem]:h-auto @min-[62rem]:min-h-[18rem] @min-[62rem]:flex-1"
             />
           )}
         </section>
 
         <div className="w-full border-t bg-card/60 md:max-w-[25rem] md:flex-[1_1_21rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
-          <HomeRecordPanel caseId={caseId} row={focused} phoneIndex={phoneIndex} alsoOn={focused ? alsoOn(focused) : []} onThatDay={thatDay} />
+          <HomeRecordPanel caseId={caseId} row={focused} phoneIndex={phoneIndex} alsoOn={focused ? heldElsewhere(focused) : []} onThatDay={thatDay} />
         </div>
       </div>
 
@@ -280,6 +305,8 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
         window={scope.window}
         onPick={(w) => carried.apply({ ...scope, window: w })}
         loading={buckets.isPending}
+        notRead={stopOf}
+        laneLabel={(k) => tags.byId.get(k)?.shortName}
         error={buckets.isError ? "The weeks could not be counted; the list above is complete without them." : null}
       />
       {exporting && (

@@ -66,6 +66,8 @@ export interface StreamListProps {
   onSelectionChange?: (rows: StreamRow[], all: boolean) => void
   /** Extra line under a row (e.g. "In 2 dossiers"). */
   rowExtra?: (row: StreamRow) => React.ReactNode
+  /** Replaces the row's phone name and app (list layout), e.g. the tags of every phone holding the message. */
+  rowPhones?: (row: StreamRow) => React.ReactNode
   /** A second column beside each row (the English panel, lx-transview): in the same row, so it lines up message by
    * message and scrolls with the original; under the message when the list is narrow. */
   rowAside?: (row: StreamRow) => React.ReactNode
@@ -117,6 +119,7 @@ export function StreamList({
   highlight,
   onSelectionChange,
   rowExtra,
+  rowPhones,
   rowAside,
   asideHeader,
   density = "comfortable",
@@ -578,8 +581,8 @@ export function StreamList({
                 <div className="min-w-0 flex-1 basis-full @md:basis-0" data-testid="message-body">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <span>
-                      <PhoneName caseId={caseId} id={row.phone.extraction_id} label={row.phone.label} className="text-xs" />
-                      {row.kind === "record" ? "" : ` · ${row.app ?? "app not named in the report"}`}
+                      {rowPhones ? rowPhones(row) : <PhoneName caseId={caseId} id={row.phone.extraction_id} label={row.phone.label} className="text-xs" />}
+                      {rowPhones || row.kind === "record" ? "" : ` · ${row.app ?? "app not named in the report"}`}
                     </span>
                     {marks.reading && <ReadingMark words={marks.reading} />}
                     <StateBadges badges={marks.badges} />

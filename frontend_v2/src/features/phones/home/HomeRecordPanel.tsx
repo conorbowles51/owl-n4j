@@ -15,6 +15,7 @@ import type { StreamRow } from "../schemas"
 import { AddToMenu } from "../ui/AddToMenu"
 import { citationHref, copyWithSource, rowText, rowTitle } from "./home-words"
 import { PhoneShape } from "../ui/PhoneChip"
+import { momentAddress } from "../moment/moment-logic"
 
 /**
  * The Phones page's record panel (screen 1): it follows the focused row of the list (j/k move it). Details and
@@ -153,10 +154,14 @@ export function HomeRecordPanel({ caseId, row, phoneIndex, alsoOn, onThatDay, on
         {row.to.length > 0 && <><dt className="text-muted-foreground">To</dt><dd className="min-w-0 break-words">{row.to.map(labelText).join("; ")}</dd></>}
         <dt className="text-muted-foreground">When</dt><dd>{row.time.full}</dd>
         {row.app && <><dt className="text-muted-foreground">App</dt><dd>{row.app}</dd></>}
-        <dt className="text-muted-foreground">Phone</dt><dd className="inline-flex items-center gap-1.5"><PhoneShape index={phoneIndex(row.phone.extraction_id)} />{row.phone.label}</dd>
+        {row.held_on && row.held_on.length > 1 ? (
+          <><dt className="text-muted-foreground">Held on</dt><dd data-testid="held-on-panel">{row.held_on.map((h) => `${h.tag}${h.deleted ? " (deleted there)" : ""}`).join(" and ")}{row.differences?.map((x) => <span key={x.code} className="block text-xs text-muted-foreground">{x.words}.</span>)}</dd></>
+        ) : (
+          <><dt className="text-muted-foreground">Phone</dt><dd className="inline-flex items-center gap-1.5"><PhoneShape index={phoneIndex(row.phone.extraction_id)} />{row.phone.label}{row.differences?.map((x) => <span key={x.code} className="ml-1 text-xs text-muted-foreground">{x.words}.</span>)}</dd></>
+        )}
         <dt className="text-muted-foreground">Source</dt>
         <dd><button type="button" className="text-left underline underline-offset-2" aria-expanded={full} onClick={() => setFull((v) => !v)}>{row.phone.label} report, the {comm ? (row.kind === "call" ? "call" : "message") : "record"} record</button></dd>
-        {row.flags.includes("deleted") && <><dt className="text-muted-foreground">State</dt><dd>Deleted on the phone; the report still holds it</dd></>}
+        {row.flags.some((f) => f === "deleted" || f === "Deleted" || f === "In trash") && <><dt className="text-muted-foreground">State</dt><dd>Deleted on the phone; the report still holds it</dd></>}
       </dl>
       {full && (
         <section aria-label="Every field of the record" className="rounded-lg border p-3 text-sm">
@@ -172,11 +177,16 @@ export function HomeRecordPanel({ caseId, row, phoneIndex, alsoOn, onThatDay, on
           label="Add to the case" corroborate={false} buttonClassName="h-10 w-full" />
         <div className="grid grid-cols-2 gap-2">
           {comm ? (
-            <Button asChild variant="outline" size="sm"><Link to={conv}>Read the thread</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to={conv}>Read the chat</Link></Button>
           ) : (
             <Button asChild variant="outline" size="sm"><Link to={recordPath(caseId, row.record_uid)}>Open the record</Link></Button>
           )}
           <Button variant="outline" size="sm" disabled={!row.time.instant} disabledReason="This record has no time, so it has no day." onClick={() => onThatDay(row)}>That day, all phones</Button>
+          {row.time.instant ? (
+            <Button asChild variant="outline" size="sm"><Link to={momentAddress(caseId, { at: row.time.instant, either: "120", phones: [], fromRecord: row.record_uid })}>That moment, every phone</Link></Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled disabledReason="This record has no time, so it has no moment.">That moment, every phone</Button>
+          )}
           <CorroborateAction caseId={caseId} screen="Phones" label={label.length > 60 ? `${label.slice(0, 57)}...` : label}
             members={[{ type: "phone_record", id: row.record_uid, label }]} />
           <CopyButton rows={1} noun="record" label="Copy with source"

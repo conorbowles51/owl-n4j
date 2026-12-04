@@ -20,10 +20,10 @@ const ROW = {
   copies: { count: 1, record_uids: ["r1"], apps: [] }, owner_read: { date_read: null, date_played: null }, interpretation_level: "reviewed", line: "",
 } as unknown as StreamRow
 
-function show(alsoOn: string[] = []) {
+function show(alsoOn: string[] = [], row: StreamRow = ROW) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><HomeRecordPanel caseId="c1" row={ROW} phoneIndex={() => 0} alsoOn={alsoOn} onThatDay={() => undefined} /></MemoryRouter>
+      <MemoryRouter><HomeRecordPanel caseId="c1" row={row} phoneIndex={() => 0} alsoOn={alsoOn} onThatDay={() => undefined} /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -40,9 +40,9 @@ describe("the Phones page's record panel", () => {
     expect(panel).toHaveTextContent("Owner of Phone 1: Priya Halloran (+1 717-555-0211)")
     expect(panel).toHaveTextContent("Fri 5 Jan 2024, 3:22 AM UTC")
     expect(panel).toHaveTextContent("Phone 1 report, the message record")
-    for (const name of ["Add to the case", "Read the thread", "That day, all phones", "Corroborate", "Copy with source"])
-      expect(within(panel).getByRole(name === "Read the thread" ? "link" : "button", { name })).toBeInTheDocument()
-    expect(within(panel).getByRole("link", { name: "Read the thread" })).toHaveAttribute("href", "/cases/c1/phones/p1/records/conversations?record=r1")
+    for (const name of ["Add to the case", "Read the chat", "That day, all phones", "Corroborate", "Copy with source"])
+      expect(within(panel).getByRole(name === "Read the chat" ? "link" : "button", { name })).toBeInTheDocument()
+    expect(within(panel).getByRole("link", { name: "Read the chat" })).toHaveAttribute("href", "/cases/c1/phones/p1/records/conversations?record=r1")
     expect(within(panel).getAllByRole("button", { name: "Corroborate" })).toHaveLength(1) // not twice (Add to's own)
   })
 
@@ -66,6 +66,19 @@ describe("the Phones page's record panel", () => {
     const box = await screen.findByRole("region", { name: "Elsewhere in the case" })
     expect(await within(box).findByText(/Also on Phone 3\./)).toBeInTheDocument()
     expect(box).toHaveTextContent("Only the other phones were checked")
+  })
+
+  it("names every phone holding the message, marks where they differ, and opens that moment on every phone", async () => {
+    m.fetch.mockResolvedValue({ parts: [] })
+    show([], { ...ROW, flags: ["Deleted"], held_on: [
+      { extraction_id: "p1", tag: "PH1", label: "Phone 1", deleted: true, record_uid: "r1" },
+      { extraction_id: "p6", tag: "PH6", label: "Phone 6", deleted: false, record_uid: "r6" }],
+      differences: [{ code: "deleted", words: "Deleted on PH1, kept on PH6" }] } as StreamRow)
+    const panel = screen.getByRole("complementary", { name: "Selected record" })
+    expect(within(panel).getByTestId("held-on-panel")).toHaveTextContent("PH1 (deleted there) and PH6Deleted on PH1, kept on PH6.")
+    // a message row's flag is "Deleted" (streams.row_flags); the panel used to look for "deleted" only and missed it
+    expect(panel).toHaveTextContent("Deleted on the phone; the report still holds it")
+    expect(within(panel).getByRole("link", { name: "That moment, every phone" })).toHaveAttribute("href", "/cases/c1/phones/moment?at=2024-01-05T03%3A22%3A00Z&either=120&from_record=r1")
   })
 
   it("Copy with source keeps the words exactly and says where they come from", () => {

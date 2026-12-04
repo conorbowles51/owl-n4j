@@ -9,7 +9,7 @@ import type { StreamRow } from "../schemas"
 // and the weekly strip narrowing everything by drag. Server parts are stubbed; their counts are tested in
 // backend/tests/test_phone_home_facets.py.
 const m = vi.hoisted(() => ({ facets: vi.fn(), index: vi.fn(), buckets: vi.fn(), stream: vi.fn(), focus: null as ((r: unknown) => void) | null }))
-const PHONES = [
+const PHONES: { extraction_id: string; label: string; standing: string; state?: string; owner: { name: string }; device: object; counts: object }[] = [
   { extraction_id: "p1", label: "Phone 1", standing: "active", owner: { name: "Priya Halloran" }, device: { manufacturer: "Apple", model: "iPhone" }, counts: { messages: 131, calls: 11, locations: 298 } },
   { extraction_id: "p2", label: "Phone 2", standing: "active", owner: { name: "Marisol Teague" }, device: { manufacturer: null, model: null }, counts: { messages: 54, calls: 10, locations: 120 } },
   { extraction_id: "p3", label: "Phone 3", standing: "active", owner: { name: "Dorian Pell" }, device: { manufacturer: null, model: null }, counts: { messages: 59, calls: 10, locations: 301 } },
@@ -41,6 +41,11 @@ vi.mock("@/features/phones/components/StreamList", () => ({
 }))
 vi.mock("./HomeRecordPanel", () => ({ HomeRecordPanel: ({ row }: { row: { body: string } | null }) => <aside aria-label="Selected record">{row ? row.body : "nothing chosen"}</aside> }))
 vi.mock("@/features/conversations/ExportDialog", () => ({ ExportDialog: () => null }))
+vi.mock("../common/TimesIn", () => ({ TimesIn: () => <span>Times in UTC</span> }))
+vi.mock("./together-api", async (orig) => ({
+  ...(await orig<typeof import("./together-api")>()),
+  completenessQuery: (c: string, id: string) => ({ queryKey: ["completeness", c, id], queryFn: async () => ({ stop: { last_read_instant: "2024-01-03T10:00:00Z", last_read_day: "Wednesday 3 January 2024", words: null, means: null } }) }),
+}))
 
 import { PhonesHome } from "./PhonesHome"
 import { copyKey, phonesByCopy, spanWords } from "./home-words"
@@ -71,26 +76,48 @@ beforeEach(() => {
 })
 
 describe("the Phones page", () => {
-  it("shows a card per phone with owner, span and counts, every phone on, and the list over all of them", async () => {
+  it("shows one row of phone chips (tag and owner), every phone on, and one list where a message on two phones is one row", async () => {
     show()
-    const cards = await screen.findByRole("group", { name: "Phones in this case" })
-    await within(cards).findAllByRole("checkbox")
-    expect(within(cards).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked)).toEqual([true, true, true])
-    expect(cards).toHaveTextContent("Priya Halloran")
-    expect(await within(cards).findByText(/1 Jan to 20 May 2024/)).toBeInTheDocument()
-    expect(cards).toHaveTextContent("131 messages · 11 calls · 298 places")
-    expect(within(cards).getByRole("link", { name: "About this phone: Phone 1" })).toHaveAttribute("href", "/cases/c1/phones/p1")
-    expect(screen.getByText("275 on 3 phones, oldest first")).toBeInTheDocument()
+    expect(screen.getByTestId("phone-page-header")).toHaveTextContent("Several phones together")
+    const chips = await screen.findByRole("group", { name: "Phones shown" })
+    await within(chips).findAllByRole("checkbox")
+    expect(within(chips).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked)).toEqual([true, true, true])
+    expect(chips).toHaveTextContent("PH1")
+    expect(chips).toHaveTextContent("Priya Halloran")
+    // one line: chips never wrap to a second row (Together: 7 or more fit), they scroll sideways instead
+    expect(chips.className.split(" ")).toEqual(expect.arrayContaining(["flex", "overflow-x-auto"]))
+    expect(chips.className.split(" ")).not.toContain("flex-wrap")
+    await waitFor(() => expect(chips.querySelector("[data-phone-card=p1]")?.getAttribute("title")).toContain("1 Jan to 20 May 2024"))
+    expect(chips.querySelector("[data-phone-card=p1]")?.getAttribute("title")).toContain("131 messages, 11 calls, 298 places")
+    expect(screen.getByText("275 on 3 phones, oldest first. A message on two phones is shown once.")).toBeInTheDocument()
     expect(lastFilter().phones ?? []).toEqual([]) // every phone
     expect(lastFilter().lens_kinds).toEqual(["messages", "calls", "emails"])
+    expect(lastFilter().copies_across).toBe("once")
+    expect(screen.queryByText(/partly read/)).toBeNull()
+  })
+
+  it("flags a partly read phone in one line and stripes its weeks after the last record read", async () => {
+    PHONES[1].state = "partial"
+    try {
+      show()
+      const line = await screen.findByTestId("partly-read-line")
+      expect(line).toHaveTextContent("PH2 is only partly read. The latest record Loupe read from it is from Wednesday 3 January 2024, so later records may be missing.")
+      expect(within(line).getByRole("link", { name: "See what is missing" })).toHaveAttribute("href", "/cases/c1/phones/p2")
+      expect(within(screen.getByRole("group", { name: "Phones shown" })).getByText("partly read")).toBeInTheDocument()
+      const strip = await screen.findByRole("region", { name: "Activity on each phone" })
+      await waitFor(() => expect(strip.querySelectorAll("[data-unread]")).toHaveLength(0)) // both weeks hold records
+      expect(strip).toHaveTextContent("Each phone, week by week")
+    } finally {
+      delete PHONES[1].state
+    }
   })
 
   it("a card's switch turns a phone off for the whole page, and says so", async () => {
     show()
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Phone 2 on" }))
+    fireEvent.click(await screen.findByRole("checkbox", { name: /^PH2 · Marisol Teague/ }))
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("phones=p1%2Cp3"))
     expect(lastFilter().phones).toEqual(["p1", "p3"])
-    expect(screen.getByText(/2 of 3 phones are on/)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Turn every phone on" })).toBeInTheDocument()
   })
 
   it("What, Who and State show exact counts and narrow the list", async () => {

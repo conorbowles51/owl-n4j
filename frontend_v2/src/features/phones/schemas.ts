@@ -143,6 +143,10 @@ export const StreamRowSchema = lazySchema(() => z.object({
   translation: TranslationSchema.nullable().optional(),
   replies: z.array(ReplyLinkSchema).optional(),
   forward: ForwardSchema.nullable().optional(),
+  /** Several phones together (pd-multi): every phone in scope holding this message or call, this row's phone first. */
+  held_on: z.array(z.object({ extraction_id: z.string(), tag: z.string(), label: z.string(), deleted: z.boolean(), record_uid: z.string() })).optional(),
+  /** Where the phones disagree: "Deleted on PH1, kept on PH6", "On PH2 only, not on PH1". */
+  differences: z.array(z.object({ code: z.string(), words: z.string() })).optional(),
 }))
 export type StreamRow = z.infer<typeof StreamRowSchema>
 

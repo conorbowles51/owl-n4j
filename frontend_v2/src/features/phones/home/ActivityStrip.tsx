@@ -5,6 +5,7 @@ import type { LensBuckets } from "@/features/timeline/lens/lens-api"
 import { phoneMark } from "../lib/phone-palette"
 import { weekInWindow, weeksToWindow } from "./home-api"
 import { monthTicks, weekWords } from "./home-words"
+import { weekNotRead, type PhoneStop } from "./together-api"
 
 const n = (x: number) => x.toLocaleString("en-US")
 
@@ -14,13 +15,17 @@ const n = (x: number) => x.toLocaleString("en-US")
  * sets the dates for the whole page; the picked weeks are drawn full, the rest faded. A week where the phone holds no
  * data is drawn hatched, never as zero.
  */
-export function ActivityStrip({ buckets, phoneIndex, window, onPick, loading, error }: {
+export function ActivityStrip({ buckets, phoneIndex, window, onPick, loading, error, notRead, laneLabel }: {
   buckets: LensBuckets | null
   phoneIndex: (id: string) => number
   window: { from: string; to: string } | null
   onPick: (w: { from: string; to: string } | null) => void
   loading?: boolean
   error?: string | null
+  /** Partly read phones and where reading stopped: their later weeks are striped as not read yet, never drawn as quiet. */
+  notRead?: Map<string, PhoneStop | null>
+  /** A lane's short name ("PH1 · Priya Halloran"); the lane's own label otherwise. */
+  laneLabel?: (key: string) => string | undefined
 }) {
   const lanes = buckets?.lanes ?? []
   const walls = lanes[0]?.buckets.map((b) => b.wall) ?? []
@@ -41,9 +46,9 @@ export function ActivityStrip({ buckets, phoneIndex, window, onPick, loading, er
   return (
     <section aria-label="Activity on each phone" className="border-t bg-muted/30 px-4 pb-14 pt-3 md:px-7">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="text-sm font-semibold text-foreground">Activity on each phone, by week</span>
+        <span className="text-sm font-semibold text-foreground">Each phone, week by week</span>
         <span className="flex items-center gap-2">
-          {window ? <>Showing {window.from} to {window.to}. <Button size="sm" variant="outline" className="h-7" onClick={() => onPick(null)}>Every week</Button></> : "Drag across the weeks to narrow everything above"}
+          {window ? <>Showing {window.from} to {window.to}. <Button size="sm" variant="outline" className="h-7" onClick={() => onPick(null)}>Every week</Button></> : `Drag across weeks to narrow everything above.${notRead?.size ? " Striped: not read yet." : ""}`}
         </span>
       </div>
       {error && <p role="alert" className="text-sm">{error}</p>}
@@ -68,19 +73,22 @@ export function ActivityStrip({ buckets, phoneIndex, window, onPick, loading, er
             const mark = phoneMark(phoneIndex(l.key))
             return (
               <div key={l.key} className="flex items-end gap-2.5" data-lane={l.key}>
-                <div className="w-24 shrink-0 truncate text-xs text-foreground" title={l.label}>{l.label}</div>
+                <div className="w-28 shrink-0 truncate text-xs text-foreground" title={l.label}>{laneLabel?.(l.key) ?? l.label}</div>
                 <div className="grid h-7 flex-1 items-end gap-px" style={cols} aria-hidden>
-                  {l.buckets.map((b, i) => (
-                    <span key={b.wall} className={`block rounded-sm ${b.no_data ? "bg-[repeating-linear-gradient(45deg,transparent_0_2px,currentColor_2px_3px)] text-muted-foreground/50" : "bg-[var(--phone-light)] dark:bg-[var(--phone-dark)]"}`}
-                      style={{ height: b.no_data ? "100%" : `${Math.max(2, Math.round((b.count / max) * 28))}px`, opacity: shown(i) ? 1 : 0.4, ["--phone-light" as string]: mark.light, ["--phone-dark" as string]: mark.dark }}
-                      title={`${l.label}, ${weekWords(b.wall)}: ${b.no_data ? "no data on the phone" : n(b.count)}`} />
-                  ))}
+                  {l.buckets.map((b, i) => {
+                    const unread = notRead?.has(l.key) && b.count === 0 && weekNotRead(b.wall, notRead.get(l.key))
+                    return (
+                      <span key={b.wall} data-unread={unread || undefined} className={`block rounded-sm ${unread ? "border border-status-warning/60 bg-[repeating-linear-gradient(135deg,currentColor_0_2px,transparent_2px_5px)] text-status-warning/60" : b.no_data ? "bg-[repeating-linear-gradient(45deg,transparent_0_2px,currentColor_2px_3px)] text-muted-foreground/50" : "bg-[var(--phone-light)] dark:bg-[var(--phone-dark)]"}`}
+                        style={{ height: unread || b.no_data ? "100%" : `${Math.max(2, Math.round((b.count / max) * 28))}px`, opacity: shown(i) ? 1 : 0.4, ["--phone-light" as string]: mark.light, ["--phone-dark" as string]: mark.dark }}
+                        title={`${l.label}, ${weekWords(b.wall)}: ${unread ? "not read yet: reading stopped before the end of the report" : b.no_data ? "no data on the phone" : n(b.count)}`} />
+                    )
+                  })}
                 </div>
               </div>
             )
           })}
           <div className="flex gap-2.5">
-            <div className="w-24 shrink-0" />
+            <div className="w-28 shrink-0" />
             <div
               ref={grid}
               role="slider"
