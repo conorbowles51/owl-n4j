@@ -72,6 +72,6 @@ describe("TogetherBand", () => {
 
 describe("meetingWhen", () => {
   it("writes one evening as a date and a span in UTC", () => {
-    expect(meetingWhen(meeting)).toBe("24 May 2024, 00:30 to 02:45 UTC")
+    expect(meetingWhen(meeting)).toBe("May 24, 2024, 12:30 AM to 2:45 AM UTC")
   })
 })

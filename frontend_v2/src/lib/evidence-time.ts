@@ -214,41 +214,54 @@ export function dayRange(day: string, zone: string): { from: string; to: string 
 }
 
 /*
- * The phone screens' reading forms (pd-found D, the redesign of 3 Dec 2026): day before month, words never numbers,
- * no seconds and no zone abbreviation, because the page header states the zone once ("Times in Eastern Time").
- * Detail views, copied text and exports keep formatFull, which carries seconds and the zone.
+ * The phone screens' reading forms (pd-found D, the redesign of 3 Dec 2026): words never numbers, no seconds and no
+ * zone abbreviation, because the page header states the zone once ("Times in Eastern Time"). The order is en-US,
+ * month before day, as the server writes days (03 decision D-6, reversed only if Neil asks for another locale), so a
+ * date reads the same on every screen and in every export. Detail views, copied text and exports keep formatFull,
+ * which carries seconds and the zone.
  */
 
-/** "Fri 12 Jan 2024, 9:31 AM"; "No time recorded" when there is no instant. */
+/** "Fri, Jan 12, 2024, 9:31 AM"; "No time recorded" when there is no instant. */
 export function formatWhen(iso: string | null | undefined, zone: string): string {
   if (!iso) return NO_TIME
   const l = localAt(parseInstant(iso), zone)
-  return `${WEEKDAYS[l.weekday].slice(0, 3)} ${l.day} ${MONTHS[l.month - 1].slice(0, 3)} ${l.year}, ${clock(l.hour, l.minute, null)}`
+  return `${WEEKDAYS[l.weekday].slice(0, 3)}, ${MONTHS[l.month - 1].slice(0, 3)} ${l.day}, ${l.year}, ${clock(l.hour, l.minute, null)}`
 }
 
-/** "12 Jan 2024" for an instant in ``zone``, or for a calendar day ("2024-01-12") when no zone is given. */
+/** "Jan 12, 2024" for an instant in ``zone``, or for a calendar day ("2024-01-12") when no zone is given. */
 export function formatDate(isoOrDay: string | null | undefined, zone?: string): string {
   if (!isoOrDay) return NO_TIME
   const day = zone ? dayOf(isoOrDay, zone) : isoOrDay.slice(0, 10)
   const [y, m, d] = (day as string).split("-").map(Number)
-  return `${d} ${MONTHS[m - 1].slice(0, 3)} ${y}`
+  return `${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`
 }
 
-/** "Friday 12 January 2024", a day header on the phone screens, from a calendar day ("2024-01-12"). */
+/** "Friday, January 12, 2024", a day header on the phone screens, from a calendar day ("2024-01-12"): the server's
+ * day words (time_display.format_day_header). */
 export function formatDayLong(day: string): string {
-  const [y, m, d] = day.split("-").map(Number)
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
-  return `${WEEKDAYS[wd]} ${d} ${MONTHS[m - 1]} ${y}`
+  return formatDayHeader(day)
 }
 
-/** "3 Jan to 14 May 2024"; "3 Dec 2023 to 14 May 2024" across a year; one date when both are the same day. */
+/** "Jan 3 to May 14, 2024"; "Dec 3, 2023 to May 14, 2024" across a year; one date when both are the same day. */
 export function formatDateSpan(from: string | null | undefined, to: string | null | undefined, zone?: string): string {
   if (!from || !to) return formatDate(from ?? to, zone)
   const a = formatDate(from, zone)
   const b = formatDate(to, zone)
   if (a === b) return a
-  const [ay, by] = [a.split(" ")[2], b.split(" ")[2]]
-  return ay === by ? `${a.split(" ").slice(0, 2).join(" ")} to ${b}` : `${a} to ${b}`
+  const [ay, by] = [a.slice(-4), b.slice(-4)]
+  return ay === by ? `${a.slice(0, -6)} to ${b}` : `${a} to ${b}`
+}
+
+/** The calendar day ("2026-12-01") of the server's day words ("Tuesday, December 1, 2026", time_display
+ * .format_day_header) or of an ISO time ("2026-12-01T09:30:00Z", its written day); null when neither. The one
+ * reader of the server's day words: a screen that shows one writes it again with formatDate. */
+export function parseDayWords(words: string | null | undefined): string | null {
+  if (!words) return null
+  const iso = words.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/)
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`
+  const m = words.match(/(?:^|, )([A-Z][a-z]+) (\d{1,2}), (\d{4})$/)
+  const month = m ? MONTHS.indexOf(m[1]) : -1
+  return m && month >= 0 ? `${m[3]}-${String(month + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}` : null
 }
 
 /**

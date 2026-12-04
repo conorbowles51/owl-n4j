@@ -74,7 +74,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "iPhone 5s (A1533) · June 2019 extraction" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Rename" })).toBeTruthy()
     const line = screen.getByTestId("phone-read-line")
-    await waitFor(() => expect(line.textContent).toContain("Covers 4 Dec 2023 to 31 May 2024 · extracted 20 May 2024"))
+    await waitFor(() => expect(line.textContent).toContain("Covers Dec 4, 2023 to May 31, 2024 · extracted May 20, 2024"))
     const ways = ["Read the conversations", "Day by day", "Pictures, video and audio", "Places on a map"].map((name) => screen.getByRole("link", { name }))
     expect(ways.map((a) => a.getAttribute("href"))).toEqual([
       "/cases/case-1/phones/e1/records/conversations", "/cases/case-1/phones/e1/day", "/cases/case-1/phones/e1/records/media", "/cases/case-1/map?phones=e1"])
@@ -104,14 +104,14 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
   it("Week by week links each week, the busiest day and the longest gap", async () => {
     page()
     const weeks = await screen.findByRole("region", { name: "Week by week" })
-    expect((await within(weeks).findByRole("link", { name: "Busiest day: Sunday 31 December 2023, 7 records" })).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2023-12-31")
-    expect(within(weeks).getByRole("link", { name: "Nothing recorded 11 Feb to 25 Feb 2024: see the days around it" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2024-02-10")
+    expect((await within(weeks).findByRole("link", { name: "Busiest day: Sunday, December 31, 2023, 7 records" })).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2023-12-31")
+    expect(within(weeks).getByRole("link", { name: "Nothing recorded Feb 11 to Feb 25, 2024: see the days around it" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2024-02-10")
     // a long button wraps on a phone-width screen instead of running past the card
     expect(within(weeks).getByRole("link", { name: /^Busiest day/ }).parentElement!.className).toContain("[&>a]:whitespace-normal")
-    expect(within(weeks).getByText("31 May 2024")).toBeTruthy()
+    expect(within(weeks).getByText("May 31, 2024")).toBeTruthy()
     const bars = within(weeks).getAllByRole("listitem")
     expect(bars).toHaveLength(SHAPE.weeks.length)
-    expect(within(weeks).getByRole("link", { name: /^Week of 29 Jan 2024: \d+ records$/ }).getAttribute("href")).toBe(SHAPE.weeks[0].link)
+    expect(within(weeks).getByRole("link", { name: /^Week of Jan 29, 2024: \d+ records$/ }).getAttribute("href")).toBe(SHAPE.weeks[0].link)
   })
 
   it("lists the people it is in touch with most, each count opening its messages or calls", async () => {
@@ -121,14 +121,14 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     expect(within(people).getAllByRole("listitem")).toHaveLength(5)
     expect(within(people).getByRole("link", { name: "107 messages" }).getAttribute("href")).toBe(PEOPLE.items[0].messages_link)
     expect(within(people).getByRole("link", { name: "15 calls" }).getAttribute("href")).toBe(PEOPLE.items[0].calls_link)
-    expect(within(people).getAllByText("Last on 31 May 2024").length).toBeGreaterThan(0)
+    expect(within(people).getAllByText("Last on May 31, 2024").length).toBeGreaterThan(0)
   })
 
   it("Whose phone names who confirmed the owner, ranks clues with their source, and offers Change the owner", async () => {
     page()
     const whose = await screen.findByRole("region", { name: "Whose phone" })
     expect(await within(whose).findByText("Synthetic Owner (live check)")).toBeTruthy()
-    expect(within(whose).getByText(/^Confirmed by Loupe jobs \(automated checks\) on 1 Dec 2026/)).toBeTruthy()
+    expect(within(whose).getByText(/^Confirmed by Loupe jobs \(automated checks\) on Dec 1, 2026/)).toBeTruthy()
     const shown = within(whose).getAllByRole("listitem")
     expect(shown).toHaveLength(4)
     expect(shown.map((li) => li.lastElementChild!.textContent)).toEqual(["Messages it sent", "Device information", "Other phones in this case", "The production"])
@@ -159,7 +159,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
   it("The extraction prints the extraction time in words, never the report's raw stamp", async () => {
     page()
     const card = await screen.findByRole("region", { name: "The extraction" })
-    expect(within(card).getByText("Mon 20 May 2024, 5:30 AM")).toBeTruthy()
+    expect(within(card).getByText("Mon, May 20, 2024, 5:30 AM")).toBeTruthy()
     expect(card.textContent).not.toContain("+00:00")
     expect(within(card).getByText("Cellebrite Physical Analyzer 7.17.1.1")).toBeTruthy()
   })
@@ -177,7 +177,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     mentionPhone = { ...NOT_READ, model: DONE_RUN }
     page()
     const card = await screen.findByRole("region", { name: "People, places and money in messages" })
-    expect(await within(card).findByText(/^Read on 29 Nov 2026 by the model on this server:/)).toBeTruthy()
+    expect(await within(card).findByText(/^Read on Nov 29, 2026 by the model on this server:/)).toBeTruthy()
     expect(card.textContent).toContain("12 mentions in 264 texts")
     expect(within(card).getByText(/Read by Loupe/)).toBeTruthy()
     expect(within(card).getByRole("link", { name: "See what was found" }).getAttribute("href")).toBe("/cases/case-1/phones/mentions?phones=e1")
@@ -188,7 +188,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     mentionPhone = { ...NOT_READ, texts: 1094, parts: { messages: 1090, emails: 3, notes: 0, calendar: 1, messages_unread: 3, texts: 1094 }, model: { ...DONE_RUN, texts_total: 1094, texts_read: 1094 } }
     page()
     const card = await screen.findByRole("region", { name: "People, places and money in messages" })
-    expect(await within(card).findByText(/^Read on 29 Nov 2026/)).toBeTruthy()
+    expect(await within(card).findByText(/^Read on Nov 29, 2026/)).toBeTruthy()
     expect(card.textContent).toContain("in 1,094 texts (1,090 messages, 3 e-mails and 1 calendar entry).")
     expect(card.textContent).toContain("3 messages have no words or no time, so they are not read.")
   })
@@ -206,7 +206,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     const next = await screen.findByRole("region", { name: "Next for this phone" })
     const steps = await within(next).findAllByRole("listitem")
     expect(steps.map((s) => s.querySelector(".font-semibold")!.textContent)).toEqual([
-      "Read the 2 deleted messages Loupe recovered", "Look at Sunday 31 December 2023, the busiest day", "Line this phone up with PH4 (Orrin Ravensworth, owner not confirmed)"])
+      "Read the 2 deleted messages Loupe recovered", "Look at Sunday, December 31, 2023, the busiest day", "Line this phone up with PH4 (Orrin Ravensworth, owner not confirmed)"])
     expect(within(steps[0]).getByRole("link", { name: "Open the 2" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/conversations?kinds=message&deleted=only")
     expect(within(steps[2]).getByRole("link", { name: "Open the 107 messages" }).getAttribute("href")).toBe(PEOPLE.phones[0].messages_link)
   })
@@ -223,8 +223,8 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     ov.getOverview.mockResolvedValue({ ...OVERVIEW, device: { ...OVERVIEW.device, extraction_start: "06/01/2024 09:30:00 AM +00:00" } })
     page()
     const card = await screen.findByRole("region", { name: "The extraction" })
-    expect(within(card).getByText("Sat 6 Jan 2024, 4:30 AM or Sat 1 Jun 2024, 5:30 AM (the report writes 06/01/2024, which can be read either way)")).toBeTruthy()
-    await waitFor(() => expect(screen.getByTestId("phone-read-line").textContent).toContain("extracted 6 Jan 2024 or 1 Jun 2024"))
+    expect(within(card).getByText("Sat, Jan 6, 2024, 4:30 AM or Sat, Jun 1, 2024, 5:30 AM (the report writes 06/01/2024, which can be read either way)")).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId("phone-read-line").textContent).toContain("extracted Jan 6, 2024 or Jun 1, 2024"))
     expect(bothReadings("05/05/2024 09:30:00 AM +00:00")).toBeNull()
     expect(bothReadings("05/20/2024 09:30:00 AM +00:00")).toBeNull()
   })
@@ -232,7 +232,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
   it("ranks one clue of each source first, and reads the server's day words as a date", () => {
     const r = rankClues([{ source: "Accounts", v: 1 }, { source: "Accounts", v: 2 }, { source: "Messages it sent", v: 3 }, { source: "The production", v: 4 }])
     expect(r.map((c) => c.v)).toEqual([3, 4, 1, 2])
-    expect(dayWords("Tuesday, December 1, 2026")).toBe("1 Dec 2026")
+    expect(dayWords("Tuesday, December 1, 2026")).toBe("Dec 1, 2026")
     expect(dayWords("someday")).toBe("someday")
   })
 

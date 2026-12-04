@@ -103,7 +103,7 @@ describe("Is the phone complete?", () => {
     fireEvent.change(await screen.findByLabelText("Words, record id or entry number from Reader"), { target: { value: "go today" } })
     fireEvent.click(screen.getByRole("button", { name: "Find" }))
     const res = await screen.findByTestId("record-check-result")
-    expect(res).toHaveTextContent("Telegram message · Fri 14 Jun 2024")
+    expect(res).toHaveTextContent("Telegram message · Fri, Jun 14, 2024")
     expect(within(res).getByRole("link", { name: "Open it in the chat" })).toBeInTheDocument()
   })
 })

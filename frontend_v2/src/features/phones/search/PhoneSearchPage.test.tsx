@@ -139,7 +139,7 @@ describe("Search every phone", () => {
     const row = (await within(results).findAllByRole("button", { pressed: true }))[0]
     expect(row).toHaveTextContent("PH2")
     expect(row).toHaveTextContent("WhatsApp")
-    expect(row).toHaveTextContent("Tue 12 Mar 2024, 10:14 AM")
+    expect(row).toHaveTextContent("Tue, Mar 12, 2024, 10:14 AM")
     expect(row).toHaveTextContent("Marisol Teague → Front desk")
     expect(within(row).getByText("Pell", { selector: "mark" })).toBeInTheDocument()
     expect(row).toHaveTextContent("Tell Pell the checks are in the drawer")
@@ -194,7 +194,7 @@ describe("Search every phone", () => {
   it("warns when a phone is only partly read, with the last day read", async () => {
     api.search.mockResolvedValue({ ...result, complete: false, limits: [{ kind: "phone_incomplete", phone: "p2", state: "partial", message: "Phone 2's report could only be partly read." }] })
     open()
-    expect(await screen.findByText("PH2 is partly read: nothing from it after 2 Mar 2024 is searched yet")).toBeInTheDocument()
+    expect(await screen.findByText("PH2 is partly read: nothing from it after Mar 2, 2024 is searched yet")).toBeInTheDocument()
   })
 
   it("ranks the next steps, the corroborate step taking its place when it arrives", async () => {

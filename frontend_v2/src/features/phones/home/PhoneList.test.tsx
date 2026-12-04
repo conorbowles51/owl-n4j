@@ -44,7 +44,7 @@ const stopped: PhoneFactsCompleteness = { extraction_id: "x", whole: false, line
 describe("Phones list words (pd-list A)", () => {
   it("says who confirmed an owner, marks Loupe's suggestion as one, and says when nobody is known", () => {
     expect(ownerCell(owner({ confirmed: { name: "Priya Halloran", number: null, by: "Neil Byrne", on: "Tuesday, December 1, 2026", reason: null } }), "full"))
-      .toEqual({ name: "Priya Halloran", state: "Confirmed by Neil Byrne, 1 Dec 2026", tone: "confirmed" })
+      .toEqual({ name: "Priya Halloran", state: "Confirmed by Neil Byrne, Dec 1, 2026", tone: "confirmed" })
     expect(ownerCell(owner({ suggested: { name: "Rafa Quintero", words: "" }, clues_total: 3 }), "full"))
       .toEqual({ name: "Rafa Quintero?", state: "Suggested by Loupe from 3 clues · not confirmed", tone: "suggested" })
     expect(ownerCell(owner({ clues_total: 1 }), "full")?.state).toBe("1 clue, not enough to suggest anyone")
@@ -53,7 +53,7 @@ describe("Phones list words (pd-list A)", () => {
   it("reads what a phone holds and covers from its facts, and says 'so far' for a partly read one", () => {
     expect(holdsWords(counts(1284, 212, 3940, 2980), "full")).toBe("1,284 messages · 212 calls · 3,940 pictures and videos · 2,980 places")
     expect(holdsWords(counts(212, 1, 1, 0), "partly")).toBe("212 messages · 1 call · 1 picture or video · no places in the report, so far")
-    expect(coversWords(shape("2024-01-01", "2024-05-20"), "full")).toBe("1 Jan to 20 May 2024")
+    expect(coversWords(shape("2024-01-01", "2024-05-20"), "full")).toBe("Jan 1 to May 20, 2024")
     expect(coversWords(undefined, "reading")).toBe("Known when read")
     expect(coversWords(shape(null, null), "full")).toBe("No dated records")
   })
@@ -106,12 +106,12 @@ describe("Phones list (pd-list A)", () => {
     const table = screen.getByTestId("phones-table")
     expect(within(table).getAllByRole("row")).toHaveLength(11)
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Choose", "Phone", "Whose phone", "What it holds", "Covers", "Read"])
-    await waitFor(() => expect(within(table).getAllByText("Confirmed by Neil Byrne, 1 Dec 2026")).toHaveLength(10))
+    await waitFor(() => expect(within(table).getAllByText("Confirmed by Neil Byrne, Dec 1, 2026")).toHaveLength(10))
     const first = table.querySelector('[data-phone-row="p1"]')!
     expect(first.textContent).toContain("Owner 1’s Galaxy A14")
-    expect(first.textContent).toContain("Samsung Galaxy A14 · full file system · extracted 21 May 2024")
+    expect(first.textContent).toContain("Samsung Galaxy A14 · full file system · extracted May 21, 2024")
     expect(first.textContent).toContain("10 messages · 2 calls · 3 pictures and videos · 4 places")
-    expect(first.textContent).toContain("3 Jan to 19 May 2024")
+    expect(first.textContent).toContain("Jan 3 to May 19, 2024")
     expect(first.textContent).toContain("Read in full")
     expect(screen.getByTestId("needs-you").textContent).toBe("Every phone was read in full and has a confirmed owner.")
     expect(screen.queryByText(/nothing to do/i)).toBeNull()

@@ -37,9 +37,16 @@ def _dt(v):
     return M.as_utc(datetime.fromisoformat(str(v).replace("Z", "+00:00")))
 
 
-def _local(t, zone, fmt="%a %d %b, %I:%M %p"):
-    """"Fri 22 Mar, 9:15 PM": a 12-hour clock, as every phone screen writes a time (decision D-6)."""
-    return t.astimezone(M.tz(zone)).strftime(fmt).replace(" 0", " ")
+def _local(t, zone):
+    """"Fri, Mar 22, 9:15 PM": en-US, month before day, and a 12-hour clock, as every phone screen writes a time
+    (decision D-6)."""
+    lt = t.astimezone(M.tz(zone))
+    return f"{_day(lt, weekday=True)}, {lt.hour % 12 or 12}:{lt:%M} {lt:%p}"
+
+
+def _day(d, year=False, weekday=False):
+    """"Mar 22", "Mar 22, 2025" or "Fri, Mar 22" (decision D-6)."""
+    return f"{f'{d:%a}, ' if weekday else ''}{d:%b} {d.day}{f', {d.year}' if year else ''}"
 
 
 def _km(m):
@@ -340,21 +347,21 @@ def payment_check(ctx, words, amounts, checks_no, before_days=2, after_days=14):
         if reasons:
             hits.append(p)
             why.append(reasons)
-    span = f"{lo_d:%d %b} to {hi_d:%d %b %Y}".lstrip("0")
+    span = f"{_day(lo_d)} to {_day(hi_d, year=True)}"
     if not hits:
         sought = [f"“{w}”" for w in words if len(w) >= 4] + [_money(a) for a in amounts] + [f"check {n}" for n in checks_no]
         if not sought:
             return None
         cover = ctx.data.ledger_span()
-        covered = f" The ledger runs {cover[0]:%d %b %Y} to {cover[1]:%d %b %Y}." if cover else " The case has no ledger."
+        covered = f" The ledger runs {_day(cover[0], year=True)} to {_day(cover[1], year=True)}." if cover else " The case has no ledger."
         return _chk("financial", "nothing", f"No payment from {span} names or matches {', '.join(sought)}.",
                     "A payment not found is not evidence either way." + covered)
     p, r = hits[0], why[0]
     strong = len(r) >= 2 or any(x.startswith("is check") for x in r) or (bool(amounts) and any(x.startswith("is $") for x in r))
-    lines = [f"{h['words']}, {_money(h['amount_minor'])}, on {h['day']:%a %d %b}, account held by {h['holder'] or 'an unnamed holder'}"
+    lines = [f"{h['words']}, {_money(h['amount_minor'])}, on {_day(h['day'], weekday=True)}, account held by {h['holder'] or 'an unnamed holder'}"
              for h in hits[:3]]
     text = "; ".join(lines) + (f"; and {len(hits) - 3} more" if len(hits) > 3 else "") + "."
-    return _chk("financial", "fits", text, f"It {' and '.join(r)}.", [_ref(h, f"{h['words']} · {h['day']:%d %b}") for h in hits],
+    return _chk("financial", "fits", text, f"It {' and '.join(r)}.", [_ref(h, f"{h['words']} · {_day(h['day'])}") for h in hits],
                 strong=strong)
 
 
@@ -366,7 +373,7 @@ def travel_spend_check(ctx):
     if not hits:
         return None
     return _chk("financial", "context", f"{len(hits)} travel payment{'s' if len(hits) != 1 else ''} in the window: "
-                + "; ".join(f"{h['words']}, {_money(h['amount_minor'])}, {h['day']:%d %b}" for h in hits[:3]) + ".",
+                + "; ".join(f"{h['words']}, {_money(h['amount_minor'])}, {_day(h['day'])}" for h in hits[:3]) + ".",
                 "These do not name the place." if not who else "", [_ref(h, h["words"]) for h in hits])
 
 

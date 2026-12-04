@@ -84,7 +84,7 @@ class Link:
 
 
 def _day(at) -> str:
-    return at.astimezone(timezone.utc).strftime("%-d %B %Y") if at else "an unknown date"
+    return at.astimezone(timezone.utc).strftime("%B %-d, %Y") if at else "an unknown date"
 
 
 def _time(at) -> str | None:

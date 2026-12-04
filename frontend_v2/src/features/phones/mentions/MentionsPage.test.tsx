@@ -36,7 +36,7 @@ const mention = (id: string, outcome: string, label: string, phrase: string, bod
   check: outcome === "contradicts" ? "contradicted" : outcome === "fits_strongly" ? "supported" : "nothing",
   check_label: outcome === "contradicts" ? "Contradicted" : outcome === "fits_strongly" ? "Supported" : "Nothing found",
   read_text: "A trip to Gull Cabin, by Ada Quill, Fri 7 Mar 2025 18:00 to 23:00.",
-  found: outcome === "cant_tell" ? null : { text: outcome === "contradicts" ? "Ada Quill's phone is elsewhere at all 2 positions." : "GULL FUEL, $40.00, on Fri 7 Mar.", source: "places", source_label: outcome === "contradicts" ? "Places" : "Financial", ref: outcome === "contradicts" ? "phone_record:x1" : "financial_transaction:t9", ref_label: outcome === "contradicts" ? "Ada · Wed 5 Mar, 14:05" : "Payment 7 Mar", refs_total: 1, more: 0 },
+  found: outcome === "cant_tell" ? null : { text: outcome === "contradicts" ? "Ada Quill's phone is elsewhere at all 2 positions." : "GULL FUEL, $40.00, on Fri, Mar 7.", source: "places", source_label: outcome === "contradicts" ? "Places" : "Financial", ref: outcome === "contradicts" ? "phone_record:x1" : "financial_transaction:t9", ref_label: outcome === "contradicts" ? "Ada · Wed, Mar 5, 2:05 PM" : "Payment Mar 7", refs_total: 1, more: 0 },
   match: null, look_day: "2025-03-07", english: null as null | { text: string; corrected_by: string | null; machine: boolean },
 })
 
@@ -58,14 +58,14 @@ const list = {
 
 const detail = {
   ...mention("m2", "contradicts", "Contradicts", "in bed all day", "Not coming in, in bed all day"),
-  checks: [{ source: "places", source_label: "Places", verdict: "contradicts", verdict_label: "Contradicts", text: "Phone 1 is elsewhere at all 2 positions.", note: "Positions are within 10 m.", refs: [{ ref: "phone_record:x1", label: "Ada · Wed 5 Mar, 14:05" }], refs_total: 3, strong: true }],
+  checks: [{ source: "places", source_label: "Places", verdict: "contradicts", verdict_label: "Contradicts", text: "Phone 1 is elsewhere at all 2 positions.", note: "Positions are within 10 m.", refs: [{ ref: "phone_record:x1", label: "Ada · Wed, Mar 5, 2:05 PM" }], refs_total: 3, strong: true }],
   would_test: [], window: { start: "2025-03-05T08:00:00Z", end: "2025-03-05T22:00:00Z", label: "Wed 05 Mar 2025 08:00 to 22:00" },
 }
 
 function route(url: string) {
   if (url.includes("/phone-mentions/marks")) return Promise.resolve({ marks: { u1: [{ id: "m1", kind: "travel", kind_label: "Travel", start: 0, end: 4, phrase: "made it", outcome: "fits_weakly", outcome_label: "Fits weakly", state: "read", read_by: "Read by Loupe · not confirmed" }] } })
   if (/phone-mentions\/m2$/.test(url)) return Promise.resolve(detail)
-  if (url.includes("/elsewhere/statement?part=financial")) return Promise.resolve({ parts: [{ source: "financial", label: "Money", state: "done", searched: "", items: [{ relation: "possible_match", relation_label: "Possible match", text: "$40.00 to Gull Fuel", reason: "Same day; nothing names the people.", citation: { kind: "transaction", id: "t9", label: "Payment 7 Mar" } }] }] })
+  if (url.includes("/elsewhere/statement?part=financial")) return Promise.resolve({ parts: [{ source: "financial", label: "Money", state: "done", searched: "", items: [{ relation: "possible_match", relation_label: "Possible match", text: "$40.00 to Gull Fuel", reason: "Same day; nothing names the people.", citation: { kind: "transaction", id: "t9", label: "Payment Mar 7" } }] }] })
   if (url.includes("/elsewhere/statement")) return Promise.resolve({ parts: [{ source: "x", label: "X", state: "done", searched: "", items: [{ relation: "nothing_found", relation_label: "Nothing found", text: "", reason: "" }] }] })
   if (url.includes("/phone-mentions?")) return Promise.resolve(list)
   return Promise.reject(new Error(`unexpected ${url}`))
@@ -94,11 +94,11 @@ describe("What people said, checked against the case", () => {
     expect(rows[0]).toHaveTextContent("PH2")   // the copy on the other phone is named
     expect(within(rows[0]).getByText("A trip to Gull Cabin, by Ada Quill, Fri 7 Mar 2025 18:00 to 23:00.")).toBeInTheDocument()
     expect(within(rows[0]).getByText("Read by Loupe · not confirmed")).toBeInTheDocument()
-    expect(within(rows[0]).getByRole("link", { name: "Open Ada · Wed 5 Mar, 14:05" })).toHaveAttribute("href", "/cases/c1/records/x1")
+    expect(within(rows[0]).getByRole("link", { name: "Open Ada · Wed, Mar 5, 2:05 PM" })).toHaveAttribute("href", "/cases/c1/records/x1")
     expect(within(rows[0]).getByRole("button", { name: "Add to the case" })).toBeInTheDocument()
-    expect(within(rows[1]).getByRole("link", { name: "Open Payment 7 Mar" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
+    expect(within(rows[1]).getByRole("link", { name: "Open Payment Mar 7" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
     expect(within(rows[2]).getByText(/English: Tomorrow at 8 at the garage/)).toHaveTextContent("(corrected by Ben Rook)")
-    expect(within(rows[2]).getByRole("link", { name: "Look at 7 Mar 2025" })).toHaveAttribute("href", "/cases/c1/phones/p1/day?day=2025-03-07")
+    expect(within(rows[2]).getByRole("link", { name: "Look at Mar 7, 2025" })).toHaveAttribute("href", "/cases/c1/phones/p1/day?day=2025-03-07")
   })
 
   it("filters by topic and check through the server, and reads the unread phone on this server", async () => {

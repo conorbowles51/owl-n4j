@@ -113,7 +113,7 @@ describe("Between two people", () => {
     const chat = await screen.findByRole("region", { name: "Every message and call between Nell Ashby and Priya Halloran" })
     expect(chat).toHaveTextContent("3 messages and 0 calls")
     expect(chat).toHaveTextContent("on PH1 and PH6")
-    expect(within(chat).getByText("Friday 5 January 2024")).toBeInTheDocument()
+    expect(within(chat).getByText("Friday, January 5, 2024")).toBeInTheDocument()
     const deleted = within(chat).getByText("don’t text me about it. call").closest("li")!
     expect(deleted).toHaveTextContent("Deleted on PH1 and recovered; still on PH6")
     expect(deleted.querySelectorAll("[data-phone-tag]")).toHaveLength(2)

@@ -640,11 +640,12 @@ def test_mention_times_use_the_12_hour_clock_every_phone_screen_uses():
     of decision D-6."""
     at = datetime(2024, 3, 22, 22, 40, tzinfo=timezone.utc)
     w = R.read_when("phone was off, sorry", at, "UTC", "home_away")
-    assert w["label"] == "Fri 22 Mar 2024 7:40 PM to 10:40 PM"
+    assert w["label"] == "Fri, Mar 22, 2024, 7:40 PM to 10:40 PM"
     w = R.read_when("see you at 9", at, "UTC", "meeting")
     assert w["assumed"] == "“at 9” is read as the next 9:00 AM after the message"
-    assert C._local(datetime(2024, 3, 22, 21, 15, tzinfo=timezone.utc), "UTC") == "Fri 22 Mar, 9:15 PM"
-    assert C._local(datetime(2024, 3, 2, 0, 5, tzinfo=timezone.utc), "UTC") == "Sat 2 Mar, 12:05 AM"
+    assert C._local(datetime(2024, 3, 22, 21, 15, tzinfo=timezone.utc), "UTC") == "Fri, Mar 22, 9:15 PM"
+    assert C._local(datetime(2024, 3, 2, 0, 5, tzinfo=timezone.utc), "UTC") == "Sat, Mar 2, 12:05 AM"
+    assert C._day(datetime(2025, 3, 5).date(), year=True) == "Mar 5, 2025"
 
 
 def test_a_stored_24_hour_window_reads_on_the_12_hour_clock_and_a_person_s_label_stays():
@@ -652,9 +653,11 @@ def test_a_stored_24_hour_window_reads_on_the_12_hour_clock_and_a_person_s_label
     again from its own start and end. A label a person wrote is never reworded."""
     old = {"start": "2024-03-22T17:40:00+00:00", "end": "2024-03-22T21:40:00+00:00", "zone": "UTC",
            "label": "Fri 22 Mar 2024 17:40 to 21:40", "words": None}
-    assert R.stored_window_label(old) == "Fri 22 Mar 2024 5:40 PM to 9:40 PM"
+    assert R.stored_window_label(old) == "Fri, Mar 22, 2024, 5:40 PM to 9:40 PM"
+    # read on 4 Dec between the 12-hour change and the en-US one (decision D-6)
+    assert R.stored_window_label(dict(old, label="Fri 22 Mar 2024 5:40 PM to 9:40 PM")) == "Fri, Mar 22, 2024, 5:40 PM to 9:40 PM"
     two_days = dict(old, end="2024-03-23T00:00:00+00:00", label="Fri 22 Mar 2024 17:40 to Sat 23 Mar 00:00")
-    assert R.stored_window_label(two_days) == "Fri 22 Mar 2024 5:40 PM to Sat 23 Mar 12:00 AM"
+    assert R.stored_window_label(two_days) == "Fri, Mar 22, 2024, 5:40 PM to Sat, Mar 23, 12:00 AM"
     person = dict(old, label="the evening of 22 March, 17:40 to 21:40")
     assert R.stored_window_label(person) == "the evening of 22 March, 17:40 to 21:40"
-    assert S.read_text({"kind": "home_away", "when": old}, {}).endswith("Fri 22 Mar 2024 5:40 PM to 9:40 PM (no time named, so the hours around the message).")
+    assert S.read_text({"kind": "home_away", "when": old}, {}).endswith("Fri, Mar 22, 2024, 5:40 PM to 9:40 PM (no time named, so the hours around the message).")

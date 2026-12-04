@@ -1,4 +1,4 @@
-import { formatDate, formatDateSpan } from "@/lib/evidence-time"
+import { formatDate, formatDateSpan, parseDayWords } from "@/lib/evidence-time"
 import { factsTile, type PhoneFactsCompleteness, type PhoneFactsCounts, type PhoneFactsOwner, type PhoneFactsShape } from "../common/facts"
 import { readStatusOf, type ReadStatus } from "../common/read-status"
 import type { TaggedPhone } from "../common/phone-tag"
@@ -21,8 +21,8 @@ export function listWords(items: string[]): string {
 /** "Tuesday, December 1, 2026" (the facts' words) as "1 Dec 2026"; the server's words when they do not parse. */
 function shortDay(words: string | null | undefined): string | null {
   if (!words) return null
-  const t = Date.parse(words)
-  return Number.isNaN(t) ? words : formatDate(new Date(t).toISOString().slice(0, 10))
+  const day = parseDayWords(words)
+  return day ? formatDate(day) : words
 }
 
 export type OwnerTone = "confirmed" | "suggested" | "none"

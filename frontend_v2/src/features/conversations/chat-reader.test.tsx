@@ -30,7 +30,7 @@ vi.mock("@/features/phones/mentions/marks-store", () => ({
 
 const owner = { identity_key: "o", name: "Priya Synthetic", name_basis: "name_in_record" as const, identifier: null, is_owner: true, owner_basis: "report", case_names: [] }
 const other = { identity_key: "n", name: "Nell Synthetic", name_basis: "name_in_record" as const, identifier: null, is_owner: false, owner_basis: null, case_names: [] }
-const time = { instant: "2024-01-06T03:02:00Z", row: "10:02 PM", full: "Fri 5 Jan 2024, 10:02:00 PM", offset_present: true }
+const time = { instant: "2024-01-06T03:02:00Z", row: "10:02 PM", full: "Fri, Jan 5, 2024, 10:02:00 PM", offset_present: true }
 const row = (i: number, over: Partial<StreamRow>): StreamRow =>
   ({
     event_uid: `ev${i}`, record_uid: `r${i}`, kind: "message", phone: { extraction_id: "e1", label: "PH1" }, app: "WhatsApp", thread: { thread_key: "t", title: "Nell" },
@@ -68,7 +68,7 @@ function show(rows: StreamRow[]) {
 describe("the conversation reader", () => {
   it("shows a day pill, the time inside each bubble, no toolbar or explanation above the first message", () => {
     show(ROWS)
-    expect(screen.getByRole("heading", { name: "Friday 5 January 2024" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Friday, January 5, 2024" })).toBeInTheDocument()
     // the old day bar's Previous day / Next day buttons and the ring sentence are gone from above the messages
     expect(screen.queryByRole("button", { name: "Previous day" })).toBeNull()
     expect(screen.queryByTestId("reading-note")).toBeNull()
@@ -117,7 +117,7 @@ describe("the chat list", () => {
     )
     const opt = within(screen.getByRole("listbox", { name: "Chats (1)" })).getByRole("option")
     expect(opt).toHaveTextContent("ok see you there")
-    expect(within(opt).getByTestId("thread-date")).toHaveTextContent("14 May 2024")
+    expect(within(opt).getByTestId("thread-date")).toHaveTextContent("May 14, 2024")
     expect(opt).toHaveTextContent("WhatsApp · 312 messages · 31 deleted")
   })
 

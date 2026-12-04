@@ -123,8 +123,8 @@ describe("scope bar (07 4.5)", () => {
   it("chips are removable, colliding phone labels carry dates, and the count is stated", () => {
     const change = vi.fn()
     render(<ScopeBar scope={scope} onChange={change} count={{ shown: 2236, total: 2236, noun: "messages and calls", unconfirmed: 41 }} restored />)
-    expect(screen.getByText("C1 · 3 May")).toBeInTheDocument()
-    expect(screen.getByText("C1 · 1 Jun")).toBeInTheDocument()
+    expect(screen.getByText("C1 · May 3")).toBeInTheDocument()
+    expect(screen.getByText("C1 · Jun 1")).toBeInTheDocument()
     expect(screen.getByTestId("result-count")).toHaveTextContent("2,236 messages and calls41 not yet confirmed")
     fireEvent.click(screen.getByRole("button", { name: "Remove Avery Ashdown" }))
     expect(change.mock.calls[0][0].people).toEqual([{ key: "p2", label: "Blair Corwood" }])

@@ -41,13 +41,13 @@ def parse_instant(value: str, name: str) -> datetime:
 
 
 def hm(t, a, b, zone="UTC") -> str:
-    """A time in the window's words, in ``zone``: "1:05 PM", "26 Mar 1:00 AM" on another day, "the end of the
-    window" at its end."""
+    """A time in the window's words, in ``zone``: "1:05 PM", "Mar 26, 1:00 AM" on another day (03 D-6, en-US),
+    "the end of the window" at its end."""
     if t >= b:
         return "the end of the window"
     lt, la = T.local(t, zone), T.local(a, zone)
-    return T.format_row(t, zone) if lt.date() == la.date() else "%d %s %s" % (lt.day, T.MONTHS[lt.month - 1][:3],
-                                                                             T.format_row(t, zone))
+    return T.format_row(t, zone) if lt.date() == la.date() else "%s %d, %s" % (T.MONTHS[lt.month - 1][:3], lt.day,
+                                                                              T.format_row(t, zone))
 
 
 def _hour(t):
@@ -428,7 +428,7 @@ def next_steps(out, lab, a, b, zone="UTC") -> list[dict]:
     if b - a < timedelta(hours=24):
         la = T.local(a, zone)
         d0 = la.replace(hour=0, minute=0, second=0, microsecond=0)
-        steps.append({"code": "wider", "title": "Widen to the whole of %s" % d0.strftime("%-d %B %Y"),
+        steps.append({"code": "wider", "title": "Widen to the whole of %s" % d0.strftime("%B %-d, %Y"),
                       "why": "See what led up to this window and what followed on all %d phones." % len(out["phones"]),
                       "action": "Show the whole day", "from": T.day_bounds(d0.date(), zone)[0].isoformat(),
                       "to": T.day_bounds(d0.date(), zone)[1].isoformat()})

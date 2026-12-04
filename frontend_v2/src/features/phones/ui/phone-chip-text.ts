@@ -2,7 +2,7 @@ import type { PhoneChipProps } from "./PhoneChip"
 
 export function shortDate(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T12:00:00Z`)
-  return d.toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC" }).replace(/^(\w+) (\d+)$/, "$2 $1")
+  return d.toLocaleDateString("en-US", { day: "numeric", month: "short", timeZone: "UTC" })
 }
 
 export function phoneChipText({ label, extractionDate, collides }: Pick<PhoneChipProps, "label" | "extractionDate" | "collides">) {

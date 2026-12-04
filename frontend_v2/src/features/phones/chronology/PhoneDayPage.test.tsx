@@ -31,9 +31,9 @@ const kinds = [
   { key: "apps", label: "Apps", count: 0, on: false },
 ]
 const days = { case_id: "c1", phones: ["e1"], zone, kinds, total: 11, no_time: 0, days: [
-  { day: "2023-03-13", header: "Monday, 13 March 2023", count: 1, by_kind: { messages: 1 } },
-  { day: "2023-03-14", header: "Tuesday, 14 March 2023", count: 6, by_kind: { messages: 1, calls: 1, navigation: 1, locations: 3 } },
-  { day: "2023-03-20", header: "Monday, 20 March 2023", count: 4, by_kind: { messages: 4 } },
+  { day: "2023-03-13", header: "Monday, March 13, 2023", count: 1, by_kind: { messages: 1 } },
+  { day: "2023-03-14", header: "Tuesday, March 14, 2023", count: 6, by_kind: { messages: 1, calls: 1, navigation: 1, locations: 3 } },
+  { day: "2023-03-20", header: "Monday, March 20, 2023", count: 4, by_kind: { messages: 4 } },
 ] }
 const link = (d: string) => `/cases/c1/phones/e1/day?day=${d}`
 const shapeDay = (d: (typeof days.days)[number]) => ({ ...d, link: link(d.day) })
@@ -42,7 +42,7 @@ const shape = {
   case_id: "c1", extraction_id: "e1", zone, kinds: kinds.slice(0, 4), total: 11, no_time: 2, no_time_link: link("none"),
   first_day: "2023-03-13", last_day: "2023-03-20", days: days.days.map(shapeDay),
   busiest_days: [shapeDay(days.days[1]), shapeDay(days.days[2]), shapeDay(days.days[0])],
-  gaps: [{ first_day: "2023-03-15", last_day: "2023-03-19", days: 5, words: "Nothing recorded Wednesday, 15 March 2023 to Sunday, 19 March 2023",
+  gaps: [{ first_day: "2023-03-15", last_day: "2023-03-19", days: 5, words: "Nothing recorded Wednesday, March 15, 2023 to Sunday, March 19, 2023",
     before: { day: "2023-03-14", link: link("2023-03-14") }, after: { day: "2023-03-20", link: link("2023-03-20") } }],
 }
 
@@ -55,7 +55,7 @@ function item(uid: string, kind: string, row: string, extra: object = {}) {
   }
 }
 const at = (lat: number, lon: number) => ({ lat, lon, radius_m: 25, text: `${lat}, ${lon} (within 25 m)` })
-const day14 = { case_id: "c1", phones: ["e1"], day: "2023-03-14", header: "Tuesday, 14 March 2023", zone, counts: {}, total: 6, places: [], items: [
+const day14 = { case_id: "c1", phones: ["e1"], day: "2023-03-14", header: "Tuesday, March 14, 2023", zone, counts: {}, total: 6, places: [], items: [
   item("a", "messages", "9:00 AM", { source: "comm", who: "Synthetic Owner → Ana", what: "on the 14th", app: "WhatsApp", who_words: "WhatsApp, to Ana", what_words: "on the 14th", model_type: null }),
   item("b", "navigation", "10:00 AM", { what: "Journey Apple Maps", who_words: "Journey in Apple Maps", what_words: "1201 Chocolate Ave", where: at(38.9, -77.03), model_type: "Journey" }),
   item("c", "locations", "11:00 AM", { where: at(38.91, -77.04) }), item("d", "locations", "11:05 AM", { what_words: "Near 38.92000, -77.05000" }), item("e", "locations", "11:10 AM"),
@@ -75,7 +75,7 @@ beforeEach(() => {
     if (url.includes("/facts/shape")) body = shape
     else if (url.includes("/chronology/locate")) body = { extraction_id: "e1", day: "2023-03-14", record_uid: "r-b" }
     else if (url.includes("/chronology/days")) body = days
-    else if (url.includes("/chronology/day")) body = url.includes("day=2023-03-13") ? { ...day14, day: "2023-03-13", header: "Monday, 13 March 2023", total: 1, items: [day14.items[0]] } : day14
+    else if (url.includes("/chronology/day")) body = url.includes("day=2023-03-13") ? { ...day14, day: "2023-03-13", header: "Monday, March 13, 2023", total: 1, items: [day14.items[0]] } : day14
     else if (url.includes("/entries/preview")) body = { revision: "rv", ready: 3, already_added: 0, undated: 0 }
     else if (url.includes("/api/timeline/entries")) body = init?.method === "DELETE" ? { removed: 1 } : { added: 3, already_added: 0, undated: 0, event_keys: [] }
     return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
@@ -104,7 +104,7 @@ function show(path: string) {
 describe("A phone, day by day", () => {
   it("opens on the busiest day from pd-facts, not the first day with records", async () => {
     show("/cases/c1/phones/e1/day")
-    expect(await screen.findByRole("heading", { name: "Tuesday, 14 March 2023" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })).toBeInTheDocument()
     expect(screen.getByText(/6 records\. The busiest day on this phone\./)).toBeInTheDocument()
     expect(calls.some((c) => c.url.includes("/chronology/day?") && c.url.includes("day=2023-03-14"))).toBe(true)
     expect(calls.some((c) => c.url.includes("/chronology/day?") && c.url.includes("day=2023-03-13"))).toBe(false)
@@ -112,24 +112,24 @@ describe("A phone, day by day", () => {
 
   it("shades every day on a calendar, and any day is one click from it", async () => {
     show("/cases/c1/phones/e1/day")
-    await screen.findByRole("heading", { name: "Tuesday, 14 March 2023" })
-    const grid = screen.getByRole("grid", { name: /Records per day, 13 Mar 2023 to 20 Mar 2023/ })
+    await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })
+    const grid = screen.getByRole("grid", { name: /Records per day, Mar 13, 2023 to Mar 20, 2023/ })
     // 8 days from the first to the last, the empty ones included
     expect(within(grid).getAllByRole("gridcell")).toHaveLength(8)
-    expect(within(grid).getByRole("gridcell", { name: "16 Mar 2023: nothing recorded" })).toBeInTheDocument()
-    expect(within(grid).getByRole("gridcell", { name: "14 Mar 2023: 6 records" })).toHaveAttribute("aria-selected", "true")
-    fireEvent.click(within(grid).getByRole("gridcell", { name: "13 Mar 2023: 1 record" }))
+    expect(within(grid).getByRole("gridcell", { name: "Mar 16, 2023: nothing recorded" })).toBeInTheDocument()
+    expect(within(grid).getByRole("gridcell", { name: "Mar 14, 2023: 6 records" })).toHaveAttribute("aria-selected", "true")
+    fireEvent.click(within(grid).getByRole("gridcell", { name: "Mar 13, 2023: 1 record" }))
     expect(screen.getByTestId("where")).toHaveTextContent("day=2023-03-13")
-    expect(await screen.findByRole("heading", { name: "Monday, 13 March 2023" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Monday, March 13, 2023" })).toBeInTheDocument()
   })
 
   it("links the busiest days and the empty stretches, and steps a day either way", async () => {
     show("/cases/c1/phones/e1/day")
-    await screen.findByRole("heading", { name: "Tuesday, 14 March 2023" })
-    expect(screen.getByRole("link", { name: "14 Mar (6)" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("link", { name: "20 Mar (4)" }))
+    await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })
+    expect(screen.getByRole("link", { name: "Mar 14 (6)" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("link", { name: "Mar 20 (4)" }))
     expect(screen.getByTestId("where")).toHaveTextContent("day=2023-03-20")
-    fireEvent.click(screen.getByRole("link", { name: "15 to 19 March" }))
+    fireEvent.click(screen.getByRole("link", { name: "March 15 to 19" }))
     expect(screen.getByTestId("where")).toHaveTextContent("day=2023-03-14")
     fireEvent.click(screen.getByRole("button", { name: "Previous day with records" }))
     expect(screen.getByTestId("where")).toHaveTextContent("day=2023-03-13")
@@ -210,18 +210,18 @@ describe("A phone, day by day", () => {
     hold13 = new Promise<void>((r) => { release = r })
     show("/cases/c1/phones/e1/day")
     await screen.findByText("WhatsApp, to Ana")
-    fireEvent.click(screen.getByRole("gridcell", { name: "13 Mar 2023: 1 record" }))
+    fireEvent.click(screen.getByRole("gridcell", { name: "Mar 13, 2023: 1 record" }))
     expect(await screen.findByText("Reading the day")).toBeInTheDocument()
-    expect(screen.queryByRole("heading", { name: "Tuesday, 14 March 2023" })).not.toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "13 Mar 2023" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Tuesday, March 14, 2023" })).not.toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Mar 13, 2023" })).toBeInTheDocument()
     expect(screen.queryByText("From Ana")).not.toBeInTheDocument()
     release()
-    expect(await screen.findByRole("heading", { name: "Monday, 13 March 2023" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Monday, March 13, 2023" })).toBeInTheDocument()
   })
 
   it("opens on the day of the record Show on Timeline came from and marks the record", async () => {
     show("/cases/c1/phones/e1/day?record=r-b")
-    expect(await screen.findByRole("heading", { name: "Tuesday, 14 March 2023" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })).toBeInTheDocument()
     const row = document.querySelector('[data-record="r-b"]')!
     expect(row.className).toContain("bg-sky-500/20")
   })

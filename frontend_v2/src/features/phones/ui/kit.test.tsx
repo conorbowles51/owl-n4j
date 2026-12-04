@@ -66,7 +66,7 @@ describe("origin mark (07 4.6)", () => {
 describe("phone chip (07 4.5)", () => {
   it("adds the extraction date only when labels collide", () => {
     expect(phoneChipText({ label: "C1", extractionDate: "2024-05-03" })).toBe("C1")
-    expect(phoneChipText({ label: "C1", extractionDate: "2024-05-03", collides: true })).toBe("C1 · 3 May")
+    expect(phoneChipText({ label: "C1", extractionDate: "2024-05-03", collides: true })).toBe("C1 · May 3")
   })
 })
 

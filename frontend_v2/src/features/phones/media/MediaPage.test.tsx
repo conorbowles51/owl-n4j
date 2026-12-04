@@ -68,7 +68,7 @@ const DETAIL = {
   hashes: { sha256: "ab" }, verification: "match", verification_words: "Intact: matches its stated hash", missing: false, missing_words: null,
   deleted_state: null, is_carved: false, message_count: 1, device_path: "/private/var/mobile/Library/SMS/Attachments/a/synthetic-a.jpg",
   source: "chats", source_words: "Sent or received in a chat", made_at: null,
-  taken: { text: "2024:01:05 21:52:07", words: "Fri 5 Jan 2024, 9:52 PM", basis_words: "by the phone's clock, from the file's own data" },
+  taken: { text: "2024:01:05 21:52:07", words: "Fri, Jan 5, 2024, 9:52 PM", basis_words: "by the phone's clock, from the file's own data" },
   position: { latitude: 38.9, longitude: -76.9, words: "38.90000, -76.90000, from the file's own data" },
   messages: [{ record_uid: "a1", message_record_uid: "m1", kind: "message", instant: "2024-01-05T22:06:00Z", mechanism: "attachment_extracted_path", mechanism_words: "the attachment's extracted path", app: "WhatsApp", direction: "outgoing", from: ["Synthetic Priya"], to: ["Synthetic Nell"] }],
 }
@@ -200,8 +200,8 @@ describe("Pictures, video and audio (pd-media)", () => {
     page()
     fireEvent.click(await within(await grid()).findByRole("button", { name: /^Picture synthetic-a\.jpg/ }))
     const panel = await screen.findByRole("complementary", { name: "Chosen file" })
-    expect(await within(panel).findByText("Sent by Synthetic Priya to Synthetic Nell on WhatsApp, Fri 5 Jan 2024, 10:06 PM")).toBeInTheDocument()
-    expect(within(panel).getByText("Fri 5 Jan 2024, 9:52 PM, by the phone's clock, from the file's own data")).toBeInTheDocument()
+    expect(await within(panel).findByText("Sent by Synthetic Priya to Synthetic Nell on WhatsApp, Fri, Jan 5, 2024, 10:06 PM")).toBeInTheDocument()
+    expect(within(panel).getByText("Fri, Jan 5, 2024, 9:52 PM, by the phone's clock, from the file's own data")).toBeInTheDocument()
     expect(within(panel).getByText("38.90000, -76.90000, from the file's own data")).toBeInTheDocument()
     expect(within(panel).getByText("/private/var/mobile/Library/SMS/Attachments/a/synthetic-a.jpg")).toBeInTheDocument()
     expect(within(panel).getByRole("button", { name: "Download" })).toBeInTheDocument()
@@ -294,7 +294,7 @@ describe("Media helpers (pd-media)", () => {
   })
 
   it("says who sent a file to whom on which app, or where it came from when no message carried it", () => {
-    expect(whereFromWords(DETAIL as never, "UTC")).toBe("Sent by Synthetic Priya to Synthetic Nell on WhatsApp, Fri 5 Jan 2024, 10:06 PM")
+    expect(whereFromWords(DETAIL as never, "UTC")).toBe("Sent by Synthetic Priya to Synthetic Nell on WhatsApp, Fri, Jan 5, 2024, 10:06 PM")
     expect(whereFromWords({ ...DETAIL, messages: [], message_count: 0, source_words: "Taken with this phone's camera" } as never, "UTC")).toBe("Taken with this phone's camera")
     expect(whereFromWords({ ...DETAIL, message_count: 3 } as never, "UTC")).toMatch(/\. Also in 2 more messages$/)
   })

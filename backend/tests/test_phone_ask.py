@@ -136,8 +136,8 @@ def test_the_answer_cites_labels_used_records_and_not_found():
         out = A.ask(Conn({"c1": 14}), CASE, "Did anyone talk about the refund checks?", model_call=model,
                     elsewhere=lambda *a: {"rows": None, "note": "not checked"})
     st = out["statements"][0]
-    assert [c["label"] for c in st["cite_labels"]] == ["Phone 2 · Message 12 Mar 2024 10:20 AM UTC",
-                                                       "Phone 2 · Message 12 Mar 2024 10:21 AM UTC"]
+    assert [c["label"] for c in st["cite_labels"]] == ["Phone 2 · Message Mar 12, 2024, 10:20 AM UTC",
+                                                       "Phone 2 · Message Mar 12, 2024, 10:21 AM UTC"]
     assert out["searched"] == "Searched 244 messages and 31 calls"
     assert [(r["record"], r["cited"]) for r in out["records_used"]] == [(M1, True), (M2, True), (M3, False)]
     # the model's own not-found sentence is not shown: it describes records without citing them

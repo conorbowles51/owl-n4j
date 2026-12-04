@@ -1,10 +1,9 @@
-import { formatDate } from "@/lib/evidence-time"
+import { formatDate, parseDayWords } from "@/lib/evidence-time"
 
-/** "Tuesday, December 1, 2026" (the server's day words) as "1 Dec 2026"; the server's words when they do not parse. */
+/** "Tuesday, December 1, 2026" (the server's day words) as "Dec 1, 2026"; the server's words when they do not parse. */
 export function dayWords(words: string): string {
-  const m = words.match(/([A-Z][a-z]+) (\d{1,2}), (\d{4})$/)
-  const month = m ? ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].indexOf(m[1]) : -1
-  return m && month >= 0 ? formatDate(`${m[3]}-${String(month + 1).padStart(2, "0")}-${m[2].padStart(2, "0")}`) : words
+  const day = parseDayWords(words)
+  return day ? formatDate(day) : words
 }
 
 /** Clues that point to a person first: what the phone sent, its own number, other phones' names for it, then the

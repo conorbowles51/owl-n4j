@@ -506,3 +506,10 @@ def test_the_agent_reads_a_link_state_on_casework_and_a_dossier_with_the_note_to
             evidence = read["items"][0]["interviews"][0]["evidence"][0]
             assert evidence["id"] == on_interview and "reading_changed" in evidence["link_state"]["states"]
             assert read["link_states"]
+
+
+def test_a_change_names_its_day_as_the_phone_screens_write_dates():
+    """03 decision D-6: en-US, month before day, as time_display.format_day_header writes days."""
+    from datetime import datetime, timezone
+    assert S._day(datetime(2024, 3, 12, 23, 30, tzinfo=timezone.utc)) == "March 12, 2024"
+    assert S._day(None) == "an unknown date"

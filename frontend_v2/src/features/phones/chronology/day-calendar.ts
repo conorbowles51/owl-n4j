@@ -56,7 +56,7 @@ function pad(n: number) {
 /** "12 Jan 2024", built from the ISO day without a Date (no zone can move it). */
 export function shortDay(iso: string, withYear = true): string {
   const [y, m, d] = iso.split("-").map(Number)
-  return withYear ? `${d} ${MONTH[m - 1]} ${y}` : `${d} ${MONTH[m - 1]}`
+  return withYear ? `${MONTH[m - 1]} ${d}, ${y}` : `${MONTH[m - 1]} ${d}`
 }
 
 /** "18 to 26 March" (or across months, "28 Feb to 3 Mar"), the year added when the stretch crosses one. */
@@ -64,8 +64,8 @@ export function spanWords(first: string, last: string): string {
   const [y1, m1, d1] = first.split("-").map(Number)
   const [y2, m2, d2] = last.split("-").map(Number)
   if (y1 !== y2) return `${shortDay(first)} to ${shortDay(last)}`
-  if (m1 === m2) return `${d1} to ${d2} ${MONTH_LONG[m1 - 1]}`
-  return `${d1} ${MONTH[m1 - 1]} to ${d2} ${MONTH[m2 - 1]}`
+  if (m1 === m2) return `${MONTH_LONG[m1 - 1]} ${d1} to ${d2}`
+  return `${MONTH[m1 - 1]} ${d1} to ${MONTH[m2 - 1]} ${d2}`
 }
 
 /** Every month from the phone's first day to its last, 31 cells a row; every day inside the span is a cell, shaded

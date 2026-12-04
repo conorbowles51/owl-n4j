@@ -122,7 +122,7 @@ def test_strip_reads_together_apart_and_unknown():
            {"kind": "apart", "start": a + timedelta(minutes=65), "end": a + timedelta(minutes=85), "breadth": None}]
     s = [x["state"] for x in MO.strip(eps, a, a + timedelta(hours=2), slots=4)]
     assert s == ["together", "unknown", "apart", "unknown"]
-    assert MO.hm(at(2024, 3, 13, 1), a, a + timedelta(days=2)) == "13 Mar 1:00 AM"
+    assert MO.hm(at(2024, 3, 13, 1), a, a + timedelta(days=2)) == "Mar 13, 1:00 AM"
 
 
 def test_moment_lanes_and_records_on_every_phone(engine):
@@ -137,6 +137,8 @@ def test_moment_lanes_and_records_on_every_phone(engine):
     msgs = [r for r in out["records"] if r["kind"] == "message"]
     assert [sorted(r["on"]) for r in msgs] == [sorted([x, z]), [z]]
     assert out["summary"].startswith("2 records in this window on 2 phones.")
+    # the day in words as every phone screen writes it (03 D-6, en-US)
+    assert [s["title"] for s in out["next_steps"] if s["code"] == "wider"] == ["Widen to the whole of March 11, 2024"]
     with engine.begin() as c:
         every = MO.moment(c, case, T0.isoformat(), (T0 + timedelta(hours=3)).isoformat(), phones=[x, y, z])
     assert len(every["pairs"]) == 3

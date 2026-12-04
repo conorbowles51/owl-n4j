@@ -5,6 +5,7 @@ import type { FeatureCollection, Point } from "geojson"
 import { Button } from "@/components/ui/button"
 import { ExportDialog } from "@/features/conversations/ExportDialog"
 import { failureText, type StreamFilter } from "../api"
+import { dayOf, formatDayHeader } from "@/lib/evidence-time"
 import { phoneMark } from "../lib/phone-palette"
 import { NextSteps, PhoneTag } from "./parts"
 import { clock, day, fmt, phoneFill, plural, usePhoneIndex } from "./screen-lib"
@@ -211,7 +212,7 @@ function Stream({ d, only, indexOf, label, onPage, onAll, caseId }: {
   onPage: (offset: number) => void; onAll: () => void; caseId: string
 }) {
   const s = d.summary
-  const dayOf = (r: PersonRecord) => (r.row.time.instant ? new Date(r.row.time.instant).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "No time recorded")
+  const dayWords = (r: PersonRecord) => (r.row.time.instant ? formatDayHeader(dayOf(r.row.time.instant, "UTC")!) : "No time recorded")
   const shownTo = d.offset + d.records.length
   return (
     <div>
@@ -236,8 +237,8 @@ function Stream({ d, only, indexOf, label, onPage, onAll, caseId }: {
       <ol aria-label="Their contacts">
         {d.records.map((r, i) => {
           const at = r.row.time.instant
-          const dd = dayOf(r)
-          const head = i === 0 || dayOf(d.records[i - 1]) !== dd ? dd : null
+          const dd = dayWords(r)
+          const head = i === 0 || dayWords(d.records[i - 1]) !== dd ? dd : null
           const text = r.row.kind === "call" ? r.row.call?.words ?? "Call" : r.row.body ?? r.row.subject ?? "(no text)"
           return (
             <li key={r.row.event_uid}>
@@ -311,7 +312,7 @@ function Volume({ d, indexOf }: { d: PersonAcross; indexOf: (id: string) => numb
   const max = Math.max(1, ...rows.map((r) => Object.values(r.by_phone).reduce((a, b) => a + b, 0)))
   const ids = d.phones.map((p) => p.extraction_id)
   const name = (b: string) => (d.volume.bucket === "month"
-    ? new Date(`${b}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" })
+    ? new Date(`${b}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" })
     : `Week of ${day(`${b}T00:00:00Z`)}`)
   if (!rows.length) return <p className="px-4 sm:px-6 py-4 text-sm">No dated contact to draw.</p>
   return (

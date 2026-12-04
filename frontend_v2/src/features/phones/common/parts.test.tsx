@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { formatDate, formatDateSpan, formatDayLong, formatWhen, parseReportStamp } from "@/lib/evidence-time"
+import { formatDate, formatDateSpan, formatDayLong, formatWhen, parseDayWords, parseReportStamp } from "@/lib/evidence-time"
+import { dayWords } from "../summary/page-words"
 import { extractedWords } from "../summary/extracted-words"
 import { ParticipantLabel } from "../components/ParticipantLabel"
 import { labelText, labelTextOnScreen } from "../lib/labels"
@@ -110,14 +111,28 @@ describe("status pills (pd-found C)", () => {
 })
 
 describe("times (pd-found D)", () => {
-  it("writes one reading form: weekday, day, month, year and the time, no seconds", () => {
-    expect(formatWhen("2024-01-12T14:31:09Z", "America/New_York")).toBe("Fri 12 Jan 2024, 9:31 AM")
-    expect(formatWhen("2024-01-12T14:31:09Z", "UTC")).toBe("Fri 12 Jan 2024, 2:31 PM")
+  it("writes one reading form, en-US as the server writes days (03 D-6): weekday, month, day, year, no seconds", () => {
+    expect(formatWhen("2024-01-12T14:31:09Z", "America/New_York")).toBe("Fri, Jan 12, 2024, 9:31 AM")
+    expect(formatWhen("2024-01-12T14:31:09Z", "UTC")).toBe("Fri, Jan 12, 2024, 2:31 PM")
     expect(formatWhen(null, "UTC")).toBe("No time recorded")
-    expect(formatDayLong("2024-01-05")).toBe("Friday 5 January 2024")
-    expect(formatDate("2024-01-13T03:00:00Z", "America/New_York")).toBe("12 Jan 2024")
-    expect(formatDateSpan("2024-01-03", "2024-05-14")).toBe("3 Jan to 14 May 2024")
-    expect(formatDateSpan("2023-12-03", "2024-05-14")).toBe("3 Dec 2023 to 14 May 2024")
+    expect(formatDayLong("2024-01-05")).toBe("Friday, January 5, 2024")
+    expect(formatDate("2024-01-13T03:00:00Z", "America/New_York")).toBe("Jan 12, 2024")
+    expect(formatDateSpan("2024-01-03", "2024-05-14")).toBe("Jan 3 to May 14, 2024")
+    expect(formatDateSpan("2023-12-03", "2024-05-31")).toBe("Dec 3, 2023 to May 31, 2024")
+    expect(formatDateSpan("2024-05-14", "2024-05-14")).toBe("May 14, 2024")
+  })
+  it("reads the server's day words with one function, and a screen writes them in the same form as its own dates", () => {
+    // services/phone/time_display.format_day_header writes "Tuesday, March 14, 2023"
+    expect(parseDayWords("Tuesday, March 14, 2023")).toBe("2023-03-14")
+    expect(parseDayWords("2026-12-01T09:30:00Z")).toBe("2026-12-01")
+    expect(parseDayWords("2026-12-01")).toBe("2026-12-01")
+    expect(parseDayWords("Smarch 14, 2023")).toBeNull()
+    expect(parseDayWords("not a day")).toBeNull()
+    expect(parseDayWords(null)).toBeNull()
+    expect(dayWords("Tuesday, March 14, 2023")).toBe(formatDate("2023-03-14"))
+    expect(dayWords("Tuesday, March 14, 2023")).toBe("Mar 14, 2023")
+    expect(dayWords("when the report was read")).toBe("when the report was read")
+    expect(formatDayLong("2023-03-14")).toBe("Tuesday, March 14, 2023")
   })
   it("reads a report's raw stamp instead of printing it (UXP-27), and never guesses the order of day and month", () => {
     expect(parseReportStamp("05/20/2024 09:30:00 AM +00:00")).toBe("2024-05-20T09:30:00+00:00")
@@ -125,7 +140,7 @@ describe("times (pd-found D)", () => {
     expect(parseReportStamp("2024-05-20 09:30:00 -0400")).toBe("2024-05-20T09:30:00-04:00")
     expect(parseReportStamp("05/06/2024 09:30:00 AM +00:00")).toBeNull()
     expect(parseReportStamp("05/20/2024 09:30:00 AM")).toBeNull()
-    expect(extractedWords("05/20/2024 09:30:00 AM +00:00", "America/New_York")).toBe("Mon 20 May 2024, 5:30 AM")
+    expect(extractedWords("05/20/2024 09:30:00 AM +00:00", "America/New_York")).toBe("Mon, May 20, 2024, 5:30 AM")
     expect(extractedWords("05/06/2024 09:30:00 AM +00:00", "UTC")).toBe("05/06/2024 09:30:00 AM +00:00")
   })
   it("offers the case's zone and other zones 'just for me'", () => {

@@ -155,7 +155,7 @@ def cite_label(fact: dict | None, labels: dict[str, str]) -> str:
     when = ""
     if isinstance(at, datetime):
         a = at.astimezone(timezone.utc)
-        when = " " + a.strftime("%-d %b %Y %-I:%M %p") + " UTC"
+        when = " " + a.strftime("%b %-d, %Y, %-I:%M %p") + " UTC"
     return "%s · %s%s%s" % (phone, kind, when, " · deleted" if fact.get("deleted") else "")
 
 

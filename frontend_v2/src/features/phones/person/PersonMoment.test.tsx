@@ -199,7 +199,7 @@ describe("Around a moment", () => {
     expect(screen.getAllByText(/0 of the 3 phones cover this time/)).toHaveLength(1)
     expect(screen.queryByTestId("moment-coverage") ?? document.body).not.toHaveTextContent(/cover this time/)
     expect(within(screen.getByRole("list", { name: "Each phone's time" })).getAllByRole("listitem")).toHaveLength(MOMENT.coverage.phones.length)
-    fireEvent.click(screen.getByRole("button", { name: /^Go to Tuesday 12 March 2024, 10:30 AM/ }))
+    fireEvent.click(screen.getByRole("button", { name: /^Go to Tuesday, March 12, 2024, 10:30 AM/ }))
     await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("at=2024-03-12T10%3A30%3A00%2B00%3A00"))
   })
 

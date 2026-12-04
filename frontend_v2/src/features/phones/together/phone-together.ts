@@ -7,6 +7,7 @@
 import { queryOptions } from "@tanstack/react-query"
 import { z } from "zod"
 import { fetchAPI } from "@/lib/api-client"
+import { formatDate, formatRowTime } from "@/lib/evidence-time"
 import { lazySchema } from "@/lib/lazy-schema"
 
 /** The read takes at most this many phones; more phones on is stated, never cut without a word. */
@@ -49,9 +50,9 @@ export function overlapsQuery(caseId: string, phones: string[], from?: string | 
   })
 }
 
-/** "24 May 2024 00:30 to 02:45 UTC" (one day) or both ends in full. */
+/** "May 24, 2024, 12:30 AM to 2:45 AM UTC" (one day) or both ends in full (03 decision D-6: en-US, 12-hour). */
 export function meetingWhen(m: Pick<Meeting, "start" | "end">): string {
-  const f = (iso: string, withDay: boolean) => new Date(iso).toLocaleString("en-GB", { timeZone: "UTC", ...(withDay ? { day: "numeric", month: "short", year: "numeric" } : {}), hour: "2-digit", minute: "2-digit", hour12: false })
+  const f = (iso: string) => `${formatDate(iso, "UTC")}, ${formatRowTime(iso, "UTC")}`
   const same = m.start.slice(0, 10) === m.end.slice(0, 10)
-  return same ? `${f(m.start, true)} to ${new Date(m.end).toLocaleTimeString("en-GB", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false })} UTC` : `${f(m.start, true)} to ${f(m.end, true)} UTC`
+  return same ? `${f(m.start)} to ${formatRowTime(m.end, "UTC")} UTC` : `${f(m.start)} to ${f(m.end)} UTC`
 }
