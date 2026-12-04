@@ -39,7 +39,7 @@ const counts = (m: number, c: number, p: number, pl: number): PhoneFactsCounts =
 const owner = (over: Partial<PhoneFactsOwner>): PhoneFactsOwner => ({ extraction_id: "x", confirmed: null, suggested: null, suggested_number: null, suggested_words: null, clues: [], clues_total: 0, set_link: "", state: "ingested", ...over })
 const shape = (a: string | null, b: string | null) => ({ extraction_id: "x", zone: { name: "UTC", label: "UTC", basis: "case_setting", note: null }, total: 1, no_time: 0, first_day: a, last_day: b }) as PhoneFactsShape
 const stopped: PhoneFactsCompleteness = { extraction_id: "x", whole: false, line: "Not complete", records_report: 2441, records_kept: 2441, differences: 0, state: "partial",
-  stop: { line: 632, words: "Reading stopped at line 632.", records_read: 2441, last_read_day: "Saturday, June 15, 2024", extracted: "Saturday, June 15, 2024", missing_words: "Everything after that point is not in Loupe.", means: "Until it is read again, finding nothing on this phone after Saturday, June 15, 2024 does not mean nothing happened." } }
+  stop: { line: 632, words: "Reading stopped at line 632.", records_read: 2441, last_read_instant: "2024-06-15T05:55:19Z", last_read_day: "Saturday, June 15, 2024", extracted: "Saturday, June 15, 2024", missing_words: "Everything after that point is not in Loupe.", means: "Until it is read again, finding nothing on this phone after Saturday, June 15, 2024 does not mean nothing happened." } }
 
 describe("Phones list words (pd-list A)", () => {
   it("says who confirmed an owner, marks Loupe's suggestion as one, and says when nobody is known", () => {
