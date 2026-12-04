@@ -4,6 +4,7 @@ import { TimesIn } from "../common/TimesIn"
 import { VIEW_ZONE_CHANGED } from "../common/times-in-words"
 import { useTopRow } from "./use-top-row"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useKeptScroll } from "../common/use-kept-scroll"
 import { Button } from "@/components/ui/button"
 import { copyInGesture, readyToCopySentence, type CopyPayload } from "@/lib/copy-text"
 import { cn } from "@/lib/cn"
@@ -151,6 +152,9 @@ export function StreamList({
 }: StreamListProps) {
   const inReader = !!reader && layout === "chat"
   const parentRef = useRef<HTMLDivElement>(null)
+  // the list keeps its place when a person opens a record from it and comes Back (pd-walk round trip)
+  const keptScroll = useKeptScroll("stream")
+  const listRef = useCallback((n: HTMLDivElement | null) => { parentRef.current = n; keptScroll(n) }, [keptScroll])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [allSelected, setAllSelected] = useState(false)
   const [anchor, setAnchor] = useState<number | null>(null)
@@ -471,7 +475,7 @@ export function StreamList({
         <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
       )}
       {rowAside && asideHeader}
-      <div ref={parentRef} className="min-h-0 flex-1 overflow-auto" data-testid="stream-scroll" tabIndex={0} aria-label="Messages">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-auto" data-testid="stream-scroll" tabIndex={0} aria-label="Messages">
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }} data-testid="stream-sizer">
           {virtualItems.map((v) => {
             const it = stream.item(v.index)
