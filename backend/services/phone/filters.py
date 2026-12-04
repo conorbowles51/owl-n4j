@@ -37,6 +37,9 @@ class TextFilter(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(default="", max_length=2000)
     exact_characters: bool = False
+    # also match a message by its English: the latest finished translation of the text in effect now (Search every
+    # phone files such a hit as a message, pd-search UXP-04); off for every other screen, which match the words only
+    translations: bool = False
 
 
 class Names(BaseModel):

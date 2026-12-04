@@ -289,21 +289,38 @@ class Query:
                 # the record's own text, or a child record's text (an attachment's name): two index lookups per
                 # event; as one OR the child lookup ran once per event and text pair (1,050 ms -> 66 ms measured on
                 # the synthetic phones, same counts)
-                w.append("(EXISTS (SELECT 1 FROM phone_texts t WHERE t.extraction_id = ev.extraction_id AND "
-                         "t.generation = ev.generation AND t.record_uid = ev.record_uid AND NOT t.is_sensitive AND %s) OR EXISTS (SELECT 1 "
-                         "FROM phone_record_summaries s JOIN phone_texts t ON t.record_uid = s.record_uid WHERE "
-                         "s.parent_record_uid = ev.record_uid AND s.generation = ev.generation AND t.extraction_id = "
-                         "ev.extraction_id AND t.generation = ev.generation AND NOT t.is_sensitive AND %s))" % (cond, cond))
+                own = ("EXISTS (SELECT 1 FROM phone_texts t WHERE t.extraction_id = ev.extraction_id AND "
+                       "t.generation = ev.generation AND t.record_uid = ev.record_uid AND NOT t.is_sensitive AND %s) OR EXISTS (SELECT 1 "
+                       "FROM phone_record_summaries s JOIN phone_texts t ON t.record_uid = s.record_uid WHERE "
+                       "s.parent_record_uid = ev.record_uid AND s.generation = ev.generation AND t.extraction_id = "
+                       "ev.extraction_id AND t.generation = ev.generation AND NOT t.is_sensitive AND %s)" % (cond, cond))
+                tr_cond = None
+                if f.text.translations:
+                    tr_cond = (("position(%s in lower(coalesce(tr.corrected_text, tr.text))) > 0" % self._p(q))
+                               if f.text.exact_characters else
+                               ("coalesce(tr.corrected_text_folded, tr.text_folded) LIKE %s" % self._p(
+                                   "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")))
+                    own = "%s OR EXISTS (SELECT 1 FROM phone_translations tr WHERE %s AND %s)" % (
+                        own, TRANSLATION_OF_EV_SQL, tr_cond)
+                w.append("(%s)" % own)
                 if not f.text.exact_characters:
                     # The records whose text (or a child's text) matches, from the text indexes, so the query starts
                     # at the matches through ix_phone_comm_events_record instead of testing every event of every
                     # phone against them. Only a necessary condition, wider than the two tests above (any generation),
                     # so what matches is unchanged. Phone reference 1, 14 phones, "dinner": the counts read 38,000
                     # pages and took 9.5 s without it (the plan in LX-PHONESEARCH-STATUS.md).
+                    more = ""
+                    if tr_cond:
+                        # the messages whose English holds the words, from the case's translations (wider than the
+                        # test above: any translation, current or not), in the same one list: an OR of two lists
+                        # made Postgres test every event of every phone (Phone reference 1, "Lucia": 0.2 s -> 1.7 s)
+                        more = (" UNION ALL SELECT ce.record_uid FROM phone_translations tr JOIN phone_comm_events ce ON "
+                                "ce.event_uid = tr.source_key AND ce.case_id = tr.case_id WHERE tr.case_id = CAST(:case "
+                                "AS uuid) AND tr.source_type = 'message' AND tr.state = 'done' AND %s" % tr_cond)
                     w.append("ev.record_uid IN (SELECT t.record_uid FROM phone_texts t WHERE t.case_id = CAST(:case AS uuid) "
                              "AND NOT t.is_sensitive AND %s UNION ALL SELECT s.parent_record_uid FROM phone_texts t "
                              "JOIN phone_record_summaries s ON s.record_uid = t.record_uid WHERE t.case_id = CAST(:case AS uuid) "
-                             "AND NOT t.is_sensitive AND s.parent_record_uid IS NOT NULL AND %s)" % (cond, cond))
+                             "AND NOT t.is_sensitive AND s.parent_record_uid IS NOT NULL AND %s%s)" % (cond, cond, more))
         self._participants()
         if f.significant_only:
             from services.phone import significant
@@ -387,6 +404,16 @@ class Query:
 # A choice of values of one event column; None chooses "not recorded" (NULL, and for a call's outcome an empty
 # status too, as reports write both). The lists' filter and the counts of pd-facts build the same condition here.
 BLANK_IS_NONE = ("call_status",)
+
+
+# The translation a message is matched by: the latest finished one (finished_at, then id, as Search orders them) of
+# the message's text in effect now, and only one that translated it; a person's correction is what is matched.
+TRANSLATION_OF_EV_SQL = (
+    "tr.case_id = ev.case_id AND tr.source_type = 'message' AND tr.source_key = ev.event_uid AND tr.state = 'done' AND "
+    "tr.outcome = 'translated' AND tr.source_sha256 = encode(sha256(convert_to(coalesce(ev.body, ''), 'UTF8')), 'hex') "
+    "AND NOT EXISTS (SELECT 1 FROM phone_translations t2 WHERE t2.case_id = tr.case_id AND t2.source_type = 'message' "
+    "AND t2.source_key = tr.source_key AND t2.state = 'done' AND (t2.finished_at > tr.finished_at OR (t2.finished_at = "
+    "tr.finished_at AND t2.id < tr.id)))")
 
 
 def choice_sql(column, values, p) -> str:

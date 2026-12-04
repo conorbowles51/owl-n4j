@@ -163,7 +163,7 @@ def compare_phones(case_id: UUID = Query(...), a: UUID = Query(...), b: UUID = Q
 @router.get("/person-across")
 def person_across(case_id: UUID = Query(...), people: str = Query(..., max_length=4000),
                   phones: Optional[str] = Query(None, max_length=4000), with_people: Optional[str] = Query(
-                      None, alias="with", max_length=4000), only: Optional[str] = Query(None, max_length=40),
+                      None, alias="with", max_length=4000), only: Optional[str] = Query(None, max_length=80),
                   offset: int = Query(0, ge=0), limit: int = Query(200, ge=1, le=500), db: Session = Depends(get_db),
                   user: User = Depends(get_current_db_user)):
     """One person across every phone in scope (phones redesign screen 3): a card per phone, their contacts once each
@@ -188,6 +188,22 @@ def phones_moment_picker(case_id: UUID = Query(...), db: Session = Depends(get_d
     from services.phone import moment as MO
     authorize_case(db, case_id, user, ("case", "view"))
     return MO.picker(db.connection(), case_id)
+
+
+@router.get("/between/choices")
+def between_choices(case_id: UUID = Query(...), a: Optional[str] = Query(None, max_length=4000),
+                    phones: Optional[str] = Query(None, max_length=4000), db: Session = Depends(get_db),
+                    user: User = Depends(get_current_db_user)):
+    """Between two people (pd-search): the picker's choices, each phone's owner and the busiest people, and with a
+    first person ``a``, who they are most in touch with, each count the one the conversation opens with."""
+    from services.phone import between as BW
+    from services.phone import person_across as PA
+    authorize_case(db, case_id, user, ("case", "view"))
+    split = (lambda v: [x for x in (v or "").split(",") if x])
+    try:
+        return BW.choices(db.connection(), case_id, split(a) or None, phones=split(phones) or None)
+    except PA.NotInCase as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/moment")

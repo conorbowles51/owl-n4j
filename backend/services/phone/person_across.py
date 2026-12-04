@@ -50,6 +50,20 @@ ONLY = {
 }
 
 
+MISSING_FROM = "missing_from:"  # + a phone id: the contacts missing from that phone (Between's "What differs")
+
+
+def only_test(only, scope):
+    """The test a contact passes to be in the list ``only`` names: one of ``ONLY``, or ``missing_from:<phone>`` for
+    a phone in scope."""
+    if only in ONLY:
+        return ONLY[only]
+    if only and only.startswith(MISSING_FROM) and only[len(MISSING_FROM):] in scope:
+        ext = only[len(MISSING_FROM):]
+        return lambda it: any(m["extraction_id"] == ext for m in it["missing"])
+    raise ValueError("Unknown list: choose one of %s, or missing_from: and a phone in scope." % ", ".join(ONLY))
+
+
 class NotInCase(LookupError):
     pass
 
@@ -289,9 +303,8 @@ def person_across(conn, case_id, keys, phones=None, with_keys=None, offset=0, li
     no_time = sum(1 for it in items if it["at"] is None)
     limit = max(1, min(int(limit), PAGE_MAX))
     offset = max(0, int(offset))
-    if only and only not in ONLY:
-        raise ValueError("Unknown list: choose one of %s." % ", ".join(ONLY))
-    listed = [it for it in items if ONLY[only](it)] if only else items
+    test = only_test(only, scope) if only else None
+    listed = [it for it in items if test(it)] if test else items
     page = listed[offset:offset + limit]
     built = streams.build_rows(conn, ctx, [rows[it["idx"][0]] for it in page], zone, f) if page else []
     records = []
@@ -349,8 +362,9 @@ def _differs(items, rows, scope, lab, names, person) -> list[dict]:
                 "was not recording." % (where, rec))
     else:
         body = "Every contact expected on a phone in scope is on it."
+    rec_by = Counter(m["extraction_id"] for it in miss for m in it["missing"] if m["not_recording"])
     out = [{"code": "missing", "title": "On one phone, missing from another", "n": total, "explained": rec,
-            "by_phone": dict(by_phone), "body": body}]
+            "by_phone": dict(by_phone), "explained_by_phone": {e: rec_by.get(e, 0) for e in by_phone}, "body": body}]
     dele = [it for it in items if "deleted" in _diff_codes(it)]
     pairs = Counter((tuple(it["deleted_on"]), tuple(e for e in it["on"] if e not in it["deleted_on"])) for it in dele)
     out.append({"code": "deleted", "title": "Deleted on one phone, kept on another", "n": len(dele),

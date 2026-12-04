@@ -28,6 +28,7 @@ from services.search import search as S
 
 FIRST = 5
 MAX_PAGE = 200
+PEOPLE_MAX = 3  # person cards above the hits; people_total says how many matched
 
 # kinds of record, in the order the screen lists them; each other record kind is classed by its top-level record type
 COMM = {"messages": ("message", "chat_activity"), "calls": ("call", "voicemail"), "emails": ("email",)}
@@ -86,7 +87,7 @@ def _comm_counts(conn, case_id, q, exact, phones, start, end, first=0, labels=No
     each kind's own count and list ran it twice more, 3.5 s each, 26 Nov)."""
     from services.phone.filters import StreamFilter
     body = {"case_id": str(case_id), "kinds": [k for ks in COMM.values() for k in ks],
-            "text": {"query": q, "exact_characters": exact}, "phones": phones}
+            "text": {"query": q, "exact_characters": exact, "translations": True}, "phones": phones}
     if start:
         body["from_instant"] = start
     if end:
@@ -211,7 +212,7 @@ def _file_counts(conn, case_id, q, exact, phones):
 def _machine_counts(conn, case_id, q, exact, phones, ctx):
     out = {}
     for ext in phones:
-        n, _ = S._machine(conn, case_id, q, exact, [ext], 0, 0, ctx)
+        n, _ = S._machine(conn, case_id, q, exact, [ext], 0, 0, ctx, messages=False)
         if n:
             out[ext] = n
     return out
@@ -223,7 +224,8 @@ def _comm_items(conn, case_id, kind, q, exact, phones, start, end, offset, limit
     """A page of one kind's hits; ``rows`` the page already matched (``_comm_counts(first=...)``), ``titles`` their
     threads' titles already read (``streams.thread_titles`` reads the case's phone owners each call)."""
     if rows is None:
-        total, items = S._comm(conn, case_id, kind, q, exact, phones, start, end, offset, limit, ctx)
+        total, items = S._comm(conn, case_id, kind, q, exact, phones, start, end, offset, limit, ctx,
+                               translations=True)
     else:
         total, items = len(rows), S.comm_hits(conn, rows, q, exact, ctx)
     if not items:
@@ -316,7 +318,7 @@ def _items(conn, case_id, kind, q, exact, phones, start, end, offset, limit, ctx
             items += _file_items(conn, case_id, q, exact, phones, max(0, offset - recs), limit - len(items), ctx)
         return items
     if kind == "machine_text":
-        return S._machine(conn, case_id, q, exact, phones, offset, limit, ctx)[1]
+        return S._machine(conn, case_id, q, exact, phones, offset, limit, ctx, messages=False)[1]
     return _record_items(conn, case_id, kind, q, exact, phones, start, end, offset, limit, ctx, rows)
 
 
@@ -331,6 +333,13 @@ def saved_differently(conn, case_id, q, exact, phones, ctx):
     """People the query finds whom the phones in scope save under different names: ``[{identity_key, person_id,
     names: [{extraction_id, phone, names}], own_phones: [{extraction_id, phone}], sentence}]``. Built from the phones'
     contact records (identity names with a contact basis); identities linked to one person are read together."""
+    return [x for x in matched_people(conn, case_id, q, exact, phones, ctx) if x["saved_differently"]]
+
+
+def matched_people(conn, case_id, q, exact, phones, ctx):
+    """Every person the query finds by a name or number (``S._people``), with how each phone in scope saves them
+    (contact records), the phones that are their own and whether the phones save them differently; identities linked
+    to one person are read together. A person on no phone in scope is left out. The most saved first."""
     fq = F.fold(q, exact=exact)
     if len(fq.replace(" ", "")) < S.MIN_TEXT and not S._digits(q):
         return []
@@ -339,42 +348,54 @@ def saved_differently(conn, case_id, q, exact, phones, ctx):
     known = {h["identity_key"]: h.get("names") or [] for h in hits if h.get("identity_key")}
     if not keys:
         return []
-    rows = conn.execute(text(
-        "SELECT i.identity_key, i.person_id, n.extraction_id::text AS ext, n.name FROM pv_identity i JOIN "
-        "pv_identity_name n ON n.identity_id = i.identity_id WHERE i.case_id = :c AND n.case_id = :c AND n.basis IN "
-        "('contact', 'contact_entry') AND (i.identity_key = ANY(:k) OR i.person_id IN (SELECT person_id FROM "
-        "pv_identity WHERE case_id = :c AND identity_key = ANY(:k) AND person_id IS NOT NULL)) ORDER BY 1, 3, 4"),
+    ids = conn.execute(text(
+        "SELECT i.identity_key, i.person_id, p.display_name FROM pv_identity i LEFT JOIN case_profiles p ON p.id = "
+        "i.person_id WHERE i.case_id = :c AND (i.identity_key = ANY(:k) OR i.person_id IN (SELECT person_id FROM "
+        "pv_identity WHERE case_id = :c AND identity_key = ANY(:k) AND person_id IS NOT NULL)) ORDER BY 1"),
         {"c": str(case_id), "k": keys}).fetchall()
-    who = defaultdict(lambda: {"keys": set(), "names": defaultdict(set)})
+    rows = conn.execute(text(
+        "SELECT i.identity_key, n.extraction_id::text AS ext, n.name FROM pv_identity i JOIN pv_identity_name n ON "
+        "n.identity_id = i.identity_id WHERE i.case_id = :c AND n.case_id = :c AND n.basis IN ('contact', "
+        "'contact_entry') AND i.identity_key = ANY(:k) ORDER BY 1, 2, 3"),
+        {"c": str(case_id), "k": sorted({r.identity_key for r in ids})}).fetchall()
+    who = {}
+    group_of = {}
+    for r in ids:
+        gid = str(r.person_id) if r.person_id else r.identity_key
+        g = who.setdefault(gid, {"keys": set(), "names": defaultdict(set), "person_id": None, "person_name": None})
+        g["keys"].add(r.identity_key)
+        if r.person_id:
+            g["person_id"], g["person_name"] = str(r.person_id), r.display_name
+        group_of[r.identity_key] = gid
     for r in rows:
         if phones and r.ext not in phones:
             continue
-        g = who[str(r.person_id) if r.person_id else r.identity_key]
-        g["keys"].add(r.identity_key)
-        g["person_id"] = str(r.person_id) if r.person_id else None
-        g["names"][r.ext].add(r.name)
+        who[group_of[r.identity_key]]["names"][r.ext].add(r.name)
     owners = {ext: set(o.get("keys") or []) for ext, o in ctx["labels"].owners.items()}
     order = {e: i for i, e in enumerate(phones or [])}
     out = []
     for gid, g in who.items():
-        folded = {ext: {F.fold(n) for n in ns} for ext, ns in g["names"].items()}
-        if len(folded) < 2 or len({frozenset(v) for v in folded.values()}) < 2:
-            continue  # saved on one phone only, or the same way on each
         own = sorted((ext for ext, ks in owners.items() if ks & g["keys"] and (not phones or ext in phones)),
                      key=lambda e: order.get(e, 99))
+        if not g["names"] and not own:
+            continue  # no phone in scope saves them or is theirs
+        folded = {ext: {F.fold(n) for n in ns} for ext, ns in g["names"].items()}
+        differs = len(folded) >= 2 and len({frozenset(v) for v in folded.values()}) >= 2
         names = [{"extraction_id": ext, "phone": ctx["phones"].get(ext, "Phone"), "names": sorted(ns)}
                  for ext, ns in sorted(g["names"].items(), key=lambda kv: order.get(kv[0], 99))]
-        # the name to call them by: one holding the words searched for, else the longest name a phone saves
+        # the name to call them by: the case's person, else one holding the words searched for, else the longest
         every = {n for x in names for n in x["names"]} | {n for k in g["keys"] for n in known.get(k, [])}
-        shown = sorted(every, key=lambda n: (fq not in F.fold(n), -len(n), n))
+        shown = [g["person_name"]] if g["person_name"] else sorted(every, key=lambda n: (fq not in F.fold(n), -len(n), n))
+        if not shown:
+            continue
         sentence = ". ".join("%s: %s" % (x["phone"], ", ".join("“%s”" % n for n in x["names"])) for x in names)
         if own:
-            sentence += ". %s %s this person's own phone" % (" and ".join(ctx["phones"].get(e, "Phone") for e in own),
-                                                            "is" if len(own) == 1 else "are")
-        out.append({"identity_keys": sorted(g["keys"]), "person_id": g.get("person_id"), "names": names,
+            sentence += "%s%s %s this person's own phone" % (". " if sentence else "", " and ".join(
+                ctx["phones"].get(e, "Phone") for e in own), "is" if len(own) == 1 else "are")
+        out.append({"identity_keys": sorted(g["keys"]), "person_id": g["person_id"], "names": names,
                     "own_phones": [{"extraction_id": e, "phone": ctx["phones"].get(e, "Phone")} for e in own],
-                    "name": shown[0], "sentence": sentence + "."})
-    out.sort(key=lambda x: (-len(x["names"]), x["name"]))
+                    "name": shown[0], "sentence": sentence + ".", "saved_differently": differs})
+    out.sort(key=lambda x: (not x["saved_differently"], -len(x["names"]) - len(x["own_phones"]), x["name"]))
     return out
 
 
@@ -449,9 +470,11 @@ def people_step(conn, case_id, q, *, exact=False, phones=None) -> dict:
     q = _check(q)
     scope = _scope_phones(conn, case_id, phones)
     if len(F.fold(q, exact=exact).replace(" ", "")) < S.MIN_TEXT or not scope:
-        return {"saved_differently": [], "steps": []}
-    saved = saved_differently(conn, case_id, q, exact, scope, S._context(conn, case_id))
-    return {"saved_differently": saved, "steps": person_steps(saved)}
+        return {"saved_differently": [], "steps": [], "people": [], "people_total": 0}
+    found = matched_people(conn, case_id, q, exact, scope, S._context(conn, case_id))
+    saved = [x for x in found if x["saved_differently"]]
+    return {"saved_differently": saved, "steps": person_steps(saved), "people": found[:PEOPLE_MAX],
+            "people_total": len(found)}
 
 
 def _day_words(dt):

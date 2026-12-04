@@ -123,4 +123,5 @@ def test_the_people_saved_differently_come_beside_the_first_results_and_the_same
     rest = lambda out: [(s["id"], s["title"]) for s in out["next_steps"] if s["id"] != "person"]  # noqa: E731
     assert rest(first) == rest(whole)
     with world["engine"].connect() as c:
-        assert P.people_step(c, world["case"], "pe") == {"saved_differently": [], "steps": []}  # too short to fold
+        assert P.people_step(c, world["case"], "pe") == {"saved_differently": [], "steps": [], "people": [],
+                                                         "people_total": 0}  # too short to fold

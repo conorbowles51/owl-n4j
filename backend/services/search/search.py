@@ -19,6 +19,7 @@ so.
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 import uuid
 
 from sqlalchemy import text
@@ -89,9 +90,10 @@ def _cut(original, s, e):
 
 # ---- phone communications -------------------------------------------------------------------------------------------
 
-def _comm_filter(case_id, group, q, exact, phones, start, end):
+def _comm_filter(case_id, group, q, exact, phones, start, end, translations=False):
     from services.phone.filters import StreamFilter
-    body = {"case_id": str(case_id), "kinds": COMM_KINDS[group], "text": {"query": q, "exact_characters": exact}}
+    body = {"case_id": str(case_id), "kinds": COMM_KINDS[group],
+            "text": {"query": q, "exact_characters": exact, "translations": translations}}
     if phones:
         body["phones"] = phones
     if start:
@@ -101,8 +103,8 @@ def _comm_filter(case_id, group, q, exact, phones, start, end):
     return StreamFilter.model_validate(body)
 
 
-def _comm(conn, case_id, group, q, exact, phones, start, end, offset, limit, ctx):
-    f = _comm_filter(case_id, group, q, exact, phones, start, end)
+def _comm(conn, case_id, group, q, exact, phones, start, end, offset, limit, ctx, translations=False):
+    f = _comm_filter(case_id, group, q, exact, phones, start, end, translations)
     total = streams.shown_count(conn, f)
     if not total or not limit:
         return total, []
@@ -119,11 +121,21 @@ def comm_hits(conn, rows, q, exact, ctx):
     """Hits from matched stream rows (event_uid, record_uid, extraction_id, thread_key, kind, app, sort_instant, body,
     subject), with their snippets and senders."""
     senders = _senders(conn, [r.event_uid for r in rows], ctx)
+    sides = _sides(conn, [r.event_uid for r in rows], ctx)
+    english = _english(conn, ctx, [r.event_uid for r in rows if r.body])
     zone = ctx["zone"]
     out = []
     for r in rows:
+        en = english.get(str(r.event_uid))
+        matched_in = "words"
         snip = snippet(r.body, q, exact) or snippet(r.subject, q, exact)
-        if snip is None:  # the match is in an attachment's name or another field of the record
+        if snip is None and en is not None:  # found through its English (UXP-04): a message, the English marked
+            snip = snippet(en["text"], q, exact)
+            if snip is not None:
+                matched_in = "english"
+                en = dict(en, snippet=snip)
+        if snip is None:  # the match is in an attachment's name or another field of the record (a party's name)
+            matched_in = "record"
             snip = snippet(_record_text(conn, r.record_uid, q, exact), q, exact) or {
                 "before": "", "match": "", "after": (r.body or r.subject or "")[:2 * SNIPPET]}
         phone = ctx["phones"].get(str(r.extraction_id), "Phone")
@@ -131,7 +143,11 @@ def comm_hits(conn, rows, q, exact, ctx):
             "kind": r.kind, "title": "%s %s %s" % (phone, r.app or "", r.kind or ""), "snippet": snip,
             "phone_label": phone, "time": T.format_row(r.sort_instant, zone) if r.sort_instant else None,
             "instant": T.iso(r.sort_instant), "day": day_of(r.sort_instant, zone),
-            "participants": senders.get(r.event_uid, []),
+            "participants": senders.get(r.event_uid, []), "app": r.app,
+            # who wrote to whom, as Conversations labels them, and the message's English when it has one
+            "sender": sides.get(str(r.event_uid), {}).get("from"), "receivers": sides.get(str(r.event_uid), {}).get("to", []),
+            # the words people wrote, when the match is not in them: found through the English or another field
+            "body": (r.body or r.subject) if matched_in != "words" else None, "english": en, "matched_in": matched_in,
             "record_uid": str(r.record_uid), "evidence_file_id": None,
             "open": {"screen": "conversations", "params": {"phone": str(r.extraction_id), "thread": r.thread_key,
                                                            "event": str(r.event_uid), "q": q,
@@ -166,6 +182,48 @@ def _senders(conn, event_uids, ctx):
         lab = ctx["labels"].label(str(r.extraction_id), identity_key=r.identity_key, name_in_record=r.name_in_record,
                                   identifier_raw=r.identifier_raw)
         out.setdefault(r.event_uid, []).append(lab)
+    return out
+
+
+def _sides(conn, event_uids, ctx):
+    """``{event_uid: {"from": label, "to": [labels]}}``: the sender and receivers of each message or call by the roles
+    Conversations reads (``streams.build_rows``): a sender role, else a receiver role, else a party of an event with
+    no sender is a receiver."""
+    if not event_uids:
+        return {}
+    by = defaultdict(list)
+    for r in conn.execute(text(
+            "SELECT event_uid, extraction_id, identity_key, role, implied_role, name_in_record, identifier_raw, "
+            "is_phone_owner FROM pv_comm_party WHERE event_uid = ANY(CAST(:u AS uuid[])) ORDER BY event_uid, "
+            "participation_uid"), {"u": [str(u) for u in event_uids]}):
+        by[str(r.event_uid)].append(r)
+    out = {}
+    for uid, ps in by.items():
+        def lab(p):
+            return ctx["labels"].label(str(p.extraction_id), identity_key=p.identity_key, name_in_record=p.name_in_record,
+                                       identifier_raw=p.identifier_raw, is_phone_owner=p.is_phone_owner, role=p.role)
+        senders = [p for p in ps if p.role in L.SENDER_ROLES or p.implied_role in ("sender", "caller")]
+        recips = [p for p in ps if p.role in L.RECIPIENT_ROLES or p.implied_role in ("recipient", "callee")]
+        others = [p for p in ps if p not in senders and p not in recips]
+        out[uid] = {"from": lab(senders[0]) if senders else None,
+                    "to": [lab(p) for p in recips] or ([lab(p) for p in others] if not senders else [])}
+    return out
+
+
+def _english(conn, ctx, event_uids):
+    """``{event_uid: {text, machine, origin, language, label}}``: each message's English, the translation shown under
+    it in Conversations (``translate.latest_for``), when it translated the text in effect now. A person's correction
+    is the text; ``machine`` says whether a model's reading is what is shown."""
+    from services.phone import translate
+    if not event_uids:
+        return {}
+    out = {}
+    for uid, t in translate.latest_for(conn, ctx["labels"].case_id, "message", event_uids).items():
+        if t["state"] != "done" or t["outcome"] != "translated" or t["stale"] or not t["effective_text"]:
+            continue
+        out[uid] = {"text": t["effective_text"], "machine": t["machine_generated"], "origin": t["origin"],
+                    "language": t["detected_language_name"], "label": t["label"],
+                    "machine_text": t["text"] if not t["machine_generated"] else None}
     return out
 
 
@@ -288,8 +346,13 @@ def day_of(instant, zone):
     from datetime import timedelta
     if instant is None:
         return None
-    local = T._aware(instant).astimezone(T.tz(zone)).date()
-    a, b = T.day_bounds(local, zone)
+    try:
+        local = T._aware(instant).astimezone(T.tz(zone)).date()
+        a, b = T.day_bounds(local, zone)
+    except OverflowError:
+        # a time at the edge of the calendar (a report's 0001-01-01 or 9999-12-31 placeholder) has no day in the
+        # zone; the hit still shows, without "that day" (Phone reference 1, "medicine", 3 Dec: the whole search failed)
+        return None
     return {"date": local.isoformat(), "from": T.iso(a), "to": T.iso(b - timedelta(microseconds=1)), "zone": zone}
 
 
@@ -410,13 +473,14 @@ def _machine_sql(exact):
             "uuid[]))) AND " + cond)
 
 
-def _translation_sql(exact):
+def _translation_sql(exact, messages=True):
     # the latest finished translation of each source, and only one of the text in effect now: a translation of a
     # text corrected since is not searched (05 17.5; only the corrected value is searched)
     # a person's correction of a translation is what is searched; the machine translation stays shown beside it
     exact_cond, like_cond = "lower(coalesce(t.corrected_text, t.text))", "coalesce(t.corrected_text_folded, t.text_folded)"
     cond = "position(:qe in %s) > 0" % exact_cond if exact else "%s LIKE :like" % like_cond
     return ("FROM (SELECT DISTINCT ON (t.source_type, t.source_key) t.* FROM phone_translations t WHERE t.case_id = :c "
+            + ("" if messages else "AND t.source_type <> 'message' ") +
             "AND t.state = 'done' ORDER BY t.source_type, t.source_key, t.finished_at DESC, t.id) t "
             "LEFT JOIN pv_comm_event ev ON t.source_type = 'message' AND ev.event_uid = t.source_key AND "
             "ev.case_id = :c LEFT JOIN phone_derived_texts dt ON t.source_type = 'derived_text' AND dt.id = t.source_key "
@@ -432,18 +496,19 @@ def _translation_sql(exact):
             "uuid[]))) AND " + cond)
 
 
-def _machine(conn, case_id, q, exact, phones, offset, limit, ctx):
+def _machine(conn, case_id, q, exact, phones, offset, limit, ctx, messages=True):
     """Machine texts (OCR, transcripts) and machine translations (05 17.5) in one group, newest first. Each item
-    says which it is; a translation cites its original."""
+    says which it is; a translation cites its original. ``messages`` off leaves out translations of messages: Search
+    every phone finds a message by its English among the messages (pd-search, UXP-04)."""
     p = {"c": case_id, "qe": F.fold(q, exact=True), "like": _like(F.fold(q)), "p": phones or None}
     total = int(conn.execute(text("SELECT (SELECT count(*) " + _machine_sql(exact) + ") + (SELECT count(*) "
-                                  + _translation_sql(exact) + ")"), p).scalar() or 0)
+                                  + _translation_sql(exact, messages) + ")"), p).scalar() or 0)
     if not total or not limit:
         return total, []
     p.update({"lim": limit, "off": offset})
     page = conn.execute(text(
         "SELECT * FROM (SELECT 'derived' AS src, d.id, d.finished_at " + _machine_sql(exact) + " UNION ALL "
-        "SELECT 'translation' AS src, t.id, t.finished_at " + _translation_sql(exact) + ") u "
+        "SELECT 'translation' AS src, t.id, t.finished_at " + _translation_sql(exact, messages) + ") u "
         "ORDER BY u.finished_at DESC, u.src, u.id LIMIT :lim OFFSET :off"), p).fetchall()
     derived = _derived_items(conn, case_id, q, exact, [r.id for r in page if r.src == "derived"], ctx)
     translated = _translation_items(conn, case_id, q, exact, [r.id for r in page if r.src == "translation"], ctx)
