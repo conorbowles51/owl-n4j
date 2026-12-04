@@ -134,6 +134,10 @@ function daysOf(items: { day: string; count: number }[]): StripDay[] {
   return out
 }
 
+/** At phone width every control in the chat is a 44 px touch target (the Narrow design). A message's time and a call
+ *  line's buttons grow to 44 px tall with padding that a matching negative margin cancels, so the layout does not move. */
+const NARROW_TOUCH = "[&_[data-time-cell]]:-my-3.5 [&_[data-time-cell]]:py-3.5 [&_[data-testid=call-line]]:min-h-11 [&_[data-testid=call-line]_button]:min-h-11"
+
 export function ConversationsPage() {
   const { id: caseId = "", extraction } = useParams()
   const location = useLocation()
@@ -856,7 +860,7 @@ export function ConversationsPage() {
         </nav>}
         {/* Below 768 px the filters and actions fill a phone screen: the pane scrolls as one column and the messages keep
             their own height, so a touch user scrolls past the filters to them (lx-corrorest 17 Nov, 390 wide). */}
-        {!(narrow && narrowList) && <section aria-label={current ? `Conversation with ${current.title}` : "Conversation"} className={`flex min-w-0 flex-1 flex-col bg-background ${PHONE_LIST_COLUMN}`} ref={listRoot}>
+        {!(narrow && narrowList) && <section aria-label={current ? `Conversation with ${current.title}` : "Conversation"} className={cn("flex min-w-0 flex-1 flex-col bg-background", PHONE_LIST_COLUMN, narrow && NARROW_TOUCH)} ref={listRoot}>
           {(filtersOpen || narrowed || view.significant || (!fixedPhone && view.phones.length > 0)) && (
             <div className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-1.5 text-sm" data-testid="filters-summary">
               <span className="min-w-0 truncate">

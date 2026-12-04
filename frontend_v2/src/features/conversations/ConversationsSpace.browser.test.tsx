@@ -17,6 +17,7 @@ const row = (n: number, day: string) => ({
   direction: "incoming", time: { instant: `${day}T12:00:00Z`, row: "12:00 PM", full: `Synthetic ${day} 12:00:00 PM UTC`, offset_present: true, time_field: "TimeStamp" },
   from: null, to: [], body: `synthetic row ${n}`, subject: null, call: null, attachments: [], flags: [], copies: { count: 1, record_uids: [`r${n}`], apps: [] },
   owner_read: { date_read: null, date_played: null }, interpretation_level: "reviewed", line: "",
+  ...(n % 40 === 2 ? { kind: "call", body: null, call: { words: "Call, 0 s, status not recorded" } } : {}),
 })
 const api = vi.hoisted(() => ({
   getPhones: vi.fn(async () => ({ case_id: "case-1", phones: [{ extraction_id: "e1", label: "C1" }], total: 1, case_zone: { name: "UTC", basis: "utc_default", note: null } })),
@@ -124,4 +125,19 @@ it("at 390x844 the messages can be reached by scrolling past the filters, and sh
   await waitFor(() => expect(list.getBoundingClientRect().top).toBeLessThan(844 - 300))
   expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(844 + 2)
   await waitFor(() => expect(rowsShown()).toBeGreaterThan(3))
+})
+
+it("at 390x844 every message time and call-line control in the chat is a 44 px touch target, and the rows keep their place (pd-walk)", async () => {
+  await page.viewport(390, 844)
+  show()
+  await screen.findByText("synthetic row 0")
+  const times = [...document.querySelectorAll<HTMLElement>("[data-time-cell]")]
+  expect(times.length).toBeGreaterThan(3)
+  for (const t of times) expect(t.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  const call = document.querySelector<HTMLElement>('[data-testid="call-line"]')
+  expect(call).not.toBeNull()
+  for (const b of call!.querySelectorAll<HTMLElement>("button")) expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  // the padding is cancelled by a margin: a one-line message keeps its height, so as many fit the screen
+  const bubble = screen.getByText("synthetic row 1").closest<HTMLElement>('[data-testid="message-body"]')!
+  expect(bubble.getBoundingClientRect().height).toBeLessThan(44)
 })
