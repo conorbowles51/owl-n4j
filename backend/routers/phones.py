@@ -2777,6 +2777,7 @@ class WindowBody(BaseModel):
     day: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=200, ge=1, le=streams.WINDOW_MAX)
+    until_day: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 @router.post("/streams/window")
@@ -2785,7 +2786,7 @@ def stream_window(body: WindowBody, db: Session = Depends(get_db), user: User = 
     f = _filter(body.filter, db, user)
     try:
         return streams.window_comm_events(db.connection(), f, snapshot_token=body.snapshot, day=body.day,
-                                          offset=body.offset, limit=body.limit)
+                                          offset=body.offset, limit=body.limit, until_day=body.until_day)
     except streams.StaleSnapshot:
         raise HTTPException(status_code=409, detail="stale_snapshot")
     except Exception as exc:  # noqa: BLE001

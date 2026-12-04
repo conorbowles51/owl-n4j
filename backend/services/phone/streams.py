@@ -580,10 +580,11 @@ def envelope(conn, f, *, counts=None, items=(), limits=None) -> dict:
 
 # ---- window --------------------------------------------------------------------------------------------------------
 
-def _day_cond(q, f, zone, day):
+def _day_cond(q, f, zone, day, until=None):
     if day is None:
         return ["ev.sort_instant IS NULL"]
-    start, end = T.day_bounds(day, zone)
+    last = until or day
+    start, end = T.day_bounds(min(day, last), zone)[0], T.day_bounds(max(day, last), zone)[1]
     return ["ev.sort_instant >= %s" % q._p(start), "ev.sort_instant < %s" % q._p(end)]
 
 
@@ -594,18 +595,24 @@ def _order(f, day):
     return "sort_instant %s, event_uid %s" % (d, d)
 
 
-def window_comm_events(conn, f: StreamFilter, *, snapshot_token, day, offset=0, limit=200) -> dict:
+def window_comm_events(conn, f: StreamFilter, *, snapshot_token, day, offset=0, limit=200, until_day=None) -> dict:
+    """Rows of one day (or the no-time group, ``day`` null) by offset. With ``until_day``, the rows of every day from
+    ``day`` to ``until_day`` (either order, both included) in one list, in the order each day's own window lists them,
+    so a list that loads a whole short result asks once per 1,000 rows, not once per day (followups 4 Dec: a 647-message
+    chat over 173 days took 173 requests and about 45 s)."""
     if snapshot(conn, f) != snapshot_token:
         raise StaleSnapshot()
     limit = max(1, min(int(limit), WINDOW_MAX))
     q, ctx = _query(conn, f)
     zone = resolve_zone(conn, f)
     day_d = date.fromisoformat(day) if day else None
+    until_d = date.fromisoformat(until_day) if (until_day and day_d) else None
     # Copies are ranked inside the day: under rule v1 every copy of a group has the same instant, so a group never
-    # spans two days and the ranks equal those the index counted (3.4; tested by the window sums).
+    # spans two days and the ranks equal those the index counted (3.4; tested by the window sums). A run of days
+    # ranks the same for the same reason, and sorts by instant, so it lists each day as that day's window does.
     rows = conn.execute(text(
         "WITH m AS (%s) SELECT * FROM m WHERE %s ORDER BY %s OFFSET %d LIMIT %d"
-        % (q.matched_sql(_day_cond(q, f, zone["name"], day_d)), _shown(f), _order(f, day_d), max(0, int(offset)),
+        % (q.matched_sql(_day_cond(q, f, zone["name"], day_d, until_d)), _shown(f), _order(f, day_d), max(0, int(offset)),
            limit)), q.params).fetchall()
     items = build_rows(conn, ctx, rows, zone["name"], f)
     return envelope(conn, f, items=items)

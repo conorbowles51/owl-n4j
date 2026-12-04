@@ -88,11 +88,12 @@ export async function streamWindow(
   offset: number,
   limit: number,
   signal?: AbortSignal,
+  untilDay?: string,
 ): Promise<StreamWindow> {
+  // With untilDay: every row of the days from day to untilDay in one list (a run of whole days for the full load).
+  const body = untilDay ? { filter, snapshot, day, offset, limit, until_day: untilDay } : { filter, snapshot, day, offset, limit }
   try {
-    return StreamWindowSchema.parse(
-      await fetchAPI("/api/phones/streams/window", { method: "POST", body: { filter, snapshot, day, offset, limit }, read: true, signal }),
-    )
+    return StreamWindowSchema.parse(await fetchAPI("/api/phones/streams/window", { method: "POST", body, read: true, signal }))
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) throw new StaleSnapshotError()
     throw e

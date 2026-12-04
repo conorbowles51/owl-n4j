@@ -49,6 +49,22 @@ describe("Messages across phones badges in Conversations (05 5.4)", () => {
     expect(fetchAPI.mock.calls[0][1].body.record_uids).toEqual(["u1", "u1b", "u2", "u3"])
   })
 
+  it("asks for the badges of many loaded windows in one request, each window still getting only its own", async () => {
+    // followups 4 Dec: a 647-message chat over 173 days sent one badge request per day
+    fetchAPI.mockReset().mockImplementation(async (_u: string, o: { body: { record_uids: string[] } }) => ({ run: null, items: Object.fromEntries(
+      o.body.record_uids.map((u) => [u, [{ kind: "one_side_only", other_phone: "C2", other_record_uid: null, tier: null, words: `w ${u}`, reasons: [], result_id: u }]])) }))
+    const items: StreamItem[] = Array.from({ length: 40 }, (_, k) => item(row(`u${k}`), `${k}|0`))
+    function Harness() {
+      const across = useAcrossBadges("c1", { count: items.length, item: (i) => items[i] })
+      return <div>{items.map((it, k) => it.type === "row" && <span key={k} data-testid={`b${k}`}>{across.forRow(it.row!).map((b) => b.words).join(",")}</span>)}</div>
+    }
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness /></QueryClientProvider>)
+    expect(await screen.findByText("w u39")).toBeInTheDocument()
+    expect(fetchAPI).toHaveBeenCalledTimes(1)
+    expect(fetchAPI.mock.calls[0][1].body.record_uids).toHaveLength(40)
+    expect(screen.getByTestId("b7")).toHaveTextContent(/^w u7$/)
+  })
+
   it("reads every item of the list again only when the loaded rows change, not on each render of the page", async () => {
     fetchAPI.mockReset().mockResolvedValue({ run: null, items: {} })
     const items: StreamItem[] = [item(row("u1"), "0|0"), item(row("u2"), "0|0")]

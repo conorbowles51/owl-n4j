@@ -30,6 +30,54 @@ export async function acrossBadges(caseId: string, uids: string[]): Promise<Acro
   return out
 }
 
+type Waiter = { ids: string[]; resolve: (page: AcrossPage) => void; reject: (e: unknown) => void }
+const waiting = new Map<string, Waiter[]>()
+
+/** One window's badges, asked together with every other window asked in the same moment: up to BATCH uids a
+ * request instead of one request a window (followups 4 Dec: a 647-message chat over 173 days sent 173 requests).
+ * Each window keeps its own query, so a window that arrives later never asks again for those already shown. */
+export function acrossBadgesBatched(caseId: string, uids: string[]): Promise<AcrossPage> {
+  return new Promise((resolve, reject) => {
+    let q = waiting.get(caseId)
+    if (!q) {
+      waiting.set(caseId, (q = []))
+      setTimeout(() => void sendWaiting(caseId), 0)
+    }
+    q.push({ ids: uids, resolve, reject })
+  })
+}
+
+async function sendWaiting(caseId: string) {
+  const q = waiting.get(caseId) ?? []
+  waiting.delete(caseId)
+  const groups: Waiter[][] = []
+  let n = 0
+  for (const w of q) {
+    const g = groups[groups.length - 1]
+    if (g && n + w.ids.length <= BATCH) {
+      g.push(w)
+      n += w.ids.length
+    } else {
+      groups.push([w])
+      n = w.ids.length
+    }
+  }
+  await Promise.all(
+    groups.map(async (g) => {
+      try {
+        const page = await acrossBadges(caseId, Array.from(new Set(g.flatMap((w) => w.ids))))
+        for (const w of g) {
+          const items: Record<string, AcrossBadge[]> = {}
+          for (const id of w.ids) if (page.items[id]) items[id] = page.items[id]
+          w.resolve({ run: page.run, items })
+        }
+      } catch (e) {
+        for (const w of g) w.reject(e)
+      }
+    }),
+  )
+}
+
 /** The record uids of each loading window of the list once its rows have arrived (the list loads rows a window at
  * a time as they come into view); each window is asked once, copies included. */
 export function loadedChunks(stream: Pick<UseStream, "count" | "item">): string[][] {
@@ -57,7 +105,7 @@ export function useAcrossBadges(caseId: string | undefined, stream: Pick<UseStre
   const qs = useQueries({
     queries: chunks.map((ids) => ({
       queryKey: ["across-badges", caseId, ids.join(",")],
-      queryFn: () => acrossBadges(caseId!, ids),
+      queryFn: () => acrossBadgesBatched(caseId!, ids),
       enabled: !!caseId,
       staleTime: 60_000,
     })),

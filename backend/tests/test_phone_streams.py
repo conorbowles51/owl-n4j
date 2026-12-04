@@ -673,3 +673,36 @@ def test_a_thread_title_leaves_out_the_owners_own_app_account_and_names_its_app(
     assert by_key[own]["is_owner"] and not by_key[mixed]["is_owner"]
     assert L.label_text(by_key[other]) == "(no name on this phone) (Snapchat id 99999999-8888-4777-8666-555555555555)"
     assert S.thread_titles(db, case, [item["thread_key"]])[item["thread_key"]]["title"] == item["title"]
+
+
+def test_a_run_of_days_lists_exactly_what_each_days_window_lists(db):
+    """followups 4 Dec: Conversations loaded a 647-message chat over 173 days with 173 window requests. One request
+    with ``until_day`` lists the rows of every day from ``day`` to ``until_day``, in each day's own window order, with
+    copies collapsed as the day's window collapses them, in both sort orders and across a zone's midnight."""
+    case = make_case(db)
+    t = at(2023, 3, 16, 9)
+    ext, _ = phone(db, case, device_zone="America/New_York", events=[
+        msg(at(2023, 3, 14, 19, 7, 12), ANA, [OWNER]),
+        msg(at(2023, 3, 15, 3, 30), OWNER, [ANA]),          # 11:30 PM Eastern on the 14th
+        msg(at(2023, 3, 15, 4, 0), ANA, [OWNER]),           # midnight Eastern, the 15th
+        msg(t, ANA, [OWNER], body="same", app="IMS Service", dup="g1"),
+        msg(t, ANA, [OWNER], body="same", app="Native Messages", dup="g1"),
+        msg(at(2023, 3, 18, 12), BEN, [OWNER]),
+        msg(None, ANA, [OWNER], body="no time here"),
+    ])
+    for sort in ("oldest_first", "newest_first"):
+        f = F(case, zone={"mode": "phone", "phone": str(ext)}, sort=sort)
+        idx = S.index_comm_events(db, f)
+        days = [d["day"] for d in idx["items"]]
+        assert len(days) == 4
+        per_day = [r["event_uid"] for d in days for r in S.window_comm_events(
+            db, f, snapshot_token=idx["snapshot"], day=d, offset=0, limit=1000)["items"]]
+        run = S.window_comm_events(db, f, snapshot_token=idx["snapshot"], day=days[0], until_day=days[-1], offset=0,
+                                   limit=1000)["items"]
+        assert [r["event_uid"] for r in run] == per_day
+        assert len(per_day) == sum(d["count"] for d in idx["items"]) == 5  # the copy shown once, the no-time row not
+        assert [r["copies"]["count"] for r in run].count(2) == 1
+        middle = S.window_comm_events(db, f, snapshot_token=idx["snapshot"], day=days[1], until_day=days[2], offset=0,
+                                      limit=1000)["items"]
+        assert [r["event_uid"] for r in middle] == per_day[idx["items"][0]["count"]:][:idx["items"][1]["count"]
+                                                                                       + idx["items"][2]["count"]]

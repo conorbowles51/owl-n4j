@@ -102,7 +102,12 @@ export interface StreamSource {
    * load asks for runs of whole days with it, up to FULL_WINDOW rows a request, instead of one request a day. */
   span?: (f: StreamFilter, snapshot: string, firstDay: string, lastDay: string, limit: number) => Promise<StreamWindow>
 }
-const STREAMS: StreamSource = { index: (f) => streamIndex(f), window: (f, s, d, o, l) => streamWindow(f, s, d, o, l), locate: streamLocate }
+export const STREAMS: StreamSource = {
+  index: (f) => streamIndex(f),
+  window: (f, s, d, o, l) => streamWindow(f, s, d, o, l),
+  span: (f, s, first, last, l) => streamWindow(f, s, first, 0, l, undefined, last),
+  locate: streamLocate,
+}
 
 export function useStream(filter: StreamFilter | null, deps: { onStaleRestore?: (position: number) => void; source?: StreamSource } = {}): UseStream {
   const [index, setIndex] = useState<StreamIndex | null>(null)
