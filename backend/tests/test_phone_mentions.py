@@ -632,3 +632,16 @@ def test_reading_again_retires_rule_mentions_no_longer_found_unless_a_person_act
             for u in ("u1", "u2", "u3")]
     S._read_page(db, FakeData(), run, page, PEOPLE, ZONE, [], None)
     assert deleted == [plain]
+
+
+def test_mention_times_use_the_12_hour_clock_every_phone_screen_uses():
+    """The cold walk (pd-walk, 4 Dec 2026) found "Fri 22 Mar 2024 17:40 to 21:40" beside the message's "10:40 PM" in
+    one row of What people said. Times read from a message and the places checked against it use the 12-hour clock
+    of decision D-6."""
+    at = datetime(2024, 3, 22, 22, 40, tzinfo=timezone.utc)
+    w = R.read_when("phone was off, sorry", at, "UTC", "home_away")
+    assert w["label"] == "Fri 22 Mar 2024 7:40 PM to 10:40 PM"
+    w = R.read_when("see you at 9", at, "UTC", "meeting")
+    assert w["assumed"] == "“at 9” is read as the next 9:00 AM after the message"
+    assert C._local(datetime(2024, 3, 22, 21, 15, tzinfo=timezone.utc), "UTC") == "Fri 22 Mar, 9:15 PM"
+    assert C._local(datetime(2024, 3, 2, 0, 5, tzinfo=timezone.utc), "UTC") == "Sat 2 Mar, 12:05 AM"

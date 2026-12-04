@@ -37,7 +37,8 @@ def _dt(v):
     return M.as_utc(datetime.fromisoformat(str(v).replace("Z", "+00:00")))
 
 
-def _local(t, zone, fmt="%a %d %b, %H:%M"):
+def _local(t, zone, fmt="%a %d %b, %I:%M %p"):
+    """"Fri 22 Mar, 9:15 PM": a 12-hour clock, as every phone screen writes a time (decision D-6)."""
     return t.astimezone(M.tz(zone)).strftime(fmt).replace(" 0", " ")
 
 

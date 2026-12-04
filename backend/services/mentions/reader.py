@@ -72,6 +72,11 @@ MINUTE = timedelta(minutes=1)
 _FUTURE = re.compile(r"\b(will|'ll|’ll|going to|gonna|before you|before I|heading|head up|head out|planning|next)\b", re.I)
 
 
+def _clock(t) -> str:
+    """"9:15 PM": a 12-hour clock, as every phone screen writes a time (decision D-6)."""
+    return f"{t.hour % 12 or 12}:{t:%M} {t:%p}"
+
+
 def _tz(zone):
     from services.corroborate import model as M
     return M.tz(zone)
@@ -231,7 +236,7 @@ def read_when(clause: str, at: datetime, zone: str, kind: str) -> dict:
             opts = [cand, cand + timedelta(hours=12), cand + timedelta(days=1)] if not day else [cand, cand + timedelta(hours=12)]
             nxt = [o for o in opts if o >= local - timedelta(minutes=30)]
             cand = nxt[0] if nxt else cand
-            assumed = f"“{c.group(0)}” is read as the next {cand:%H:%M} after the message"
+            assumed = f"“{c.group(0)}” is read as the next {_clock(cand)} after the message"
         elif not day and cand < local - timedelta(minutes=30):
             cand += timedelta(days=1)
         lo, hi = (cand - timedelta(minutes=30)).astimezone(timezone.utc), (cand + timedelta(minutes=60)).astimezone(timezone.utc)
@@ -257,9 +262,9 @@ def read_when(clause: str, at: datetime, zone: str, kind: str) -> dict:
             lo, hi = at - span[0], at + span[1]
             assumed = "no time is named, so the time around the message is used"
         words = None
-    zone_label = f"{lo.astimezone(_tz(zone)):%a %d %b %Y %H:%M} to " + (
-        f"{hi.astimezone(_tz(zone)):%H:%M}" if lo.astimezone(_tz(zone)).date() == hi.astimezone(_tz(zone)).date()
-        else f"{hi.astimezone(_tz(zone)):%a %d %b %H:%M}")
+    lo_z, hi_z = lo.astimezone(_tz(zone)), hi.astimezone(_tz(zone))
+    zone_label = f"{lo_z:%a} {lo_z.day} {lo_z:%b %Y} {_clock(lo_z)} to " + (
+        _clock(hi_z) if lo_z.date() == hi_z.date() else f"{hi_z:%a} {hi_z.day} {hi_z:%b} {_clock(hi_z)}")
     return {"start": lo.isoformat(), "end": hi.isoformat(), "zone": zone, "label": zone_label, "words": words,
             "assumed": assumed}
 
