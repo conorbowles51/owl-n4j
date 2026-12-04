@@ -180,9 +180,20 @@ def person_across(case_id: UUID = Query(...), people: str = Query(..., max_lengt
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+@router.get("/moment/picker")
+def phones_moment_picker(case_id: UUID = Query(...), db: Session = Depends(get_db),
+                         user: User = Depends(get_current_db_user)):
+    """Around a moment opened on its own (pd-multi): each phone's first and last record and a moment to start on,
+    inside the time the most phones cover."""
+    from services.phone import moment as MO
+    authorize_case(db, case_id, user, ("case", "view"))
+    return MO.picker(db.connection(), case_id)
+
+
 @router.get("/moment")
 def phones_moment(case_id: UUID = Query(...), from_at: str = Query(..., alias="from", max_length=40),
                   to_at: str = Query(..., alias="to", max_length=40), phones: Optional[str] = Query(None, max_length=4000),
+                  at: Optional[str] = Query(None, max_length=40), from_record: Optional[str] = Query(None, max_length=80),
                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
     """Around a moment on every phone in scope (phones redesign screen 4): a lane per phone with not recording drawn
     apart from quiet, together and apart for every pair of phones, the records in order, the places and next steps."""
@@ -191,7 +202,7 @@ def phones_moment(case_id: UUID = Query(...), from_at: str = Query(..., alias="f
     authorize_case(db, case_id, user, ("case", "view"))
     try:
         return MO.moment(db.connection(), case_id, from_at, to_at,
-                         phones=[x for x in (phones or "").split(",") if x] or None)
+                         phones=[x for x in (phones or "").split(",") if x] or None, at=at, from_record=from_record)
     except PA.NotInCase as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:

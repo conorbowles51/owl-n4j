@@ -121,7 +121,7 @@ def test_strip_reads_together_apart_and_unknown():
            {"kind": "apart", "start": a + timedelta(minutes=65), "end": a + timedelta(minutes=85), "breadth": None}]
     s = [x["state"] for x in MO.strip(eps, a, a + timedelta(hours=2), slots=4)]
     assert s == ["together", "unknown", "apart", "unknown"]
-    assert MO.hm(at(2024, 3, 13, 1), a, a + timedelta(days=2)) == "13 Mar 01:00"
+    assert MO.hm(at(2024, 3, 13, 1), a, a + timedelta(days=2)) == "13 Mar 1:00 AM"
 
 
 def test_moment_lanes_and_records_on_every_phone(engine):
@@ -130,13 +130,55 @@ def test_moment_lanes_and_records_on_every_phone(engine):
         out = MO.moment(c, case, T0.isoformat(), (T0 + timedelta(hours=3)).isoformat())
         with pytest.raises(ValueError):
             MO.moment(c, case, T0.isoformat(), (T0 + timedelta(days=8)).isoformat())
-    assert sorted(p["extraction_id"] for p in out["phones"]) == sorted([x, y, z])
-    assert len(out["pairs"]) == 3 and all(len(p["strip"]) == MO.STRIP_SLOTS for p in out["pairs"])
+    # P2's records start the next day: by default only the phones that cover the window are in it
+    assert sorted(p["extraction_id"] for p in out["phones"]) == sorted([x, z])
+    assert len(out["pairs"]) == 1 and all(len(p["strip"]) == MO.STRIP_SLOTS for p in out["pairs"])
     msgs = [r for r in out["records"] if r["kind"] == "message"]
     assert [sorted(r["on"]) for r in msgs] == [sorted([x, z]), [z]]
     assert out["summary"].startswith("2 records in this window on 2 phones.")
-    counts = {p["extraction_id"]: p["counts"]["messages"] for p in out["phones"]}
+    with engine.begin() as c:
+        every = MO.moment(c, case, T0.isoformat(), (T0 + timedelta(hours=3)).isoformat(), phones=[x, y, z])
+    assert len(every["pairs"]) == 3
+    counts = {p["extraction_id"]: p["counts"]["messages"] for p in every["phones"]}
     assert counts == {x: 1, y: 0, z: 2}
+
+
+def test_moment_names_the_phones_that_do_not_cover_it_and_why(engine):
+    with engine.begin() as c:
+        case, x, y, z = _case(c)
+        out = MO.moment(c, case, T0.isoformat(), (T0 + timedelta(hours=3)).isoformat())
+    cov = {p["extraction_id"]: p for p in out["coverage"]["phones"]}
+    assert [cov[e]["covers"] for e in (x, y, z)] == [True, False, True]
+    assert cov[y]["reason"] == "later" and cov[y]["words"].startswith("Starts later: its first record is from ")
+    assert out["coverage"]["line"] == "2 of the 3 phones cover this time; %s starts later." % cov[y]["tag"]
+    assert out["outside"] is False
+
+
+def test_a_window_outside_every_phone_opens_nothing_and_offers_a_moment_inside(engine):
+    with engine.begin() as c:
+        case, x, y, z = _case(c)
+        out = MO.moment(c, case, (T0 + timedelta(days=30)).isoformat(), (T0 + timedelta(days=30, hours=4)).isoformat())
+        pick = MO.picker(c, case)
+    assert out["outside"] is True and out["records"] == [] and out["phones"] == []
+    assert out["coverage"]["line"].startswith("0 of the 3 phones cover this time;")
+    # every phone covers 12 to 13 March; the suggestion is the latest message in that stretch
+    s = datetime.fromisoformat(pick["suggest"].replace("Z", "+00:00"))
+    assert T0 + timedelta(days=1) <= s <= T0 + timedelta(days=2)
+    assert out["suggest"] == pick["suggest"]
+    assert [p["extraction_id"] for p in pick["phones"]] == [x, y, z] or sorted(p["extraction_id"] for p in pick["phones"]) == sorted([x, y, z])
+
+
+def test_the_moment_says_what_it_was_opened_from_and_where_each_phone_was(engine):
+    with engine.begin() as c:
+        case, x, y, z = _case(c)
+        first = MO.moment(c, case, T0.isoformat(), (T0 + timedelta(hours=3)).isoformat())
+        rec = next(r for r in first["records"] if r["text"] == "can you cover the front desk at two")["record_uids"][0]
+        out = MO.moment(c, case, (T0 - timedelta(hours=1)).isoformat(), (T0 + timedelta(hours=1)).isoformat(),
+                        at=T0.isoformat(), from_record=rec)
+    assert out["opened_from"]["record_uid"] == rec
+    assert out["opened_from"]["words"].startswith("Opened from the message \u201ccan you cover the front desk at two\u201d")
+    assert out["at"].startswith("2024-03-11T09:00")
+    assert [w["words"] for w in out["where"]] == ["No place recorded between 8:00 AM and 9:59 AM."] * 2
 
 
 @pytest.fixture
@@ -185,7 +227,9 @@ def test_routes_answer_and_refuse_in_plain_words(api):
     r = client.get("/api/phones/moment", params={"case_id": case, "from": T0.isoformat(),
                                                  "to": (T0 + timedelta(hours=3)).isoformat()})
     assert r.status_code == 200, r.text
-    assert len(r.json()["pairs"]) == 3
+    assert len(r.json()["pairs"]) == 1
+    r = client.get("/api/phones/moment/picker", params={"case_id": case})
+    assert r.status_code == 200 and r.json()["suggest"]
     r = client.get("/api/phones/moment", params={"case_id": case, "from": T0.isoformat(),
                                                  "to": (T0 + timedelta(days=9)).isoformat()})
     assert r.status_code == 422 and r.json()["detail"] == "Choose a window of 7 days or less."
