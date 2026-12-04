@@ -22,7 +22,7 @@ export interface RecordCheck {
   how: "id" | "number" | "words" | null
   headline: string | null
   found: CheckedRecord[]
-  hits: (SearchHit & { where?: string; deleted?: boolean })[]
+  hits: (SearchHit & { where?: string; deleted?: boolean; event_uid?: string; app?: string | null; instant?: string | null })[]
   total?: number
   more?: number
   why: string | null

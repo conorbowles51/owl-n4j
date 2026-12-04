@@ -90,4 +90,20 @@ describe("Is the phone complete?", () => {
     fireEvent.click(screen.getByRole("button", { name: "Find" }))
     expect(await screen.findByTestId("record-check-why")).toHaveTextContent("read only part way")
   })
+
+  it("a words hit shows its words, where it sits and its full date, and opens in the chat", async () => {
+    fetchAPI.mockImplementation(async (url: string) => {
+      if (url.includes("/facts/completeness")) return PARTLY
+      return { query: "go today", how: "words", headline: "Found 1 record with these words", found: [], total: 1, why: null, hits: [
+        { kind: "message", title: "Phone PH2 · June 2024 extraction", snippet: { before: "they let me ", match: "go today", after: "." }, time: "6:30 PM", record_uid: null, evidence_file_id: null,
+          event_uid: "ev1", app: "Telegram", instant: "2024-06-14T22:30:00Z", open: { screen: "conversations", params: { event: "ev1" } } },
+      ] }
+    })
+    show()
+    fireEvent.change(await screen.findByLabelText("Words, record id or entry number from Reader"), { target: { value: "go today" } })
+    fireEvent.click(screen.getByRole("button", { name: "Find" }))
+    const res = await screen.findByTestId("record-check-result")
+    expect(res).toHaveTextContent("Telegram message · Fri 14 Jun 2024")
+    expect(within(res).getByRole("link", { name: "Open it in the chat" })).toBeInTheDocument()
+  })
 })

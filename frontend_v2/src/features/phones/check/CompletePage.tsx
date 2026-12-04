@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { hitPath } from "@/features/search/lib/open-hit"
 import { failureText } from "../api"
-import { PhonePageHeader, phoneFactsQuery, useCasePhoneTags, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
+import { formatWhen, PhonePageHeader, phoneFactsQuery, useCasePhoneTags, useViewZone, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
 import { readAgain, recordCheck, recordName, systemOwnerPath, type RecordCheck } from "./record-check"
 
 /**
@@ -118,7 +118,17 @@ function ReaderTable({ d }: { d: PhoneFactsCompleteness }) {
   )
 }
 
+/** Where a words hit sits, in the words Search every phone uses: "Telegram message", "Call", "Contact name". */
+function hitWhere(h: RecordCheck["hits"][number]): string {
+  if (h.event_uid) {
+    const kind = h.kind === "call" ? "Call" : h.kind === "email" ? "Email" : h.kind === "voicemail" ? "Voicemail" : "message"
+    return [h.app, kind].filter(Boolean).join(" ")
+  }
+  return h.where ?? h.title
+}
+
 function CheckResult({ caseId, r }: { caseId: string; r: RecordCheck }) {
+  const zone = useViewZone(caseId).zone
   const any = r.found.length > 0 || r.hits.length > 0
   return (
     <div className={cn("mt-3 rounded-lg border border-l-4 p-3", any ? "border-l-status-success" : "border-l-status-error")} role="status" data-testid="record-check-result">
@@ -140,7 +150,7 @@ function CheckResult({ caseId, r }: { caseId: string; r: RecordCheck }) {
           <p className="text-sm">
             {h.snippet ? <>“{h.snippet.before}<mark className="rounded-sm bg-status-warning-soft px-0.5">{h.snippet.match}</mark>{h.snippet.after}”</> : h.title}
           </p>
-          <p className="text-xs text-muted-foreground">{[h.where ?? h.title, h.time, h.deleted ? "deleted" : null].filter(Boolean).join(", ")}</p>
+          <p className="text-xs text-muted-foreground">{[hitWhere(h), h.instant ? formatWhen(h.instant, zone) : h.time ?? "No time recorded", h.deleted ? "deleted, recovered from the phone" : null].filter(Boolean).join(" · ")}</p>
           <Link className="mt-0.5 inline-block text-sm underline underline-offset-2" to={hitPath(caseId, h)}>{h.kind === "message" || h.kind === "call" || h.kind === "email" ? "Open it in the chat" : "Open it"}</Link>
         </div>
       ))}
