@@ -42,3 +42,8 @@ export function readAgain(extraction: string) {
 export function recordName(r: CheckedRecord): string {
   return `Entry ${r.entry.toLocaleString("en-US")} of ${r.category}${r.title ? `: ${r.title}` : ""}`
 }
+
+/** Where the system owner sees a phone's real problems: Set up's own section. */
+export function systemOwnerPath(caseId: string) {
+  return `/cases/${encodeURIComponent(caseId)}/phones/set-up#for-system-owner`
+}

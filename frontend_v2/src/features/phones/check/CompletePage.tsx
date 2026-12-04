@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn"
 import { hitPath } from "@/features/search/lib/open-hit"
 import { failureText } from "../api"
 import { PhonePageHeader, phoneFactsQuery, useCasePhoneTags, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
-import { readAgain, recordCheck, recordName, type RecordCheck } from "./record-check"
+import { readAgain, recordCheck, recordName, systemOwnerPath, type RecordCheck } from "./record-check"
 
 /**
  * Is the phone complete? (pd-trust A to C; design Compare.dc.html). The answer first, in one sentence with numbers;
@@ -28,10 +28,6 @@ const ANSWER_EDGE: Record<string, string> = {
   complete: "border-l-status-success",
   differs: "border-l-status-error",
   partly: "border-l-status-error",
-}
-
-export function systemOwnerPath(caseId: string) {
-  return `/cases/${encodeURIComponent(caseId)}/phones/set-up#for-system-owner`
 }
 
 function Answer({ caseId, extraction, d }: { caseId: string; extraction: string; d: PhoneFactsCompleteness }) {
