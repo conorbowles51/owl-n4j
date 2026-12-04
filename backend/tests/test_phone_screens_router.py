@@ -498,7 +498,7 @@ def test_translation_routes_queue_a_message_and_a_conversation_list_them_and_ref
     assert again.json()["id"] == r.json()["id"]
     thread = api["evs"][0]["thread_key"]
     t = cl.post("/api/phones/threads/translate", json={"case_id": api["case"], "thread_key": thread})
-    assert t.status_code == 200 and t.json() == {"in_conversation": 2, "queued": 1, "left_out": {
+    assert t.status_code == 200 and t.json() == {"in_conversation": 2, "queued": 1, "chars": 5, "left_out": {
         "no_text": 0, "already_translated": 0, "already_waiting": 1, "call_or_system": 0}}
     got = cl.post("/api/phones/translations", json={"case_id": api["case"], "keys": [e["event_uid"] for e in
                                                                                     api["evs"]]}).json()["items"]
