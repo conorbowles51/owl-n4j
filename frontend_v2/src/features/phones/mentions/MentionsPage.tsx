@@ -131,12 +131,13 @@ export default function MentionsPage() {
         <div>
           <h1 className="text-xl font-bold md:text-2xl">What people said, checked against the case</h1>
           {sentence && (
-            <p className={cn("mt-1 max-w-5xl text-sm text-muted-foreground", !whole && "line-clamp-3 md:line-clamp-none")} data-testid="reading-sentence">
+            <p className={cn("mt-1 text-sm text-muted-foreground", !whole && "line-clamp-3 md:line-clamp-none")} data-testid="reading-sentence">
               {sentence.text}{" "}
               {(sentence.unread.length > 0 || sentence.stopped.length > 0) && (
                 <Button size="sm" variant="outline" className="ml-1 h-7 align-baseline" disabled={read.isPending}
+                  title={sentence.unread.length ? `Reads ${listWords(sentence.unread.map((p) => tagWords(p.phone)))} on this server, at no charge` : undefined}
                   onClick={() => read.mutate([...sentence.stopped, ...sentence.unread].map((p) => p.phone))}>
-                  {sentence.unread.length ? `Read ${listWords(sentence.unread.map((p) => tagWords(p.phone)))}` : "Carry on reading"}
+                  {sentence.unread.length > 3 ? `Read the ${sentence.unread.length} phones (no charge)` : sentence.unread.length ? `Read ${sentence.unreadWords} (no charge)` : "Carry on reading"}
                 </Button>
               )}
             </p>

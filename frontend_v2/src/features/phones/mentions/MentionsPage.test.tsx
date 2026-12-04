@@ -21,7 +21,7 @@ vi.mock("../common", async (orig) => {
 vi.mock("../ui/use-phone-scope", () => ({ useUrlScope: () => ({ scope: { phones: [] }, apply: () => undefined }) }))
 
 import MentionsPage from "./MentionsPage"
-import { mentionsCsv } from "./mentions-words"
+import { mentionsCsv, readingSentence } from "./mentions-words"
 import { MentionMark } from "./MentionMark"
 
 const mention = (id: string, outcome: string, label: string, phrase: string, body: string) => ({
@@ -82,9 +82,8 @@ describe("What people said, checked against the case", () => {
     wrap(<MentionsPage />)
     const sentence = await screen.findByTestId("reading-sentence")
     // fails on the code before: six per-phone rows of reader choices and costs, "Read by word rules"
-    expect(sentence).toHaveTextContent("Loupe read the 70 messages on PH1 and PH3 for money, places and travel, meetings and being home or away, and checked the 5 mentions it found")
-    expect(sentence).toHaveTextContent("Read on this server at no charge; PH3 also by the model service the case uses, for under $0.01.")
-    expect(sentence).toHaveTextContent("PH2 is not read yet: 10 messages, about 4 seconds on this server, at no charge.")
+    expect(sentence).toHaveTextContent("Loupe read the 70 messages on PH1 and PH3 for money, travel, meetings and being home or away, on this server at no charge (PH3 through the model service the case uses, for under $0.01), and checked the 5 mentions it found against the case’s statements, places and documents.")
+    expect(sentence).toHaveTextContent("PH2 is not read yet: 10 messages, about 4 seconds.")
     expect(screen.queryByText(/word rules/)).toBeNull()
     expect(screen.queryByRole("button", { name: /model too/ })).toBeNull()
     const filters = screen.getByRole("group", { name: "Filters" })
@@ -110,7 +109,7 @@ describe("What people said, checked against the case", () => {
     await waitFor(() => expect(fetchAPI.mock.calls.some(([u]) => String(u).includes("topic=money"))).toBe(true))
     fireEvent.click(screen.getByRole("button", { name: "Contradicted 1" }))
     await waitFor(() => expect(fetchAPI.mock.calls.some(([u]) => String(u).includes("topic=money") && String(u).includes("check=contradicted"))).toBe(true))
-    fireEvent.click(screen.getByRole("button", { name: "Read PH2" }))
+    fireEvent.click(screen.getByRole("button", { name: "Read PH2 (no charge)" }))
     await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/runs", { method: "POST", body: { phone: "p2", reader: "rules" } }))
   })
 
@@ -140,6 +139,15 @@ describe("What people said, checked against the case", () => {
     fireEvent.click(within(rows[0]).getByRole("button", { name: "How it was checked" }))
     expect(await within(rows[0]).findByText("Phone 1 is elsewhere at all 2 positions.")).toBeInTheDocument()
     expect(within(rows[0]).getByText("and 2 more")).toBeInTheDocument()
+  })
+
+  it("names up to three unread phones and counts the rest, so the sentence stays short", () => {
+    const phones = Array.from({ length: 9 }, (_, i) => ({ ...list.phones[1], phone: `q${i}`, texts: 100, rules_estimate: { usd: 0, seconds: 2, basis: "m" } }))
+    phones[0] = { ...list.phones[0], phone: "q0" }
+    const s = readingSentence({ ...list, phones } as never, (id) => `PH${Number(id.slice(1)) + 1}`)
+    expect(s.text).toContain("Loupe read the 40 messages on PH1 for money")
+    expect(s.text).toContain("8 more phones are not read yet: 800 messages, about 16 seconds.")
+    expect(s.text).not.toContain("PH9")
   })
 
   it("exports every row with the Read by Loupe marker until a person confirms it", () => {

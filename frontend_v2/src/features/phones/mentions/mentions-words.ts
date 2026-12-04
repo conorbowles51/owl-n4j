@@ -25,24 +25,27 @@ export const isRunning = (p: PhoneState) => p.rules?.status === "running" || p.m
 export const isStopped = (p: PhoneState) => !isRead(p) && !isRunning(p) && (p.rules?.status === "failed" || p.rules?.status === "stopped" || p.model?.status === "failed" || p.model?.status === "stopped")
 
 /** The one sentence on reading: what was read, on which phones, where and at what cost, and what is not read yet. */
-export function readingSentence(data: MentionList, tag: (id: string) => string): { text: string; unread: PhoneState[]; stopped: PhoneState[] } {
+export function readingSentence(data: MentionList, tag: (id: string) => string): { text: string; unread: PhoneState[]; stopped: PhoneState[]; unreadWords: string } {
   const phones = data.phones
   const read = phones.filter(isRead)
   const running = phones.filter(isRunning)
   const stopped = phones.filter(isStopped)
   const unread = phones.filter((p) => !isRead(p) && !isRunning(p) && !isStopped(p))
   const parts: string[] = []
-  if (!phones.length) return { text: "This case has no phone report yet. Add one on the Phones page and its messages are read here.", unread, stopped }
+  if (!phones.length) return { text: "This case has no phone report yet. Add one on the Phones page and its messages are read here.", unread, stopped, unreadWords: "" }
+  const unreadWords = unread.length > 3 ? `${unread.length} ${read.length ? "more " : ""}phones` : listWords(unread.map((p) => tag(p.phone)))
   if (read.length) {
     const texts = read.reduce((n, p) => n + Math.max(p.rules?.status === "done" ? p.rules.texts_read : 0, p.model?.status === "done" ? p.model.texts_read : 0), 0)
-    const which = read.length === phones.length && phones.length > 1 ? `all ${phones.length} phones` : listWords(read.map((p) => tag(p.phone)))
-    parts.push(`Loupe read the ${texts.toLocaleString("en-US")} messages on ${which} for money, places and travel, meetings and being home or away, and checked the ${data.all.toLocaleString("en-US")} mention${data.all === 1 ? "" : "s"} it found against the statements, places and documents in the case.`)
+    const which = read.length === phones.length && phones.length > 1 ? `all ${phones.length} phones` : read.length > 3 ? `${read.length} phones` : listWords(read.map((p) => tag(p.phone)))
     const byModel = read.filter((p) => p.model?.status === "done")
     const byRules = read.filter((p) => p.rules?.status === "done")
     const cost = byModel.reduce((n, p) => n + (p.model?.cost_usd ?? 0), 0)
-    if (!byModel.length) parts.push("Read on this server, at no charge.")
-    else if (!byRules.length) parts.push(`Read by the model service the case uses, for ${money(cost)} in all.`)
-    else parts.push(`Read on this server at no charge; ${listWords(byModel.map((p) => tag(p.phone)))} also by the model service the case uses, for ${money(cost)}.`)
+    const where = !byModel.length
+      ? "on this server, at no charge"
+      : !byRules.length
+        ? `through the model service the case uses, for ${money(cost)}`
+        : `on this server at no charge (${byModel.length > 3 ? `${byModel.length} phones` : listWords(byModel.map((p) => tag(p.phone)))} through the model service the case uses, for ${money(cost)})`
+    parts.push(`Loupe read the ${texts.toLocaleString("en-US")} messages on ${which} for money, travel, meetings and being home or away, ${where}, and checked the ${data.all.toLocaleString("en-US")} mention${data.all === 1 ? "" : "s"} it found against the case’s statements, places and documents.`)
   }
   for (const p of running) {
     const r = p.rules?.status === "running" ? p.rules : p.model
@@ -55,9 +58,9 @@ export function readingSentence(data: MentionList, tag: (id: string) => string):
   if (unread.length) {
     const secs = unread.reduce((n, p) => n + (p.rules_estimate?.seconds ?? 0), 0)
     const texts = unread.reduce((n, p) => n + p.texts, 0)
-    parts.push(`${listWords(unread.map((p) => tag(p.phone)))} ${unread.length === 1 ? "is" : "are"} not read yet: ${texts.toLocaleString("en-US")} messages, ${duration(secs)} on this server, at no charge.`)
+    parts.push(`${unreadWords} ${unread.length === 1 ? "is" : "are"} not read yet: ${texts.toLocaleString("en-US")} messages, ${duration(secs)}${read.length ? "" : " on this server, at no charge"}.`)
   }
-  return { text: parts.join(" "), unread, stopped }
+  return { text: parts.join(" "), unread, stopped, unreadWords }
 }
 
 export function markerOf(m: Mention, zone: string): LoupeReading {
