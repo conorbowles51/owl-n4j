@@ -670,6 +670,13 @@ def _loop(engine, stop):
             busy = busy + translate.run_pending(engine)
         except Exception:  # noqa: BLE001
             log.exception("phone translation step failed")
+        # the words each finished translation was unsure of (pd-trans), only when nothing else waited this turn
+        if not busy:
+            try:
+                from services.phone import translation_doubts
+                busy = busy + translation_doubts.run_pending(engine)
+            except Exception:  # noqa: BLE001
+                log.exception("translation doubt scoring step failed")
         # image search indexing (05 17.6) takes its turn on the same thread: one draw of images per turn
         try:
             from services.phone import image_search

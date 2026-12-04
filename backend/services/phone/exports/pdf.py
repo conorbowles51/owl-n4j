@@ -115,7 +115,13 @@ def _english_html(t, missing) -> list:
     used = t.get("effective_text") if t.get("effective_text") is not None else t.get("text")
     mark = (t.get("origin") or {})
     out = ['<div class="body">%s</div>' % _e(used or "", missing)]
-    if mark.get("state") == "corrected":
+    if (t.get("mark") or {}).get("kind") == "rule":
+        out.append('<div class="origin">%s</div>' % _e("%s, set by %s" % (t["mark"].get("words"), t["mark"].get("by")
+                                                                         or "a person"), missing))
+        out.append('<div class="machine">%s</div>' % _e("Machine translation from %s, as made: %s" % (
+            t.get("detected_language_name") or "another language", t.get("text") or ""), missing))
+        out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
+    elif mark.get("state") == "corrected":
         out.append('<div class="origin">%s</div>' % _e(mark.get("words") or "Corrected by a person", missing))
         out.append('<div class="machine">%s</div>' % _e("Machine translation from %s, as made: %s" % (
             t.get("detected_language_name") or "another language", t.get("text") or ""), missing))
@@ -125,7 +131,9 @@ def _english_html(t, missing) -> list:
             t.get("detected_language_name") or "another language", mark.get("words") or ""), missing))
         out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
     else:
-        out.append('<div class="origin">%s</div>' % _e("Machine translation from %s, not checked by a person." % (
+        unsure = (t.get("mark") or {}).get("kind") == "unsure"
+        out.append('<div class="origin">%s</div>' % _e("%sMachine translation from %s, not checked by a person." % (
+            (t["mark"]["words"] + ". ") if unsure and t["mark"].get("words") else "",
             t.get("detected_language_name") or "another language"), missing))
         out.append('<div class="origin">%s</div>' % _e(_made_by(t), missing))
     if t.get("stale"):
@@ -204,6 +212,8 @@ def _row_html(r, missing) -> str:
         flags.append("Found %d times (%s)" % (copies["count"], ", ".join(copies.get("apps") or [])))
     if flags:
         parts.append('<div class="badges">%s</div>' % _e(" · ".join(flags), missing))
+    if r.get("report_place"):
+        parts.append('<div class="rid">%s</div>' % _e(r["report_place"], missing))
     parts.append('<div class="rid">Record %s-%s</div>' % (_e(r["phone"]["label"], missing),
                                                           _e(r["record_uid"], missing)))
     parts.append("</div>")

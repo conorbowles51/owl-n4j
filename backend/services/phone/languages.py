@@ -276,6 +276,10 @@ def auto_translatable(d) -> bool:
 
 
 def _queue_translations(conn, case_id, decisions) -> int:
+    from services.phone import translation_fix
+    if translation_fix.mode(conn, case_id) == "asked":
+        # the case translates only when someone asks (pd-trans F): languages are still identified, nothing is queued
+        return 0
     n = 0
     for d in decisions:
         if not auto_translatable(d):

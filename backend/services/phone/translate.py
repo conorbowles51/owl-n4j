@@ -35,6 +35,7 @@ from sqlalchemy import text
 from services.phone import derive
 from services.phone import fold as F
 from services.phone import translate_models as M
+from services.phone import translation_doubts as D
 
 log = logging.getLogger(__name__)
 
@@ -195,9 +196,10 @@ CALL_NOTICE = re.compile(r"^(incoming|outgoing|missed|cancell?ed|rejected|declin
                          re.IGNORECASE)
 
 
-def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
+def request_thread(conn, case_id, thread_key, user_id=None, dry_run=False) -> dict:
     """Queue every message with text in one conversation, one row each. Returns true counts: queued, and left out by
-    reason (already translated, already waiting, no text)."""
+    reason (already translated, already waiting, no text), and the characters queued. ``dry_run``: count only, so
+    the screen can say how many and how long before anything starts."""
     rows = conn.execute(text(
         "SELECT ev.event_uid, ev.extraction_id, ev.body, d.source_sha256 AS done_sha, d.outcome AS done_outcome, "
         "d.parameters AS done_parameters, o.id AS open_id FROM "
@@ -211,7 +213,7 @@ def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
         {"c": str(case_id), "k": thread_key}).fetchall()
     if not rows:
         raise LookupError("This conversation is not in this case.")
-    counts = {"in_conversation": len(rows), "queued": 0,
+    counts = {"in_conversation": len(rows), "queued": 0, "chars": 0,
               "left_out": {"no_text": 0, "already_translated": 0, "already_waiting": 0, "call_or_system": 0}}
     system = {str(u) for (u,) in conn.execute(text(
         "SELECT ev.event_uid FROM pv_comm_event ev JOIN phone_participations p ON p.record_uid = ev.record_uid JOIN "
@@ -228,8 +230,9 @@ def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
             counts["left_out"]["already_waiting"] += 1
         elif r.done_sha == sha256_text(body) and reusable(r.done_outcome, r.done_parameters):
             counts["left_out"]["already_translated"] += 1
-        elif _insert(conn, case_id, "message", r.event_uid, r.extraction_id, user_id) is not None:
+        elif dry_run or _insert(conn, case_id, "message", r.event_uid, r.extraction_id, user_id) is not None:
             counts["queued"] += 1
+            counts["chars"] += len(body)
         else:  # opened by someone else between the read and the insert
             counts["left_out"]["already_waiting"] += 1
     return counts
@@ -263,7 +266,10 @@ def out(r, current_sha=None) -> dict:
          "effective_text": d.get("corrected_text") if d.get("corrected_text") is not None else d.get("text"),
          "origin": origin(d),
          "stale": stale, "stale_words": STALE_WORDS if stale else None,
-         "asks_again": bool(done and not reusable(d.get("outcome"), d.get("parameters")))}
+         "asks_again": bool(done and not reusable(d.get("outcome"), d.get("parameters"))),
+         # the words the model was unsure of, and the word rule behind a change (pd-trans, ``translation_fix``)
+         "doubts": d.get("doubts"), "doubt_min": d.get("doubt_min"),
+         "rule_id": str(d["rule_id"]) if d.get("rule_id") else None}
     o["provider_words"] = derive.provider_words(d.get("provider")) if done else None
     o["outcome_words"] = OUTCOME_WORDS.get(d.get("outcome")) if done else None
     o["label"] = label(d.get("model"), d.get("model_version")) if done and d.get("outcome") == "translated" else None
@@ -300,7 +306,9 @@ def latest_for(conn, case_id, source_type, keys) -> dict:
     if not rows:
         return {}
     current = _current_shas(conn, case_id, source_type, [str(r.source_key) for r in rows])
-    return {str(r.source_key): out(r, current.get(str(r.source_key))) for r in rows}
+    from services.phone import translation_fix
+    return translation_fix.with_marks(conn, case_id, {str(r.source_key): out(r, current.get(str(r.source_key)))
+                                                      for r in rows})
 
 
 def _current_shas(conn, case_id, source_type, keys) -> dict:
@@ -327,7 +335,7 @@ def list_for(conn, case_id, source_type, source_key) -> list:
 # One child per claim: loading the language identifier (all its languages) and the translation libraries costs
 # about 30 seconds and translating a sentence under one second (measured on this server, 2026-11-03), so up to
 # ``BATCH`` waiting messages are drawn together and the child loads each library once. Each row keeps its own state.
-_CHILD = derive.GUARD + r'''
+_CHILD = derive.GUARD + D.SCORE_FN + r'''
 import json, os, resource, sys
 mb = int(os.environ.get("LOUPE_PHONE_DERIVE_MEMORY_MB", "6144"))
 resource.setrlimit(resource.RLIMIT_AS, (mb * 1024 * 1024, mb * 1024 * 1024))
@@ -361,7 +369,8 @@ for item in req["items"]:
         hf_logging.set_verbosity_error()
         if iso not in loaded:
             tok = MarianTokenizer.from_pretrained(models[iso], local_files_only=True)
-            model = MarianMTModel.from_pretrained(models[iso], local_files_only=True)
+            # eager attention: the doubt scoring reads the model's attention back to the original (pd-trans)
+            model = MarianMTModel.from_pretrained(models[iso], local_files_only=True, attn_implementation="eager")
             model.eval()
             loaded[iso] = (tok, model)
         tok, model = loaded[iso]
@@ -375,6 +384,11 @@ for item in req["items"]:
                 gen = model.generate(**enc, num_beams=req["num_beams"], max_new_tokens=min(512, 2 * n + 16))
                 done.append(tok.decode(gen[0], skip_special_tokens=True).strip())
         out["pieces"] = done
+        # the words the model was unsure of, read back through the same model (pd-trans, translation_doubts)
+        with torch.inference_mode():
+            low, found = score_pairs(tok, model, torch, [[a, b] for a, b in zip(item["pieces"], done) if a.strip()
+                                                         and b.strip()], req["keep_below"])
+        out["doubts"] = {"min": low, "words": found}
         out["transformers_version"] = metadata.version("transformers")
         out["torch_version"] = metadata.version("torch")
     answers.append(out)
@@ -424,7 +438,7 @@ def run_child(items: list, timeout: int) -> list:
     env.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1",
                 "HF_HUB_DISABLE_TELEMETRY": "1", "OMP_NUM_THREADS": "2", "TOKENIZERS_PARALLELISM": "false"})
     payload = json.dumps({"items": items, "models": models, "min_confidence": MIN_CONFIDENCE, "target": TARGET,
-                          "num_beams": NUM_BEAMS})
+                          "num_beams": NUM_BEAMS, "keep_below": D.KEEP_BELOW})
     r = subprocess.run([sys.executable, "-I", "-c", _CHILD], input=payload, capture_output=True, text=True,
                        timeout=timeout, env=env)
     if r.returncode != 0:
@@ -493,6 +507,8 @@ def result(src: dict, prepared: dict, got: dict) -> dict:
                               "torch": got.get("torch_version"), "transformers": got.get("transformers_version"),
                               "translated": "per segment, one sentence at a time" if segs
                               else "one sentence at a time, line breaks kept"})
+    if isinstance(got.get("doubts"), dict):
+        res.update(doubts=got["doubts"].get("words") or [], doubt_min=got["doubts"].get("min"), doubt_scorer=D.SCORER)
     return dict(res, **ident, outcome="translated", text="\n".join(texts), segments=segments)
 
 
@@ -562,10 +578,15 @@ def _finish(engine, job, got=None, error=None):
         vals["text_folded"] = F.fold(got["text"]) if got.get("text") else None
         vals["segments"] = json.dumps(got.get("segments") or [])
         vals["parameters"] = json.dumps(got.get("parameters") or {})
+        scored = "doubt_scorer" in got
+        vals.update(doubts=json.dumps(got.get("doubts") or []), doubt_min=got.get("doubt_min"),
+                    doubt_scorer=got.get("doubt_scorer"))
         c.execute(text(
             "UPDATE phone_translations SET state = 'done', %s, text_folded = :text_folded, segments = "
-            "CAST(:segments AS jsonb), parameters = CAST(:parameters AS jsonb), finished_at = now() WHERE id = :i AND "
-            "state = 'running' AND started_at = :t" % ", ".join("%s = :%s" % (k, k) for k in COLUMNS)),
+            "CAST(:segments AS jsonb), parameters = CAST(:parameters AS jsonb), %sfinished_at = now() WHERE id = :i AND "
+            "state = 'running' AND started_at = :t" % (", ".join("%s = :%s" % (k, k) for k in COLUMNS),
+                                                       "doubts = CAST(:doubts AS jsonb), doubt_min = :doubt_min, "
+                                                       "doubt_scorer = :doubt_scorer, " if scored else "")),
             dict(guard, **vals))
     return {"id": str(job.id), "state": "done"}
 
@@ -640,7 +661,8 @@ def _review_row(db, case_id, translation_id):
     return row
 
 
-def correct(db, *, case_id, translation_id, text: str, reason: str, user, reason_kind: str = "typed") -> dict:
+def correct(db, *, case_id, translation_id, text: str, reason: str, user, reason_kind: str = "typed",
+            edit_kind: str = "person", rule_id=None) -> dict:
     """A person's own translation, with a reason. The machine translation stays exactly as it was and stays shown;
     only the corrected text is searched and embedded. ``reason_kind`` "standard": the reason was built from what the
     screen showed (an edit in the English panel), not typed."""
@@ -657,6 +679,7 @@ def correct(db, *, case_id, translation_id, text: str, reason: str, user, reason
     if not reason or not reason.strip():
         raise TranslationReviewError("A correction needs a reason in your own words.")
     before = row.corrected_text if row.corrected_text is not None else (row.text or "")
+    row_was_corrected = row.corrected_text is not None
     if value == before:
         raise TranslationReviewError("The translation is unchanged. To say it is right, confirm it instead.")
     actor = MT._actor(user)
@@ -673,6 +696,15 @@ def correct(db, *, case_id, translation_id, text: str, reason: str, user, reason
     row.corrected_by_user_id = getattr(user, "id", None)
     row.correction_reason = reason.strip()
     row.correction_decision_id = event.id
+    # every change to the English in use is logged with the text before and after, so it can be undone
+    # (``translation_fix``); ``rule_id``: the word rule that made it, else none (a person's own English)
+    from sqlalchemy import text as sql
+    db.flush()
+    db.execute(sql("UPDATE phone_translations SET rule_id = CAST(:r AS uuid) WHERE id = :i"),
+               {"r": str(rule_id) if rule_id else None, "i": row.id})
+    from services.phone import translation_fix
+    translation_fix._log(db.connection(), row.case_id, row.id, edit_kind, before if row_was_corrected else None,
+                         value, user, rule_id)
     manual_changes.record_change(
         db, MT.KIND, row.case_id, {"type": "phone_translation", "id": str(row.id)}, {"text": before},
         {"text": value}, user, reason.strip(),

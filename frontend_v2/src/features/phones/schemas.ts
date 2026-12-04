@@ -83,6 +83,20 @@ export const TranslationSchema = lazySchema(() => z.object({
   confirmed_by: z.string().nullable().optional(),
   effective_text: z.string().nullable().optional(),
   origin: z.object({ state: z.string(), words: z.string().nullable(), confirmed: z.boolean() }).optional(),
+  /** The words the model was unsure of (pd-trans): null until scored. */
+  doubt_min: z.number().nullable().optional(),
+  rule_id: z.string().nullable().optional(),
+  /** Whose English the line shows, in the words every screen and the export use (pd-trans). */
+  mark: z
+    .object({
+      kind: z.enum(["machine", "unsure", "person", "rule", "checked"]).nullable(),
+      words: z.string().nullable(),
+      was: z.string().nullable(),
+      doubts: z.array(z.object({ es: z.string().nullable(), en: z.string().nullable(), p: z.number().nullable().optional() })),
+      rule_id: z.string().optional(),
+      by: z.string().nullable().optional(),
+    })
+    .optional(),
 }))
 export type Translation = z.infer<typeof TranslationSchema>
 

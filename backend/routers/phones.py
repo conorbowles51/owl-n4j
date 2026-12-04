@@ -1177,6 +1177,7 @@ class TranslationViewBody(BaseModel):
     case_id: UUID
     thread_key: str = Field(min_length=1, max_length=2000)
     shown: Optional[bool] = None
+    mode: Optional[Literal["beside", "off", "only"]] = None
 
 
 class TranslationCaseBody(BaseModel):
@@ -1200,7 +1201,10 @@ def phone_translation_view_set(body: TranslationViewBody, db: Session = Depends(
     """A person turns English on or off for one conversation, for themselves (viewing the case is enough)."""
     from services.phone import translation_view as TV
     authorize_case(db, body.case_id, user, ("case", "view"))
-    TV.set_own(db.connection(), body.case_id, body.thread_key, body.shown, user.id)
+    try:
+        TV.set_own(db.connection(), body.case_id, body.thread_key, body.shown, user.id, mode=body.mode)
+    except TV.ViewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     db.commit()
     return TV.view(db.connection(), body.case_id, body.thread_key, user.id)
 
@@ -1299,6 +1303,153 @@ def phone_translations_reviewed(body: TranslationReviewedBody, db: Session = Dep
             db.connection(), body.case_id, body.thread_key) if m["translation"]]
         return TV.confirm_many(db, case_id=body.case_id, translation_ids=ids, user=user)
     return _translation_review_call(db, run)
+
+
+# ---- fixing translations for counsel (pd-trans) ---------------------------------------------------------------------
+
+def _fix_call(db, fn, commit=True):
+    from services.phone import translate
+    from services.phone import translation_fix as TF
+    try:
+        out = fn()
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except (TF.FixError, translate.TranslationReviewError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if commit:
+        db.commit()
+    return out
+
+
+class TranslationLineBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    text: str = Field(default="", max_length=20000)
+
+
+class TranslationCaseOnlyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+
+
+class TranslationRuleBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    source_word: str = Field(min_length=1, max_length=60)
+    machine_english: str = Field(min_length=1, max_length=60)
+    english: str = Field(min_length=1, max_length=200)
+    apply: bool = False
+
+
+class TranslationSettingBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    mode: Literal["every", "asked"]
+
+
+@router.post("/translations/{translation_id}/line")
+def phone_translation_line(translation_id: UUID, body: TranslationLineBody, db: Session = Depends(get_db),
+                           user: User = Depends(get_current_db_user)):
+    """A person's English for one line, saved in place. The machine's English stays as made and stays shown."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _fix_call(db, lambda: TF.correct_line(db, case_id=body.case_id, translation_id=translation_id,
+                                                 value=body.text, user=user))
+
+
+@router.post("/translations/{translation_id}/undo")
+def phone_translation_undo(translation_id: UUID, body: TranslationCaseOnlyBody, db: Session = Depends(get_db),
+                           user: User = Depends(get_current_db_user)):
+    """Undo the latest change to one line's English (a correction or a rule's change)."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _fix_call(db, lambda: TF.undo_line(db, case_id=body.case_id, translation_id=translation_id, user=user))
+
+
+@router.post("/translations/{translation_id}/right")
+def phone_translation_right(translation_id: UUID, body: TranslationCaseOnlyBody, db: Session = Depends(get_db),
+                            user: User = Depends(get_current_db_user)):
+    """"It is right": a person checked the machine's English against the original."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _fix_call(db, lambda: TF.confirm_line(db, case_id=body.case_id, translation_id=translation_id, user=user))
+
+
+@router.post("/translation-rules")
+def phone_translation_rule(body: TranslationRuleBody, db: Session = Depends(get_db),
+                           user: User = Depends(get_current_db_user)):
+    """A word rule for the case: without ``apply``, every line it would change, before and after; with ``apply``,
+    saved and applied, each change undoable."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, body.case_id, user, ("case", "edit" if body.apply else "view"))
+    if not body.apply:
+        return _fix_call(db, lambda: TF.rule_preview(db.connection(), case_id=body.case_id,
+                                                     source_word=body.source_word,
+                                                     machine_english=body.machine_english, english=body.english),
+                         commit=False)
+    return _fix_call(db, lambda: TF.make_rule(db, case_id=body.case_id, source_word=body.source_word,
+                                              machine_english=body.machine_english, english=body.english, user=user))
+
+
+@router.post("/translation-rules/{rule_id}/undo")
+def phone_translation_rule_undo(rule_id: UUID, body: TranslationCaseOnlyBody, db: Session = Depends(get_db),
+                                user: User = Depends(get_current_db_user)):
+    """Undo a word rule: each line it changed goes back, unless someone changed that line since."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    return _fix_call(db, lambda: TF.undo_rule(db, case_id=body.case_id, rule_id=rule_id, user=user))
+
+
+@router.get("/translation-review")
+def phone_translation_review(case_id: UUID = Query(...), offset: int = Query(0, ge=0), limit: int = Query(4, ge=1, le=200),
+                             thread_key: Optional[str] = Query(None, max_length=2000), db: Session = Depends(get_db),
+                             user: User = Depends(get_current_db_user)):
+    """The Translations page: counts, words to check with the word rules in force, and lines the machine was unsure
+    of (a page of them; ``total`` is the count)."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, case_id, user, ("case", "view"))
+    conn = db.connection()
+    return {"case_id": str(case_id), "counts": TF.counts(conn, case_id), "words": TF.words_to_check(conn, case_id),
+            "unsure": TF.unsure_lines(conn, case_id, offset=offset, limit=limit, thread_key=thread_key),
+            "setting": TF.setting(conn, case_id), "chats": TF.translated_chats(conn, case_id)}
+
+
+@router.get("/threads/translate/preview")
+def phone_thread_translate_preview(case_id: UUID = Query(...), thread_key: str = Query(..., min_length=1, max_length=2000),
+                                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """Before translating the rest of a conversation: how many messages have English, how many would be translated,
+    how long that takes on this server and what it costs. Nothing starts."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, case_id, user, ("case", "view"))
+    return _fix_call(db, lambda: TF.rest_of_thread(db.connection(), case_id, thread_key), commit=False)
+
+
+@router.get("/translations/setting")
+def phone_translation_setting(case_id: UUID = Query(...), db: Session = Depends(get_db),
+                              user: User = Depends(get_current_db_user)):
+    """Whether this case translates every Spanish message as each phone is read, or only when someone asks, with the
+    time and cost of the messages not yet translated."""
+    from services.phone import translation_fix as TF
+    authorize_case(db, case_id, user, ("case", "view"))
+    return TF.setting(db.connection(), case_id)
+
+
+@router.put("/translations/setting")
+def phone_translation_setting_set(body: TranslationSettingBody, db: Session = Depends(get_db),
+                                  user: User = Depends(get_current_db_user)):
+    """Set the case's translation setting. Written to the audit log with the old and new values."""
+    from services.phone import translation_fix as TF
+    from services.system_log_service import LogOrigin, LogType, system_log_service
+    authorize_case(db, body.case_id, user, ("case", "edit"))
+    conn = db.connection()
+    old = TF.mode(conn, body.case_id)
+    TF.set_mode(conn, body.case_id, body.mode, user)
+    system_log_service.log(log_type=LogType.CASE_OPERATION, origin=LogOrigin.BACKEND,
+                           action="Set when Spanish is translated",
+                           details={"case_id": str(body.case_id), "changes": {"mode": {"from": old, "to": body.mode}}},
+                           user=user.email, success=True, db=db)
+    db.commit()
+    return TF.setting(db.connection(), body.case_id)
 
 
 @router.get("/media/derive-batches")

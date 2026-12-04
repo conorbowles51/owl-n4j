@@ -186,6 +186,43 @@ def english_words(n: int, corrected: int, confirmed: int) -> str:
                 "its" if n == 1 else "their", ", ".join(parts)))
 
 
+def unchecked_words(unchecked: int, unsure: int) -> str:
+    """The cover's warning about English nobody has checked (pd-trans E)."""
+    return ("Warning: %s English %s the machine's and not checked by a person%s. Each is marked on its line; read "
+            "it against the original before relying on it." % (
+                "{:,}".format(unchecked), "line is" if unchecked == 1 else "lines are",
+                ("; the machine was unsure of %s of them, marked “Machine, unsure”" % "{:,}".format(unsure))
+                if unsure else ""))
+
+
+def report_places(conn, case_id, event_uids) -> dict:
+    """{event_uid: "Report <file>, record 486,088 (InstantMessage)"}: where each message sits in the report it was
+    read from, by the record's place in the report's document (its ordinal) and the report's own record type."""
+    keys = sorted({str(k) for k in event_uids if k})
+    if not keys:
+        return {}
+    rows = conn.execute(text(
+        "SELECT ev.event_uid, ev.extraction_id, ev.locator, ev.model_type, (SELECT d.path FROM "
+        "phone_extraction_documents d WHERE d.extraction_id = ev.extraction_id AND d.document_index = 0) AS path "
+        "FROM pv_comm_event ev WHERE ev.case_id = CAST(:c AS uuid) AND ev.event_uid = ANY(CAST(:k AS uuid[]))"),
+        {"c": str(case_id), "k": keys}).fetchall()
+    out = {}
+    for r in rows:
+        parts = (r.locator or "").split("/")
+        record = parts[-1][1:] if parts and parts[-1].startswith("r") and parts[-1][1:].isdigit() else None
+        doc = parts[-2] if len(parts) >= 3 and parts[-2].isdigit() else None
+        name = os.path.basename((r.path or "").replace("\\", "/")) or "the phone report"
+        where = "Report %s" % name
+        if doc not in (None, "0"):
+            where += ", document %d" % (int(doc) + 1)
+        if record is not None:
+            where += ", record %s" % "{:,}".format(int(record))
+        if r.model_type:
+            where += " (%s)" % r.model_type
+        out[str(r.event_uid)] = where
+    return out
+
+
 def printable_translation(t):
     """A finished translation to print, or None: what was made, with its label, or its stale words."""
     if not t or t["state"] != "done" or t["outcome"] != "translated":
@@ -525,7 +562,7 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
                                             for a in r.get("attachments") or []])
     machine = {"total": 0, "unconfirmed": 0}
     translations = {"total": 0, "stale": 0, "stale_message": 0, "stale_derived_text": 0, "corrected": 0,
-                    "confirmed": 0}
+                    "confirmed": 0, "unsure": 0}
     for _, rows in out_days:
         for r in rows:
             # a message's machine translation prints under the original with its label (05 17.5)
@@ -537,6 +574,8 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
                     state = (t.get("origin") or {}).get("state")
                     if state in ("corrected", "confirmed"):
                         translations[state] += 1
+                    elif (t.get("mark") or {}).get("kind") == "unsure":
+                        translations["unsure"] += 1
                     if t["stale"]:
                         translations["stale"] += 1
                         translations["stale_" + t["source_type"]] += 1
@@ -544,6 +583,12 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
                 a["machine_texts"] = texts.get(a.get("file_uid") or "", [])
                 machine["total"] += len(a["machine_texts"])
                 machine["unconfirmed"] += sum(1 for t in a["machine_texts"] if not t["origin"]["confirmed"])
+    if options.get("counsel"):
+        # the export for counsel (pd-trans E): where each message sits in the report it was read from
+        places = report_places(conn, e.case_id, [r.get("event_uid") for _, rows in out_days for r in rows])
+        for _, rows in out_days:
+            for r in rows:
+                r["report_place"] = places.get(str(r.get("event_uid")))
     # 03 section 3.10: sensitive values stay out unless the export option Include sensitive fields is ticked,
     # which the cover and the counts record; either way their number is stated
     sens = sensitive_values(conn, e.case_id, [r.get("record_uid") for _, rows in out_days for r in rows])
@@ -624,6 +669,9 @@ def _contains(e, options, g, fmt) -> list:
         n = translations["total"]
         contains.insert(-1, english_words(n, translations["corrected"], translations["confirmed"])
                         + _stale_words(translations["stale_message"], translations["stale_derived_text"]))
+        unchecked = n - translations["corrected"] - translations["confirmed"]
+        if unchecked:
+            contains.insert(-1, unchecked_words(unchecked, translations.get("unsure", 0)))
     if lens:
         # the lens's kinds of entry, and the device events and sensor readings it is not showing (T-7)
         from services.phone import timeline_lens as TL

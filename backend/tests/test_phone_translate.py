@@ -278,7 +278,8 @@ def test_translate_this_conversation_queues_one_row_per_message_with_text_and_co
         again = translate.request_thread(c, world["case"], world["thread"], user_id=world["user"])
         with pytest.raises(LookupError):
             translate.request_thread(c, world["other"], world["thread"])
-    assert got == {"in_conversation": 5, "queued": 2,
+    assert got["chars"] == 35  # the characters queued, for the time it takes (pd-trans)
+    assert {k: v for k, v in got.items() if k != "chars"} == {"in_conversation": 5, "queued": 2,
                    "left_out": {"no_text": 1, "already_translated": 1, "already_waiting": 1, "call_or_system": 0}}
     assert again["queued"] == 0 and again["left_out"]["already_waiting"] == 3
     # one child for the three waiting messages
