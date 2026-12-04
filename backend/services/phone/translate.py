@@ -216,7 +216,7 @@ def request_thread(conn, case_id, thread_key, user_id=None) -> dict:
     system = {str(u) for (u,) in conn.execute(text(
         "SELECT ev.event_uid FROM pv_comm_event ev JOIN phone_participations p ON p.record_uid = ev.record_uid JOIN "
         "phone_interpretation_state st ON st.extraction_id = p.extraction_id AND st.generation = p.generation WHERE "
-        "ev.case_id = CAST(:c AS uuid) AND ev.thread_key = :k AND p.role = 'sender' AND p.identity_key LIKE 'app:%' "
+        "ev.case_id = CAST(:c AS uuid) AND ev.thread_key = :k AND p.role = 'sender' AND starts_with(p.identity_key, 'app:') "
         "AND lower(p.identifier_raw) = 'system message'"), {"c": str(case_id), "k": thread_key})}
     for r in rows:
         body = r.body or ""
