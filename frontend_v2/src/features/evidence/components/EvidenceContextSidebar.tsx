@@ -481,7 +481,7 @@ function DetailsPanelContent({
     enabled: mediaType === 'audio' && !!file.transcript_review?.revision_id, retry: false })
 
   const fileMissing = !!file.file_missing_since
-  const phoneRow = usePhoneReportRow(caseId, file.id, isPhoneReport(file))
+  const phoneRow = usePhoneReportRow(caseId, file.id, true)
   const isProcessed = file.status === "processed"
   const isProcessing = file.status === "processing"
   const isFailed = file.status === "failed"

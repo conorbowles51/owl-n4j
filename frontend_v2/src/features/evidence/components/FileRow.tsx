@@ -159,7 +159,8 @@ export function FileRow({
   const { start, isChecking, isProcessing } = gate
 
   const navigate = useNavigate()
-  const phoneRow = usePhoneReportRow(caseId, file.id, isPhoneReport(file))
+  // a file is a phone report when a phone reading holds it, whatever its own type says (the list may not send it)
+  const phoneRow = usePhoneReportRow(caseId, file.id, true)
   const open = () => (phoneRow ? navigate(phoneOpenHref(caseId, phoneRow)) : openDetail(file.id))
 
   const isSelected = selectedFileIds.has(file.id)
@@ -275,7 +276,7 @@ export function FileRow({
       <TableCell>
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant="secondary" className="text-[10px]">
-            {isPhoneReport(file) ? "Phone report" : typeCategory}
+            {isPhoneReport(file) || phoneRow ? "Phone report" : typeCategory}
           </Badge>
           <RouteBadge route={route} />
           {(file.search_pending_chunks ?? 0) > 0 && (

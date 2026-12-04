@@ -7,7 +7,7 @@ import { phoneReportRow, type PhoneReportRow } from "../phone-report-row"
 /**
  * The words of a phone report's Evidence row (pd-list C), kept live while it is read: the case's phone reports and
  * phones are asked again every 5 s while one is being read, and its progress comes from the job list (itself polled
- * while a job runs). Every row of a case shares the same three queries.
+ * while a job runs). Every row of a case shares the same three queries. ``isPhone`` false asks nothing.
  */
 export function usePhoneReportRow(caseId: string, fileId: string, isPhone: boolean): PhoneReportRow | null {
   const reports = useQuery({
