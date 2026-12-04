@@ -50,10 +50,11 @@ class LabelContext:
         self.owners = {}
         for (ext,) in conn.execute(text("SELECT id FROM phone_extractions WHERE case_id = :c"), {"c": case_id}):
             o = identities.owner(conn, ext)
+            name_cands = [c for c in o.get("candidates", []) if c["candidate_kind"] == "name" and c.get("name")]
             self.owners[str(ext)] = {"keys": list(o.get("owner_identity_keys") or []),
                                      "basis": o.get("owner_basis"),
-                                     "names": [c["name"] for c in o.get("candidates", [])
-                                               if c["candidate_kind"] == "name" and c.get("name")]}
+                                     "names": [c["name"] for c in name_cands],
+                                     "name_candidates": name_cands}
         # the owner's name a person set (lx-phoneopen C): it outranks every name the phone's records give
         for ext, name in conn.execute(text(
                 "SELECT DISTINCT ON (subject_id) subject_id, after ->> 'owner_name' FROM adjudications WHERE case_id = :c "
@@ -105,6 +106,10 @@ class LabelContext:
                     "SELECT id, display_name FROM case_profiles WHERE case_id = :c AND id = ANY(:p)"),
                     {"c": self.case_id, "p": list(persons)}):
                 self._persons[pid] = name
+
+    def owner_name_candidates(self, extraction_id) -> list:
+        """A phone's owner name candidates (``identities.owner``), as read when the context was built: no second read."""
+        return self.owners.get(str(extraction_id), {}).get("name_candidates", [])
 
     def owner_keys(self, extraction_id) -> list:
         return self.owners.get(str(extraction_id), {}).get("keys", [])
