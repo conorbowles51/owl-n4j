@@ -174,7 +174,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
     <div className="@container flex min-h-min flex-1 flex-col">
       <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
-      <header className="flex flex-col gap-2 border-b px-4 pb-2.5 pt-2.5 md:px-7">
+      <header className="flex flex-col gap-1.5 border-b px-4 pb-2 pt-2.5 md:px-7">
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
           <span className="mr-1 shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phones</span>
           {active.map((p) => {
@@ -266,7 +266,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
         </aside>
 
         <section aria-label="Everything on the phones in time order" className="flex min-w-0 flex-[999_1_26rem] flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-1.5">
             <p className="min-w-[16rem] flex-[1_1_0] text-[13px] leading-snug">
               <span className="font-semibold">{what.label}</span>{" "}
               <span className="text-muted-foreground" role="status">
