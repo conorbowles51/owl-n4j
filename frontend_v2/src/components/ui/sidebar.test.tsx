@@ -28,12 +28,12 @@ vi.mock("@/features/significant/components/CaseLayerSwitcher", () => ({
 
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: () => false }))
 
-const phones = vi.hoisted(() => ({ list: [] as { extraction_id: string; label: string }[] }))
+const phones = vi.hoisted(() => ({ list: [] as { extraction_id: string; label: string }[], hold: false }))
 // The sidebar's phones query (shared with the Phones page and the start-up prefetch) answers from this list.
 vi.mock("@/features/phones/phones-query", () => ({
   phonesQuery: (caseId: string) => ({
     queryKey: ["phones", caseId],
-    queryFn: async () => ({ case_id: caseId, phones: phones.list }),
+    queryFn: () => (phones.hold ? new Promise(() => {}) : Promise.resolve({ case_id: caseId, phones: phones.list })),
   }),
 }))
 
@@ -112,10 +112,10 @@ describe("AppSidebar case navigation", () => {
   it("shows Phones in every case: one add entry with no phone, the full group once there is one (03 D-18)", async () => {
     phones.list = []
     const { unmount } = sidebar()
-    await new Promise((r) => setTimeout(r, 0))
+    await screen.findByText("Add a phone report", undefined, { timeout: 15_000 })
     const empty = screen.getByRole("region", { name: "Phones" })
     const add = within(empty).getAllByRole("link")
-    expect(add.map((l) => l.textContent)).toEqual(["Phones — add a phone report"])
+    expect(add.map((l) => l.textContent)).toEqual(["Add a phone report"])
     expect(add[0]).toHaveAttribute("href", "/cases/case-1/phones")
     unmount()
     phones.list = [{ extraction_id: "e1", label: "C1" }]
@@ -129,6 +129,18 @@ describe("AppSidebar case navigation", () => {
     expect(within(group).getAllByRole("link").map((l) => l.textContent?.replace(/Ctrl\+\d/, ""))).toEqual(["Phones"])
     expect(within(group).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
     expect(screen.queryByText("Phones (prototype)")).not.toBeInTheDocument()
+  })
+
+  it("while the phone list is still loading, shows Phones itself, never the offer to add a phone (pd-walk)", async () => {
+    phones.hold = true
+    try {
+      sidebar()
+      await screen.findByText("Phones", { selector: "span" }, { timeout: 15_000 })
+      expect(screen.queryByText("Add a phone report")).not.toBeInTheDocument()
+      expect(within(screen.getByRole("region", { name: "Phones" })).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
+    } finally {
+      phones.hold = false
+    }
   })
 
   it("puts Phones right under the case search, above every other case group, so it shows without scrolling (pd-found F)", async () => {

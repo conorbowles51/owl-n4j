@@ -306,7 +306,8 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
   const canSeeAdmin = role === "admin" || role === "super_admin"
   // The phones API module (and its schema library) loads with this query, not with the shell.
   const phones = useQuery({ ...phonesQuery(caseId), enabled: !!caseId, staleTime: 60_000 })
-  const hasPhones = (phones.data?.phones.length ?? 0) > 0
+  // Only a loaded empty list offers to add a phone: while a large case's list loads, the entry is Phones itself.
+  const noPhones = phones.isSuccess && phones.data.phones.length === 0
 
   const toggleButton = (
     <Button
@@ -403,18 +404,18 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
         )}
 
         {/* Phones sits high, under the case search, so it shows without scrolling at 1440 by 900 (pd-found F, UXP-13). */}
-        {caseId && !hasPhones && (
+        {caseId && noPhones && (
           // A case with no phone still shows where phones go: one entry to the page that adds a phone report.
           <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
             <SidebarLink
-              item={{ label: "Phones — add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true }}
+              item={{ label: "Add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true }}
               expanded={sidebarExpanded}
               active={pathname === `/cases/${caseId}/phones`}
             />
           </SidebarSection>
         )}
 
-        {caseId && hasPhones && (
+        {caseId && !noPhones && (
           <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
             <SidebarLink item={getPhonesNav(caseId)} expanded={sidebarExpanded} active={phonesEntryActive(pathname, caseId)} />
           </SidebarSection>
