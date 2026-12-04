@@ -219,6 +219,17 @@ def _read_page(db, data, run, page, people, zone, known, model) -> int:
     return n
 
 
+# Measured 3 Dec 2026 (pd-mentions) on the live server at load 30 on 6 CPUs: Phone C7 of "Phones-only check",
+# 1,093 texts, read by the word rules on this server in 10.4 s (596 mentions found and checked).
+RULES_SECONDS_PER_TEXT = 10.4 / 1093
+
+
+def rules_estimate(texts: int) -> dict:
+    """How long reading ``texts`` texts on this server takes at the measured rate (an estimate from it). No charge."""
+    return {"usd": 0.0, "seconds": max(1, round(texts * RULES_SECONDS_PER_TEXT)),
+            "basis": "Measured 3 Dec 2026: 1,093 texts in 10 seconds"}
+
+
 def run_cost(db, run_id) -> float:
     """The run's cost: the sum of the cost records its model calls wrote (``ai_cost_context`` description)."""
     v = db.execute(text("SELECT COALESCE(sum(cost_usd), 0) FROM cost_records WHERE description = :d"),
@@ -308,7 +319,126 @@ def _view(row, copies, labels, people) -> dict:
         "outcome": row.outcome, "outcome_label": K.OUTCOME_LABELS.get(row.outcome or "cant_tell"),
         "basis": res.get("basis"), "why": res.get("why"),
         "checked_at": row.checked_at.isoformat() if row.checked_at else None,
+        "topic": topic_of(row), "topic_label": K.TOPIC_LABELS[topic_of(row)],
+        "check": check_of(row), "check_label": K.CHECK_LABELS[check_of(row)],
+        "read_text": read_text(eff, people), "found": found_of(row), "match": match_of(row),
+        "look_day": look_day(eff, row.at),
     }
+
+
+# ---- one row of the screen: topic, what the check found, what Loupe read, the record it matched ------------------
+
+def topic_of(row) -> str:
+    return K.TOPIC_OF.get(effective(row).get("kind") or row.kind, "sent")
+
+
+def match_of(row) -> dict | None:
+    """A person's decision on the record Loupe matched: ``confirmed`` or ``not_same``, with who and when."""
+    return (row.context or {}).get("match") or None
+
+
+def check_of(row) -> str:
+    """Supported, contradicted, nothing found or not checked yet. A person's "Not the same" counts as nothing found;
+    Loupe's outcome stays stored beside it."""
+    if row.checked_at is None or row.outcome is None:
+        return "not_checked"
+    if (match_of(row) or {}).get("decision") == "not_same":
+        return "nothing"
+    if row.outcome in ("fits_strongly", "fits_weakly"):
+        return "supported"
+    if row.outcome in ("contradicts", "contradicts_weakly"):
+        return "contradicted"
+    return "nothing"
+
+
+_WANT = {"supported": ("fits", "fits_weakly"), "contradicted": ("contradicts", "contradicts_weakly")}
+
+
+def found_of(row) -> dict | None:
+    """The record the check found for or against the mention, with its source and the first record to open; None when
+    nothing was found."""
+    want = _WANT.get(check_of(row)) or (_WANT["supported"] if (match_of(row) or {}).get("decision") == "not_same" else None)
+    if not want:
+        return None
+    checks = [c for c in (row.result or {}).get("checks") or [] if c.get("verdict") in want]
+    if not checks:
+        return None
+    c = sorted(checks, key=lambda c: (c.get("verdict") != want[0], not c.get("strong"), not c.get("refs")))[0]
+    first = (c.get("refs") or [None])[0]
+    return {"text": c.get("text") or "", "source": c.get("source"), "source_label": c.get("source_label"),
+            "ref": first["ref"] if first else None, "ref_label": first["label"] if first else None,
+            "refs_total": int(c.get("refs_total") or len(c.get("refs") or [])), "more": len(checks) - 1}
+
+
+def _money_words(minor: int) -> str:
+    return f"${minor / 100:,.2f}".replace(".00", "")
+
+
+def read_text(eff: dict, people: dict) -> str:
+    """What Loupe read in the words, as one sentence: the thing, who, and the time it is checked against."""
+    kind = eff.get("kind")
+    where = (eff.get("where") or {}).get("name")
+    amounts = [_money_words(int(a)) for a in eff.get("amounts_minor") or []]
+    others = [people.get(k, k) for k in eff.get("with") or []]
+    who = [people.get(k, k) for k in eff.get("who") or []]
+    if kind == "money":
+        what = f"A payment of {' and '.join(amounts)}" if amounts else "Money, with no amount named"
+    elif kind == "travel":
+        what = f"A trip to {where}" if where else "A trip"
+    elif kind == "at_place":
+        what = f"Being at {where}" if where else "Being at a place"
+    elif kind == "home_away":
+        what = "Being at home" if (eff.get("where") or {}).get("routine") == "home" or where == "home" else (
+            f"Being away, at {where}" if where and where != "outside" else "Being away from home")
+    elif kind == "meeting":
+        what = "A meeting" + (f" with {', '.join(others)}" if others else "")
+    elif kind == "plan":
+        what = "A plan" + (f" with {', '.join(others)}" if others else "")
+    elif kind == "sent":
+        what = "Something sent or handed over" + (f" to {', '.join(others)}" if others else "")
+    else:
+        what = "Something deleted"
+    if who and kind not in ("meeting", "plan", "sent"):
+        what += f", by {', '.join(who)}"
+    elif who and kind in ("meeting", "plan", "sent"):
+        what = f"{', '.join(who)}: {what[0].lower()}{what[1:]}"
+    when = eff.get("when") or {}
+    if when.get("label"):
+        what += f", {when['label']}" + ("" if when.get("words") else " (no time named, so the hours around the message)")
+    return what + "."
+
+
+def look_day(eff: dict, at) -> str | None:
+    """The day to look at, in the case's zone: the day the mention is about."""
+    when = eff.get("when") or {}
+    try:
+        from zoneinfo import ZoneInfo
+        start = datetime.fromisoformat(str(when["start"]).replace("Z", "+00:00")) if when.get("start") else at
+        return start.astimezone(ZoneInfo(when.get("zone") or "UTC")).date().isoformat()
+    except Exception:  # noqa: BLE001 - an unknown zone name: the message's own day in UTC
+        return at.astimezone(timezone.utc).date().isoformat() if at else None
+
+
+def english_for(db, case_id, record_uids) -> dict:
+    """{record_uid: the English of the message} for messages Loupe translated: a person's correction where there is
+    one (named), else the machine's."""
+    from services.phone import translate as TR
+    got = TR.latest_for(db.connection(), case_id, "message", [u for u in record_uids if _is_uuid(u)])
+    out = {}
+    for uid, t in got.items():
+        if t.get("state") != "done" or t.get("outcome") != "translated" or not t.get("effective_text") or t.get("stale"):
+            continue
+        out[uid] = {"text": t["effective_text"], "corrected_by": t.get("corrected_by"),
+                    "machine": t.get("corrected_text") is None}
+    return out
+
+
+def _is_uuid(v) -> bool:
+    try:
+        uuid.UUID(str(v))
+        return True
+    except ValueError:
+        return False
 
 
 def _rows(db, case_id, phones=None):
@@ -335,7 +465,8 @@ def _group(rows):
 ORDER = {"contradicts": 0, "contradicts_weakly": 1, "cant_tell": 4, "fits_weakly": 3, "fits_strongly": 2}
 
 
-def listing(db, case_id, *, phones=None, kind=None, outcome=None, include_rejected=False, limit=200, offset=0) -> dict:
+def listing(db, case_id, *, phones=None, kind=None, outcome=None, topic=None, check=None, focus=None, record=None,
+            include_rejected=False, limit=200, offset=0) -> dict:
     data = CaseData(db, case_id)
     labels = phone_labels(db, case_id)
     people = _people_labels(data)
@@ -349,9 +480,14 @@ def listing(db, case_id, *, phones=None, kind=None, outcome=None, include_reject
         col = K.TABLE_COLUMN.get(g[0].outcome or "cant_tell", "unknown")
         counts[k][col] += 1
         counts[k]["total"] += 1
-    sel = [g for g in groups if (not kind or (effective(g[0]).get("kind") or g[0].kind) == kind)
-           and (not outcome or _outcome_matches(g[0].outcome, outcome))]
-    sel.sort(key=lambda g: (ORDER.get(g[0].outcome or "cant_tell", 5), -g[0].at.timestamp()))
+    base = [g for g in groups if (not kind or (effective(g[0]).get("kind") or g[0].kind) == kind)
+            and (not outcome or _outcome_matches(g[0].outcome, outcome))]
+    # Each count is the length of the list it opens: topics counted under the chosen check, checks under the topic.
+    topics = Counter(topic_of(g[0]) for g in base if not check or check_of(g[0]) == check)
+    checks_n = Counter(check_of(g[0]) for g in base if not topic or topic_of(g[0]) == topic)
+    sel = [g for g in base if (not topic or topic_of(g[0]) == topic) and (not check or check_of(g[0]) == check)]
+    sel.sort(key=lambda g: (ORDER.get(g[0].outcome or "cant_tell", 5) if check_of(g[0]) != "nothing" else 4,
+                            -g[0].at.timestamp()))
     runs = latest_runs(db, case_id)
     phone_state = []
     from services.mentions.model_reader import estimate
@@ -361,12 +497,28 @@ def listing(db, case_id, *, phones=None, kind=None, outcome=None, include_reject
         n = MS.count(db, case_id, p)
         phone_state.append({"phone": p, "phone_label": labels.get(p), "texts": n,
                             "rules": _run_view(rr, labels) if rr else None, "model": _run_view(mr, labels) if mr else None,
-                            "model_estimate": estimate(n)})
+                            "model_estimate": estimate(n), "rules_estimate": rules_estimate(n)})
     total = len(sel)
     page = sel[offset:offset + limit]
+    focused = None
+    if focus or record:
+        hit = [g for g in groups if any(str(r.id) == str(focus) or (record and r.record_uid == str(record)) for r in g)]
+        if hit:
+            focused = str(hit[0][0].id)
+            if hit[0] not in page:
+                page = [hit[0]] + page  # the mention a link points at is shown even when the filters leave it out
+    english = english_for(db, case_id, [g[0].record_uid for g in page])
+    views = []
+    for g in page:
+        v = _view(g[0], g, labels, people)
+        v["english"] = english.get(g[0].record_uid)
+        views.append(v)
     return {"counts": [{"kind": k, "label": K.LABELS[k], **counts[k]} for k in K.KINDS],
+            "topics": [{"topic": t, "label": K.TOPIC_LABELS[t], "n": topics.get(t, 0)} for t in K.TOPICS],
+            "checks": [{"check": c, "label": K.CHECK_LABELS[c], "n": checks_n.get(c, 0)} for c in K.CHECKS],
+            "all": len(groups), "focus": focused,
             "total": total, "shown": len(page), "offset": offset,
-            "mentions": [_view(g[0], g, labels, people) for g in page],
+            "mentions": views,
             "phones": phone_state, "how": K.HOW, "next_steps": next_steps(groups, people, labels),
             "read_by": K.READ_BY}
 
@@ -404,8 +556,8 @@ def correct(db, case_id, mention_id, *, values: dict | None, action: str, reason
     ``confirm`` (the person agrees with what is shown), ``reject`` (not a mention; kept, marked rejected),
     ``restore`` (back to Loupe's reading)."""
     row = get(db, case_id, mention_id)
-    if action not in ("correct", "confirm", "reject", "restore"):
-        raise MentionError("Choose correct, confirm, reject or restore.")
+    if action not in ("correct", "confirm", "reject", "restore", "not_same"):
+        raise MentionError("Choose correct, confirm, reject, restore or not the same.")
     if action == "correct":
         vals = {k: v for k, v in (values or {}).items() if k in EDITABLE}
         if not vals:
@@ -442,8 +594,21 @@ def correct(db, case_id, mention_id, *, values: dict | None, action: str, reason
     elif action == "restore":
         row.corrected, row.corrected_fields, row.state = None, [], "read"
         row.kind = (row.reading or {}).get("kind", row.kind)
+        row.context = {k: v for k, v in (row.context or {}).items() if k != "match"}
+    elif action == "not_same":
+        # The record Loupe matched is not the thing said. Loupe's outcome and its match stay stored and shown; the
+        # mention counts under "nothing found". The reading itself is not confirmed by this.
+        found = found_of(row)
+        row.context = dict(row.context or {}, match={"decision": "not_same", "ref": (found or {}).get("ref"),
+                                                     "ref_label": (found or {}).get("ref_label"), "by": _name(user),
+                                                     "at": _now().isoformat()})
     else:
         row.state = "confirmed" if action == "confirm" else "rejected"
+        if action == "confirm":
+            found = found_of(row)
+            ctx = {k: v for k, v in (row.context or {}).items() if k != "match"}
+            row.context = dict(ctx, match={"decision": "confirmed", "ref": found["ref"], "ref_label": found["ref_label"],
+                                           "by": _name(user), "at": _now().isoformat()}) if found else ctx
     if action != "restore":
         row.decided_by, row.decided_by_name, row.decided_at = getattr(user, "id", None), _name(user), _now()
         row.decided_reason = (reason or "").strip()[:1000] or None

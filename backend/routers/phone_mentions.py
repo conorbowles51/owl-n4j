@@ -24,11 +24,15 @@ def _fail(exc: service.MentionError):
 
 @router.get("/{case_id}/phone-mentions", dependencies=[Depends(require_case_view)])
 def list_mentions(case_id: UUID, phones: str | None = Query(None, max_length=4000), kind: str | None = Query(None, max_length=20),
-                  outcome: str | None = Query(None, max_length=24), limit: int = Query(100, ge=1, le=500),
+                  outcome: str | None = Query(None, max_length=24), topic: str | None = Query(None, max_length=20),
+                  check: str | None = Query(None, max_length=20), focus: str | None = Query(None, max_length=64),
+                  record: str | None = Query(None, max_length=64), limit: int = Query(100, ge=1, le=500),
                   offset: int = Query(0, ge=0), db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Counts by kind and outcome, the mentions (contradictions first), each phone's reading and the next steps."""
+    """Counts by kind and outcome, by topic and by what the check found, the mentions (contradictions first), each
+    phone's reading and the next steps. ``focus`` (a mention) or ``record`` (a message) puts that mention first."""
     ph = [p for p in (phones or "").split(",") if p] or None
-    return service.listing(db, case_id, phones=ph, kind=kind, outcome=outcome, limit=limit, offset=offset)
+    return service.listing(db, case_id, phones=ph, kind=kind, outcome=outcome, topic=topic, check=check, focus=focus,
+                           record=record, limit=limit, offset=offset)
 
 
 @router.get("/{case_id}/phone-mentions/marks", dependencies=[Depends(require_case_view)])
@@ -62,7 +66,7 @@ def start_run(case_id: UUID, request: RunRequest, db: Session = Depends(get_db),
 
 
 class DecisionRequest(BaseModel):
-    action: Literal["correct", "confirm", "reject", "restore"]
+    action: Literal["correct", "confirm", "reject", "restore", "not_same"]
     values: dict[str, Any] | None = None
     reason: str | None = Field(None, max_length=1000)
 
@@ -70,7 +74,8 @@ class DecisionRequest(BaseModel):
 @router.post("/{case_id}/phone-mentions/{mention_id}/decision", dependencies=[Depends(require_case_edit)])
 def decide(case_id: UUID, mention_id: UUID, request: DecisionRequest, db: Session = Depends(get_db),
            user: User = Depends(get_current_db_user)) -> dict[str, Any]:
-    """A person corrects, confirms or rejects Loupe's reading; the reading stays beside the correction."""
+    """A person corrects, confirms or rejects Loupe's reading, or says the record Loupe matched is not the same thing;
+    the reading and Loupe's match stay beside the decision."""
     try:
         return service.correct(db, case_id, mention_id, values=request.values, action=request.action,
                                reason=request.reason, user=user)

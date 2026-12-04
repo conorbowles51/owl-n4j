@@ -3,14 +3,25 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { describe, expect, it, vi } from "vitest"
 
-/** Screen 8 (lx-mentions): counts by kind and outcome, the words marked in their message, the selected mention's
- * checks with Loupe's reading labelled, next steps from the result, and one batched request for marks. Invented data. */
+/** Screen 17 (pd-mentions): one sentence on the reading, filters by topic and by what the check found with the
+ * server's counts, rows with the words marked, what Loupe read (marked "Read by Loupe") and what was found with its
+ * source, the actions, a link landing on its row, the export keeping the marker, and one batched request for marks.
+ * Invented data. */
 const fetchAPI = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/api-client", () => ({ fetchAPI }))
 vi.mock("../phones-query", () => ({ phonesQuery: () => ({ queryKey: ["phones", "c1"], queryFn: async () => ({ phones: [{ extraction_id: "p1", label: "Phone 1" }, { extraction_id: "p2", label: "Phone 2" }] }) }) }))
+vi.mock("../common", async (orig) => {
+  const real = await orig<typeof import("../common")>()
+  const tag = (id: string, n: number) => ({ id, tag: `PH${n}`, number: n, name: n === 1 ? "Ada Quill" : null, confirmed: true, shortName: `PH${n}`, label: `Phone ${n}`, model: null, active: true })
+  const phones = [tag("p1", 1), tag("p2", 2), tag("p3", 3)]
+  return { ...real, PhonePageHeader: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
+    useViewZone: () => ({ zone: "UTC", caseZone: "UTC", own: null, caseBasis: "case_setting", loaded: true }),
+    useCasePhoneTags: () => ({ phones, active: phones, byId: new Map(phones.map((p) => [p.id, p])), loading: false }) }
+})
 vi.mock("../ui/use-phone-scope", () => ({ useUrlScope: () => ({ scope: { phones: [] }, apply: () => undefined }) }))
 
 import MentionsPage from "./MentionsPage"
+import { mentionsCsv } from "./mentions-words"
 import { MentionMark } from "./MentionMark"
 
 const mention = (id: string, outcome: string, label: string, phrase: string, body: string) => ({
@@ -20,16 +31,26 @@ const mention = (id: string, outcome: string, label: string, phrase: string, bod
   app: "WhatsApp", from: "Ada Quill", to: ["Ben Rook"], who: ["Ada Quill"], with: [], when: { start: "2025-03-07T18:00:00Z", end: "2025-03-08T04:00:00Z" },
   where: { name: "Gull Cabin", located: true }, how: "driving", amounts_minor: [], words: ["Gull Cabin"], reader: "rules", state: "read",
   read_by: "Read by Loupe · not confirmed", corrected_fields: [], original: null, decided_by: null, decided_at: null,
-  outcome, outcome_label: label, basis: "2 independent sources agree", why: "Phone 1 is at Gull Cabin.", checked_at: null,
+  outcome, outcome_label: label, basis: "2 independent sources agree", why: "Phone 1 is at Gull Cabin.", checked_at: "2025-03-06T00:00:00Z",
+  topic: "places", topic_label: "Places and travel",
+  check: outcome === "contradicts" ? "contradicted" : outcome === "fits_strongly" ? "supported" : "nothing",
+  check_label: outcome === "contradicts" ? "Contradicted" : outcome === "fits_strongly" ? "Supported" : "Nothing found",
+  read_text: "A trip to Gull Cabin, by Ada Quill, Fri 7 Mar 2025 18:00 to 23:00.",
+  found: outcome === "cant_tell" ? null : { text: outcome === "contradicts" ? "Ada Quill's phone is elsewhere at all 2 positions." : "GULL FUEL, $40.00, on Fri 7 Mar.", source: "places", source_label: outcome === "contradicts" ? "Places" : "Financial", ref: outcome === "contradicts" ? "phone_record:x1" : "financial_transaction:t9", ref_label: outcome === "contradicts" ? "Ada · Wed 5 Mar, 14:05" : "Payment 7 Mar", refs_total: 1, more: 0 },
+  match: null, look_day: "2025-03-07", english: null as null | { text: string; corrected_by: string | null; machine: boolean },
 })
 
 const list = {
   counts: [{ kind: "travel", label: "Travel", fits: 1, against: 1, unknown: 0, total: 2 }, { kind: "money", label: "Money", fits: 0, against: 0, unknown: 3, total: 3 }],
-  total: 2, shown: 2, offset: 0,
+  total: 3, shown: 3, offset: 0, all: 5, focus: null as string | null,
+  topics: [{ topic: "money", label: "Money", n: 2 }, { topic: "places", label: "Places and travel", n: 3 }, { topic: "meetings", label: "Meetings and plans", n: 0 }, { topic: "home_away", label: "Home or away", n: 0 }, { topic: "sent", label: "Sent or deleted", n: 0 }],
+  checks: [{ check: "supported", label: "Supported", n: 1 }, { check: "contradicted", label: "Contradicted", n: 1 }, { check: "nothing", label: "Nothing found", n: 3 }, { check: "not_checked", label: "Not checked yet", n: 0 }],
   mentions: [mention("m2", "contradicts", "Contradicts", "in bed all day", "Not coming in, in bed all day"),
-    mention("m1", "fits_strongly", "Fits, fairly strongly", "I'll drive up Friday night", "Gull Cabin this weekend? I'll drive up Friday night")],
-  phones: [{ phone: "p1", phone_label: "Phone 1", texts: 40, rules: { id: "r", phone: "p1", phone_label: "Phone 1", reader: "rules", status: "done", texts_total: 40, texts_read: 40, mentions_found: 5, model_calls: 0, cost_usd: 0, error: null, started_by: "x", started_at: null, finished_at: null }, model: null, model_estimate: { usd: 0.0021, seconds: 3, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" } },
-    { phone: "p2", phone_label: "Phone 2", texts: 10, rules: null, model: null, model_estimate: { usd: 0.0005, seconds: 1, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" } }],
+    mention("m1", "fits_strongly", "Fits, fairly strongly", "I'll drive up Friday night", "Gull Cabin this weekend? I'll drive up Friday night"),
+    { ...mention("m3", "cant_tell", "Can't tell", "el taller", "Mañana a las 8 en el taller"), english: { text: "Tomorrow at 8 at the garage", corrected_by: "Ben Rook", machine: false } }],
+  phones: [{ phone: "p1", phone_label: "Phone 1", texts: 40, rules: { id: "r", phone: "p1", phone_label: "Phone 1", reader: "rules", status: "done", texts_total: 40, texts_read: 40, mentions_found: 5, model_calls: 0, cost_usd: 0, error: null, started_by: "x", started_at: null, finished_at: null }, model: null, model_estimate: { usd: 0.0021, seconds: 3, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" }, rules_estimate: { usd: 0, seconds: 1, basis: "m" } },
+    { phone: "p2", phone_label: "Phone 2", texts: 10, rules: null, model: null, model_estimate: { usd: 0.0005, seconds: 1, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" }, rules_estimate: { usd: 0, seconds: 4, basis: "m" } },
+    { phone: "p3", phone_label: "Phone 3", texts: 30, rules: null, model: { id: "r3", phone: "p3", phone_label: "Phone 3", reader: "model", status: "done", texts_total: 30, texts_read: 30, mentions_found: 2, model_calls: 2, cost_usd: 0.004, error: null, started_by: "x", started_at: null, finished_at: null }, model_estimate: { usd: 0.0016, seconds: 2, basis: "m" }, rules_estimate: { usd: 0, seconds: 1, basis: "m" } }],
   how: [{ kind: "travel", label: "Travel", how: "the phone's places on the way" }],
   next_steps: [{ n: 1, title: "Look at “in bed all day” first", why: "Phone 1 was elsewhere.", action: "open_mention", label: "Open the contradiction", mention_id: "m2", primary: true }],
   read_by: "Read by Loupe · not confirmed",
@@ -55,44 +76,80 @@ const wrap = (ui: React.ReactNode, at = "/cases/c1/phones/mentions") => render(
     <MemoryRouter initialEntries={[at]}><Routes><Route path="/cases/:id/phones/mentions" element={ui} /><Route path="*" element={ui} /></Routes></MemoryRouter>
   </QueryClientProvider>)
 
-describe("Mentions, checked against the case", () => {
-  it("lists contradictions first with the words marked, counts by kind, and the selected mention's checks", async () => {
+describe("What people said, checked against the case", () => {
+  it("opens with one sentence on the reading, then filters with the server's counts, then the rows", async () => {
     fetchAPI.mockReset().mockImplementation((url: string) => route(url))
     wrap(<MentionsPage />)
-    const items = await screen.findAllByRole("listitem")
-    const listEl = screen.getByRole("region", { name: "Mentions in their messages" })
-    const rows = within(listEl).getAllByRole("button")
-    expect(rows[0]).toHaveTextContent("Contradicts")
+    const sentence = await screen.findByTestId("reading-sentence")
+    // fails on the code before: six per-phone rows of reader choices and costs, "Read by word rules"
+    expect(sentence).toHaveTextContent("Loupe read the 70 messages on PH1 and PH3 for money, places and travel, meetings and being home or away, and checked the 5 mentions it found")
+    expect(sentence).toHaveTextContent("Read on this server at no charge; PH3 also by the model service the case uses, for under $0.01.")
+    expect(sentence).toHaveTextContent("PH2 is not read yet: 10 messages, about 4 seconds on this server, at no charge.")
+    expect(screen.queryByText(/word rules/)).toBeNull()
+    expect(screen.queryByRole("button", { name: /model too/ })).toBeNull()
+    const filters = screen.getByRole("group", { name: "Filters" })
+    expect(within(filters).getByRole("button", { name: "Money 2" })).toBeInTheDocument()
+    expect(within(filters).getByRole("button", { name: "Nothing found 3" })).toBeInTheDocument()
+    const rows = screen.getAllByRole("listitem")
     expect(rows[0].querySelector("mark")).toHaveTextContent("in bed all day")
-    expect(rows[0]).toHaveTextContent("Phone 2")   // the copy on the other phone is named
-    expect(items.length).toBeGreaterThan(0)
-    const table = screen.getByRole("table", { name: "Mentions by kind and outcome" })
-    expect(within(table).getByRole("button", { name: "1 Travel mentions that the records go against" })).toBeInTheDocument()
-    const side = screen.getByRole("complementary", { name: "Checks for the selected mention" })
-    expect(await within(side).findByText("Phone 1 is elsewhere at all 2 positions.")).toBeInTheDocument()
-    expect(within(side).getByText(/Read by Loupe · not confirmed/)).toBeInTheDocument()
-    expect(within(side).getByRole("link", { name: "Ada · Wed 5 Mar, 14:05" })).toHaveAttribute("href", "/cases/c1/records/x1")
-    expect(within(side).getByText("and 2 more")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Open the contradiction" })).toBeInTheDocument()
-    const elsewhere = within(side).getByRole("region", { name: "Elsewhere in the case" })
-    expect(await within(elsewhere).findByText(/Money · Possible match:/)).toBeInTheDocument()
-    expect(within(elsewhere).getByRole("link", { name: "Payment 7 Mar" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
-    // fails on the code before (lx-aireader 30 Nov): every phone read "Word rules only: ... Outside services are not
-    // allowed" and had no model button; the model reads every phone, at the measured cost shown on its line
-    expect(screen.queryByText(/Outside services/)).toBeNull()
-    expect(screen.getAllByRole("button", { name: "Read with the model too" })).toHaveLength(2)
-    expect(screen.getByText(/About under \$0\.01 and under a minute for 40 texts \(Measured 30 Nov 2026/)).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Read this phone" })).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent("PH2")   // the copy on the other phone is named
+    expect(within(rows[0]).getByText("A trip to Gull Cabin, by Ada Quill, Fri 7 Mar 2025 18:00 to 23:00.")).toBeInTheDocument()
+    expect(within(rows[0]).getByText("Read by Loupe · not confirmed")).toBeInTheDocument()
+    expect(within(rows[0]).getByRole("link", { name: "Open Ada · Wed 5 Mar, 14:05" })).toHaveAttribute("href", "/cases/c1/records/x1")
+    expect(within(rows[0]).getByRole("button", { name: "Add to the case" })).toBeInTheDocument()
+    expect(within(rows[1]).getByRole("link", { name: "Open Payment 7 Mar" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
+    expect(within(rows[2]).getByText(/English: Tomorrow at 8 at the garage/)).toHaveTextContent("(corrected by Ben Rook)")
+    expect(within(rows[2]).getByRole("link", { name: "Look at 7 Mar 2025" })).toHaveAttribute("href", "/cases/c1/phones/p1/day?day=2025-03-07")
   })
 
-  it("starts a reading of an unread phone with the word rules", async () => {
-    fetchAPI.mockReset().mockImplementation((url: string, opts?: { method?: string; body?: unknown }) =>
+  it("filters by topic and check through the server, and reads the unread phone on this server", async () => {
+    fetchAPI.mockReset().mockImplementation((url: string, opts?: { method?: string }) =>
       opts?.method === "POST" ? Promise.resolve({ id: "r2", status: "running" }) : route(url))
     wrap(<MentionsPage />)
-    fireEvent.click(await screen.findByRole("button", { name: "Read this phone" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Money 2" }))
+    await waitFor(() => expect(fetchAPI.mock.calls.some(([u]) => String(u).includes("topic=money"))).toBe(true))
+    fireEvent.click(screen.getByRole("button", { name: "Contradicted 1" }))
+    await waitFor(() => expect(fetchAPI.mock.calls.some(([u]) => String(u).includes("topic=money") && String(u).includes("check=contradicted"))).toBe(true))
+    fireEvent.click(screen.getByRole("button", { name: "Read PH2" }))
     await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/runs", { method: "POST", body: { phone: "p2", reader: "rules" } }))
-    fireEvent.click(screen.getByRole("button", { name: "Read again" }))   // a phone already read is read and checked afresh
-    await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/runs", { method: "POST", body: { phone: "p1", reader: "rules" } }))
+  })
+
+  it("confirms a match in one click, says not the same, and sets aside as not relevant with Undo", async () => {
+    fetchAPI.mockReset().mockImplementation((url: string, opts?: { method?: string }) => opts?.method === "POST" ? Promise.resolve(detail) : route(url))
+    wrap(<MentionsPage />)
+    const rows = await screen.findAllByRole("listitem")
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Confirm the match" }))
+    await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/m1/decision", { method: "POST", body: { action: "confirm" } }))
+    fireEvent.click(within(rows[1]).getByRole("button", { name: "Not the same" }))
+    await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/m1/decision", { method: "POST", body: { action: "not_same" } }))
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Not relevant" }))
+    expect(await within(rows[0]).findByText(/set aside as not relevant/)).toBeInTheDocument()
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/cases/c1/phone-mentions/m2/decision", { method: "POST", body: { action: "restore" } }))
+  })
+
+  it("a link to a message lands on its row, and How it was checked opens the checks in place", async () => {
+    fetchAPI.mockReset().mockImplementation((url: string) => (url.includes("/phone-mentions?") ? Promise.resolve({ ...list, focus: "m2" }) : route(url)))
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    wrap(<MentionsPage />, "/cases/c1/phones/mentions?record=r-m2")
+    const rows = await screen.findAllByRole("listitem")
+    expect(fetchAPI.mock.calls.some(([u]) => String(u).includes("record=r-m2"))).toBe(true)
+    await waitFor(() => expect(scrolled).toHaveBeenCalled())
+    expect(rows[0].firstElementChild).toHaveClass("ring-2")
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "How it was checked" }))
+    expect(await within(rows[0]).findByText("Phone 1 is elsewhere at all 2 positions.")).toBeInTheDocument()
+    expect(within(rows[0]).getByText("and 2 more")).toBeInTheDocument()
+  })
+
+  it("exports every row with the Read by Loupe marker until a person confirms it", () => {
+    const rows = [list.mentions[0], { ...list.mentions[1], state: "confirmed", decided_by: "Ben Rook", decided_at: "2025-03-08T10:00:00Z", match: { decision: "confirmed" as const, ref: "x", ref_label: "y", by: "Ben Rook", at: "2025-03-08T10:00:00Z" } }]
+    const csv = mentionsCsv(rows as never, "UTC", (id) => (id === "p1" ? "PH1" : "PH2"))
+    const lines = csv.split("\n")
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain("Read by Loupe · not confirmed")
+    expect(lines[2]).toContain("Read by Loupe · confirmed by Ben Rook")
+    expect(lines[2]).toContain("Match confirmed by Ben Rook")
   })
 })
 

@@ -45,6 +45,33 @@ export interface Mention {
   basis: string | null
   why: string | null
   checked_at: string | null
+  topic: MentionTopic
+  topic_label: string
+  check: MentionCheckAnswer
+  check_label: string
+  /** What Loupe read in the words, as one sentence. */
+  read_text: string
+  /** The record the check found for or against it; null when nothing was found. */
+  found: MentionFound | null
+  /** A person's decision on that record. */
+  match: { decision: "confirmed" | "not_same"; ref: string | null; ref_label: string | null; by: string; at: string } | null
+  /** The day the mention is about, in the case's zone ("2024-05-01"). */
+  look_day: string | null
+  /** The English of the message, when Loupe translated it (list rows only). */
+  english?: { text: string; corrected_by: string | null; machine: boolean } | null
+}
+
+export type MentionTopic = "money" | "places" | "meetings" | "home_away" | "sent"
+export type MentionCheckAnswer = "supported" | "contradicted" | "nothing" | "not_checked"
+
+export interface MentionFound {
+  text: string
+  source: string
+  source_label: string
+  ref: string | null
+  ref_label: string | null
+  refs_total: number
+  more: number
 }
 
 export interface MentionCheck {
@@ -101,7 +128,14 @@ export interface MentionList {
   shown: number
   offset: number
   mentions: Mention[]
-  phones: { phone: string; phone_label: string | null; texts: number; rules: RunView | null; model: RunView | null; model_estimate: { usd: number; seconds: number; basis: string } }[]
+  phones: { phone: string; phone_label: string | null; texts: number; rules: RunView | null; model: RunView | null; model_estimate: { usd: number; seconds: number; basis: string }; rules_estimate: { usd: number; seconds: number; basis: string } }[]
+  /** Each count is the length of the list it opens: topics under the chosen check, checks under the chosen topic. */
+  topics: { topic: MentionTopic; label: string; n: number }[]
+  checks: { check: MentionCheckAnswer; label: string; n: number }[]
+  /** Every mention on the phones chosen, before the filters. */
+  all: number
+  /** The mention a link pointed at (always on the page when it exists). */
+  focus: string | null
   how: { kind: MentionKind; label: string; how: string }[]
   next_steps: NextStep[]
   read_by: string
@@ -123,11 +157,15 @@ export interface MentionMarkView {
 const base = (caseId: string) => `/api/cases/${encodeURIComponent(caseId)}/phone-mentions`
 
 export const mentionsAPI = {
-  list: (caseId: string, q: { phones?: string[]; kind?: string | null; outcome?: string | null; limit?: number; offset?: number }) => {
+  list: (caseId: string, q: { phones?: string[]; kind?: string | null; outcome?: string | null; topic?: string | null; check?: string | null; focus?: string | null; record?: string | null; limit?: number; offset?: number }) => {
     const p = new URLSearchParams()
     if (q.phones?.length) p.set("phones", q.phones.join(","))
     if (q.kind) p.set("kind", q.kind)
     if (q.outcome) p.set("outcome", q.outcome)
+    if (q.topic) p.set("topic", q.topic)
+    if (q.check) p.set("check", q.check)
+    if (q.focus) p.set("focus", q.focus)
+    if (q.record) p.set("record", q.record)
     p.set("limit", String(q.limit ?? 100))
     if (q.offset) p.set("offset", String(q.offset))
     return fetchAPI<MentionList>(`${base(caseId)}?${p}`, { read: true })
@@ -137,7 +175,7 @@ export const mentionsAPI = {
     fetchAPI<{ marks: Record<string, MentionMarkView[]> }>(`${base(caseId)}/marks?records=${encodeURIComponent(records.join(","))}`, { read: true }),
   start: (caseId: string, phone: string, reader: "rules" | "model") =>
     fetchAPI<RunView>(`${base(caseId)}/runs`, { method: "POST", body: { phone, reader } }),
-  decide: (caseId: string, id: string, body: { action: "correct" | "confirm" | "reject" | "restore"; values?: Record<string, unknown>; reason?: string }) =>
+  decide: (caseId: string, id: string, body: { action: "correct" | "confirm" | "reject" | "restore" | "not_same"; values?: Record<string, unknown>; reason?: string }) =>
     fetchAPI<MentionDetail>(`${base(caseId)}/${encodeURIComponent(id)}/decision`, { method: "POST", body }),
   recheck: (caseId: string, id: string) => fetchAPI<MentionDetail>(`${base(caseId)}/${encodeURIComponent(id)}/check`, { method: "POST" }),
 }

@@ -57,3 +57,22 @@ VERDICT_LABELS = {"fits": "Fits", "fits_weakly": "Fits weakly", "contradicts": "
                   "contradicts_weakly": "Contradicts weakly", "context": "Context", "nothing": "Nothing found"}
 
 READ_BY = "Read by Loupe · not confirmed"
+
+# Topics: what the screen filters by (pd-mentions, redesign of 3 Dec 2026). Every kind sits in exactly one topic, so
+# the topic counts add up to the number of mentions.
+TOPICS = ("money", "places", "meetings", "home_away", "sent")
+TOPIC_LABELS = {
+    "money": "Money",
+    "places": "Places and travel",
+    "meetings": "Meetings and plans",
+    "home_away": "Home or away",
+    "sent": "Sent or deleted",
+}
+TOPIC_OF = {"money": "money", "travel": "places", "at_place": "places", "meeting": "meetings", "plan": "meetings",
+            "home_away": "home_away", "sent": "sent", "deleted": "sent"}
+
+# What the check found, in four answers. A person's "Not the same" puts a supported mention under "nothing found";
+# Loupe's own outcome stays stored and shown beside it.
+CHECKS = ("supported", "contradicted", "nothing", "not_checked")
+CHECK_LABELS = {"supported": "Supported", "contradicted": "Contradicted", "nothing": "Nothing found",
+                "not_checked": "Not checked yet"}
