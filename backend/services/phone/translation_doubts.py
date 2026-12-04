@@ -32,7 +32,8 @@ from services.phone import translate_models as M
 
 log = logging.getLogger(__name__)
 
-SCORER = "forced decoding with the translation model, r2 (copied words, non-words and function words left out)"
+SCORER = ("forced decoding with the translation model, r3 (copied and near-copied words, web names, non-words and "
+          "function words left out)")
 # Pieces read back per model pass, padded to the longest. Measured 4 Dec 2026 on 40 lines (64 pieces) of Phone
 # reference 1 at load about 60: one at a time 74.2 s, 8 at a time 46.4 s, 16 at a time 27.0 s, with the same doubts and
 # the same unsure lines (lowest word probability within 0.0001).
@@ -55,7 +56,27 @@ TIMEOUT = 1800
 # - a word the model copied from the original (a name, a handle, a link, a cognate spelled the same);
 # - a word that is not mostly letters (links, handles, numbers, emoji leftovers);
 # - a small function word ("the", "of", "so", "yes"), whose low chance is the model choosing between phrasings.
-SCORE_FN = r'''
+# - a web name (a word with a dot inside, "isabellaramirez.tv") or a near-copy of an original word, one or two letters
+#   off in any case ("Isabellaramirez.tv" for "isabelaramirez.tv", "ŠAyúdanos" for "Ayúdanos"): measured 4 Dec 2026 on
+#   Phone reference 1, the respelled handle was the top word to check (7 lines). The same test runs on lines scored
+#   before (``copied``), so they stop showing such words without scoring again.
+COPY_FN = r'''
+import difflib
+
+
+def _plain(w):
+    return w.strip(".,;:!?\u00bf\u00a1\"'()[]*_-\u2019\u201c\u201d").lower()
+
+
+def _copied(en, originals):
+    """Whether an English word (already plain) is a web name or within one or two letters of an original word."""
+    if "." in en:
+        return True
+    return any(o and difflib.SequenceMatcher(None, en, o.lower()).ratio() >= 0.85 for o in originals)
+'''
+exec(COPY_FN)
+
+SCORE_FN = COPY_FN + r'''
 SKIP_WORDS = {"a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "from", "with", "and", "or", "but", "so",
               "if", "as", "is", "are", "was", "be", "it", "its", "it's", "that", "that's", "this", "there", "here",
               "i", "i'm", "you", "he", "she", "we", "they", "me", "him", "her", "us", "them", "my", "your", "his",
@@ -76,10 +97,6 @@ def _words(toks):
     return [(w, ix) for w, ix in out if w]
 
 
-def _plain(w):
-    return w.strip(".,;:!?\u00bf\u00a1\"'()[]*_-\u2019\u201c\u201d").lower()
-
-
 def _counts(w):
     letters = sum(1 for ch in w if ch.isalpha())
     return letters >= 2 and letters >= 0.8 * len(w) and not any(c in w for c in "@/#<>")
@@ -96,9 +113,10 @@ def _row(tok, torch, src, lab, probs, att, keep_below, ids):
     p = probs[torch.arange(len(lab)), lab].tolist()
     sw = [(w, ix) for w, ix in _words(tok.convert_ids_to_tokens(ids)) if _counts(_plain(w))]
     source = src.lower()
+    originals = [_plain(o) for o in source.split()]
     for w, ix in _words(tok.convert_ids_to_tokens(lab)):
         en = _plain(w)
-        if not _counts(en) or en in SKIP_WORDS or en in source:
+        if not _counts(en) or en in SKIP_WORDS or en in source or _copied(en, originals):
             continue
         wp = min(p[i] for i in ix)
         low = wp if low is None else min(low, wp)
@@ -220,17 +238,32 @@ def run_pending(engine, limit=BATCH) -> list:
     return [str(r.id) for r in rows]
 
 
+def copied(d: dict) -> bool:
+    """Whether a kept doubt is a web name or a near-copy of its original word: never a word to check, also on lines
+    scored before r3."""
+    en = _plain(d.get("en") or "")
+    return bool(en) and _copied(en, [_plain(d.get("es") or "")])
+
+
 def unsure(t: dict) -> bool:
-    """Whether a translation is shown as "Machine, unsure"."""
+    """Whether a translation is shown as "Machine, unsure": a word under the threshold that is not a copy."""
     m = t.get("doubt_min")
-    return m is not None and float(m) < UNSURE_BELOW
+    if m is None or float(m) >= UNSURE_BELOW:
+        return False
+    return "doubts" not in t or bool(doubt_words(t))
+
+
+def effective_min(doubts) -> float | None:
+    """The lowest probability among a line's doubts that are not copies (``None`` when every one is)."""
+    ps = [float(d.get("p", 1)) for d in (doubts or []) if not copied(d)]
+    return min(ps) if ps else None
 
 
 def doubt_words(t: dict) -> list:
     """The original words the machine was unsure of in one line, most doubtful first, each once."""
     seen, out = set(), []
     for d in sorted(t.get("doubts") or [], key=lambda d: d.get("p", 1)):
-        if d.get("p", 1) >= UNSURE_BELOW:
+        if d.get("p", 1) >= UNSURE_BELOW or copied(d):
             continue
         key = (d.get("es") or "").lower()
         if key and key not in seen:

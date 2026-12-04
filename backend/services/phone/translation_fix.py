@@ -345,30 +345,49 @@ def counts(conn, case_id) -> dict:
         "SELECT count(*) AS translated, count(*) FILTER (WHERE corrected_text IS NOT NULL AND rule_id IS NULL) AS "
         "person, count(*) FILTER (WHERE corrected_text IS NOT NULL AND rule_id IS NOT NULL) AS rule, "
         "count(*) FILTER (WHERE confirmed_at IS NOT NULL AND corrected_text IS NULL) AS checked, "
-        "count(*) FILTER (WHERE doubt_min < :u AND corrected_text IS NULL AND confirmed_at IS NULL) AS unsure, "
         "count(*) FILTER (WHERE doubt_scorer IS NULL) AS unscored, "
         "array_agg(DISTINCT detected_language_name) AS languages " + _CURRENT),
         {"c": str(case_id), "u": D.UNSURE_BELOW}).first()
     words = words_to_check(conn, case_id, limit=None)
     return {"translated": int(r.translated or 0), "corrected_by_person": int(r.person or 0),
-            "changed_by_rule": int(r.rule or 0), "checked": int(r.checked or 0), "unsure": int(r.unsure or 0),
+            "changed_by_rule": int(r.rule or 0), "checked": int(r.checked or 0),
+            "unsure": len(_open_unsure(conn, case_id)),
             "not_scored_yet": int(r.unscored or 0), "words_to_check": len(words["open"]),
             "languages": sorted(x for x in (r.languages or []) if x), "unsure_below": D.UNSURE_BELOW}
+
+
+def _open_unsure(conn, case_id, thread_key: str | None = None) -> list:
+    """The case's open unsure lines (nobody corrected or checked them) with a doubt under the threshold that is not a
+    copy (``D.copied``: web names and near-copies are left out also on lines scored before r3), each with its
+    lowest such probability. Message lines carry where they sit for ordering."""
+    q = ("SELECT t.id, t.doubts, ev.sort_instant " + _CURRENT.replace(
+        ") t WHERE", ") t LEFT JOIN pv_comm_event ev ON t.source_type = 'message' AND ev.case_id = t.case_id AND "
+        "ev.event_uid = t.source_key WHERE") + " AND t.doubt_min < :u AND t.corrected_text IS NULL AND "
+         "t.confirmed_at IS NULL" + (" AND t.source_type = 'message' AND ev.thread_key = :k" if thread_key else ""))
+    out = []
+    for r in conn.execute(text(q), {"c": str(case_id), "u": D.UNSURE_BELOW, "k": thread_key}):
+        if r.doubts is None:  # scored lines always keep their doubts; an old row without them stays as it was
+            out.append({"id": r.id, "min": 0.0, "doubts": [], "at": r.sort_instant})
+            continue
+        m = D.effective_min(r.doubts)
+        if m is not None and m < D.UNSURE_BELOW:
+            out.append({"id": r.id, "min": m, "doubts": r.doubts, "at": r.sort_instant})
+    return out
 
 
 def words_to_check(conn, case_id, limit: int | None = WORDS_SHOWN) -> dict:
     """Words the machine was unsure of in two or more open lines, most lines first, with the machine's English for
     each (its most common one), and the case's word rules in force (each with Undo)."""
-    rows = conn.execute(text(
-        "WITH cur AS (SELECT t.id, t.doubts " + _CURRENT + " AND t.doubt_min < :u AND t.corrected_text IS NULL AND "
-        "t.confirmed_at IS NULL AND t.doubts IS NOT NULL) SELECT lower(d->>'es') AS es, d->>'en' AS en, "
-        "count(DISTINCT cur.id) AS n FROM cur CROSS JOIN LATERAL jsonb_array_elements(cur.doubts) d WHERE "
-        "(d->>'p')::float < :u AND length(d->>'es') > 1 GROUP BY 1, 2"), {"c": str(case_id), "u": D.UNSURE_BELOW}).fetchall()
+    pairs = {}
+    for line in _open_unsure(conn, case_id):
+        for d in {((d.get("es") or "").lower(), d.get("en")) for d in line["doubts"]
+                  if float(d.get("p", 1)) < D.UNSURE_BELOW and len(d.get("es") or "") > 1 and not D.copied(d)}:
+            pairs[d] = pairs.get(d, 0) + 1
     by = {}
-    for r in rows:
-        w = by.setdefault(r.es, {"es": r.es, "lines": 0, "english": {}})
-        w["lines"] += int(r.n)
-        w["english"][r.en] = w["english"].get(r.en, 0) + int(r.n)
+    for (es, en), n in pairs.items():
+        w = by.setdefault(es, {"es": es, "lines": 0, "english": {}})
+        w["lines"] += n
+        w["english"][en] = w["english"].get(en, 0) + n
     rules = conn.execute(text(
         "SELECT id, source_word, source_folded, machine_english, english, lines_changed, lines_left, created_by_name, "
         "created_at FROM phone_translation_rules WHERE case_id = CAST(:c AS uuid) AND undone_at IS NULL ORDER BY "
@@ -389,15 +408,16 @@ def unsure_lines(conn, case_id, *, offset: int = 0, limit: int = LINES_PAGE, thr
     original, the machine's English, the doubtful word, and where it is (phone, chat, time in the case zone)."""
     from services.phone import readings, streams
     from services.phone import time_display as T
-    q = ("SELECT t.id, t.source_key, t.text, t.doubts, t.doubt_min, ev.body, ev.thread_key, ev.extraction_id, "
-         "ev.sort_instant, ev.locator " + _CURRENT.replace(") t WHERE", ") t JOIN pv_comm_event ev ON ev.case_id = "
-                                                           "t.case_id AND ev.event_uid = t.source_key WHERE") +
-         " AND t.source_type = 'message' AND t.doubt_min < :u AND t.corrected_text IS NULL AND t.confirmed_at IS NULL"
-         + (" AND ev.thread_key = :k" if thread_key else ""))
-    p = {"c": str(case_id), "u": D.UNSURE_BELOW, "k": thread_key}
-    total = int(conn.execute(text("SELECT count(*) FROM (%s) x" % q), p).scalar() or 0)
-    rows = conn.execute(text(q + " ORDER BY t.doubt_min, ev.sort_instant, t.id OFFSET :o LIMIT :n"),
-                        dict(p, o=max(0, offset), n=max(1, min(limit, 200)))).fetchall()
+    lines = [x for x in _open_unsure(conn, case_id, thread_key) if x["at"] is not None]
+    lines.sort(key=lambda x: (x["min"], x["at"], str(x["id"])))
+    total = len(lines)
+    page = lines[max(0, offset):max(0, offset) + max(1, min(limit, 200))]
+    order = {str(x["id"]): i for i, x in enumerate(page)}
+    rows = sorted(conn.execute(text(
+        "SELECT t.id, t.source_key, t.text, t.doubts, t.doubt_min, ev.body, ev.thread_key, ev.extraction_id, "
+        "ev.sort_instant, ev.locator FROM phone_translations t JOIN pv_comm_event ev ON ev.case_id = t.case_id AND "
+        "ev.event_uid = t.source_key WHERE t.id = ANY(CAST(:ids AS uuid[]))"),
+        {"ids": list(order)}).fetchall(), key=lambda r: order[str(r.id)]) if page else []
     zone = streams.the_case_zone(conn, str(case_id))["name"]
     tags = readings.phone_tags(conn, str(case_id))
     titles = streams.thread_titles(conn, str(case_id), sorted({r.thread_key for r in rows if r.thread_key}))

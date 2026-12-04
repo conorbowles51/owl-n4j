@@ -342,3 +342,42 @@ def test_pieces_read_back_together_score_as_they_do_one_at_a_time():
         assert [(w["en"], w["es"]) for w in one[k]["words"]] == [(w["en"], w["es"]) for w in many[k]["words"]], k
         assert all(abs(x["p"] - y["p"]) < 1e-4 for x, y in zip(one[k]["words"], many[k]["words"])), k
     assert g["score_pairs"](tok, model, torch, items[0]["pairs"], 1.0) == (many["a"]["min"], many["a"]["words"])
+
+
+def test_web_names_and_near_copies_of_the_original_are_never_doubts():
+    """Measured 4 Dec 2026 on Phone reference 1: the top word to check was a handle the model respelled
+    ("isabelaramirez.tv" as "Isabellaramirez.tv", 7 lines). Left out when scoring (r3) and when reading lines scored
+    before."""
+    from services.phone import translation_doubts as D
+    ns = {}
+    exec(D.SCORE_FN, ns)
+    src = "sigueme en isabelaramirez.tv y ayúdanos con la encuesta"
+    originals = [ns["_plain"](o) for o in src.lower().split()]
+    assert ns["_copied"]("isabellaramirez.tv", originals)  # a web name, and two letters off the original
+    assert ns["_copied"]("shop.example", originals)  # any web name
+    assert ns["_copied"](ns["_plain"]("ŠAyúdanos"), originals)  # one letter off, any case
+    assert not ns["_copied"]("survey", originals) and not ns["_copied"]("follow", originals)
+    assert "r3" in D.SCORER
+    u = D.UNSURE_BELOW
+    old = {"doubt_min": u / 10, "doubts": [{"en": "Isabellaramirez.tv", "es": "isabelaramirez.tv", "p": u / 10},
+                                           {"en": "ŠAyúdanos", "es": "ayúdanos", "p": u / 5}]}
+    assert D.doubt_words(old) == [] and not D.unsure(old) and D.effective_min(old["doubts"]) is None
+    old["doubts"].append({"en": "magic", "es": "iglecia", "p": u / 2})
+    assert [w["es"] for w in D.doubt_words(old)] == ["iglecia"] and D.unsure(old)
+    assert D.effective_min(old["doubts"]) == u / 2
+
+
+def test_a_line_whose_only_doubt_is_a_web_name_is_not_unsure_on_the_translations_page(world, monkeypatch):
+    from services.phone import translation_doubts as D
+    from services.phone import translation_fix as TF
+    w = world
+    _translated(w, monkeypatch)
+    monkeypatch.setattr(D, "run_child", lambda model_dir, items, timeout=D.TIMEOUT: {i["id"]: {
+        "min": 0.01, "words": [{"en": "Paquetes.com", "es": "paquetes.com", "p": 0.01},
+                               {"en": "Plazza", "es": "plaza", "p": 0.02}]} for i in items})
+    D.run_pending(w["engine"])
+    assert _shown(w)["mark"]["kind"] == "machine"
+    with w["engine"].connect() as c:
+        assert TF.counts(c, w["case"])["unsure"] == 0
+        assert TF.unsure_lines(c, w["case"])["total"] == 0
+        assert TF.words_to_check(c, w["case"])["open"] == []
