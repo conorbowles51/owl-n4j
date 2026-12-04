@@ -72,6 +72,28 @@ MINUTE = timedelta(minutes=1)
 _FUTURE = re.compile(r"\b(will|'ll|’ll|going to|gonna|before you|before I|heading|head up|head out|planning|next)\b", re.I)
 
 
+def window_label(lo: datetime, hi: datetime, zone: str) -> str:
+    """"Fri 22 Mar 2024 7:40 PM to 10:40 PM": the time a mention is checked against, in the case's zone."""
+    lo_z, hi_z = lo.astimezone(_tz(zone)), hi.astimezone(_tz(zone))
+    return f"{lo_z:%a} {lo_z.day} {lo_z:%b %Y} {_clock(lo_z)} to " + (
+        _clock(hi_z) if lo_z.date() == hi_z.date() else f"{hi_z:%a} {hi_z.day} {hi_z:%b} {_clock(hi_z)}")
+
+
+def stored_window_label(when: dict) -> str:
+    """The words of a stored reading's time. Readings made before 4 Dec 2026 wrote a 24-hour clock ("Fri 22 Mar 2024
+    17:40 to 21:40"); a label that is exactly that machine form of its own start and end is written again with the
+    12-hour clock. Any other label, a person's correction among them, is shown as stored."""
+    label = when.get("label") or ""
+    try:
+        lo, hi = (datetime.fromisoformat(str(when[k]).replace("Z", "+00:00")) for k in ("start", "end"))
+        zone = when.get("zone") or "UTC"
+        lo_z, hi_z = lo.astimezone(_tz(zone)), hi.astimezone(_tz(zone))
+    except (KeyError, ValueError, TypeError):
+        return label
+    old = f"{lo_z:%a %d %b %Y %H:%M} to " + (f"{hi_z:%H:%M}" if lo_z.date() == hi_z.date() else f"{hi_z:%a %d %b %H:%M}")
+    return window_label(lo, hi, zone) if label == old else label
+
+
 def _clock(t) -> str:
     """"9:15 PM": a 12-hour clock, as every phone screen writes a time (decision D-6)."""
     return f"{t.hour % 12 or 12}:{t:%M} {t:%p}"
@@ -262,9 +284,7 @@ def read_when(clause: str, at: datetime, zone: str, kind: str) -> dict:
             lo, hi = at - span[0], at + span[1]
             assumed = "no time is named, so the time around the message is used"
         words = None
-    lo_z, hi_z = lo.astimezone(_tz(zone)), hi.astimezone(_tz(zone))
-    zone_label = f"{lo_z:%a} {lo_z.day} {lo_z:%b %Y} {_clock(lo_z)} to " + (
-        _clock(hi_z) if lo_z.date() == hi_z.date() else f"{hi_z:%a} {hi_z.day} {hi_z:%b} {_clock(hi_z)}")
+    zone_label = window_label(lo, hi, zone)
     return {"start": lo.isoformat(), "end": hi.isoformat(), "zone": zone, "label": zone_label, "words": words,
             "assumed": assumed}
 

@@ -407,7 +407,7 @@ def read_text(eff: dict, people: dict) -> str:
         what = f"{', '.join(who)}: {what[0].lower()}{what[1:]}"
     when = eff.get("when") or {}
     if when.get("label"):
-        what += f", {when['label']}" + ("" if when.get("words") else " (no time named, so the hours around the message)")
+        what += f", {R.stored_window_label(when)}" + ("" if when.get("words") else " (no time named, so the hours around the message)")
     return what + "."
 
 
