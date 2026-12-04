@@ -21,3 +21,19 @@ export function rankClues<T extends { source: string }>(clues: T[]): T[] {
   return [...first, ...sorted.filter((c) => !first.includes(c))]
 }
 
+
+/** A report stamp whose day and month cannot be told apart ("06/01/2024 09:30:00 AM +00:00"): both instants it can
+ * mean, earliest first, so the page states both instead of printing the stamp raw or picking one. Null when the stamp
+ * is not such a date (parseReportStamp reads the others). */
+export function bothReadings(raw: string | null | undefined): string[] | null {
+  const m = (raw ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?\s*(Z|[+-]\d{2}:?\d{2})$/i)
+  if (!m) return null
+  const [a, b, y] = [Number(m[1]), Number(m[2]), m[3]]
+  if (a > 12 || b > 12 || a === b) return null
+  let h = Number(m[4])
+  if (m[7]) h = (h % 12) + (m[7].toUpperCase() === "PM" ? 12 : 0)
+  const pad = (x: number | string) => String(x).padStart(2, "0")
+  const z = m[8].toUpperCase() === "Z" ? "+00:00" : m[8].replace(/^([+-]\d{2})(\d{2})$/, "$1:$2")
+  const at = (mo: number, d: number) => `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(m[5])}:${pad(m[6] ?? "0")}${z}`
+  return [at(a, b), at(b, a)].sort((p, q) => Date.parse(p) - Date.parse(q))
+}

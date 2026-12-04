@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "re
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { formatDate, formatDateSpan, formatDayLong, parseReportStamp } from "@/lib/evidence-time"
+import { formatDate, formatDateSpan, formatDayLong, formatWhen, parseReportStamp } from "@/lib/evidence-time"
 import { failureText } from "../api"
 import { extractedWords } from "./extracted-words"
 import { PhoneTag } from "../common/PhoneTag"
@@ -15,7 +15,7 @@ import { phoneFactsQuery, type FactsTile, type PhoneFactsOwner } from "../common
 import { mentionsAPI, type MentionList } from "../mentions/api"
 import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 import { nextSteps } from "./next-steps"
-import { CLUES_SHOWN, dayWords, rankClues } from "./page-words"
+import { bothReadings, CLUES_SHOWN, dayWords, rankClues } from "./page-words"
 import { cn } from "@/lib/cn"
 
 /**
@@ -108,7 +108,9 @@ function SearchThisPhone({ caseId, extraction }: { caseId: string; extraction: s
 
 // ---- left column ------------------------------------------------------------------------------------------------
 
-function Tile({ t }: { t: FactsTile }) {
+function Tile({ t: tile }: { t: FactsTile }) {
+  // a tile of separate lists has no list of its own; with one part, its count is that part's list
+  const t = !tile.link && tile.parts.length === 1 ? { ...tile, link: tile.parts[0].link } : tile
   const count = <span className="font-mono text-xl font-semibold tabular-nums">{n(t.count)}</span>
   return (
     <div className="min-w-0 rounded-lg border bg-background px-3.5 py-3" data-testid={`tile-${t.key}`}>
@@ -391,13 +393,21 @@ function CompleteCard({ caseId, extraction, overview }: { caseId: string; extrac
   )
 }
 
+/** The extraction time in words; both readings when the report's date can be read either way round, with the
+ * report's own text beside them, never the stamp alone. */
+function extractedText(raw: string | null, zone: string): string | null {
+  const both = bothReadings(raw)
+  if (both) return `${both.map((iso) => formatWhen(iso, zone)).join(" or ")} (the report writes ${raw!.split(" ")[0]}, which can be read either way)`
+  return extractedWords(raw, zone)
+}
+
 function ExtractionCard({ o, zone }: { o: Overview; zone: string }) {
   const d = o.device
   const rows: [string, string | null][] = [
     ["Device", [[d.make, d.model].filter(Boolean).join(" "), d.os].filter(Boolean).join(", ") || null],
     ["Extraction", d.extraction_types.join("; ") || null],
     ["Made with", d.tool.join("; ") || null],
-    ["Extracted", extractedWords(d.extraction_start, zone) ?? d.extraction_month],
+    ["Extracted", extractedText(d.extraction_start, zone) ?? d.extraction_month],
     ["Report", d.report_file],
     ["Received as", d.received_as],
     ["Folder", folderWords(o)],
@@ -447,7 +457,7 @@ export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: st
   const running = p?.model?.status === "running" ? p.model : p?.rules?.status === "running" ? p.rules : null
   const stopped = !run && !running ? (p?.model ?? p?.rules ?? null) : null
   const est = p?.model_estimate
-  const cost = p && est ? `Reading its ${n(p.texts)} texts with the model takes about ${duration(est.seconds)} and costs about ${money(est.usd)} (${est.basis}).` : null
+  const cost = p && est ? `Reading its ${n(p.texts)} texts with the model takes ${est.seconds < 60 ? "under a minute" : `about ${duration(est.seconds)}`} and costs ${est.usd < 0.01 ? "under $0.01" : `about ${money(est.usd)}`} (${est.basis}).` : null
   return (
     <Card label="People, places and money in messages">
       <CardLabel>People, places and money in messages</CardLabel>
@@ -541,9 +551,11 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
   const phone = phoneLink(extraction)
   const s = shape.data
   const iso = parseReportStamp(o.device.extraction_start)
+  const both = bothReadings(o.device.extraction_start)
   const line = [
     s?.first_day ? `Covers ${formatDateSpan(s.first_day, s.last_day)}` : null,
-    iso ? `extracted ${formatDate(iso, zone)}` : o.device.extraction_month ? `extracted ${o.device.extraction_month}` : null,
+    iso ? `extracted ${formatDate(iso, zone)}` : both ? `extracted ${both.map((x) => formatDate(x, zone)).join(" or ")}`
+      : o.device.extraction_month ? `extracted ${o.device.extraction_month}` : null,
   ].filter(Boolean).join(" · ")
   return (
     <div className="flex flex-col gap-4" data-testid="phone-overview">
@@ -566,11 +578,12 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
           <Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/phones/set-up?phone=${encodeURIComponent(extraction)}`}>Choose it on Set up</Link>
         </p>
       )}
-      <div className="flex flex-wrap gap-2.5">
-        <Button asChild className="h-10 px-[18px]"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
-        <Button asChild variant="outline" className="h-10"><Link to={`${phone}/day`}>Day by day</Link></Button>
-        <Button asChild variant="outline" className="h-10"><Link to={`${phone}/records/media`}>Pictures, video and audio</Link></Button>
-        <Button asChild variant="outline" className="h-10"><Link to={`/cases/${encodeURIComponent(caseId)}/map?phones=${encodeURIComponent(extraction)}`}>Places on a map</Link></Button>
+      {/* two to a row on a phone-width screen, one line from 640 px */}
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap [&>a]:h-auto [&>a]:min-h-10 [&>a]:whitespace-normal [&>a]:text-center">
+        <Button asChild className="col-span-2 px-[18px]"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
+        <Button asChild variant="outline"><Link to={`${phone}/day`}>Day by day</Link></Button>
+        <Button asChild variant="outline"><Link to={`${phone}/records/media`}>Pictures, video and audio</Link></Button>
+        <Button asChild variant="outline"><Link to={`/cases/${encodeURIComponent(caseId)}/map?phones=${encodeURIComponent(extraction)}`}>Places on a map</Link></Button>
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">

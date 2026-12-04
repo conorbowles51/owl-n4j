@@ -27,7 +27,7 @@ import PhoneSummaryPage from "./PhoneSummaryPage"
 import { OVERVIEW } from "./overview-fixture"
 import { COMPLETENESS, COUNTS, OWNER, PEOPLE, SHAPE } from "./facts-fixture"
 import { nextSteps } from "./next-steps"
-import { dayWords, rankClues } from "./page-words"
+import { bothReadings, dayWords, rankClues } from "./page-words"
 
 const NOT_READ = { phone: "e1", phone_label: "C3", texts: 264, rules: null, model: null, model_estimate: { usd: 0.0139, seconds: 19, basis: "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts" } }
 const DONE_RUN = { id: "r1", phone: "e1", phone_label: "C3", reader: "model", status: "done", texts_total: 264, texts_read: 264, mentions_found: 12, model_calls: 3, cost_usd: 0.01, error: null, started_by: "Synthetic Reviewer", started_at: "2026-11-29T15:00:00Z", finished_at: "2026-11-29T15:01:00Z" }
@@ -96,7 +96,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     expect(parts[3].getAttribute("href")).toBe(COUNTS.tiles[0].parts[3].link)
     expect(within(holds).queryByText(/App not named/)).toBeNull()
     // a tile of several lists opens its parts; an empty kind says so
-    expect(within(holds).queryByRole("link", { name: "Deleted, recovered: 2" })).toBeNull()
+    expect(within(holds).getByRole("link", { name: "Deleted, recovered: 2" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/records/conversations?kinds=message&deleted=only")
     expect(within(holds).getByRole("link", { name: "Deleted, recovered, Messages: 2" })).toBeTruthy()
     expect(within(screen.getByTestId("tile-audio")).getByText("None in the report")).toBeTruthy()
   })
@@ -166,7 +166,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     page()
     const card = await screen.findByRole("region", { name: "People, places and money in messages" })
     expect(await within(card).findByText("Not read yet.")).toBeTruthy()
-    expect(card.textContent).toContain("Reading its 264 texts with the model takes about under a minute and costs about $0.01")
+    expect(card.textContent).toContain("Reading its 264 texts with the model takes under a minute and costs about $0.01")
     fireEvent.click(within(card).getByRole("button", { name: "Read them with the model" }))
     await waitFor(() => expect(net.fetchAPI).toHaveBeenCalledWith("/api/cases/case-1/phone-mentions/runs", { method: "POST", body: { phone: "e1", reader: "model" } }))
   })
@@ -206,6 +206,16 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     const one = nextSteps(undefined, SHAPE as never, undefined, () => null)
     expect(one.map((s) => s.key)).toEqual(["busiest"])
     expect(one[0].why).toBe("7 records: 6 messages and 1 call.")
+  })
+
+  it("states both readings of an extraction date whose day and month can be read either way", async () => {
+    ov.getOverview.mockResolvedValue({ ...OVERVIEW, device: { ...OVERVIEW.device, extraction_start: "06/01/2024 09:30:00 AM +00:00" } })
+    page()
+    const card = await screen.findByRole("region", { name: "The extraction" })
+    expect(within(card).getByText("Sat 6 Jan 2024, 4:30 AM or Sat 1 Jun 2024, 5:30 AM (the report writes 06/01/2024, which can be read either way)")).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId("phone-read-line").textContent).toContain("extracted 6 Jan 2024 or 1 Jun 2024"))
+    expect(bothReadings("05/05/2024 09:30:00 AM +00:00")).toBeNull()
+    expect(bothReadings("05/20/2024 09:30:00 AM +00:00")).toBeNull()
   })
 
   it("ranks one clue of each source first, and reads the server's day words as a date", () => {
