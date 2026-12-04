@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect } from "react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
@@ -34,6 +34,7 @@ const screenWide = vi.hoisted(() => ({ value: true }))
 const screenPhone = vi.hoisted(() => ({ value: false }))
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? screenPhone.value : screenWide.value) }))
 vi.mock("@/features/phones/api", async (orig) => ({ ...(await orig<object>()), ...api }))
+vi.mock("@/features/phones/components/RecordPanel", () => ({ PhoneRecordPanel: ({ recordUid }: { recordUid: string }) => <div data-testid="record-panel">{recordUid}</div> }))
 // pd-trans's English switch for one chat (beside, off, only)
 const english = vi.hoisted(() => ({ mode: "off" as "beside" | "off" | "only", set: [] as string[] }))
 vi.mock("@/features/phones/english/api", async (orig) => ({
@@ -486,6 +487,17 @@ describe("Conversations", () => {
     expect(props().rowAside).toBeUndefined()
     expect(within(wrap(props().rowBody!(row)).container).getByText("Hello")).toBeInTheDocument()
     expect(row.body).toBe("Hola")
+  })
+
+  it("a link to a message's record opens the record beside the chat with the list folded, and at phone width lands on the chat alone (pd-chat E)", async () => {
+    page("/cases/case-1/conversations?thread=t1&record=r1&at=m1")
+    expect(await screen.findByTestId("record-panel")).toHaveTextContent("r1")
+    expect(await screen.findByRole("button", { name: "Show the list of chats" })).toBeInTheDocument()
+    cleanup()
+    screenPhone.value = true
+    page("/cases/case-1/conversations?thread=t1&record=r1&at=m1")
+    await screen.findByTestId("chat-header")
+    expect(screen.queryByTestId("record-panel")).toBeNull()
   })
 
   it("quick-find narrows the threads and says how many are shown", async () => {

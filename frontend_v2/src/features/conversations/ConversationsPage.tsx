@@ -189,7 +189,6 @@ export function ConversationsPage() {
   // pd-chat C: the chat's files open beside it and the chat list folds to a rail of initials
   const [filesOpen, setFilesOpen] = useState(false)
   const [chosenFile, setChosenFile] = useState<string | null>(null)
-  const railed = (filesOpen || !wide) && !railOpen
   const { density, setDensity, saveFailed } = useStreamDensity()
   // lx-chatreader A/B: one conversation reads as a chat; the filters and the less used actions fold to one line once
   // a conversation or a person is chosen, and open again on a click.
@@ -279,7 +278,11 @@ export function ConversationsPage() {
     setView({ thread, record: null })
   }, [setView])
   const pickList = useCallback((list: ListKind) => setView({ list, thread: null, record: null, tab: "threads", people: [] }), [setView])
-  const [recordUid, setRecordUid] = useState<string | null>(view.record)
+  // A link to a record opens its panel beside the chat; at phone width the panel would cover the chat, so the link
+  // lands on the message, chosen, and "Open its record" is one press away (pd-media's "Show it in the chat")
+  const [recordUid, setRecordUid] = useState<string | null>(narrow ? null : view.record)
+  // a panel beside the chat (its files or a record) folds the chat list to its rail, so the chat keeps its width
+  const railed = (filesOpen || recordUid != null || !wide) && !railOpen
   const [focused, setFocused] = useState<StreamRow | null>(null)
   const [selection, setSelection] = useState<{ rows: StreamRow[]; all: boolean }>({ rows: [], all: false })
   // Where the person is reading: the row they focused or, while scrolling, the top row. A ref, so reading never
