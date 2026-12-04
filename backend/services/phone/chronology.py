@@ -12,7 +12,14 @@ Decisions, reversed by editing ``NAV_APPS`` and ``NAV_MODELS``: the apps and rec
 navigation entry would otherwise be under Places or Web and searches; it is counted once either way.
 
 Days are the case time zone's days (``streams.resolve_zone`` with zone mode "case"); a record with no time is listed
-apart and counted. ``day`` lists every entry of a day, never a part of it: the screen groups runs of places.
+apart and counted. That includes a record with no time at all (``_timeless``): it has no timeline entry, so without it
+Day would count fewer records of a kind than the phone page does (pd-walk 4 Dec: Web and searches 19 against 22, three
+visited pages with no time). A record whose times are none of them when something happened (a cookie's expiry) has a
+time, so it is not listed as having none; Day leaves it out as before. Decision, reversed by emptying
+``DAY_OTHER_MODELS``: a cookie is under Other records, not Web and searches, as on the phone page, which counts pages
+visited, searches typed and bookmarks there (measured 4 Dec: no cookie on live has a time when something happened, so
+only cookies with no time reach Day). ``day`` lists every entry of a day, never a part of it: the screen groups runs
+of places.
 """
 from __future__ import annotations
 
@@ -38,6 +45,7 @@ NAV_APPS = ("maps", "waze", "uber", "lyft", "navig", "sygic", "here we go", "tom
 NAV_MODELS = ("SearchedItem",)
 NAV_SQL = ("(t.model_type = 'Journey' OR (t.model_type = ANY(CAST(ARRAY[%s] AS text[])) AND lower(coalesce(t.summary, "
            "'')) ~ '(%s)'))" % (", ".join("'%s'" % m for m in NAV_MODELS), "|".join(NAV_APPS)))
+DAY_OTHER_MODELS = ("Cookie",)
 DAY_MAX_ROWS = 20000   # a day over this is refused with its count, never cut short
 
 
@@ -46,7 +54,8 @@ class TooMany(ValueError):
 
 
 def _kind_sql():
-    return "CASE WHEN %s THEN 'navigation' ELSE %s END" % (NAV_SQL, TL._kind_sql())
+    return "CASE WHEN %s THEN 'navigation' WHEN t.model_type = ANY(CAST(ARRAY[%s] AS text[])) THEN 'other' ELSE %s END" % (
+        NAV_SQL, ", ".join("'%s'" % m for m in DAY_OTHER_MODELS), TL._kind_sql())
 
 
 def _filter(case_id, phones, kinds) -> TL.TimelineLensFilter:
@@ -57,6 +66,30 @@ def _filter(case_id, phones, kinds) -> TL.TimelineLensFilter:
     return TL.TimelineLensFilter.model_validate({
         "case_id": str(case_id), "phones": [str(p) for p in phones], "lens_kinds": lens, "lane_by": "kind",
         "zone": {"mode": "case"}, "include_no_time": True})
+
+
+def _timeless(case_id, phones) -> tuple[str, dict]:
+    """SQL (the union's shape) of the top-level records with no time recorded and no timeline entry of a part. A
+    communication is left to the Conversations rows, which list it with no time already; a record whose part has a
+    time (a chat whose messages have one) is there through that part."""
+    p = {"tl_case": str(case_id)}
+    w = ["s.case_id = CAST(:tl_case AS uuid)", "s.is_top_level", "NOT s.has_time"]
+    if phones:
+        w.append("s.extraction_id = ANY(CAST(:tl_phones AS uuid[]))")
+        p["tl_phones"] = [str(x) for x in phones]
+    return ("SELECT t.record_uid AS uid, 'record' AS src, NULL::timestamptz AS instant, %s AS lane FROM (SELECT "
+            "s.record_uid, s.case_id, s.extraction_id, s.model_type, s.title AS summary FROM phone_record_summaries s "
+            "JOIN phone_interpretation_state st ON st.extraction_id = s.extraction_id AND st.generation = s.generation "
+            "JOIN phone_extractions e ON e.id = s.extraction_id AND e.standing = 'active' WHERE %s) t WHERE NOT EXISTS "
+            "(SELECT 1 FROM pv_comm_event c WHERE c.record_uid = t.record_uid) AND NOT EXISTS (SELECT 1 FROM "
+            "pv_timeline_entry x WHERE x.case_id = t.case_id AND x.extraction_id = t.extraction_id AND "
+            "x.root_record_uid = t.record_uid AND (x.is_event_time OR x.instant IS NULL))"
+            % (_kind_sql(), " AND ".join(w))), p
+
+
+def _with_timeless(sql, p, case_id, phones):
+    tsql, tp = _timeless(case_id, phones)
+    return sql + " UNION ALL " + tsql, dict(p, **tp)
 
 
 def _zone(conn, f):
@@ -80,6 +113,7 @@ def days(conn, case_id, phones, kinds=DEFAULT_KINDS) -> dict:
     every = _filter(case_id, phones, list(KINDS))
     zone, zn = _zone(conn, every)
     sql, p = TL._union(conn, every, zone, other_lane=_kind_sql())
+    sql, p = _with_timeless(sql, p, case_id, phones)
     p["zone"] = zn
     rows = conn.execute(text(
         "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS day,"
@@ -144,6 +178,8 @@ def day(conn, case_id, phones, day_text: str | None, kinds=DEFAULT_KINDS) -> dic
     sql, p = TL._union(conn, f, zone, ec, eo, other_lane=_kind_sql())
     if d is not None:
         p.update({"d0": d0, "d1": d1})
+    else:
+        sql, p = _with_timeless(sql, p, case_id, phones)
     p["chosen"] = kinds
     n = conn.execute(text("WITH u AS (%s) SELECT count(*) FROM u WHERE lane = ANY(CAST(:chosen AS text[]))" % sql),
                      p).scalar()
@@ -214,6 +250,23 @@ def _rows(conn, f, zone, page) -> dict:
                 "app": None, "direction": None, "who": None, "what": r.summary or r.model_type,
                 "time_meaning": r.field_meaning, "thread": None, "attachments": 0, "deleted": bool(r.deleted_state),
                 "model_type": r.model_type, "where": None}
+    rec_ids = [r.uid for r in page if r.src == "record"]
+    if rec_ids:
+        from services.phone import readings
+        names = readings.phone_labels(conn, f.case_id)
+        for r in conn.execute(text(
+                "SELECT s.record_uid, s.extraction_id, s.model_type, s.title, s.deleted_state FROM phone_record_summaries "
+                "s JOIN phone_interpretation_state st ON st.extraction_id = s.extraction_id AND st.generation = "
+                "s.generation WHERE s.case_id = CAST(:c AS uuid) AND s.record_uid = ANY(CAST(:ids AS uuid[]))"),
+                {"c": f.case_id, "ids": [str(x) for x in rec_ids]}):
+            ext = str(r.extraction_id)
+            out[str(r.record_uid)] = {
+                "uid": str(r.record_uid), "record_uid": str(r.record_uid), "source": "other",
+                "phone": {"extraction_id": ext, "label": names.get(ext, "A phone")},
+                "time": T.time_block(None, zone["name"], offset_present=False, time_field=None, zone_decided=False),
+                "app": None, "direction": None, "who": None, "what": r.title or r.model_type, "time_meaning": None,
+                "thread": None, "attachments": 0, "deleted": bool(r.deleted_state), "model_type": r.model_type,
+                "where": None}
     return out
 
 

@@ -27,19 +27,24 @@ def _msg(instant, sender, recips, body="synthetic", kind="message", **kw):
                 direction="outgoing" if sender == OWNER else "incoming", **kw)
 
 
-def _record(c, case, ext, ordinal, model_type, title, instant, point=None):
+def _record(c, case, ext, ordinal, model_type, title, instant, point=None, timed=True, event=True, root=None):
+    """``timed`` False: a record with no time at all. ``event`` False: its one time is not when something happened.
+    ``root``: the record is a part of that top-level record."""
     rec = ids.record_uid(ext, 0, ordinal)
-    base = {"c": case, "e": ext, "o": ordinal, "r": rec, "m": model_type, "g": GEN, "i": instant}
+    base = {"c": case, "e": ext, "o": ordinal, "r": rec, "m": model_type, "g": GEN, "i": instant,
+            "root": root or rec}
     c.execute(text(
         "INSERT INTO phone_record_summaries (case_id, extraction_id, document_index, ordinal, record_uid, "
-        "root_record_uid, locator, model_type, generation, is_top_level, title, first_instant, has_time, has_point) "
-        "VALUES (:c, :e, 0, :o, :r, :r, 'x', :m, :g, true, :t, :i, true, :hp)"), dict(base, t=title, hp=bool(point)))
-    c.execute(text(
-        "INSERT INTO phone_time_values (case_id, extraction_id, document_index, ordinal, record_uid, root_record_uid, "
-        "locator, model_type, generation, time_uid, body_path, field_name, field_path, value_index, instant, "
-        "original_text, offset_state, offset_present, effective_instant, is_event_time) VALUES (:c, :e, 0, :o, :r, :r, "
-        "'x', :m, :g, :u, 'f', 'TimeStamp', 'TimeStamp', 0, :i, 'synthetic', 'present', true, :i, true)"),
-        dict(base, u=uuid.uuid4()))
+        "root_record_uid, parent_record_uid, locator, model_type, generation, is_top_level, title, first_instant, "
+        "has_time, has_point) VALUES (:c, :e, 0, :o, :r, :root, :par, 'x', :m, :g, :top, :t, :i, :ht, :hp)"),
+        dict(base, t=title, hp=bool(point), ht=timed, top=root is None, par=root))
+    if timed:
+        c.execute(text(
+            "INSERT INTO phone_time_values (case_id, extraction_id, document_index, ordinal, record_uid, "
+            "root_record_uid, locator, model_type, generation, time_uid, body_path, field_name, field_path, "
+            "value_index, instant, original_text, offset_state, offset_present, effective_instant, is_event_time) "
+            "VALUES (:c, :e, 0, :o, :r, :root, 'x', :m, :g, :u, 'f', 'TimeStamp', 'TimeStamp', 0, :i, 'synthetic', "
+            "'present', true, :i, :ev)"), dict(base, u=uuid.uuid4(), ev=event))
     if point:
         c.execute(text(
             "INSERT INTO phone_location_points (case_id, extraction_id, document_index, ordinal, record_uid, "
@@ -128,6 +133,39 @@ def test_a_day_lists_who_what_and_where_in_time_order_and_equals_its_count(world
             "web": 1, "device": 1}
 
 
+def test_records_with_no_time_count_under_their_kind_and_are_listed_with_no_time(world):
+    """pd-walk 4 Dec: the phone page said Web and searches 22 and Day said 19; three visited pages had no time, so no
+    timeline entry, and Day neither counted nor listed them."""
+    from services.phone import chronology as CH
+    with world["engine"].begin() as c:
+        ext, case = world["ext"], world["case"]
+        page = _record(c, case, ext, 200, "VisitedPage", "VisitedPage Safari", None, timed=False)
+        _record(c, case, ext, 201, "VisitedPage", "VisitedPage Chrome", None, timed=False)
+        place = _record(c, case, ext, 202, "Location", "Location Home Wi-Fi", None, timed=False)
+        # a time that is not when something happened (a last-modified time) is a time: never listed as none
+        _record(c, case, ext, 203, "SearchedItem", "SearchedItem Safari", at(2023, 3, 15, 9), event=False)
+        # a cookie is under Other records, as on the phone page
+        _record(c, case, ext, 206, "Cookie", "Cookie example.test", None, timed=False)
+        # a top-level record with no time of its own whose part has one is on Day once, through the part
+        parent = _record(c, case, ext, 204, "VisitedPage", "VisitedPage Safari", None, timed=False)
+        _record(c, case, ext, 205, "VisitedPage", "VisitedPage Safari", at(2023, 3, 15, 10), root=parent)
+    with world["engine"].connect() as c:
+        d = CH.days(c, world["case"], [world["ext"]])
+        kinds = {k["key"]: k["count"] for k in d["kinds"]}
+        assert kinds["web"] == 1 + 3 and kinds["locations"] == 2 + 1 and kinds["other"] == 1
+        # the default kinds hold places: the place with no time is in Day's no-time line and the total
+        assert d["no_time"] == 1 and d["total"] == 7 + 1
+        none = CH.day(c, world["case"], [world["ext"]], None)
+        assert none["total"] == 1 and none["items"][0]["record_uid"] == place
+        assert none["items"][0]["time"]["instant"] is None and none["items"][0]["kind"] == "locations"
+        web = CH.day(c, world["case"], [world["ext"]], None, ["web"])
+        assert web["total"] == 2 and page in {it["record_uid"] for it in web["items"]}
+        assert all(it["what"] and it["who_words"] is not None for it in web["items"])
+        assert CH.days(c, world["case"], [world["ext"]], ["web"])["no_time"] == 2
+        # a message's record is never counted again as a record with no time
+        assert CH.days(c, world["case"], [world["ext"]], ["messages"])["no_time"] == 0
+
+
 def test_unknown_kinds_are_refused(world):
     from services.phone import chronology as CH
     with world["engine"].connect() as c:
@@ -185,3 +223,11 @@ def test_a_real_phone_record_is_added_dated_marked_and_removed_in_one_step(world
     finally:
         link_types._RESOLVERS.clear()
         link_types._RESOLVERS.update(saved)
+
+
+def test_the_records_with_no_time_have_their_own_index(world):
+    """Finding a phone's records with no time reads this index, not every record summary of the case (7-8 s on the
+    largest live phone without it)."""
+    with world["engine"].connect() as c:
+        d = c.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_phone_record_summaries_no_time'"))
+        assert "NOT has_time" in d.scalar()
