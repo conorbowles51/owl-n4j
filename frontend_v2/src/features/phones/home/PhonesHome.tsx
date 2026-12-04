@@ -169,9 +169,9 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   return (
     // Wide (the facets, the list and the panel side by side): the page fills its box and the list scrolls inside it.
     // Narrow: the page scrolls as a whole and the list keeps a set height, so it never takes its full content height.
-    // min-h-min: in the page's scroll box the page keeps at least its own height, so the week strip never runs under
-    // what follows it (the replaced reports).
-    <div className="@container flex min-h-min flex-1 flex-col">
+    // min-h-0, never min-h-min or min-h-fit: those count the list's whole height (every row), so the list is no
+    // longer bounded and draws every row at once (110,000 elements and growing, live on 4 December).
+    <div className="@container flex min-h-0 flex-1 flex-col">
       <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
       <header className="flex flex-col gap-1.5 border-b px-4 pb-2 pt-2.5 md:px-7">
