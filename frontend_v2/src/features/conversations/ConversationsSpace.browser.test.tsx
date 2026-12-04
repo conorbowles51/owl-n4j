@@ -40,7 +40,7 @@ vi.mock("@/features/phones/hooks/use-collect", () => ({ useCollectTargets: () =>
 vi.mock("@/lib/ux-events", () => ({ trackUx: vi.fn() }))
 import ConversationsPage from "./ConversationsPage"
 
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); localStorage.clear() })
 
 it("the list does not make the page render forever once rows load (review of A15: the selection is reported once)", async () => {
   await page.viewport(1280, 800)
@@ -81,23 +81,33 @@ function show() {
 }
 
 const rowsShown = () => document.querySelectorAll('[data-index]').length
+// the chat names the thread it shows ("Conversation with Synthetic thread"). Plain selectors, not role queries: a role
+// query works out every element's accessible name and takes seconds per try over a page of rows on a loaded machine.
+const chatSection = () => document.querySelector<HTMLElement>('section[aria-label^="Conversation"]')
+const one = async <T,>(find: () => T | null): Promise<T> => { let found: T | null = null; await waitFor(() => expect(found = find()).not.toBeNull(), { timeout: 10_000 }); return found! }
 
 for (const [w, h] of [[1280, 800], [1920, 1080]] as const) {
-  it(`A15: at ${w}x${h} the stream and time strip fill their space with no unused band, and hiding the strip gives the stream its room`, async () => {
+  it(`A15: at ${w}x${h} the stream and the days strip, once shown, fill their space with no unused band, and hiding the strip gives the stream its room`, async () => {
     await page.viewport(w, h)
     show()
-    const section = await screen.findByRole("region", { name: "Conversation" }).catch(() => null) ?? document.querySelector('section[aria-label="Conversation"]')!
-    await screen.findByText("synthetic row 0")
-    const strip = await screen.findByRole("group", { name: "Message density" })
-    const s = (section as HTMLElement).getBoundingClientRect()
+    await screen.findByText("synthetic row 0", {}, { timeout: 10_000 })
+    const section = await one(chatSection)
+    // the chat reader keeps the days strip off until it is asked for
+    fireEvent.click(screen.getByLabelText("Show the days strip"))
+    const strip = await one(() => document.querySelector<HTMLElement>('[role="group"][aria-label="Message density"]'))
+    const s = section.getBoundingClientRect()
     // the section reaches the bottom of the window: no unused band below the stream and strip
     expect(Math.abs(s.bottom - h)).toBeLessThanOrEqual(2)
     expect(Math.abs(strip.getBoundingClientRect().bottom - s.bottom)).toBeLessThanOrEqual(2)
     const before = rowsShown()
     expect(before).toBeGreaterThan(3)
-    fireEvent.click(screen.getByRole("button", { name: "Hide time strip" }))
-    await waitFor(() => expect(rowsShown()).toBeGreaterThanOrEqual(before))
-    expect(Math.abs((section as HTMLElement).getBoundingClientRect().bottom - h)).toBeLessThanOrEqual(2)
+    // the list's own height is the room it is given; a count of rows would depend on where the list is scrolled
+    // (a call line is taller than a message), which the reading place kept from an earlier visit decides
+    const list = document.querySelector<HTMLElement>('[data-testid="stream-scroll"]')!
+    const room = list.getBoundingClientRect().height
+    fireEvent.click(screen.getByText("Hide time strip").closest("button")!)
+    await waitFor(() => expect(list.getBoundingClientRect().height).toBeGreaterThan(room))
+    expect(Math.abs(section.getBoundingClientRect().bottom - h)).toBeLessThanOrEqual(2)
   })
 }
 
@@ -117,7 +127,7 @@ it("at 390x844 the messages can be reached by scrolling past the filters, and sh
   await page.viewport(390, 844)
   show()
   await screen.findByText("synthetic row 0")
-  const section = document.querySelector('section[aria-label="Conversation"]') as HTMLElement
+  const section = await one(chatSection)
   const list = document.querySelector('[data-testid="stream-scroll"]') as HTMLElement
   // the filters and actions above the list are taller than a phone screen; the list keeps a usable height of its own
   expect(list.getBoundingClientRect().height).toBeGreaterThan(400)
