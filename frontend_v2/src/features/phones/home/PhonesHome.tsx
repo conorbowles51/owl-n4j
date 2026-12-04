@@ -193,7 +193,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
                 <input type="checkbox" className="size-3.5" checked={isOn} aria-label={`${t?.shortName ?? p.label} on`}
                   onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} />
                 {t ? <PhoneTag phone={t} className="min-w-0 text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
-                {note && <span className="shrink-0 rounded border border-status-warning/60 px-1 text-[11px] text-foreground">{note}</span>}
+                {note && <span className="shrink-0 rounded border border-status-warning/60 px-1 text-xs text-foreground">{note}</span>}
               </label>
             )
           })}

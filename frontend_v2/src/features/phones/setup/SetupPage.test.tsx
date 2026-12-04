@@ -46,6 +46,11 @@ function answer(url: string, init?: { method?: string }) {
   if (url.startsWith("/api/phones/readings") || url.includes("readings")) return { items: [{ id: "r1", extraction_id: "p2", status: "open", records: 3 }] }
   if (url.includes("/owner") && init?.method === "POST") return { decision_id: "d1", owner_identity_keys: [] }
   if (url.includes("identity-decisions")) return { decisions: ["d2"], dossier_id: null, revision: "r2" }
+  if (url.startsWith("/api/phones/translations/setting")) {
+    return { mode: "every", words: "Every Spanish message, as each phone is read", set_by: null, set_at: null, default: true,
+      untranslated: { messages: 0, chars: 0 }, estimate: { seconds: 0, cost_usd: 0, words: "no time" },
+      choices: [{ mode: "every", words: "Every Spanish message, as each phone is read" }, { mode: "asked", words: "Only when someone asks" }] }
+  }
   return {}
 }
 
@@ -77,6 +82,7 @@ describe("Set up the phones", () => {
     const zone = await screen.findByTestId("setup-zone")
     fireEvent.click(within(zone).getByRole("button", { name: "Use Eastern Time" }))
     await vi.waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/phones/settings", { method: "PUT", body: { case_id: "c1", time_zone: "America/New_York" } }))
+    expect(await screen.findByTestId("translation-setting")).toHaveTextContent("Every Spanish message read so far has English.")
     const same = screen.getByTestId("same-person")
     fireEvent.click(within(same).getByRole("button", { name: "Treat as one person" }))
     await vi.waitFor(() => expect(fetchAPI).toHaveBeenCalledWith("/api/phones/identity-decisions", expect.objectContaining({ method: "POST" })))
