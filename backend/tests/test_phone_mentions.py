@@ -453,7 +453,7 @@ def test_a_capped_search_says_more_than():
 def test_the_model_reading_estimate_uses_the_measured_rate():
     from services.mentions import model_reader as MR
     e = MR.estimate(600)
-    assert e["usd"] == 0.0315 and e["seconds"] == 44 and "Measured 30 Nov 2026" in e["basis"]
+    assert e["usd"] == 0.0315 and e["seconds"] == 44 and "Measured Nov 30, 2026" in e["basis"]
 
 
 def test_two_model_mentions_at_one_start_store_one_row(monkeypatch):

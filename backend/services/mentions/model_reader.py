@@ -34,7 +34,7 @@ SECONDS_PER_TEXT = 44.2 / 600
 def estimate(texts: int) -> dict:
     """What a model reading of ``texts`` texts costs and takes at the measured rate (an estimate from it)."""
     return {"usd": round(texts * USD_PER_TEXT, 4), "seconds": round(texts * SECONDS_PER_TEXT),
-            "basis": "Measured 30 Nov 2026: $0.0315 and 44 s for 600 texts"}
+            "basis": "Measured Nov 30, 2026: $0.0315 and 44 s for 600 texts"}
 MAX_TEXT = 800
 
 RULES = (
