@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { getPhones } from "../api"
 import { liveCollectClient, type CollectLink } from "../collect.api"
 import { PhonePageHeader } from "../common/PhonePageHeader"
+import { useKeptScroll } from "../common/use-kept-scroll"
 import { useCollectTargets } from "../hooks/use-collect"
 import { AddToMenu } from "../ui/AddToMenu"
 import {
@@ -69,6 +70,8 @@ export function PhoneDayPage() {
   const record = params.get("record")
   const [chosen, setChosen] = useState<Set<string>>(new Set())
   const [note, setNote] = useState<string | null>(null)
+  // the day keeps its place when a record or the map is opened and the person comes Back
+  const keptScroll = useKeptScroll("day")
 
   const set = (patch: Record<string, string | null>) => {
     const q = new URLSearchParams(params)
@@ -147,7 +150,7 @@ export function PhoneDayPage() {
     })
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto" ref={keptScroll} data-testid="day-scroll">
       <PhonePageHeader caseId={caseId} extraction={extraction} page="Day by day" />
 
       <div className="flex flex-col gap-3 px-4 pt-3 sm:px-7">

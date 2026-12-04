@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -224,5 +224,45 @@ describe("A phone, day by day", () => {
     expect(await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })).toBeInTheDocument()
     const row = document.querySelector('[data-record="r-b"]')!
     expect(row.className).toContain("bg-sky-500/20")
+  })
+
+  it("keeps the reader's place in the day when they open the map and come Back", async () => {
+    // jsdom lays nothing out: every pane is 3000 px tall in an 800 px window and remembers its scrollTop
+    const tops = new WeakMap<Element, number>()
+    const proto = HTMLElement.prototype
+    Object.defineProperty(proto, "scrollTop", { configurable: true, get() { return tops.get(this) ?? 0 }, set(v: number) { tops.set(this, v) } })
+    Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => 3000 })
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 800 })
+    function Away() {
+      const nav = useNavigate()
+      return <button type="button" onClick={() => nav(-1)}>Back</button>
+    }
+    function Go() {
+      const nav = useNavigate()
+      return <button type="button" onClick={() => nav("/cases/c1/map")}>Open the map</button>
+    }
+    try {
+      render(
+        <MemoryRouter initialEntries={["/cases/c1/phones/e1/day?day=2023-03-14"]}>
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <Routes>
+              <Route path="/cases/:id/phones/:extraction/day" element={<><PhoneDayPage /><Go /></>} />
+              <Route path="/cases/:id/map" element={<Away />} />
+            </Routes>
+          </QueryClientProvider>
+        </MemoryRouter>,
+      )
+      expect(await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })).toBeInTheDocument()
+      const pane = screen.getByTestId("day-scroll")
+      pane.scrollTop = 420
+      fireEvent.scroll(pane)
+      fireEvent.click(screen.getByText("Open the map"))
+      fireEvent.click(await screen.findByText("Back"))
+      await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })
+      await waitFor(() => expect(screen.getByTestId("day-scroll").scrollTop).toBe(420))
+    } finally {
+      for (const k of ["scrollTop", "scrollHeight", "clientHeight"]) delete (proto as unknown as Record<string, unknown>)[k]
+      sessionStorage.clear()
+    }
   })
 })
