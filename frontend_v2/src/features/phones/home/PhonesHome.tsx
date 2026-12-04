@@ -174,9 +174,9 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
     <div className="@container flex min-h-min flex-1 flex-col">
       <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
-      <header className="flex flex-col gap-2.5 border-b px-4 pb-3 pt-3 md:px-7">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
-          <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phones</span>
+      <header className="flex flex-col gap-2 border-b px-4 pb-2.5 pt-2.5 md:px-7">
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
+          <span className="mr-1 shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phones</span>
           {active.map((p) => {
             const isOn = on.includes(p.extraction_id)
             const t = tags.byId.get(p.extraction_id)
@@ -186,12 +186,12 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             return (
               <label key={p.extraction_id} data-phone-card={p.extraction_id} data-on={isOn}
                 title={`${p.label}${s ? `: ${spanWords(s.first_day, s.last_day)}` : ""}. ${n(p.counts.messages)} messages, ${n(p.counts.calls)} calls, ${n(p.counts.locations)} places.`}
-                className={cn("inline-flex h-8 max-w-[13rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[13px]",
+                className={cn("inline-flex h-8 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[13px]",
                   isOn ? "border-primary/50 bg-accent text-foreground" : "bg-background text-muted-foreground")}>
                 <input type="checkbox" className="size-3.5" checked={isOn} aria-label={`${t?.shortName ?? p.label} on`}
                   onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} />
-                {t ? <PhoneTag phone={t} className="min-w-0 max-w-[8rem] text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
-                {note && <span className="rounded border border-status-warning/60 px-1 text-[11px] text-foreground">{note}</span>}
+                {t ? <PhoneTag phone={t} className="min-w-0 text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
+                {note && <span className="shrink-0 rounded border border-status-warning/60 px-1 text-[11px] text-foreground">{note}</span>}
               </label>
             )
           })}
@@ -266,8 +266,8 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
         </aside>
 
         <section aria-label="Everything on the phones in time order" className="flex min-w-0 flex-[999_1_26rem] flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5">
-            <p className="min-w-[16rem] flex-[1_1_0] text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2">
+            <p className="min-w-[16rem] flex-[1_1_0] text-[13px] leading-snug">
               <span className="font-semibold">{what.label}</span>{" "}
               <span className="text-muted-foreground" role="status">
                 {stream.status === "ready" ? `${n(total)} on ${onWords}, oldest first.${on.length > 1 && what.key === "comms" ? " A message on two phones is shown once." : ""}${undatedCount ? ` ${undatedSentence(undatedCount, NOUN, stream.index?.no_time_position ?? "last")}` : ""}` : stream.status === "error" ? "" : "Counting"}
@@ -307,7 +307,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
           )}
         </section>
 
-        <div className="order-3 w-full border-t bg-card/60 md:order-none md:max-w-[25rem] md:flex-[1_1_21rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
+        <div className="order-3 w-full border-t bg-card/60 md:order-none md:max-w-[23rem] md:flex-[1_1_19rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
           <HomeRecordPanel caseId={caseId} row={focused} phoneIndex={phoneIndex} alsoOn={focused ? heldElsewhere(focused) : []} onThatDay={thatDay} />
         </div>
       </div>
