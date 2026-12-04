@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
-import { useParams, useSearchParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { useCase } from "@/features/cases/hooks/use-cases"
 import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
@@ -229,7 +229,7 @@ function Conversation({ caseId, d, only, offset, set, tags, onExport }: {
   const holding = d.phones.filter((p) => p.messages + p.calls > 0)
   const s = d.summary
   const other = d.with?.name ?? "the people they wrote to"
-  const differs = differenceCards(d, tagOf)
+  const differs = differenceCards(d, tagOf, caseId)
   const onlyCard = differs.find((c) => c.only === only)
   const act = (st: NextStep): { to?: string; onClick?: () => void } => {
     if (st.filter) return { onClick: () => set({ only: st.filter!, offset: null }) }
@@ -281,7 +281,12 @@ function Conversation({ caseId, d, only, offset, set, tags, onExport }: {
         </section>
         <aside aria-label="What differs between the phones" className="flex w-full flex-col gap-3 border-t bg-card p-4 lg:w-auto lg:max-w-[400px] lg:flex-[1_1_340px] lg:border-l lg:border-t-0">
           <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">What differs between {holding.length > 1 ? holding.map((p) => tagOf(p.extraction_id)).join(" and ") : "the phones"}</h2>
-          {differs.map((c) => (
+          {differs.map((c) => c.href && c.n ? (
+            <Link key={c.key} to={c.href} className="block rounded-xl border bg-background p-3 hover:border-ring">
+              <span className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold">{c.title}</span><span className="font-mono text-sm">{fmt(c.n)}</span></span>
+              <span className="mt-1 block text-xs leading-snug text-muted-foreground">{c.body}</span>
+            </Link>
+          ) : (
             <button key={c.key} type="button" disabled={!c.n || !c.only} aria-pressed={only != null && c.only === only}
               className={cn("block rounded-xl border bg-background p-3 text-left disabled:cursor-default", c.only && c.n ? "hover:border-ring" : "", only != null && c.only === only && "border-ring")}
               onClick={() => c.only && set({ only: c.only, offset: null })}>
@@ -352,11 +357,11 @@ function Bubble({ r, left, zone, tagOf, tags }: { r: PersonRecord; left: boolean
   )
 }
 
-interface Card { key: string; title: string; n: number; body: string; only: OnlyList | null }
+interface Card { key: string; title: string; n: number; body: string; only: OnlyList | null; href?: string }
 
 /** The design's cards: deleted on one phone and kept on another; for each phone, the contacts missing from it; the
  * clocks. Each opens its messages on the left (``only``). */
-function differenceCards(d: PersonAcross, tagOf: (id: string) => string): Card[] {
+function differenceCards(d: PersonAcross, tagOf: (id: string) => string, caseId: string): Card[] {
   const by = Object.fromEntries(d.differs.map((x) => [x.code, x]))
   const out: Card[] = []
   if (by.deleted) out.push({ key: "deleted", title: "Deleted on one phone, kept on another", n: by.deleted.n, body: by.deleted.body, only: "deleted" })
@@ -373,6 +378,6 @@ function differenceCards(d: PersonAcross, tagOf: (id: string) => string): Card[]
     }
   }
   if (by.clocks) out.push({ key: "clocks", title: "Clocks disagree", n: by.clocks.n, body: by.clocks.body, only: "clocks" })
-  if (by.names && by.names.n) out.push({ key: "names", title: "Saved under different names", n: by.names.n, body: by.names.body, only: null })
+  if (by.names && by.names.n) out.push({ key: "names", title: "Saved under different names", n: by.names.n, body: `${by.names.body} Review the names to say whether they are one person.`, only: null, href: `/cases/${encodeURIComponent(caseId)}/phone-review` })
   return out
 }

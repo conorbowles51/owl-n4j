@@ -48,7 +48,7 @@ const talk = {
   differs: [
     { code: "missing", title: "On one phone, missing from another", n: 1, explained: 0, by_phone: { p6: 1 }, explained_by_phone: { p6: 0 }, body: "" },
     { code: "deleted", title: "Deleted on one phone, kept on another", n: 1, body: "1 deleted on Phone 1 and still on Phone 6." },
-    { code: "names", title: "Saved under different names", n: 0, body: "" },
+    { code: "names", title: "Saved under different names", n: 2, body: "“Priya” on Phone 1, “P. Halloran” on Phone 6." },
     { code: "clocks", title: "Clocks disagree", n: 0, body: "Where the same contact is on two phones, the times match to the second (2 contacts)." },
   ],
   places: { own_phones: [], squares: [], observations: 0, words: "" },
@@ -126,6 +126,8 @@ describe("Between two people", () => {
     fireEvent.click(notOn)
     expect(screen.getByTestId("where").textContent).toContain("only=missing_from%3Ap6")
     await waitFor(() => expect(api.fetch.mock.calls.some(([u]) => String(u).includes("only=missing_from%3Ap6"))).toBe(true))
+    // the names count is names, not messages: it opens the review where they are confirmed as one person
+    expect(within(await screen.findByRole("complementary", { name: "What differs between the phones" })).getByRole("link", { name: /Saved under different names/ })).toHaveAttribute("href", "/cases/c1/phone-review")
     expect(await screen.findByRole("region", { name: "Next steps" })).toHaveTextContent("Read the 1 contact deleted on one phone that another kept")
     expect(await screen.findByRole("button", { name: "Export as PDF" })).toBeEnabled()
   })
