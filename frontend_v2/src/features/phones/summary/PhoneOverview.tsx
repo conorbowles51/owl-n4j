@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -27,12 +27,6 @@ import { cn } from "@/lib/cn"
 
 const n = (x: number) => x.toLocaleString("en-US")
 
-/** pd-trust's "Is it complete?" page, linked once it is in this build (agreed by tell.sh, 3 Dec). */
-const HAS_COMPLETE_PAGE = Object.keys(import.meta.glob("/src/features/phones/check/CompletePage.tsx")).length > 0
-type CheckPart = ComponentType<{ caseId: string; extraction: string }>
-const CHECK = import.meta.glob<Record<string, CheckPart>>("/src/features/phones/check/PhoneCheck.tsx")
-const checkLoader = Object.values(CHECK)[0]
-const CellebriteTable = checkLoader ? lazy(() => checkLoader().then((m) => ({ default: m.CellebriteTable }))) : null
 
 function Card({ label, children, className, id }: { label: string; children: ReactNode; className?: string; id?: string }) {
   return (
@@ -195,9 +189,9 @@ function WeeksCard({ caseId, extraction }: { caseId: string; extraction: string 
             })}
           </div>
           <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted-foreground">
-            <span>{formatDate(weeks[0].week)}</span><span>{formatDate(weeks[weeks.length - 1].last_day)}</span>
+            <span>{formatDate(s?.first_day ?? weeks[0].week)}</span><span>{formatDate(s?.last_day ?? weeks[weeks.length - 1].last_day)}</span>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2.5">
+          <div className="mt-3 flex flex-wrap gap-2.5 [&>a]:h-auto [&>a]:min-h-8 [&>a]:max-w-full [&>a]:whitespace-normal [&>a]:py-1 [&>a]:text-left">
             {busiest?.link && (
               <Button asChild size="sm" variant="outline"><Link to={busiest.link}>Busiest day: {formatDayLong(busiest.day)}, {n(busiest.count)} records</Link></Button>
             )}
@@ -369,7 +363,6 @@ function WhoseCard({ caseId, extraction, canEdit, phoneLink, overview }: { caseI
 
 function CompleteCard({ caseId, extraction, overview }: { caseId: string; extraction: string; overview: Overview }) {
   const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "completeness"), enabled: !!caseId && !!extraction })
-  const [table, setTable] = useState(false)
   const c = q.data
   const status = readStatusOf(overview)
   const page = `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}/complete`
@@ -381,14 +374,8 @@ function CompleteCard({ caseId, extraction, overview }: { caseId: string; extrac
       {q.isError && <p role="alert" className="mt-1.5">{failureText(q.error, "The comparison with the report could not be read.")} {readWords(overview)}</p>}
       {c && <p className="mt-1.5 text-[13px] leading-relaxed">{c.line}</p>}
       {c?.stop && <p className="mt-1 text-[13px] leading-relaxed">{c.stop.words} {c.stop.missing_words}</p>}
-      {HAS_COMPLETE_PAGE ? (
-        <Button asChild size="sm" variant="outline" className="mt-2.5"><Link to={page}>Compare with Reader, side by side</Link></Button>
-      ) : CellebriteTable ? (
-        <>
-          <Button size="sm" variant="outline" className="mt-2.5" aria-expanded={table} onClick={() => setTable((v) => !v)}>{table ? "Hide the comparison" : "Compare with Reader, side by side"}</Button>
-          {table && <div className="mt-3 overflow-x-auto"><Suspense fallback={<p role="status">Loading the comparison</p>}><CellebriteTable caseId={caseId} extraction={extraction} /></Suspense></div>}
-        </>
-      ) : null}
+      {/* pd-trust's "Is it complete?" page: the answer, what is missing and the table beside Reader's */}
+      <Button asChild size="sm" variant="outline" className="mt-2.5"><Link to={page}>Compare with Reader, side by side</Link></Button>
     </Card>
   )
 }
@@ -483,7 +470,7 @@ export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: st
       {q.data && !p && <p className="mt-2 text-[13px]">This phone has no texts to read.</p>}
       <div className="mt-2.5 flex flex-wrap gap-2">
         {p && !running && !(run && run === p.model) && !stopped && (
-          <Button size="sm" variant={run ? "outline" : "primary"} disabled={!canEdit || start.isPending} disabledReason="A case member who can edit can start a reading."
+          <Button size="sm" variant="outline" disabled={!canEdit || start.isPending} disabledReason="A case member who can edit can start a reading."
             onClick={() => start.mutate()}>{start.isPending ? "Starting" : "Read them with the model"}</Button>
         )}
         <Button asChild size="sm" variant="outline"><Link to={page}>{run && run.mentions_found > 0 ? "See what was found" : "Open the mentions page"}</Link></Button>

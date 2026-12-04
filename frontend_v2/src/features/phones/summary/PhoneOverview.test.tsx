@@ -106,6 +106,9 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     const weeks = await screen.findByRole("region", { name: "Week by week" })
     expect((await within(weeks).findByRole("link", { name: "Busiest day: Sunday 31 December 2023, 7 records" })).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2023-12-31")
     expect(within(weeks).getByRole("link", { name: "Nothing recorded 11 Feb to 25 Feb 2024: see the days around it" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/day?day=2024-02-10")
+    // a long button wraps on a phone-width screen instead of running past the card
+    expect(within(weeks).getByRole("link", { name: /^Busiest day/ }).parentElement!.className).toContain("[&>a]:whitespace-normal")
+    expect(within(weeks).getByText("31 May 2024")).toBeTruthy()
     const bars = within(weeks).getAllByRole("listitem")
     expect(bars).toHaveLength(SHAPE.weeks.length)
     expect(within(weeks).getByRole("link", { name: /^Week of 29 Jan 2024: \d+ records$/ }).getAttribute("href")).toBe(SHAPE.weeks[0].link)
@@ -150,8 +153,7 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     const card = await screen.findByRole("region", { name: "Is it complete?" })
     expect(await within(card).findByText("Partly read: reading stopped part way.")).toBeTruthy()
     expect(within(card).getByText(/^Reading stopped at line 632, in Password entry 3\. How many records/)).toBeTruthy()
-    fireEvent.click(within(card).getByRole("button", { name: "Compare with Reader, side by side" }))
-    expect(await within(card).findByText("Synthetic Reader table")).toBeTruthy()
+    expect(within(card).getByRole("link", { name: "Compare with Reader, side by side" }).getAttribute("href")).toBe("/cases/case-1/phones/e1/complete")
   })
 
   it("The extraction prints the extraction time in words, never the report's raw stamp", async () => {
