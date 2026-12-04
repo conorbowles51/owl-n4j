@@ -9,6 +9,7 @@ export interface PhoneReport {
   standing: "pending" | "active" | "superseded"
   capture_state: string
   record_count: number | null
+  extraction_type?: string | null
   file_count: number | null
   created_at: string | null
   captured_at: string | null
@@ -20,6 +21,17 @@ export interface PhoneReport {
   superseded_by: string | null
   replaced_by_id: string | null
   possible_same_device: { extraction_id: string; name: string | null }[]
+  /** The reading's engine job, to find its live progress among the case's jobs. */
+  engine_job_id?: string | null
+  /** The Evidence files that hold this report, first upload first. A later upload of the same report is a copy
+   * (``first`` false). ``same_file_in_case`` names another case holding the same file; its title is null when the
+   * person cannot view that case. */
+  evidence_files?: {
+    evidence_file_id: string; name: string; first: boolean; same_file_in_case: { case_id: string; title: string | null } | null
+    /** What the person said when adding it (pd-list B), and what became of each choice once it was read. */
+    added_choices?: import("@/features/phones/add/add-words").AddedChoices | null
+  }[]
+  failure?: { code?: string; message?: string; stage?: string } | null
 }
 
 const READ_IN_FULL = ["captured", "captured_incomplete"]

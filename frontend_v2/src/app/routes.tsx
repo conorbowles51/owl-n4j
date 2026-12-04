@@ -82,6 +82,7 @@ const PhonesIndexPage = lazy(() => import("@/features/conversations/PhoneRoutes"
 const PhoneRecordsRoute = lazy(() => import("@/features/conversations/PhoneRoutes").then((m) => ({ default: m.PhoneRecordsRoute })))
 const SearchResultsPage = lazy(() => import("@/features/search/components/SearchResultsPage"))
 const PhoneSearchPage = lazy(() => import("@/features/phones/search/PhoneSearchPage"))
+const AddPhonePage = lazy(() => import("@/features/phones/add/AddPhonePage"))
 const RelationsPage = lazy(() => import("@/features/relations/RelationsPage"))
 const KeywordListsPage = lazy(() => import("@/features/search/components/KeywordListsPage"))
 const RecordByIdRoute = lazy(() => import("@/features/conversations/PhoneRoutes").then((m) => ({ default: m.RecordByIdRoute })))
@@ -243,6 +244,7 @@ export function AppRoutes() {
             <Route path="phones" element={<LazyPage><PhonesIndexPage /></LazyPage>} />
             <Route path="phones/set-up" element={<LazyPage><PhoneSetupPage /></LazyPage>} />
             <Route path="phones/search" element={<LazyPage><PhoneSearchPage /></LazyPage>} />
+            <Route path="phones/add" element={<LazyPage><AddPhonePage /></LazyPage>} />
             <Route path="phones/ask" element={<LazyPage><PhoneAskPage /></LazyPage>} />
             <Route path="phones/mentions" element={<LazyPage><MentionsPage /></LazyPage>} />
             <Route path="phones/person" element={<LazyPage><PersonAcrossPage /></LazyPage>} />

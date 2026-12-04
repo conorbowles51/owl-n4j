@@ -110,6 +110,6 @@ describe("Phones in a case with no phone", () => {
     expect(add).toHaveTextContent("Cellebrite report folder")
     expect(add).toHaveTextContent("ZIP file")
     expect(add).toHaveTextContent("8 GB")
-    expect(screen.getByRole("link", { name: "Add a phone report" })).toHaveAttribute("href", "/cases/case-1/evidence?add=phone")
+    expect(screen.getByRole("link", { name: "Add a phone report" })).toHaveAttribute("href", "/cases/case-1/phones/add")
   })
 })

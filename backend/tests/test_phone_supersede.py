@@ -17,15 +17,17 @@ from postgres.base import Base
 from postgres.models.activity_event import ActivityEvent
 from postgres.models.case import Case
 from postgres.models.financial import AdjudicationEvent
-from postgres.models.phone_extraction import (PhoneExtraction, PhoneExtractionContainer, PhoneExtractionDocument,
-                                              PhoneTimestamp)
+from postgres.models.evidence import EvidenceFile
+from postgres.models.phone_extraction import (PhoneExtraction, PhoneExtractionContainer, PhoneExtractionContainerLink,
+                                              PhoneExtractionDocument, PhoneTimestamp)
 from postgres.models.user import User
 from routers import phone_extractions
 from routers.phone_extractions import router
 from routers.users import get_current_db_user
 from postgres.session import get_db
 
-TABLES = [User.__table__, Case.__table__, PhoneExtractionContainer.__table__, PhoneExtraction.__table__,
+TABLES = [User.__table__, Case.__table__, EvidenceFile.__table__, PhoneExtractionContainer.__table__,
+          PhoneExtraction.__table__, PhoneExtractionContainerLink.__table__,
           PhoneExtractionDocument.__table__, PhoneTimestamp.__table__, AdjudicationEvent.__table__,
           ActivityEvent.__table__]
 

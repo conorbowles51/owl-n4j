@@ -1,4 +1,8 @@
 import { InfoTip } from "@/components/ui/info-tip"
+import { Link, useNavigate } from "react-router-dom"
+import { usePhoneReportRow } from "../hooks/use-phone-report-row"
+import { PHONE_ROW_WORDS, type PhoneReportRow } from "../phone-report-row"
+import { phoneHref } from "@/features/phones/home/phone-hrefs"
 import { isPhoneReport, PHONE_NOT_READ_FOR_ENTITIES, recordWords } from "../phone-entities"
 import { useEvidenceMoves } from "../hooks/use-evidence-moves"
 import type { MoveSource } from "../utils/move-targets"
@@ -103,6 +107,21 @@ function formatRelativeTime(dateStr: string | null): string {
   return date.toLocaleDateString()
 }
 
+const PHONE_ROW_TONE: Record<PhoneReportRow["state"], string> = {
+  reading: "bg-status-info-soft text-status-info border-status-info/30",
+  ready: "bg-status-success-soft text-status-success border-status-success/30",
+  partly: "bg-status-error-soft text-status-error border-status-error/30",
+  copy: "bg-status-neutral-soft text-foreground border-border",
+  failed: "bg-status-error-soft text-status-error border-status-error/30",
+  waiting: "bg-status-neutral-soft text-status-neutral border-status-neutral/30",
+}
+
+/** Where opening a phone report's row goes (pd-list C): the phone, or while it is read or after it failed, the place
+ * that shows its progress or why. Never a download. */
+function phoneOpenHref(caseId: string, row: PhoneReportRow): string {
+  return row.state === "reading" || row.state === "failed" ? row.open.href : phoneHref(caseId, row.extractionId)
+}
+
 const STATUS_STYLES: Record<string, string> = {
   processed: "bg-status-success-soft text-status-success border-status-success/30",
   processing: "bg-status-info-soft text-status-info border-status-info/30",
@@ -138,6 +157,10 @@ export function FileRow({
   const singleSource: MoveSource = { kind: "files", files: [file] }
   const gate = useGuardedProcess(caseId)
   const { start, isChecking, isProcessing } = gate
+
+  const navigate = useNavigate()
+  const phoneRow = usePhoneReportRow(caseId, file.id, isPhoneReport(file))
+  const open = () => (phoneRow ? navigate(phoneOpenHref(caseId, phoneRow)) : openDetail(file.id))
 
   const isSelected = selectedFileIds.has(file.id)
   const typeCategory = getFileTypeCategory(file.original_filename)
@@ -196,7 +219,7 @@ export function FileRow({
         <Tooltip>
           <TooltipTrigger asChild>
             <button
-              onClick={() => openDetail(file.id)}
+              onClick={open}
               className="block w-full min-w-0 truncate text-left text-sm font-medium hover:text-amber-500 transition-colors"
             >
               {file.original_filename}
@@ -252,7 +275,7 @@ export function FileRow({
       <TableCell>
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant="secondary" className="text-[10px]">
-            {typeCategory}
+            {isPhoneReport(file) ? "Phone report" : typeCategory}
           </Badge>
           <RouteBadge route={route} />
           {(file.search_pending_chunks ?? 0) > 0 && (
@@ -282,6 +305,14 @@ export function FileRow({
 
       {/* Status */}
       <TableCell>
+        {phoneRow ? (
+          <div className="flex flex-col items-start gap-1" data-testid="phone-report-state" data-state={phoneRow.state}>
+            <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium", PHONE_ROW_TONE[phoneRow.state])}>
+              {PHONE_ROW_WORDS[phoneRow.state]}
+            </span>
+            <Link to={phoneRow.open.href} className="text-[11px] underline underline-offset-2">{phoneRow.open.label}</Link>
+          </div>
+        ) : (
         <span
           className={cn(
             "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium capitalize",
@@ -290,6 +321,7 @@ export function FileRow({
         >
           {displayStatus}
         </span>
+        )}
         {file.file_missing_since && (
           <span
             title={fileMissingText(file.file_missing_since)}
@@ -308,7 +340,12 @@ export function FileRow({
 
       {/* Entity count */}
       <TableCell className="font-mono text-xs text-muted-foreground">
-        {file.status === "processed" && isPhoneReport(file) ? (
+        {phoneRow ? (
+          <span className="block max-w-[18rem] whitespace-normal font-sans text-xs" data-testid="phone-report-records">
+            {phoneRow.detail}
+            {phoneRow.elsewhere && <span className="mt-0.5 block text-muted-foreground">{phoneRow.elsewhere}</span>}
+          </span>
+        ) : file.status === "processed" && isPhoneReport(file) ? (
           <span title={PHONE_NOT_READ_FOR_ENTITIES} data-testid="phone-report-records">{recordWords(file.entity_count)}</span>
         ) : file.status === "processed" ? (
           <>
@@ -347,10 +384,16 @@ export function FileRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => openDetail(file.id)}>
+              <DropdownMenuItem onClick={open}>
                 <Eye className="size-4" />
-                Open
+                {phoneRow ? phoneRow.open.label : "Open"}
               </DropdownMenuItem>
+              {phoneRow && (
+                <DropdownMenuItem onClick={() => openDetail(file.id)}>
+                  <Eye className="size-4" />
+                  Details and the original
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 onClick={handleProcess}
                 disabled={file.status === "processing" || isChecking || isProcessing || !!file.file_missing_since}

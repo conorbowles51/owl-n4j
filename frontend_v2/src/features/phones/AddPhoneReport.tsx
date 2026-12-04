@@ -1,11 +1,12 @@
 import { Smartphone } from "lucide-react"
+import { addHref } from "@/features/phones/home/phone-hrefs"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 
 /**
  * What a case with no phone shows on its Phones page: what a phone report is, what can be added and how big it can
- * be, and the way in. Adding goes through the Evidence upload ("Add phone report (folder or ZIP)"), the one path
- * that reads and checks a report, so this page opens Evidence with that choice open.
+ * be, and the way in. Adding goes through Add a phone report (pd-list B), which uploads through Evidence, the one path that
+ * reads and checks a report.
  */
 export function AddPhoneReport({ caseId }: { caseId: string }) {
   return (
@@ -26,7 +27,7 @@ export function AddPhoneReport({ caseId }: { caseId: string }) {
       <p className="text-muted-foreground">The whole report is read and checked against itself when it arrives; its progress shows in the job tray.</p>
       <div>
         <Button asChild size="sm">
-          <Link to={`/cases/${encodeURIComponent(caseId)}/evidence?add=phone`}>
+          <Link to={addHref(caseId)}>
             <Smartphone className="size-3.5" />
             Add a phone report
           </Link>

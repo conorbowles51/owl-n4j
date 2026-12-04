@@ -3,6 +3,8 @@ import {
   EVIDENCE_DRAG_TYPE,
 } from "../hooks/use-evidence-moves"
 import { useRef, useState, useCallback, useEffect } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { phoneReportsAPI, phoneReportsKey } from "../phone-reports"
 import {
   Table,
   TableBody,
@@ -100,6 +102,8 @@ export function FileListPanel({
   const searchSettled = debouncedSearch === fileSearchTerm
   const params = folderContentsParams({ filePage, statusFilter, typeFilter, sortBy, sortDirection })
   const browse = useFolderContents(caseId, currentFolderId, params)
+  const phoneReports = useQuery({ queryKey: phoneReportsKey(caseId), queryFn: () => phoneReportsAPI.list(caseId), enabled: !!caseId })
+  const phoneNeedsSomeone = !!phoneReports.data?.some((r) => r.standing !== "superseded" && ["failed", "captured_incomplete", "reconciliation_failed"].includes(r.capture_state))
   const search = useFilenameSearch(
     caseId,
     fileSearchTerm,
@@ -497,7 +501,7 @@ export function FileListPanel({
         )}
       </div>
 
-      <KindLegend />
+      <KindLegend phoneNeedsSomeone={phoneNeedsSomeone} />
 
       {fileTotal > FILE_PAGE_SIZE && (
         <div className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
@@ -649,7 +653,7 @@ export function FileListPanel({
 }
 
 /** One line naming the coloured edges on the rows (lx-guidequiet E): what each colour means, and that it asks nothing. */
-function KindLegend() {
+function KindLegend({ phoneNeedsSomeone }: { phoneNeedsSomeone: boolean }) {
   return (
     <p data-testid="evidence-kind-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-1 text-[11px] text-muted-foreground">
       <span>Coloured edge: what a file or folder holds.</span>
@@ -659,7 +663,8 @@ function KindLegend() {
           {k === "Statements" ? "Bank statements" : k === "Phone" ? "Phones" : "Documents"}
         </span>
       ))}
-      <span>Nothing for you to do.</span>
+      {/* never while a phone report failed or was only partly read (pd-list C): that row needs someone */}
+      {!phoneNeedsSomeone && <span>Nothing for you to do.</span>}
     </p>
   )
 }

@@ -17,7 +17,10 @@ from sqlalchemy.orm import Session
 
 from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
 from postgres.models.financial import AdjudicationEvent
-from postgres.models.phone_extraction import CAPTURED_STATES, PhoneExtraction, PhoneExtractionContainer, PhoneTimestamp
+from postgres.models.case import Case
+from postgres.models.evidence import EvidenceFile
+from postgres.models.phone_extraction import (CAPTURED_STATES, PhoneExtraction, PhoneExtractionContainer,
+                                              PhoneExtractionContainerLink, PhoneTimestamp)
 from postgres.models.user import User
 from postgres.session import get_db
 from routers.case_access import authorize_case
@@ -61,7 +64,7 @@ def _extracted(db: Session, ids: list[UUID]) -> dict[UUID, tuple]:
     return {r[0]: (r[1], r[2]) for r in rows}
 
 
-def describe(db: Session, extractions: list[PhoneExtraction]) -> list[dict]:
+def describe(db: Session, extractions: list[PhoneExtraction], user=None) -> list[dict]:
     ids = [e.id for e in extractions]
     names = dict(db.execute(select(PhoneExtractionContainer.id, PhoneExtractionContainer.original_name)
                             .where(PhoneExtractionContainer.id.in_([e.first_container_id for e in extractions]))).all()) if ids else {}
@@ -80,6 +83,7 @@ def describe(db: Session, extractions: list[PhoneExtraction]) -> list[dict]:
                 AdjudicationEvent.decision == AdjudicationDecision.supersede_phone_extraction.value,
                 AdjudicationEvent.subject_id.in_(ids)).order_by(AdjudicationEvent.subject_sequence)):
             replaced_by[subject] = (after or {}).get("replaced_by")
+    files = _evidence_files(db, extractions, user)
     out = []
     for e in extractions:
         first, last = extracted.get(e.id, (None, None))
@@ -94,9 +98,55 @@ def describe(db: Session, extractions: list[PhoneExtraction]) -> list[dict]:
             superseded_by=people.get(e.superseded_by_user_id),
             replaced_by_id=replaced_by.get(e.id),
             failure=flags.get("failure") if e.capture_state == "failed" else None,
+            engine_job_id=str(e.engine_job_id) if e.engine_job_id else None,
+            evidence_files=files.get(e.id, []),
             possible_same_device=[dict(extraction_id=str(p.get("extraction_id")), name=p.get("name"))
                                   for p in flags.get("possible_same_device") or []],
         ))
+    return out
+
+
+def _evidence_files(db: Session, extractions: list[PhoneExtraction], user=None) -> dict:
+    """The Evidence files that hold each report (pd-list C). The first upload is the report the case reads; a later
+    upload of the same report in this case is linked to the same reading and is a copy (``first`` false). A file the
+    upload check found identical to a file in another case names that case (``same_file_in_case``), so a "copy" is
+    never shown without saying where the other one is. The other case's title is given only to someone who can view
+    that case; anyone else reads "another case"."""
+    if not extractions:
+        return {}
+    firsts = {e.first_container_id: e.id for e in extractions}
+    C, L = PhoneExtractionContainer, PhoneExtractionContainerLink
+    cols = (C.id, C.evidence_file_id, C.original_name, C.received_at)
+    rows = [tuple(r) for r in db.execute(select(L.extraction_id, *cols).join(C, C.id == L.container_id)
+                                         .where(L.extraction_id.in_([e.id for e in extractions])))]
+    linked = {(r[0], r[1]) for r in rows}
+    # the first container may have no link row (older readings): it still holds the report
+    rows += [(firsts[r[0]], *r) for r in db.execute(select(*cols).where(C.id.in_(list(firsts))))
+             if (firsts[r[0]], r[0]) not in linked]
+    # the files themselves (a deleted file is left out by the session's own filter), then the files they copy
+    files = {r[0]: (r[1], r[2]) for r in db.execute(select(EvidenceFile.id, EvidenceFile.case_id,
+                                                           EvidenceFile.duplicate_of_id)
+                                                    .where(EvidenceFile.id.in_({r[2] for r in rows if r[2]})))}
+    originals = {r[0]: r[1] for r in db.execute(select(EvidenceFile.id, EvidenceFile.case_id).where(
+        EvidenceFile.id.in_({d for _, d in files.values() if d})))} if any(d for _, d in files.values()) else {}
+    titles = dict(db.execute(select(Case.id, Case.title).where(Case.id.in_(set(originals.values())))).all()) \
+        if originals else {}
+    from services.phone import add_intent
+    intents = add_intent.intents_for(db, files)
+    out: dict = {}
+    seen = set()
+    for ext, container, file_id, name, received in sorted(rows, key=lambda r: (str(r[4]), str(r[1]))):
+        if file_id not in files or (ext, file_id) in seen:
+            continue
+        seen.add((ext, file_id))
+        file_case, dup = files[file_id]
+        dup_case = originals.get(dup)
+        other = dup_case is not None and dup_case != file_case
+        out.setdefault(ext, []).append(dict(
+            evidence_file_id=str(file_id), name=name, first=container in firsts,
+            added_choices=intents.get(str(file_id)),
+            same_file_in_case=dict(case_id=str(dup_case), title=titles.get(dup_case) if user is not None and _can_view(
+                db, dup_case, user) else None) if other else None))
     return out
 
 
@@ -114,7 +164,37 @@ def list_phone_extractions(case_id: UUID = Query(...), user: User = Depends(get_
     authorize_case(db, case_id, user, ("case", "view"))
     rows = list(db.scalars(select(PhoneExtraction).where(PhoneExtraction.case_id == case_id)
                            .order_by(PhoneExtraction.created_at, PhoneExtraction.id)))
-    return describe(db, rows)
+    return describe(db, rows, user)
+
+
+class AddChoices(BaseModel):
+    case_id: UUID
+    evidence_file_id: UUID
+    label: str | None = Field(default=None, max_length=400)
+    owner_name: str | None = Field(default=None, max_length=400)
+    read_mentions: bool = False
+
+
+@router.put("/add-choices")
+def put_add_choices(body: AddChoices, user: User = Depends(get_current_db_user), db: Session = Depends(get_db)):
+    """What a person said when adding a phone report (pd-list B): its name, whose it is, and whether to read people,
+    places and money in its messages. Stored on the upload at once; applied in their name once the report is read."""
+    from services.phone import add_intent
+    authorize_case(db, body.case_id, user, ("evidence", "upload"))
+    try:
+        return add_intent.record(db, case_id=body.case_id, evidence_file_id=body.evidence_file_id, user=user,
+                                 label=body.label, owner_name=body.owner_name, read_mentions=body.read_mentions)
+    except add_intent.IntentError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+
+
+@router.get("/add-terms")
+def add_terms(user: User = Depends(get_current_db_user)):
+    """What reading people, places and money in messages takes, per 1,000 messages, at the measured rate, and the
+    limits above which it waits for a person to start it (COMMON rule 7)."""
+    from services.mentions.model_reader import estimate
+    from services.phone import add_intent
+    return {"per_thousand": estimate(1000), "auto_usd": add_intent.AUTO_USD, "auto_seconds": add_intent.AUTO_SECONDS}
 
 
 @router.post("/{new_id}/supersede")

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { Table, TableBody } from "@/components/ui/table"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { EvidenceFileRecord } from "@/types/evidence.types"
@@ -23,6 +24,8 @@ vi.mock("../hooks/use-guarded-process", () => ({
   useGuardedProcess: () => ({ start: mocks.process, isChecking: false, isProcessing: false, held: null }),
 }))
 vi.mock("./ProcessHoldDialog", () => ({ ProcessHoldDialog: () => null }))
+const phoneRow = vi.hoisted(() => ({ value: null as unknown }))
+vi.mock("../hooks/use-phone-report-row", () => ({ usePhoneReportRow: () => phoneRow.value }))
 
 const file = {
   id: "evidence-1",
@@ -52,15 +55,21 @@ const file = {
   last_processed_folder_id: null,
 } satisfies EvidenceFileRecord
 
+function Where() { const l = useLocation(); return <p data-testid="at">{l.pathname}</p> }
+
 function renderRow(props: Partial<React.ComponentProps<typeof FileRow>> = {}) {
   return render(
-    <TooltipProvider>
-      <Table>
-        <TableBody>
-          <FileRow file={file} caseId="case-1" {...props} />
-        </TableBody>
-      </Table>
-    </TooltipProvider>,
+    <MemoryRouter initialEntries={["/cases/case-1/evidence"]}>
+      <TooltipProvider>
+        <Routes>
+          <Route path="*" element={<><Table>
+            <TableBody>
+              <FileRow file={file} caseId="case-1" {...props} />
+            </TableBody>
+          </Table><Where /></>} />
+        </Routes>
+      </TooltipProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -150,5 +159,29 @@ describe("a phone report on the Evidence page", () => {
     expect(cell).toHaveTextContent("73,711 records")
     expect(cell.getAttribute("title")).toContain("Entities are not read from phone reports into the graph")
     expect(screen.queryByText("73711 / 0")).not.toBeInTheDocument()
+  })
+})
+
+describe("A phone report's row (pd-list C)", () => {
+  afterEach(() => { phoneRow.value = null })
+  it("is typed Phone report, says Reading with its progress instead of 0 records, and opening it goes to Phones", () => {
+    phoneRow.value = { state: "reading", detail: "356 of 869 MB · 412 records so far", open: { label: "Open PH7 in Phones", href: "/cases/case-1/phones" }, elsewhere: null, tag: "PH7", extractionId: "ext7" }
+    renderRow({ file: { ...file, original_filename: "PH7.zip", source_type: "phone_extraction", status: "processed", entity_count: 0 } })
+    expect(screen.getByText("Phone report")).toBeInTheDocument()
+    expect(screen.queryByText("Other")).toBeNull()
+    expect(screen.getByTestId("phone-report-state")).toHaveTextContent("Reading")
+    expect(screen.getByTestId("phone-report-records")).toHaveTextContent("356 of 869 MB · 412 records so far")
+    expect(screen.queryByText(/^0 records$/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "PH7.zip" }))
+    expect(screen.getByTestId("at")).toHaveTextContent("/cases/case-1/phones")
+  })
+  it("a ready report opens the phone itself; a copy names the other copy and where it is", () => {
+    phoneRow.value = { state: "copy", detail: "Same report as PH3 · Dorian Pell (PH3.zip), already in this case. Not read twice.", open: { label: "Open PH3", href: "/cases/case-1/phones/ext3" }, elsewhere: "The same file is also in the case “Demo 2”.", tag: "PH3", extractionId: "ext3" }
+    renderRow({ file: { ...file, original_filename: "PH3 (1).zip", source_type: "phone_extraction" } })
+    expect(screen.getByTestId("phone-report-state")).toHaveTextContent("Copy")
+    expect(screen.getByTestId("phone-report-records")).toHaveTextContent("Same report as PH3 · Dorian Pell (PH3.zip), already in this case.")
+    expect(screen.getByTestId("phone-report-records")).toHaveTextContent("The same file is also in the case “Demo 2”.")
+    fireEvent.click(screen.getByRole("button", { name: "PH3 (1).zip" }))
+    expect(screen.getByTestId("at")).toHaveTextContent("/cases/case-1/phones/ext3")
   })
 })

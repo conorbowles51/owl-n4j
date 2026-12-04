@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from "react"
 import { isPhoneReport, PHONE_NOT_READ_FOR_ENTITIES } from "../phone-entities"
+import { usePhoneReportRow } from "../hooks/use-phone-report-row"
+import { PHONE_ROW_WORDS } from "../phone-report-row"
 import { Link } from "react-router-dom"
 import { AddToTheory } from "@/features/theory/AddToTheory"
 import { useQuery } from '@tanstack/react-query'
@@ -479,6 +481,7 @@ function DetailsPanelContent({
     enabled: mediaType === 'audio' && !!file.transcript_review?.revision_id, retry: false })
 
   const fileMissing = !!file.file_missing_since
+  const phoneRow = usePhoneReportRow(caseId, file.id, isPhoneReport(file))
   const isProcessed = file.status === "processed"
   const isProcessing = file.status === "processing"
   const isFailed = file.status === "failed"
@@ -581,7 +584,7 @@ function DetailsPanelContent({
           {/* Status row */}
           <div className="flex items-center gap-2">
             <StatusIndicator status={displayStatus as ProcessingStatus} />
-            {file.is_duplicate && (
+            {file.is_duplicate && !phoneRow && (
               <Badge variant="warning" className="text-[10px]">
                 Duplicate
               </Badge>
@@ -596,8 +599,21 @@ function DetailsPanelContent({
             </div>
           )}
 
+          {/* A phone report (pd-list C): what it is in words, and opening it goes to the phone, never a download */}
+          {phoneRow && (
+            <div className="rounded-lg border p-3 text-xs" data-testid="phone-report-panel">
+              <p><span className="font-medium">Phone report · {PHONE_ROW_WORDS[phoneRow.state]}.</span> {phoneRow.detail}</p>
+              {phoneRow.elsewhere && <p className="mt-1 text-muted-foreground">{phoneRow.elsewhere}</p>}
+            </div>
+          )}
+
           {/* Action toolbar */}
           <div className="flex items-center gap-2">
+            {phoneRow ? (
+              <Button asChild variant="primary" size="sm">
+                <Link to={phoneRow.open.href}>{phoneRow.open.label}</Link>
+              </Button>
+            ) : (
             <Button
               variant="primary"
               size="sm"
@@ -607,10 +623,11 @@ function DetailsPanelContent({
               <Eye className="size-3.5" />
               Open File
             </Button>
-            <Button asChild variant="outline" size="sm" title="The original beside its extracted text">
+            )}
+            {!phoneRow && <Button asChild variant="outline" size="sm" title="The original beside its extracted text">
               <a href={textWorkbenchHref(caseId, file.id)} target="_blank" rel="noopener">Text</a>
-            </Button>
-            <Button variant="ghost" size="icon-sm" title="Download" disabled={fileMissing} onClick={handleDownload}>
+            </Button>}
+            <Button variant="ghost" size="icon-sm" title={phoneRow ? "Download the original report, as received" : "Download"} disabled={fileMissing} onClick={handleDownload}>
               <Download className="size-3.5" />
             </Button>
             <AddToTheory caseId={caseId} surface="evidence" label="Theory…" items={[{ target_type: "evidence", target_id: file.id, target_label: file.original_filename }]} />
@@ -627,7 +644,7 @@ function DetailsPanelContent({
           {!fileMissing && <DocumentDatesPanel caseId={caseId} fileId={file.id} canEdit={canEdit} />}
 
           {/* Smart thumbnail */}
-          {!fileMissing && (
+          {!fileMissing && !phoneRow && (
             <SmartThumbnail
               file={file}
               fileUrl={fileUrl}
