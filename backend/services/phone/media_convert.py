@@ -55,14 +55,16 @@ def _streams(probe, src):
     return video, audio
 
 
-def plan(video, audio):
-    """``(suffix, media_type, ffmpeg output arguments)`` for a file with these streams."""
+def plan(video, audio, copy_ok=True):
+    """``(suffix, media_type, ffmpeg output arguments)`` for a file with these streams. ``copy_ok=False`` encodes
+    every stream again, for a source whose H.264 or AAC stream ffmpeg cannot copy out."""
     a = []
     if audio:
-        a = ["-map", "0:a:0", "-c:a"] + (["copy"] if audio[0].get("codec_name") == "aac" else ["aac", "-b:a", "128k"])
+        a = ["-map", "0:a:0", "-c:a"] + (["copy"] if copy_ok and audio[0].get("codec_name") == "aac"
+                                         else ["aac", "-b:a", "128k"])
     if video:
         v = video[0]
-        copy = v.get("codec_name") == "h264" and v.get("pix_fmt") in ("yuv420p", "yuvj420p")
+        copy = copy_ok and v.get("codec_name") == "h264" and v.get("pix_fmt") in ("yuv420p", "yuvj420p")
         vargs = ["-map", "0:v:0", "-c:v"] + (["copy"] if copy else [
             "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
             "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"])
@@ -70,6 +72,21 @@ def plan(video, audio):
     if audio:
         return ".m4a", "audio/mp4", a + ["-vn", "-movflags", "+faststart", "-f", "mp4"]
     raise NotConvertible("No converted copy can be made: no sound or picture was found in this file.")
+
+
+def holds_media(probe, path) -> bool:
+    """Whether a made copy holds sound or picture that lasts. ffmpeg can exit 0 having written only an empty MP4
+    ("Output file is empty, nothing was encoded"): copying AAC out of an Apple CAF file does that, and the
+    browser then has nothing to play."""
+    p = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json",
+                        str(path)], capture_output=True, text=True, timeout=60)
+    try:
+        out = json.loads(p.stdout or "{}")
+        duration = float((out.get("format") or {}).get("duration") or 0)
+    except ValueError:
+        return False
+    kinds = {s.get("codec_type") for s in out.get("streams", [])}
+    return duration > 0 and bool(kinds & {"audio", "video"})
 
 
 def converted(case_dir: Path, file_uid, size: int, opener):
@@ -81,32 +98,41 @@ def converted(case_dir: Path, file_uid, size: int, opener):
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = "%s.%d" % (file_uid, int(size))
     for suffix, kind in ((".mp4", "video/mp4"), (".m4a", "audio/mp4")):
-        if (out_dir / (stem + suffix)).is_file():
+        if (out_dir / (stem + suffix)).is_file() and holds_media(probe, out_dir / (stem + suffix)):
             return out_dir / (stem + suffix), kind
     with open(out_dir / (stem + ".lock"), "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for suffix, kind in ((".mp4", "video/mp4"), (".m4a", "audio/mp4")):
-            if (out_dir / (stem + suffix)).is_file():  # made by another request while this one waited
-                return out_dir / (stem + suffix), kind
+            kept = out_dir / (stem + suffix)
+            if kept.is_file():
+                if holds_media(probe, kept):  # made by another request while this one waited
+                    return kept, kind
+                kept.unlink()  # an empty copy kept before copies were checked: made again below
         work = Path(tempfile.mkdtemp(prefix=stem + ".", dir=out_dir))
         try:
             src = work / "source"
             with opener() as fh, open(src, "wb") as dst:  # the source is read, never written
                 shutil.copyfileobj(fh, dst, 1024 * 1024)
             video, audio = _streams(probe, src)
-            suffix, kind, args = plan(video, audio)
-            tmp = work / ("out" + suffix)
-            cmd = [ffmpeg, "-nostdin", "-v", "error", "-y", "-threads", "2", "-i", str(src)] + args + [str(tmp)]
-            if shutil.which("nice"):
-                cmd = ["nice", "-n", "10"] + cmd  # the app stays responsive while a copy is made
-            try:
-                p = subprocess.run(cmd, capture_output=True, text=True, timeout=CONVERT_TIMEOUT_S)
-            except subprocess.TimeoutExpired:
-                raise NotConvertible("Making a converted copy took longer than %d seconds and was stopped."
-                                     % CONVERT_TIMEOUT_S) from None
-            if p.returncode or not tmp.is_file() or tmp.stat().st_size == 0:
-                raise NotConvertible("No converted copy could be made of this file: %s"
-                                     % ((p.stderr or "").strip().splitlines() or ["ffmpeg failed"])[-1][:200])
+            for copy_ok in (True, False):  # a stream copy that comes out empty is encoded again
+                suffix, kind, args = plan(video, audio, copy_ok)
+                tmp = work / ("out" + suffix)
+                cmd = [ffmpeg, "-nostdin", "-v", "error", "-y", "-threads", "2", "-i", str(src)] + args + [str(tmp)]
+                if shutil.which("nice"):
+                    cmd = ["nice", "-n", "10"] + cmd  # the app stays responsive while a copy is made
+                try:
+                    p = subprocess.run(cmd, capture_output=True, text=True, timeout=CONVERT_TIMEOUT_S)
+                except subprocess.TimeoutExpired:
+                    raise NotConvertible("Making a converted copy took longer than %d seconds and was stopped."
+                                         % CONVERT_TIMEOUT_S) from None
+                if p.returncode or not tmp.is_file() or tmp.stat().st_size == 0:
+                    raise NotConvertible("No converted copy could be made of this file: %s"
+                                         % ((p.stderr or "").strip().splitlines() or ["ffmpeg failed"])[-1][:200])
+                if holds_media(probe, tmp):
+                    break
+                if "copy" not in args:
+                    raise NotConvertible("No converted copy could be made of this file: no sound or picture "
+                                         "came out of it.")
             final = out_dir / (stem + suffix)
             os.replace(tmp, final)
             return final, kind

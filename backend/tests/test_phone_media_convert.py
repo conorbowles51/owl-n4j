@@ -127,6 +127,59 @@ def test_a_file_with_no_sound_or_picture_is_refused_with_words(tmp_path):
     assert left == []
 
 
+def _duration(path):
+    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(path)],
+                       capture_output=True, text=True)
+    return float((json.loads(p.stdout or "{}").get("format") or {}).get("duration") or 0)
+
+
+def _empty_mp4(tmp_path, src):
+    """What ffmpeg writes when a stream copy carries no packets: an MP4 of a few hundred bytes, exit 0."""
+    out = tmp_path / "empty.m4a"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", "-c:a", "copy",
+                    "-t", "0", "-f", "mp4", str(out)], capture_output=True, check=True)
+    assert out.stat().st_size > 0 and _duration(out) == 0
+    return out
+
+
+@needs_ffmpeg
+def test_an_aac_copy_that_comes_out_empty_is_encoded_again(tmp_path):
+    # AAC inside an Apple CAF file (a voice memo or a ringtone): ffmpeg copies its stream into an MP4 with no
+    # packets and exits 0 (live, 4 Dec 2026: a 7.8 s file gave a 291-byte copy that played nothing). ffmpeg here
+    # cannot write AAC into CAF, so a stand-in ffmpeg does what the real one did with that file on a copy.
+    src = tmp_path / "voice.aac"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y"] + AUDIO + ["-c:a", "aac", "-f", "adts", str(src)],
+                   capture_output=True, check=True)
+    real = shutil.which("ffmpeg")
+    stand_in = tmp_path / "bin" / "ffmpeg"
+    stand_in.parent.mkdir()
+    stand_in.write_text("#!/bin/sh\ncase \" $* \" in *\" -c:a copy \"*) out=\"\"; for a; do out=\"$a\"; done; "
+                        "exec %s -nostdin -v error -y -i %s -map 0:a:0 -c:a copy -t 0 -f mp4 \"$out\";; esac\n"
+                        "exec %s \"$@\"\n" % (real, src, real))
+    stand_in.chmod(0o755)
+    root = tmp_path / "evidence-data"
+    with patch.object(media_convert, "_ffmpeg", return_value=str(stand_in)):
+        r = _converted(root, "voice.caf", lambda: open(src, "rb"), src.stat().st_size)
+    out = tmp_path / "out.m4a"
+    out.write_bytes(_body(r))
+    assert r.media_type == "audio/mp4" and _probe(out)["audio"]["codec_name"] == "aac"
+    assert _duration(out) > 1.5
+
+
+@needs_ffmpeg
+def test_an_empty_copy_kept_before_is_made_again(tmp_path):
+    src = _make(tmp_path, "voice.caf")
+    root = tmp_path / "evidence-data"
+    folder = root / str(CASE) / media_convert.FOLDER
+    folder.mkdir(parents=True)
+    kept = folder / ("%s.%d.m4a" % (FILE, src.stat().st_size))
+    kept.write_bytes(_empty_mp4(tmp_path, _make(tmp_path, "clip.m4v")).read_bytes())
+    r = _converted(root, "voice.caf", lambda: open(src, "rb"), src.stat().st_size)
+    out = tmp_path / "out.m4a"
+    out.write_bytes(_body(r))
+    assert _duration(out) > 1.5 and _duration(kept) > 1.5
+
+
 def test_an_h264_aac_source_is_copied_not_reencoded():
     _s, kind, args = media_convert.plan([{"codec_name": "h264", "pix_fmt": "yuv420p"}], [{"codec_name": "aac"}])
     assert kind == "video/mp4" and args[args.index("-c:v") + 1] == "copy" and args[args.index("-c:a") + 1] == "copy"
