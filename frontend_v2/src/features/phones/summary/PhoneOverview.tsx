@@ -1,26 +1,56 @@
-import { lazy, Suspense, useState, type ComponentType } from "react"
+import { lazy, Suspense, useState, type ComponentType, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { InfoTip } from "@/components/ui/info-tip"
+import { formatDate, formatDateSpan, formatDayLong, parseReportStamp } from "@/lib/evidence-time"
 import { failureText } from "../api"
 import { extractedWords } from "./extracted-words"
 import { PhoneTag } from "../common/PhoneTag"
+import { ReadByLoupe } from "../common/ReadByLoupe"
+import { StatusPill } from "../common/StatusPill"
+import { readStatusOf } from "../common/read-status"
 import { useCasePhoneTags } from "../common/use-phone-tags"
 import { useViewZone } from "../common/use-view-zone"
-import { folderWords, getOverview, getOverviewCounts, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
+import { phoneFactsQuery, type FactsTile, type PhoneFactsOwner } from "../common/facts"
+import { mentionsAPI, type MentionList } from "../mentions/api"
+import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
+import { nextSteps } from "./next-steps"
+import { CLUES_SHOWN, dayWords, rankClues } from "./page-words"
+import { cn } from "@/lib/cn"
+
+/**
+ * A phone's own page (pd-phone; headless/phones-design/designs/Phone.dc.html). Left: what the phone holds, week by
+ * week, and who it is in touch with most. Right: whose phone it is with each clue's source, whether it is complete,
+ * the extraction, and whether people, places and money in its messages were read. Below: three ranked next steps.
+ * Every number comes from the phone's facts (pd-facts) and opens the records it counts.
+ */
 
 const n = (x: number) => x.toLocaleString("en-US")
-/** lx-phonechrono's day-by-day view of one phone, linked once it is in this build (its page lives at .../day). */
-const HAS_DAY = Object.keys(import.meta.glob("/src/features/phones/chronology/day-link.ts")).length > 0
 
-/** lx-phonecheck's completeness line and Cellebrite comparison, placed here once they are in this build (agreed by
- * tell.sh on 1 Dec: features/phones/check/PhoneCheck.tsx exports PhoneCheckLine and CellebriteTable). */
+/** pd-trust's "Is it complete?" page, linked once it is in this build (agreed by tell.sh, 3 Dec). */
+const HAS_COMPLETE_PAGE = Object.keys(import.meta.glob("/src/features/phones/check/CompletePage.tsx")).length > 0
 type CheckPart = ComponentType<{ caseId: string; extraction: string }>
 const CHECK = import.meta.glob<Record<string, CheckPart>>("/src/features/phones/check/PhoneCheck.tsx")
 const checkLoader = Object.values(CHECK)[0]
-const PhoneCheckLine = checkLoader ? lazy(() => checkLoader().then((m) => ({ default: m.PhoneCheckLine }))) : null
 const CellebriteTable = checkLoader ? lazy(() => checkLoader().then((m) => ({ default: m.CellebriteTable }))) : null
+
+function Card({ label, children, className, id }: { label: string; children: ReactNode; className?: string; id?: string }) {
+  return (
+    <section id={id} aria-label={label} className={cn("min-w-0 rounded-xl border bg-card p-4 text-sm", className)}>
+      {children}
+    </section>
+  )
+}
+
+function CardLabel({ children }: { children: ReactNode }) {
+  return <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</h2>
+}
+
+function Waiting({ q, what }: { q: { isPending: boolean; isError: boolean; error: unknown }; what: string }) {
+  if (q.isPending) return <p role="status" className="text-muted-foreground">Reading {what}. A large phone takes up to a minute the first time it is opened.</p>
+  if (q.isError) return <p role="alert">{failureText(q.error, `The ${what} could not be read. Reload the page to try again.`)}</p>
+  return null
+}
 
 function RenameInPlace({ caseId, extraction, label, canEdit }: { caseId: string; extraction: string; label: string; canEdit: boolean }) {
   const qc = useQueryClient()
@@ -37,11 +67,11 @@ function RenameInPlace({ caseId, extraction, label, canEdit }: { caseId: string;
   })
   if (!editing)
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">{label}</h1>
+      <>
+        <h1 className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{label}</h1>
         <Button size="sm" variant="outline" onClick={() => { setName(label); setEditing(true) }} disabled={!canEdit}
           disabledReason="A case member who can edit can rename a phone.">Rename</Button>
-      </div>
+      </>
     )
   return (
     <form aria-label="Rename this phone" className="flex flex-wrap items-center gap-2"
@@ -59,29 +89,192 @@ function RenameInPlace({ caseId, extraction, label, canEdit }: { caseId: string;
   )
 }
 
-function SetOwnerForm({ caseId, extraction, o, onDone }: { caseId: string; extraction: string; o: Overview; onDone: () => void }) {
+function SearchThisPhone({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const navigate = useNavigate()
+  const [q, setQ] = useState("")
+  return (
+    <form role="search" aria-label="Search this phone" className="flex h-10 w-full max-w-[340px] items-center gap-2 rounded-lg border bg-card px-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (q.trim()) navigate(`/cases/${encodeURIComponent(caseId)}/phones/search?q=${encodeURIComponent(q.trim())}&phones=${encodeURIComponent(extraction)}`)
+      }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="shrink-0 text-muted-foreground"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+      <label htmlFor="search-this-phone" className="sr-only">Search this phone</label>
+      <input id="search-this-phone" type="search" placeholder="Search this phone" value={q} onChange={(e) => setQ(e.target.value)}
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+    </form>
+  )
+}
+
+// ---- left column ------------------------------------------------------------------------------------------------
+
+function Tile({ t }: { t: FactsTile }) {
+  const count = <span className="font-mono text-xl font-semibold tabular-nums">{n(t.count)}</span>
+  return (
+    <div className="min-w-0 rounded-lg border bg-background px-3.5 py-3" data-testid={`tile-${t.key}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        {t.link && t.count > 0 ? (
+          <Link to={t.link} className="flex w-full items-baseline justify-between gap-2 hover:underline" aria-label={`${t.label}: ${n(t.count)}`}>
+            <span className="text-[13px]">{t.label}</span>{count}
+          </Link>
+        ) : (
+          <><span className="text-[13px]">{t.label}</span>{count}</>
+        )}
+      </div>
+      {t.parts.length > 0 && (
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+          {t.parts.map((p, i) => (
+            <span key={p.key}>
+              {i > 0 && " · "}
+              {p.link && p.count > 0 ? (
+                <Link to={p.link} className="underline-offset-2 hover:underline" aria-label={`${t.label}, ${p.label}: ${n(p.count)}`}>{p.label} {n(p.count)}</Link>
+              ) : `${p.label} ${n(p.count)}`}
+            </span>
+          ))}
+        </p>
+      )}
+      {t.overlap_words && <p className="mt-1 text-xs text-muted-foreground">{t.overlap_words}</p>}
+      {t.count === 0 && t.parts.length === 0 && <p className="mt-1.5 text-xs text-muted-foreground">None in the report</p>}
+    </div>
+  )
+}
+
+function HoldsCard({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "counts"), enabled: !!caseId && !!extraction })
+  return (
+    <Card label="What it holds">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-base font-bold">What it holds</h2>
+        <span className="text-xs text-muted-foreground">Every number opens its records.</span>
+      </div>
+      <Waiting q={q} what="what this phone holds" />
+      {q.data?.partial_words && <p className="mb-2 text-xs">{q.data.partial_words}</p>}
+      {q.data && (
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+          {q.data.tiles.map((t) => <Tile key={t.key} t={t} />)}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function WeeksCard({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "shape"), enabled: !!caseId && !!extraction })
+  const s = q.data
+  const weeks = s?.weeks ?? []
+  const top = Math.max(1, ...weeks.map((w) => w.count))
+  const busiest = s?.busiest_days?.[0]
+  const gap = [...(s?.gaps ?? [])].sort((a, b) => b.days - a.days)[0]
+  return (
+    <Card label="Week by week">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-base font-bold">Week by week</h2>
+        <span className="text-xs text-muted-foreground">Messages, calls and places together. Click a week to open its days.</span>
+      </div>
+      <Waiting q={q} what="the weeks" />
+      {s && weeks.length === 0 && <p className="mt-2">No dated messages, calls or places on this phone.</p>}
+      {weeks.length > 0 && (
+        <>
+          <div className="mt-3.5 flex h-16 items-end gap-[3px]" role="list" aria-label={`Records per week, ${formatDateSpan(s?.first_day, s?.last_day)}`}>
+            {weeks.map((w) => {
+              const h = w.count === 0 ? 2 : Math.max(4, Math.round((w.count / top) * 60))
+              const bar = cn("block w-full rounded-sm", w.count === 0 ? "bg-muted" : busiest && busiest.day >= w.week && busiest.day <= w.last_day ? "bg-status-info" : "bg-status-info/50")
+              return (
+                <span key={w.week} role="listitem" className="flex h-full min-w-0 flex-1 items-end">
+                  {w.link && w.count > 0 ? (
+                    <Link to={w.link} className="flex h-full w-full items-end hover:opacity-80" aria-label={`Week of ${formatDate(w.week)}: ${n(w.count)} records`} title={`Week of ${formatDate(w.week)}: ${n(w.count)} records`}>
+                      <span className={bar} style={{ height: h }} />
+                    </Link>
+                  ) : (
+                    <span className={bar} style={{ height: h }} title={`Week of ${formatDate(w.week)}: nothing recorded`} />
+                  )}
+                </span>
+              )
+            })}
+          </div>
+          <div className="mt-1.5 flex justify-between font-mono text-[11px] text-muted-foreground">
+            <span>{formatDate(weeks[0].week)}</span><span>{formatDate(weeks[weeks.length - 1].last_day)}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            {busiest?.link && (
+              <Button asChild size="sm" variant="outline"><Link to={busiest.link}>Busiest day: {formatDayLong(busiest.day)}, {n(busiest.count)} records</Link></Button>
+            )}
+            {gap?.before?.link && (
+              <Button asChild size="sm" variant="outline">
+                <Link to={gap.before.link}>Nothing recorded {formatDateSpan(gap.first_day, gap.last_day)}: see the days around it</Link>
+              </Button>
+            )}
+            {s && s.no_time > 0 && s.no_time_link && (
+              <Link to={s.no_time_link} className="self-center text-xs underline underline-offset-2">{n(s.no_time)} {s.no_time === 1 ? "record has" : "records have"} no time</Link>
+            )}
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
+const initials = (name: string) => name.replace(/\(.*?\)/g, "").trim().split(/\s+/).filter((w) => /^[\p{L}]/u.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?"
+
+function PeopleCard({ caseId, extraction, zone }: { caseId: string; extraction: string; zone: string }) {
+  const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "people"), enabled: !!caseId && !!extraction })
+  const p = q.data
+  return (
+    <Card label="Who this phone is in touch with most">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-base font-bold">Who this phone is in touch with most</h2>
+        {p && p.total > 0 && <Link to={p.everyone_link} className="text-[13px] underline underline-offset-2">Everyone on this phone ({n(p.total)})</Link>}
+      </div>
+      <Waiting q={q} what="the people" />
+      {p && p.items.length === 0 && <p className="mt-2">No one else takes part in this phone's messages or calls.</p>}
+      <ul>
+        {p?.items.slice(0, 5).map((x) => {
+          const name = x.saved_as && x.text.startsWith(x.saved_as) && !x.person_linked ? x.saved_as : x.text
+          return (
+            <li key={x.identity_key} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t py-2.5">
+              <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">{initials(name)}</span>
+              <span className="min-w-0 flex-[1_1_220px]">
+                <Link to={x.link} className="font-semibold hover:underline">{name}</Link>
+                {x.identifier && !name.includes(x.identifier) && <span className="ml-1.5 text-xs text-muted-foreground">{x.identifier}</span>}
+                {x.saved_as && x.saved_as !== name && <span className="ml-1.5 text-xs text-muted-foreground">saved as “{x.saved_as}”</span>}
+              </span>
+              <span className="shrink-0 font-mono text-xs sm:w-[230px]">
+                {x.messages > 0 ? <Link to={x.messages_link} className="hover:underline">{n(x.messages)} {x.messages === 1 ? "message" : "messages"}</Link> : "0 messages"}
+                {" · "}
+                {x.calls > 0 ? <Link to={x.calls_link} className="hover:underline">{n(x.calls)} {x.calls === 1 ? "call" : "calls"}</Link> : "0 calls"}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground sm:w-[150px]">{x.last_instant ? `Last on ${formatDate(x.last_instant, zone)}` : "No date"}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+// ---- right column -----------------------------------------------------------------------------------------------
+
+function SetOwnerForm({ caseId, extraction, owner, onDone }: { caseId: string; extraction: string; owner: PhoneFactsOwner; onDone: () => void }) {
   const qc = useQueryClient()
-  const [name, setName] = useState(o.owner.set_by_person?.name ?? "")
+  const [name, setName] = useState(owner.confirmed?.name ?? "")
   const [useNumber, setUseNumber] = useState(false)
   const [reason, setReason] = useState("")
-  const num = o.owner.suggested_number
+  const num = owner.suggested_number
   const save = useMutation({
     mutationFn: () => setPhoneOwner(caseId, extraction, { name: name.trim() || undefined, identityKey: useNumber && num ? num.identity_key : undefined }, reason.trim()),
     onSuccess: () => {
       onDone()
-      void qc.invalidateQueries({ queryKey: ["phone-overview", caseId] })
-      void qc.invalidateQueries({ queryKey: ["phone-profile", caseId] })
-      void qc.invalidateQueries({ queryKey: ["phones", caseId] })
+      for (const key of ["phone-overview", "phone-facts", "phone-profile", "phones"]) void qc.invalidateQueries({ queryKey: [key, caseId] })
     },
   })
   const ready = (name.trim() || useNumber) && reason.trim()
   return (
-    <form aria-label="Set the owner" className="mt-2 flex flex-col gap-2 rounded border bg-background p-3 text-sm"
+    <form aria-label="Set the owner" className="mt-3 flex flex-col gap-2 rounded border bg-background p-3 text-sm"
       onSubmit={(e) => { e.preventDefault(); if (ready) save.mutate() }}>
       <label className="flex flex-col gap-0.5">
         <span className="font-medium">Owner's name</span>
-        <input className="rounded border bg-background px-2 py-1" maxLength={120} value={name} onChange={(e) => setName(e.target.value)}
-          placeholder={o.owner.suggested ? `For example ${o.owner.suggested.name}` : "The person this phone belongs to"} />
+        <input id="set-owner-number" className="rounded border bg-background px-2 py-1" maxLength={120} value={name} onChange={(e) => setName(e.target.value)}
+          placeholder={owner.suggested ? `For example ${owner.suggested.name}` : "The person this phone belongs to"} />
       </label>
       {num && (
         <label className="flex items-center gap-2">
@@ -92,7 +285,7 @@ function SetOwnerForm({ caseId, extraction, o, onDone }: { caseId: string; extra
       <label className="flex flex-col gap-0.5">
         <span className="font-medium">How you know, in your own words</span>
         <textarea className="rounded border bg-background px-2 py-1" rows={2} value={reason} onChange={(e) => setReason(e.target.value)}
-          placeholder="For example: the Apple ID and the folder label both name this person" />
+          placeholder="For example: the account and the folder label both name this person" />
       </label>
       <span className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={!ready || save.isPending}
@@ -105,147 +298,233 @@ function SetOwnerForm({ caseId, extraction, o, onDone }: { caseId: string; extra
   )
 }
 
-function WhoseBlock({ caseId, extraction, o, canEdit }: { caseId: string; extraction: string; o: Overview; canEdit: boolean }) {
-  const [setting, setSetting] = useState(false)
-  const person = o.owner.set_by_person
-  const sug = o.owner.suggested
-  const c = o.clues
+function WhoseCard({ caseId, extraction, canEdit, phoneLink, overview }: { caseId: string; extraction: string; canEdit: boolean; phoneLink: (id: string) => string; overview: Overview }) {
+  const location = useLocation()
+  const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "owner"), enabled: !!caseId && !!extraction })
+  const [setting, setSetting] = useState(location.hash === "#set-owner")
+  const [allClues, setAllClues] = useState(false)
+  const o = q.data
+  const clues = rankClues(o?.clues ?? [])
+  const shown = allClues ? clues : clues.slice(0, CLUES_SHOWN)
+  const suggestion = [o?.suggested?.name, o?.suggested_number?.text].filter(Boolean).join(" · ")
   return (
-    <section aria-label="Whose phone" className="rounded-lg border bg-card p-4 text-sm">
-      <h2 className="mb-2 font-semibold">Whose phone</h2>
-      {person ? (
-        <p>
-          <span className="text-base font-medium">{[person.name, person.number].filter(Boolean).join(" · ")}</span>
-          <span className="ml-2 rounded-sm bg-muted px-1.5 py-0.5 text-xs">Set by {person.by ?? "a person"}{person.at ? ` on ${person.at}` : ""}</span>
-          {person.reason && <InfoTip text={`Reason given: ${person.reason}`} />}
-        </p>
-      ) : sug || o.owner.suggested_number ? (
-        <p>
-          <span className="text-base font-medium">{[sug?.name, o.owner.suggested_number?.text].filter(Boolean).join(" · ")}</span>
-          <span className="ml-2 rounded-sm bg-muted px-1.5 py-0.5 text-xs">Suggested by Loupe</span>
-          <InfoTip text={[sug?.words, o.owner.suggested_number ? `Number: ${o.owner.suggested_number.words}` : null].filter(Boolean).join(" ")} />
-        </p>
+    <Card label="Whose phone" id="set-owner">
+      <CardLabel>Whose phone</CardLabel>
+      <Waiting q={q} what="the owner's clues" />
+      {o && (o.confirmed ? (
+        <>
+          <p className="mt-1.5 text-lg font-bold">{[o.confirmed.name, o.confirmed.number].filter(Boolean).join(" · ") || "Owner set"}</p>
+          <p className="mt-0.5 text-[13px] text-status-success">Confirmed by {o.confirmed.by ?? "a person"}{o.confirmed.on ? ` on ${dayWords(o.confirmed.on)}` : ""}{o.confirmed.reason ? `: “${o.confirmed.reason}”` : ""}</p>
+          {suggestion && <p className="mt-1 text-xs text-muted-foreground">Loupe suggested {suggestion}.</p>}
+        </>
+      ) : suggestion ? (
+        <>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-lg font-bold">{suggestion} <ReadByLoupe reading={{ state: "not_confirmed" }} /></p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{o.suggested?.words ?? o.suggested_number?.words} Weigh the clues, then set the owner.</p>
+        </>
       ) : (
-        <p className="text-base">No owner yet. Nothing on the phone names one: use the clues below.</p>
+        <p className="mt-1.5">No owner yet. Nothing on the phone names one: use the clues below to set it.</p>
+      ))}
+      {o && clues.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2">
+          {shown.map((c) => (
+            <li key={`${c.kind}:${c.what}:${c.value}`} className="flex justify-between gap-2.5 border-t pt-2 text-[13px]">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{c.what}: {c.value}</span>
+              {c.kind === "saved_elsewhere" && (c as { phone?: string }).phone ? (
+                <Link to={phoneLink((c as { phone?: string }).phone!)} className="shrink-0 text-xs underline underline-offset-2" title={c.where}>{c.source}</Link>
+              ) : (
+                <span className="shrink-0 text-xs text-muted-foreground" title={c.where}>{c.source}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      {!person && (sug || o.owner.suggested_number) && (
-        <p className="mt-1 text-xs text-muted-foreground">A suggestion comes from the phone's own records and is not a check. Weigh the clues below, then set the owner.</p>
+      {o && clues.length > CLUES_SHOWN && (
+        <button type="button" className="mt-2 text-xs underline underline-offset-2" aria-expanded={allClues} onClick={() => setAllClues((v) => !v)}>
+          {allClues ? "Show the first 4 clues" : `Show all ${n(clues.length)} clues`}
+        </button>
       )}
-      {person && (sug || o.owner.suggested_number) && (
-        <p className="mt-1 text-xs text-muted-foreground">Loupe suggested {[sug?.name, o.owner.suggested_number?.text].filter(Boolean).join(" · ")}.</p>
-      )}
-      {!setting && (
-        <Button size="sm" variant="outline" className="mt-2" onClick={() => setSetting(true)} disabled={!canEdit}
-          disabledReason="A case member who can edit can set the owner.">{person ? "Change the owner" : "Set the owner"}</Button>
-      )}
-      {setting && <SetOwnerForm caseId={caseId} extraction={extraction} o={o} onDone={() => setSetting(false)} />}
-
-      <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Clues on the phone</h3>
-      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
-        {c.accounts.map((a) => (
-          <div key={`${a.what}:${a.value}`} className="contents">
-            <dt className="text-muted-foreground">{a.what}</dt>
-            <dd className="[overflow-wrap:anywhere]">{a.value} <span className="text-xs text-muted-foreground">({a.where})</span></dd>
-          </div>
-        ))}
-        {c.accounts_total > c.accounts.length && (
-          <><dt /><dd className="text-xs text-muted-foreground">{n(c.accounts_total - c.accounts.length)} more accounts are in the full summary.</dd></>
-        )}
-        {c.device_names.map((d) => (
-          <div key={`${d.what}:${d.value}`} className="contents"><dt className="text-muted-foreground">{d.what}</dt><dd className="[overflow-wrap:anywhere]">{d.value}</dd></div>
-        ))}
-        {c.numbers.length > 0 && <><dt className="text-muted-foreground">Numbers in the device information</dt><dd>{c.numbers.join(", ")}</dd></>}
-        {c.imei.length > 0 && <><dt className="text-muted-foreground">IMEI</dt><dd>{c.imei.join(", ")}</dd></>}
-        {c.file_name && <><dt className="text-muted-foreground">File name as received</dt><dd className="[overflow-wrap:anywhere]">{c.file_name}</dd></>}
-        <dt className="text-muted-foreground">Production folder</dt><dd className="[overflow-wrap:anywhere]">{folderWords(o)}</dd>
-        {c.accounts.length + c.device_names.length + c.numbers.length === 0 && (
-          <><dt /><dd className="text-muted-foreground">The report names no account, device name or number for this phone.</dd></>
-        )}
-      </dl>
-      {(c.app_entries_total ?? 0) > 0 && (
+      {o && clues.length === 0 && <p className="mt-2 text-xs text-muted-foreground">The report names no account, device name or number for this phone.</p>}
+      {(overview.clues.app_entries_total ?? 0) > 0 && (
         <details className="mt-2 text-xs text-muted-foreground" data-testid="clues-app-entries">
           <summary className="cursor-pointer">
-            {n(c.app_entries_total ?? 0)} {c.app_entries_total === 1 ? "entry" : "entries"} the phone's apps saved for themselves (keys, tokens, Wi-Fi and device names). They rarely point to a person.
+            {n(overview.clues.app_entries_total ?? 0)} {overview.clues.app_entries_total === 1 ? "entry" : "entries"} the phone's apps saved for themselves (keys, tokens, Wi-Fi and device names). They rarely point to a person.
           </summary>
           <p className="mt-1 [overflow-wrap:anywhere]">
-            {(c.app_entries ?? []).join(" · ")}
-            {(c.app_entries_total ?? 0) > (c.app_entries ?? []).length ? ` · and ${n((c.app_entries_total ?? 0) - (c.app_entries ?? []).length)} more` : ""}
+            {(overview.clues.app_entries ?? []).join(" · ")}
+            {(overview.clues.app_entries_total ?? 0) > (overview.clues.app_entries ?? []).length ? ` · and ${n((overview.clues.app_entries_total ?? 0) - (overview.clues.app_entries ?? []).length)} more` : ""}
           </p>
         </details>
       )}
-    </section>
+      {o && !setting && (
+        <div><Button size="sm" variant="outline" className="mt-3" onClick={() => setSetting(true)} disabled={!canEdit}
+          disabledReason="A case member who can edit can set the owner.">{o.confirmed ? "Change the owner" : "Set the owner"}</Button></div>
+      )}
+      {o && setting && <SetOwnerForm caseId={caseId} extraction={extraction} owner={o} onDone={() => setSetting(false)} />}
+    </Card>
   )
 }
 
-function DeviceBlock({ o, zone }: { o: Overview; zone: string }) {
+function CompleteCard({ caseId, extraction, overview }: { caseId: string; extraction: string; overview: Overview }) {
+  const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "completeness"), enabled: !!caseId && !!extraction })
+  const [table, setTable] = useState(false)
+  const c = q.data
+  const status = readStatusOf(overview)
+  const page = `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}/complete`
+  return (
+    <Card label="Is it complete?" className={c ? (c.whole ? "border-status-success/50" : "border-status-warning/60") : undefined}>
+      <CardLabel>Is it complete?</CardLabel>
+      <div className="mt-1.5"><StatusPill status={status} /></div>
+      {q.isPending && <p className="mt-1.5 text-muted-foreground">{readWords(overview)}</p>}
+      {q.isError && <p role="alert" className="mt-1.5">{failureText(q.error, "The comparison with the report could not be read.")} {readWords(overview)}</p>}
+      {c && <p className="mt-1.5 text-[13px] leading-relaxed">{c.line}</p>}
+      {c?.stop && <p className="mt-1 text-[13px] leading-relaxed">{c.stop.words} {c.stop.missing_words}</p>}
+      {HAS_COMPLETE_PAGE ? (
+        <Button asChild size="sm" variant="outline" className="mt-2.5"><Link to={page}>Compare with Reader, side by side</Link></Button>
+      ) : CellebriteTable ? (
+        <>
+          <Button size="sm" variant="outline" className="mt-2.5" aria-expanded={table} onClick={() => setTable((v) => !v)}>{table ? "Hide the comparison" : "Compare with Reader, side by side"}</Button>
+          {table && <div className="mt-3 overflow-x-auto"><Suspense fallback={<p role="status">Loading the comparison</p>}><CellebriteTable caseId={caseId} extraction={extraction} /></Suspense></div>}
+        </>
+      ) : null}
+    </Card>
+  )
+}
+
+function ExtractionCard({ o, zone }: { o: Overview; zone: string }) {
   const d = o.device
   const rows: [string, string | null][] = [
-    ["Device", [d.make, d.model].filter(Boolean).join(" ") || null],
-    ["System", d.os],
-    ["Extraction type", d.extraction_types.join("; ") || null],
+    ["Device", [[d.make, d.model].filter(Boolean).join(" "), d.os].filter(Boolean).join(", ") || null],
+    ["Extraction", d.extraction_types.join("; ") || null],
+    ["Made with", d.tool.join("; ") || null],
     ["Extracted", extractedWords(d.extraction_start, zone) ?? d.extraction_month],
-    ["Tool and version", d.tool.join("; ") || null],
-    ["Report file", d.report_file],
+    ["Report", d.report_file],
     ["Received as", d.received_as],
-    ["Production folder", folderWords(o)],
+    ["Folder", folderWords(o)],
   ]
   return (
-    <section aria-label="Device and extraction" className="rounded-lg border bg-card p-4 text-sm">
-      <h2 className="mb-2 font-semibold">Device and extraction</h2>
-      <dl className="grid grid-cols-1 gap-x-3 gap-y-1 text-[13px] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="[overflow-wrap:anywhere]">{v ?? "Not in the report"}</dd></div>
+    <Card label="The extraction">
+      <CardLabel>The extraction</CardLabel>
+      <dl className="mt-2.5 grid grid-cols-[96px_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-[13px]">
+        {rows.filter(([, v]) => v).map(([k, v]) => (
+          <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="[overflow-wrap:anywhere]">{v}</dd></div>
         ))}
       </dl>
-    </section>
+    </Card>
   )
 }
 
-function HoldsBlock({ caseId, extraction }: { caseId: string; extraction: string }) {
-  const q = useQuery({ queryKey: ["phone-overview", caseId, extraction, "counts"], queryFn: () => getOverviewCounts(caseId, extraction), enabled: !!caseId && !!extraction })
-  const counts = q.data
+function money(usd: number) {
+  return usd < 0.01 ? "under $0.01" : `$${usd.toFixed(2)}`
+}
+
+function duration(seconds: number) {
+  if (seconds < 60) return "under a minute"
+  const min = Math.round(seconds / 60)
+  if (min < 120) return `${min} ${min === 1 ? "minute" : "minutes"}`
+  return `${Math.round(min / 60)} hours`
+}
+
+/** Whether the phone's messages were read for people, places and money (pd-mentions' readings): when, by what, and
+ * how many mentions; or that they were not, with how long a reading takes and what it costs, behind a button. */
+export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: string; extraction: string; canEdit: boolean; zone: string }) {
+  const qc = useQueryClient()
+  const q = useQuery({
+    queryKey: ["phone-mentions", caseId, extraction, "phone-page"],
+    queryFn: () => mentionsAPI.list(caseId, { phones: [extraction], limit: 1 }),
+    enabled: !!caseId && !!extraction,
+    refetchInterval: (query) => ((query.state.data as MentionList | undefined)?.phones.some((p) => p.model?.status === "running" || p.rules?.status === "running") ? 5000 : false),
+  })
+  const start = useMutation({
+    mutationFn: () => mentionsAPI.start(caseId, extraction, "model"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["phone-mentions", caseId] }),
+  })
+  const p = q.data?.phones.find((x) => x.phone === extraction)
+  const page = `/cases/${encodeURIComponent(caseId)}/phones/mentions?phones=${encodeURIComponent(extraction)}`
+  const run = p?.model?.status === "done" ? p.model : p?.rules?.status === "done" ? p.rules : null
+  const by = run === p?.model ? "the model on this server" : "Loupe's word rules"
+  const running = p?.model?.status === "running" ? p.model : p?.rules?.status === "running" ? p.rules : null
+  const stopped = !run && !running ? (p?.model ?? p?.rules ?? null) : null
+  const est = p?.model_estimate
+  const cost = p && est ? `Reading its ${n(p.texts)} texts with the model takes about ${duration(est.seconds)} and costs about ${money(est.usd)} (${est.basis}).` : null
   return (
-    <section aria-label="What it holds" className="rounded-lg border bg-card p-4 text-sm">
-      <h2 className="mb-2 font-semibold">What it holds</h2>
-      {q.isPending && <p role="status" className="text-muted-foreground">Counting what this phone holds. A large phone takes up to a minute the first time it is opened.</p>}
-      {q.isError && <p role="alert">{failureText(q.error, "The counts could not be read. Reload the page to try again.")}</p>}
-      {counts && <ul className="flex flex-col gap-0.5">
-        {counts.map((c) => (
-          <li key={c.key} className={c.part ? "pl-4 text-[13px]" : undefined}>
-            <Link className="flex justify-between gap-3 rounded px-1 py-0.5 hover:bg-muted" to={c.link} aria-label={`${c.words}: ${n(c.count)}`}>
-              <span className="underline-offset-2 hover:underline">{c.words}</span>
-              <span className="font-mono tabular-nums">{n(c.count)}</span>
-            </Link>
-            {c.note && <p className="px-1 text-xs text-muted-foreground" data-testid={`count-note-${c.key}`}>{c.note}</p>}
+    <Card label="People, places and money in messages">
+      <CardLabel>People, places and money in messages</CardLabel>
+      {q.isPending && <p role="status" className="mt-2 text-muted-foreground">Checking whether this phone's messages were read</p>}
+      {q.isError && <p role="alert" className="mt-2">{failureText(q.error, "Whether the messages were read could not be checked.")}</p>}
+      {p && running && (
+        <p className="mt-2 text-[13px]" role="status">Reading now: {n(running.texts_read)} of {n(running.texts_total)} texts, {n(running.mentions_found)} mentions so far.</p>
+      )}
+      {p && run && (
+        <p className="mt-2 text-[13px] leading-relaxed">
+          Read{run.finished_at ? ` on ${formatDate(run.finished_at, zone)}` : ""} by {by}: <span className="font-semibold">{n(run.mentions_found)} {run.mentions_found === 1 ? "mention" : "mentions"}</span> in {n(run.texts_read)} texts.
+          {run.mentions_found > 0 && <> Each one is marked <ReadByLoupe reading={{ state: "not_checked" }} /> until someone checks it.</>}
+          {run.mentions_found === 0 && " Nothing in them names a place, a meeting, a plan or money that Loupe can check."}
+        </p>
+      )}
+      {p && stopped && (
+        <p className="mt-2 text-[13px]">The reading stopped at {n(stopped.texts_read)} of {n(stopped.texts_total)} texts{stopped.error ? ` (${stopped.error})` : ""}. The mentions page can carry it on.</p>
+      )}
+      {p && !run && !running && !stopped && (
+        <p className="mt-2 text-[13px] leading-relaxed"><span className="font-semibold">Not read yet.</span> {cost ?? ""}</p>
+      )}
+      {p && run && run !== p.model && cost && !running && <p className="mt-1 text-xs text-muted-foreground">Not read by the model yet. {cost}</p>}
+      {q.data && !p && <p className="mt-2 text-[13px]">This phone has no texts to read.</p>}
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        {p && !running && !(run && run === p.model) && !stopped && (
+          <Button size="sm" variant={run ? "outline" : "primary"} disabled={!canEdit || start.isPending} disabledReason="A case member who can edit can start a reading."
+            onClick={() => start.mutate()}>{start.isPending ? "Starting" : "Read them with the model"}</Button>
+        )}
+        <Button asChild size="sm" variant="outline"><Link to={page}>{run && run.mentions_found > 0 ? "See what was found" : "Open the mentions page"}</Link></Button>
+      </div>
+      {start.isError && <p role="alert" className="mt-1.5 text-xs">{failureText(start.error, "The reading could not start. Try again.")}</p>}
+    </Card>
+  )
+}
+
+// ---- next steps -------------------------------------------------------------------------------------------------
+
+function NextCard({ caseId, extraction }: { caseId: string; extraction: string }) {
+  const tags = useCasePhoneTags(caseId)
+  const counts = useQuery({ ...phoneFactsQuery(caseId, extraction, "counts"), enabled: !!caseId && !!extraction })
+  const shape = useQuery({ ...phoneFactsQuery(caseId, extraction, "shape"), enabled: !!caseId && !!extraction })
+  const people = useQuery({ ...phoneFactsQuery(caseId, extraction, "people"), enabled: !!caseId && !!extraction })
+  const loading = counts.isPending || shape.isPending || people.isPending
+  const steps = loading ? [] : nextSteps(counts.data, shape.data, people.data, (id) => {
+    const t = tags.byId.get(id)
+    if (!t) return null
+    return t.name ? (t.confirmed ? `${t.tag} · ${t.name}` : `${t.tag} (${t.name}, owner not confirmed)`) : t.tag
+  })
+  return (
+    <Card label="Next for this phone">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold">Next for this phone</h2>
+        <span className="text-xs text-muted-foreground">Most useful first</span>
+      </div>
+      {loading && <p role="status" className="mt-2 text-muted-foreground">Working out the next steps from this phone's counts</p>}
+      {!loading && steps.length === 0 && (
+        <p className="mt-2">Nothing on this phone stands out by count: no deleted messages, no dated records and no other phone in the case it talks to. Start with the conversations.</p>
+      )}
+      <ol>
+        {steps.map((s, i) => (
+          <li key={s.key} className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t py-2.5">
+            <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-xs">{i + 1}</span>
+            <div className="min-w-0 flex-[1_1_420px]">
+              <div className="font-semibold">{s.title}</div>
+              <div className="mt-0.5 text-[13px] text-muted-foreground">{s.why}</div>
+            </div>
+            <Button asChild size="sm" variant={i === 0 ? "primary" : "outline"}><Link to={s.link}>{s.action}</Link></Button>
           </li>
         ))}
-      </ul>}
-      {counts?.some((c) => c.apart) && (
-        <p className="mt-2 text-xs text-muted-foreground">Text and picture messages are listed apart: Loupe does not show them in Conversations yet. Each count opens the messages themselves.</p>
-      )}
-    </section>
+      </ol>
+    </Card>
   )
 }
 
-/** lx-phonecheck's comparison with Cellebrite Reader, one click away: a long table is a detail a person chooses. */
-function CompareWithReader({ caseId, extraction }: { caseId: string; extraction: string }) {
-  const [open, setOpen] = useState(false)
-  if (!CellebriteTable) return null
-  return (
-    <section aria-label="Compare with Cellebrite Reader" className="rounded-lg border bg-card p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">Compare with Cellebrite Reader</h2>
-        <Button size="sm" variant="outline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide the comparison" : "Show the counts beside Reader's"}</Button>
-      </div>
-      {open && <div className="mt-3"><Suspense fallback={<p role="status">Loading the comparison</p>}><CellebriteTable caseId={caseId} extraction={extraction} /></Suspense></div>}
-    </section>
-  )
-}
-
-/** The overview of one phone (lx-phoneopen A): name, whose it is, the device and extraction, and what it holds.
- * Everything else comes after a choice: Conversations, Media, and the full summary. */
-export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseId: string; extraction: string; canEdit: boolean; children?: React.ReactNode }) {
+/** A phone's own page body, under its header. Also the Phones page of a case with one phone. */
+export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseId: string; extraction: string; canEdit: boolean; children?: ReactNode }) {
   const q = useQuery({ queryKey: ["phone-overview", caseId, extraction], queryFn: () => getOverview(caseId, extraction), enabled: !!caseId && !!extraction })
+  const shape = useQuery({ ...phoneFactsQuery(caseId, extraction, "shape"), enabled: !!caseId && !!extraction })
   const { zone } = useViewZone(caseId)
   const tag = useCasePhoneTags(caseId).byId.get(extraction)
   if (q.isPending) return <p role="status" className="p-4 text-sm">Loading the phone</p>
@@ -257,18 +536,28 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
       </div>
     )
   const o = q.data
-  const phone = `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}`
+  const phoneLink = (id: string) => `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(id)}`
+  const phone = phoneLink(extraction)
+  const s = shape.data
+  const iso = parseReportStamp(o.device.extraction_start)
+  const line = [
+    s?.first_day ? `Covers ${formatDateSpan(s.first_day, s.last_day)}` : null,
+    iso ? `extracted ${formatDate(iso, zone)}` : o.device.extraction_month ? `extracted ${o.device.extraction_month}` : null,
+  ].filter(Boolean).join(" · ")
   return (
-    <div className="flex flex-col gap-3" data-testid="phone-overview">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {tag && <PhoneTag phone={tag} className="text-base" />}
-        <RenameInPlace caseId={caseId} extraction={extraction} label={o.name.label ?? "This phone"} canEdit={canEdit} />
-        <p className="basis-full text-xs text-muted-foreground">
-          {o.name.set_by_person ? `Named by ${o.name.by ?? "a person"}${o.name.at ? ` on ${o.name.at}` : ""}.` : "Named from the report: the device model and when it was extracted."}
-        </p>
-      </div>
-      <div className="text-sm" data-testid="phone-read-line">
-        {PhoneCheckLine ? <Suspense fallback={<p>{readWords(o)}</p>}><PhoneCheckLine caseId={caseId} extraction={extraction} /></Suspense> : <p>{readWords(o)}</p>}
+    <div className="flex flex-col gap-4" data-testid="phone-overview">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            {tag && <PhoneTag phone={tag} tagOnly className="text-base" />}
+            <RenameInPlace caseId={caseId} extraction={extraction} label={o.name.label ?? "This phone"} canEdit={canEdit} />
+          </div>
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground" data-testid="phone-read-line">
+            {line && <span>{line} ·</span>}
+            <StatusPill status={readStatusOf(o)} />
+          </p>
+        </div>
+        <SearchThisPhone caseId={caseId} extraction={extraction} />
       </div>
       {zoneWaitWords(o.times_without_zone) && (
         <p className="text-sm" data-testid="phone-zone-wait">
@@ -276,18 +565,26 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
           <Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/phones/set-up?phone=${encodeURIComponent(extraction)}`}>Choose it on Set up</Link>
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
-        <Button asChild size="sm" variant="outline"><Link to={`${phone}/records/media`}>Pictures and files</Link></Button>
-        {HAS_DAY && <Button asChild size="sm" variant="outline"><Link to={`${phone}/day`}>Day by day</Link></Button>}
-        <Button asChild size="sm" variant="outline"><Link to={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}>All phones together</Link></Button>
+      <div className="flex flex-wrap gap-2.5">
+        <Button asChild className="h-10 px-[18px]"><Link to={`${phone}/records/conversations`}>Read the conversations</Link></Button>
+        <Button asChild variant="outline" className="h-10"><Link to={`${phone}/day`}>Day by day</Link></Button>
+        <Button asChild variant="outline" className="h-10"><Link to={`${phone}/records/media`}>Pictures, video and audio</Link></Button>
+        <Button asChild variant="outline" className="h-10"><Link to={`/cases/${encodeURIComponent(caseId)}/map?phones=${encodeURIComponent(extraction)}`}>Places on a map</Link></Button>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
-        <WhoseBlock caseId={caseId} extraction={extraction} o={o} canEdit={canEdit} />
-        <DeviceBlock o={o} zone={zone} />
-        <HoldsBlock caseId={caseId} extraction={extraction} />
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+          <HoldsCard caseId={caseId} extraction={extraction} />
+          <WeeksCard caseId={caseId} extraction={extraction} />
+          <PeopleCard caseId={caseId} extraction={extraction} zone={zone} />
+        </div>
+        <div className="flex min-w-0 max-w-full flex-[1_1_340px] flex-col gap-3.5 lg:max-w-[420px]">
+          <WhoseCard caseId={caseId} extraction={extraction} canEdit={canEdit} phoneLink={phoneLink} overview={o} />
+          <CompleteCard caseId={caseId} extraction={extraction} overview={o} />
+          <ExtractionCard o={o} zone={zone} />
+          <MentionsCard caseId={caseId} extraction={extraction} canEdit={canEdit} zone={zone} />
+        </div>
       </div>
-      {CellebriteTable && <CompareWithReader caseId={caseId} extraction={extraction} />}
+      <NextCard caseId={caseId} extraction={extraction} />
       {children}
     </div>
   )

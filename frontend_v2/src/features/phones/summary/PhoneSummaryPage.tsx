@@ -64,7 +64,8 @@ export function PhoneSummaryPage() {
   const location = useLocation()
   const caseQuery = useCase(caseId)
   const { canEdit } = useCasePermissions(caseQuery.data)
-  const asked = !!location.hash || new URLSearchParams(location.search).get("full") === "1"
+  // the owner's form is on the page itself (#set-owner); other controls live in the full summary
+  const asked = (!!location.hash && location.hash !== "#set-owner") || new URLSearchParams(location.search).get("full") === "1"
   const [full, setFull] = useState(asked)
   return (
     <div className="flex flex-col">

@@ -25,13 +25,70 @@ export interface PhoneFactsCounts {
   tiles: FactsTile[]
 }
 
+export interface FactsDay {
+  day: string
+  header: string
+  count: number
+  by_kind: { messages: number; calls: number; navigation: number; locations: number }
+  link: string | null
+}
+
+export interface FactsWeek extends Omit<FactsDay, "day" | "header"> { week: string; last_day: string; words: string }
+
+export interface FactsGap {
+  first_day: string
+  last_day: string
+  days: number
+  words: string
+  before: { day: string; link: string } | null
+  after: { day: string; link: string } | null
+}
+
 export interface PhoneFactsShape {
   extraction_id: string
   zone: { name: string; label: string; basis: string; note: string | null }
   total: number
   no_time: number
+  no_time_link?: string | null
   first_day: string | null
   last_day: string | null
+  weeks?: FactsWeek[]
+  busiest_days?: FactsDay[]
+  gaps?: FactsGap[]
+}
+
+export interface FactsPerson {
+  identity_key: string
+  text: string
+  saved_as: string | null
+  identifier: string | null
+  person_linked: boolean
+  events: number
+  messages: number
+  calls: number
+  other: number
+  last_instant: string | null
+  link: string
+  messages_link: string
+  calls_link: string
+}
+
+/** Another phone of the case whose owner this phone is in touch with: this phone's messages and calls with them. */
+export interface FactsOtherPhone {
+  extraction_id: string
+  owner_keys: string[]
+  messages: number
+  calls: number
+  messages_link: string
+  calls_link: string
+}
+
+export interface PhoneFactsPeople {
+  extraction_id: string
+  total: number
+  items: FactsPerson[]
+  everyone_link: string
+  phones?: FactsOtherPhone[]
 }
 
 export interface PhoneFactsOwner {
@@ -69,7 +126,7 @@ export interface PhoneFactsCompleteness {
   state: string
 }
 
-type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: Record<string, unknown> }
+type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: PhoneFactsPeople }
 
 /** One section of one phone's facts, as a react-query options object. The server keeps each answer until the phone
  * changes, so a long staleTime costs nothing in freshness that matters on screen. */
