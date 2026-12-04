@@ -22,7 +22,8 @@ import { copyInGesture } from "@/lib/copy-text"
 import { recordPath } from "@/lib/record-links"
 import { cn } from "@/lib/cn"
 import { hitContext, searchPhones, searchPhonesElsewhere, searchPhonesKind, searchPhonesPeople, type KindCount, type MatchedPerson, type NextStep, type PhoneHit, type PhoneSearchResult } from "./api"
-import { betweenHref, PartlyRead, personName, whoWords } from "./search-words"
+import { PartlyRead } from "./PartlyRead"
+import { betweenHref, personName, whoWords } from "./search-words"
 import { stepPath, withElsewhere, withPeople, type StepScope } from "./step-path"
 
 const n = (v: number) => v.toLocaleString("en-US")
