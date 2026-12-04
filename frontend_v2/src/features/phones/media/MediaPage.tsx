@@ -209,10 +209,12 @@ export default function MediaPage() {
           {from && !kindFacts && <option value={from}>{from}</option>}
         </select>
         <label className="flex h-10 items-center gap-1.5 whitespace-nowrap text-[13px] md:h-8">
-          <input type="checkbox" checked={deletedOnly} onChange={(e) => set({ deleted: e.target.checked ? "only" : null })} />
-          Deleted, recovered only{deletedCount != null ? ` (${n(deletedCount)})` : ""}
+          <input type="checkbox" checked={deletedOnly} onChange={(e) => set({ deleted: e.target.checked ? "only" : null })}
+            aria-label={`Deleted, recovered only${deletedCount != null ? ` (${n(deletedCount)})` : ""}`} />
+          {/* a phone-width screen keeps the short word so the controls take three rows, not five */}
+          <span aria-hidden="true"><span className="md:hidden">Deleted</span><span className="hidden md:inline">Deleted, recovered only</span>{deletedCount != null ? ` (${n(deletedCount)})` : ""}</span>
         </label>
-        <form role="search" className="flex h-10 min-w-0 flex-[1_1_220px] items-center md:h-8 md:min-w-56 gap-2 rounded-lg border bg-muted/40 px-2.5"
+        <form role="search" className="flex h-10 min-w-0 flex-[1_1_150px] items-center md:h-8 md:min-w-56 md:flex-[1_1_220px] gap-2 rounded-lg border bg-muted/40 px-2.5"
           onSubmit={(e) => { e.preventDefault(); set({ q: draft.trim() || null }) }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="text-muted-foreground"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
           <label className="sr-only" htmlFor="media-words">Find words seen in pictures or said in audio</label>
@@ -286,7 +288,7 @@ export default function MediaPage() {
           </aside>
         )}
       </div>
-      <p className="border-t px-4 py-1.5 text-[11px] text-muted-foreground md:px-7">
+      <p className={`border-t px-4 py-1.5 text-[11px] text-muted-foreground md:px-7 ${open ? "hidden md:block" : ""}`}>
         Files sent or received in a chat are placed by their message's time; the rest by the time the phone saved them.
         {facts.data?.partial_words ? ` ${facts.data.partial_words}` : ""}
         {" "}<Link className="underline" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}/records/media/spread`}>The same file on other phones</Link>

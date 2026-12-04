@@ -121,7 +121,7 @@ export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onC
               <p role="note" className="p-4 text-center text-xs">{x.missing_words}</p>
             ) : shown ? (
               shown.type.startsWith("image/") ? (
-                <button type="button" className="relative" onClick={blurred ? onReveal : undefined} aria-label={blurred ? `Show ${name}` : undefined} disabled={!blurred}>
+                <button type="button" className="relative w-full" onClick={blurred ? onReveal : undefined} aria-label={blurred ? `Show ${name}` : undefined} disabled={!blurred}>
                   <img src={shown.url} alt={`${name}, shown large`} className={`max-h-80 min-h-24 w-full object-contain ${blurred ? "blur-xl" : ""}`} />
                   {blurred && <span className="absolute inset-0 flex items-center justify-center text-xs font-medium">Blurred for this case. Press to show it.</span>}
                 </button>
