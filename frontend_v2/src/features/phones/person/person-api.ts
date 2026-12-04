@@ -34,6 +34,9 @@ export interface Difference {
   n: number
   body: string
   explained?: number
+  /** "missing": per phone, the contacts missing from it, and how many of those fall where it was not recording */
+  by_phone?: Record<string, number>
+  explained_by_phone?: Record<string, number>
 }
 
 export interface NextStep {
@@ -50,7 +53,7 @@ export interface NextStep {
   record_uid?: string
 }
 
-export type OnlyList = "missing" | "missing_unexplained" | "missing_not_recording" | "deleted" | "clocks"
+export type OnlyList = "missing" | "missing_unexplained" | "missing_not_recording" | "deleted" | "clocks" | `missing_from:${string}`
 
 export interface PersonAcross {
   case_id: string
@@ -185,4 +188,28 @@ export function momentHref(caseId: string, from: string, to: string, phones: str
   const q = new URLSearchParams({ from, to })
   if (phones.length) q.set("phones", phones.join(","))
   return `/cases/${encodeURIComponent(caseId)}/phones/moment?${q}`
+}
+
+/** Between two people (pd-search): the picker's choices. ``often`` is who the first person is most in touch with,
+ * each ``n`` the number of messages and calls the conversation between them opens with. */
+export interface BetweenPerson { keys: string[]; name: string }
+export interface BetweenChoices {
+  case_id: string
+  phones: string[]
+  owners: { extraction_id: string; phone: string; keys: string[]; name: string | null }[]
+  people: (BetweenPerson & { events: number })[]
+  first: BetweenPerson | null
+  often: (BetweenPerson & { messages: number; calls: number; n: number })[]
+}
+
+export function betweenChoicesQuery(caseId: string, a: string[], phones: string[] = []) {
+  return {
+    queryKey: ["phone-between-choices", caseId, a, phones],
+    queryFn: ({ signal }: { signal?: AbortSignal }) => {
+      const q = new URLSearchParams({ case_id: caseId })
+      if (a.length) q.set("a", a.join(","))
+      if (phones.length) q.set("phones", phones.join(","))
+      return fetchAPI<BetweenChoices>(`/api/phones/between/choices?${q}`, { signal })
+    },
+  }
 }

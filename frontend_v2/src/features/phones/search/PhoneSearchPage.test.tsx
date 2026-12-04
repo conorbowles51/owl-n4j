@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /** Search every phone (Phones screen 2): counts by kind and phone, highlights, the hit in context, saved
  * differently, next steps. Invented data only. */
-const api = vi.hoisted(() => ({ search: vi.fn(), kind: vi.fn(), elsewhere: vi.fn(), context: vi.fn(), save: vi.fn(), people: vi.fn() }))
+const api = vi.hoisted(() => ({ search: vi.fn(), kind: vi.fn(), elsewhere: vi.fn(), context: vi.fn(), save: vi.fn(), people: vi.fn(), facts: vi.fn() }))
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
   searchPhones: api.search, searchPhonesKind: api.kind, searchPhonesElsewhere: api.elsewhere, hitContext: api.context,
@@ -15,9 +15,18 @@ vi.mock("@/features/search/api", async (orig) => ({ ...(await orig<typeof import
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { id: "c1" } }) }))
 vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: true }) }))
 vi.mock("@/features/phones/hooks/use-collect", () => ({ useCollectTargets: () => ({ data: [] }) }))
-vi.mock("@/features/phones/ui/use-case-phones", () => ({
-  useCasePhones: () => [{ id: "p1", label: "Phone 1", index: 0 }, { id: "p2", label: "Phone 2", index: 1 }, { id: "p3", label: "Phone 3", index: 2 }],
-}))
+vi.mock("@/features/phones/common", async (orig) => {
+  const real = await orig<typeof import("@/features/phones/common")>()
+  const tag = (id: string, n: number, name: string | null) => ({ id, tag: `PH${n}`, number: n, name, confirmed: true, shortName: `PH${n} · ${name ?? "owner not known"}`, label: `Phone ${n} · May 2024 extraction of a very long name`, model: null, active: true })
+  const list = [tag("p1", 1, "Priya Halloran"), tag("p2", 2, "Marisol Teague"), tag("p3", 3, null)]
+  return {
+    ...real,
+    PhonePageHeader: ({ page }: { page?: string }) => <nav aria-label="Where you are">Phones / {page}</nav>,
+    useCasePhoneTags: () => ({ phones: list, active: list, byId: new Map(list.map((p) => [p.id, p])), loading: false }),
+    useViewZone: () => ({ zone: "America/New_York", own: null, loaded: true }),
+    phoneFactsQuery: (_c: string, id: string) => ({ queryKey: ["facts", id], queryFn: () => api.facts(id) }),
+  }
+})
 vi.mock("@/features/phones/ui/use-phone-scope", async () => {
   const { EMPTY_SCOPE } = await import("@/features/phones/ui/scope")
   return { useUrlScope: () => ({ scope: EMPTY_SCOPE, apply: vi.fn(), presets: [], recent: [], restored: false, notApplied: [] }) }
@@ -30,8 +39,17 @@ const phones = [{ extraction_id: "p1", label: "Phone 1" }, { extraction_id: "p2"
 const msgHit = {
   kind: "message", title: "Phone 2 WhatsApp message", phone_label: "Phone 2", extraction_id: "p2", time: "12 Mar 2024, 10:14 AM",
   snippet: { before: "Tell ", match: "Pell", after: " the checks are in the drawer" }, record_uid: "r1", evidence_file_id: null,
-  event_uid: "e1", thread_key: "t1", thread_title: "Front desk", deleted: true,
+  event_uid: "e1", thread_key: "t1", thread_title: "Front desk", deleted: true, app: "WhatsApp", instant: "2024-03-12T14:14:00Z",
+  matched_in: "words", body: null, english: null,
+  sender: { identity_key: "phone:+12025550100", name: "Marisol Teague", name_basis: "case_person", identifier: null, is_owner: true, owner_basis: null, case_names: [] },
+  receivers: [{ identity_key: "phone:+12025550199", name: "Front desk", name_basis: "contact_on_this_phone", identifier: null, is_owner: false, owner_basis: null, case_names: [] }],
   open: { screen: "conversations", params: { phone: "p2", thread: "t1", event: "e1", q: "pell" } },
+}
+/** found through its English (UXP-04): a message, its Spanish words shown, the English marked and labelled */
+const englishHit = {
+  ...msgHit, title: "Phone 1 WhatsApp message", phone_label: "Phone 1", extraction_id: "p1", event_uid: "e9", record_uid: "r9", deleted: false,
+  instant: "2024-01-14T04:40:00Z", matched_in: "english", body: "¿Pell ya sabe?", snippet: { before: "Does ", match: "Pell", after: " know already?" },
+  english: { text: "Does Pell know already?", machine: true, language: "Spanish", label: null, machine_text: null, origin: { state: "machine", words: null, confirmed: false }, snippet: { before: "Does ", match: "Pell", after: " know already?" } },
 }
 const wordHit = {
   kind: "record", title: "Phone 1 DictionaryWord", phone_label: "Phone 1", extraction_id: "p1", masked: true, field_path: "Word", value_index: 0,
@@ -46,7 +64,7 @@ const result = {
     { kind: "typed_words", label: "Typed words", total: 2, by_phone: { p1: 2, p2: 0, p3: 0 }, deleted: 0 },
   ],
   groups: [
-    { kind: "messages", label: "Messages", total: 29, items: [msgHit], next_cursor: "1" },
+    { kind: "messages", label: "Messages", total: 29, items: [msgHit, englishHit], next_cursor: "2" },
     { kind: "typed_words", label: "Typed words", total: 2, items: [wordHit], next_cursor: "1" },
   ],
   saved_differently: [{
@@ -83,47 +101,84 @@ beforeEach(() => {
     day: { date: "2024-03-12", from: "2024-03-12T04:00:00Z", to: "2024-03-13T03:59:59.999999Z", zone: "America/New_York" } })
   api.kind.mockResolvedValue({ kind: "messages", label: "Messages", total: 6, items: [msgHit], next_cursor: null, complete: true })
   api.save.mockResolvedValue({})
+  api.people.mockResolvedValue({ saved_differently: result.saved_differently, steps: [], people_total: 1, people: [{ ...result.saved_differently[0], saved_differently: true }] })
+  api.facts.mockResolvedValue({ stop: { last_read_day: "2024-03-02" } })
 })
 
 describe("Search every phone", () => {
-  it("counts each kind on each phone exactly, and each number opens its results", async () => {
+  it("counts each kind on each phone under short tags, the owner on hover, and each number opens its results", async () => {
     open()
     const table = await screen.findByRole("table")
     const rows = within(table).getAllByRole("row")
-    expect(rows.map((r) => r.textContent)).toEqual(["Found inPhone 1Phone 2Phone 3All", "Messages(1 deleted)961429", "Typed words2··2"])
-    fireEvent.click(within(table).getByRole("button", { name: "6 messages on Phone 2" }))
+    // short tags never wrap; the phone's long label is not in the table (UXP-16)
+    expect(rows.map((r) => r.textContent)).toEqual(["Found inPH1PH2PH3All", "Messages1 deleted961429", "Typed words2··2"])
+    expect(table.querySelector("[data-phone-tag=PH1]")).toHaveAttribute("title", "PH1 · Priya Halloran")
+    expect(table).not.toHaveTextContent("extraction")
+    fireEvent.click(within(table).getByRole("button", { name: "6 messages on PH2 · Marisol Teague" }))
     await waitFor(() => expect(api.kind).toHaveBeenCalled())
     expect(api.kind.mock.calls[0][1]).toMatchObject({ q: "pell", phones: ["p2"] })
     expect(api.kind.mock.calls[0][2]).toBe("messages")
-    expect(await screen.findByRole("heading", { name: "Messages on Phone 2 · 6" })).toBeInTheDocument()
+    expect(await screen.findByRole("heading", { name: "Messages on PH2 · Marisol Teague · 6" })).toBeInTheDocument()
   })
 
-  it("marks the matched text, the deleted item and the hidden value, and opens the first hit in context", async () => {
+  it("shows each hit's words with the match marked, its date and time, its phone and who wrote to whom (UXP-03)", async () => {
     open()
-    const marks = await screen.findAllByText("Pell", { selector: "mark" })
-    expect(marks.length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Deleted").length).toBeGreaterThan(0)
-    expect(screen.getByText("Hidden value")).toBeInTheDocument()
+    const results = await screen.findByRole("region", { name: "Results" })
+    const row = (await within(results).findAllByRole("button", { pressed: true }))[0]
+    expect(row).toHaveTextContent("PH2")
+    expect(row).toHaveTextContent("WhatsApp")
+    expect(row).toHaveTextContent("Tue 12 Mar 2024, 10:14 AM")
+    expect(row).toHaveTextContent("Marisol Teague → Front desk")
+    expect(within(row).getByText("Pell", { selector: "mark" })).toBeInTheDocument()
+    expect(row).toHaveTextContent("Tell Pell the checks are in the drawer")
+    expect(row).toHaveTextContent("Deleted, recovered")
+    expect(within(results).getByText("Hidden value")).toBeInTheDocument()
     expect(screen.queryByText(/hunter|Pellucid/)).toBeNull()
+  })
+
+  it("files a hit found through its English as a message, the Spanish shown and the English marked as Loupe's reading (UXP-04)", async () => {
+    open()
+    const results = await screen.findByRole("region", { name: "Results" })
+    const group = within(results).getByRole("region", { name: "Messages" })
+    expect(within(group).getByText("¿Pell ya sabe?")).toBeInTheDocument()
+    const english = within(group).getByText("English:").parentElement!.parentElement!
+    expect(english).toHaveTextContent("English: Does Pell know already?")
+    expect(within(english).getByText("Pell", { selector: "mark" })).toBeInTheDocument()
+    expect(english).toHaveTextContent("Read by Loupe")
+    expect(screen.queryByText(/Text read from photos and audio/)).toBeNull()
+  })
+
+  it("puts the person the words name first, with how each phone saves them and Between", async () => {
+    open()
+    const card = await screen.findByRole("region", { name: "A person named like “pell”" })
+    expect(card).toHaveTextContent("Dorian Pell · owner of PH3")
+    expect(card).toHaveTextContent("Saved as “Dorian (office)” on PH1, “D Pell” on PH2. The phones save them differently.")
+    expect(within(card).getByRole("link", { name: "Between Dorian and…" })).toHaveAttribute("href", "/cases/c1/phones/between?a=phone%3A%2B17175550221")
+    const results = screen.getByRole("region", { name: "Results" })
+    // the person card comes before the first hit
+    expect(results.firstElementChild?.contains(card)).toBe(true)
+  })
+
+  it("opens the chosen hit in context with the design's actions", async () => {
+    open()
     await waitFor(() => expect(api.context).toHaveBeenCalledWith("c1", "e1", expect.anything()))
     const pane = screen.getByRole("region", { name: "In context" })
-    expect(await within(pane).findByText(/14 items in this conversation · this one is deleted/)).toBeInTheDocument()
-    expect(within(pane).getByRole("link", { name: "Open the thread" })).toHaveAttribute("href", expect.stringContaining("/cases/c1/phones/p2/records/conversations?thread=t1&at=e1&hl=pell"))
-    // the design's buttons: Add to the case, Open the thread, That day, all phones, and one Corroborate (this hit)
+    expect(await within(pane).findByText(/14 messages in this chat · this one is deleted/)).toBeInTheDocument()
+    expect(within(pane).getByRole("link", { name: "Open the chat" })).toHaveAttribute("href", expect.stringContaining("/cases/c1/phones/p2/records/conversations?thread=t1&at=e1&hl=pell"))
     expect(within(pane).getByRole("button", { name: "Add to the case" })).toBeInTheDocument()
+    expect(within(pane).getByRole("link", { name: "That moment, every phone" })).toHaveAttribute("href", expect.stringContaining("/cases/c1/phones/moment?from=2024-03-12T13%3A44"))
+    expect(within(pane).getByRole("button", { name: "Copy with source" })).toBeInTheDocument()
     await waitFor(() => expect(within(pane).getAllByText("Corroborate")).toHaveLength(1))
-    // the day as the screen shows it (the server's, in the case zone), never the UTC date of the instant
-    expect(await within(pane).findByRole("link", { name: "That day, all phones" })).toHaveAttribute("href", expect.stringMatching(/from=2024-03-12/))
   })
 
-  it("notes the person saved under different names, from the contact records", async () => {
+  it("warns when a phone is only partly read, with the last day read", async () => {
+    api.search.mockResolvedValue({ ...result, complete: false, limits: [{ kind: "phone_incomplete", phone: "p2", state: "partial", message: "Phone 2's report could only be partly read." }] })
     open()
-    const note = await screen.findByRole("region", { name: "Saved differently" })
-    expect(note).toHaveTextContent("Dorian Pell is saved differently on each phone")
-    expect(note).toHaveTextContent("Phone 1: “Dorian (office)”. Phone 2: “D Pell”. Phone 3 is this person's own phone.")
+    expect(await screen.findByText("PH2 is partly read: nothing from it after 2 Mar 2024 is searched yet")).toBeInTheDocument()
   })
 
   it("ranks the next steps, the corroborate step taking its place when it arrives", async () => {
+    api.people.mockResolvedValue({ saved_differently: [], steps: [], people: [], people_total: 0 })
     open()
     const steps = await screen.findByRole("region", { name: "Next steps" })
     await waitFor(() => expect(within(steps).getByText("Check it against the rest of the case")).toBeInTheDocument())
@@ -133,28 +188,11 @@ describe("Search every phone", () => {
     await waitFor(() => expect(api.save).toHaveBeenCalledWith("c1", "pell", ["pell"], false))
   })
 
-  it("shows the first results before the people saved differently, then adds them and their step first", async () => {
-    let answer: (v: unknown) => void = () => {}
-    api.people.mockReturnValue(new Promise((r) => { answer = r }))
-    const [personStep, ...rest] = result.next_steps
-    api.search.mockResolvedValue({ ...result, saved_differently: [], next_steps: rest.map((s, i) => ({ ...s, rank: i + 1 })), people_pending: true })
-    open()
-    expect(await screen.findByRole("table")).toBeInTheDocument()
-    expect(screen.queryByRole("region", { name: "Saved differently" })).toBeNull()
-    const steps = screen.getByRole("region", { name: "Next steps" })
-    expect(within(steps).getByText("Checking whether the people found are saved under different names on each phone")).toBeInTheDocument()
-    expect(api.people.mock.calls[0][1]).toMatchObject({ q: "pell", exact: false })
-    answer({ saved_differently: result.saved_differently, steps: [{ ...personStep, rank: undefined }] })
-    expect(await screen.findByRole("region", { name: "Saved differently" })).toHaveTextContent("Dorian Pell is saved differently on each phone")
-    await waitFor(() => expect(within(steps).getByText("Check it against the rest of the case")).toBeInTheDocument())
-    const titles = within(steps).getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)
-    expect(titles[0]).toBe("Open Dorian Pell across every phone")
-  })
-
   it("says what an empty result means and what to do", async () => {
     api.search.mockResolvedValue({ ...result, total: 0, kinds: [], groups: [], saved_differently: [], next_steps: [] })
+    api.people.mockResolvedValue({ saved_differently: [], steps: [], people: [], people_total: 0 })
     open()
-    expect(await screen.findByText(/Nothing on these 3 phones matches “pell”\. Check the spelling/)).toBeInTheDocument()
+    expect(await screen.findByText(/No record on these 3 phones holds “pell”\. Check the spelling/)).toBeInTheDocument()
   })
 })
 

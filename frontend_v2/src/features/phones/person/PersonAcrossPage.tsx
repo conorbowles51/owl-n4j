@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { lazy, Suspense, useMemo, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom"
 import type { FeatureCollection, Point } from "geojson"
 import { Button } from "@/components/ui/button"
 import { ExportDialog } from "@/features/conversations/ExportDialog"
@@ -51,12 +51,8 @@ export function PersonAcrossPage() {
   const indexOf = usePhoneIndex(caseId)
   const [exporting, setExporting] = useState(false)
 
-  if (!people.length)
-    return (
-      <div className="p-6 text-sm" role="status">
-        No person is chosen. Open a person from Conversations, a dossier or the phone list to see their contact across every phone.
-      </div>
-    )
+  // opened with nobody chosen, the page is the Between picker (pd-search, UXP-11), never a blank page
+  if (!people.length) return <Navigate to={{ pathname: `/cases/${encodeURIComponent(caseId)}/phones/between`, search: params.toString() ? `?${params}` : "" }} replace />
   if (q.isLoading) return <p role="status" className="p-6 text-sm">Reading their contact on every phone</p>
   if (q.isError || !q.data)
     return (

@@ -94,9 +94,18 @@ describe("One person across every phone", () => {
     expect(screen.getAllByRole("row")).toHaveLength(3)
   })
 
-  it("says what to do when no person is chosen", () => {
-    mount("/cases/:id/phones/person", "/cases/c1/phones/person", <PersonAcrossPage />)
-    expect(screen.getByRole("status")).toHaveTextContent("No person is chosen")
+  it("opens Between two people, with its picker, when no person is chosen, never a blank page", () => {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={["/cases/c1/phones/person?phones=p1"]}>
+        <Routes>
+          <Route path="/cases/:id/phones/person" element={<PersonAcrossPage />} />
+          <Route path="/cases/:id/phones/between" element={<p>picker</p>} />
+        </Routes>
+      </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByText("picker")).toBeInTheDocument()
   })
 })
 

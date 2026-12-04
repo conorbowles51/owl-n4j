@@ -2,7 +2,7 @@ import { z } from "zod"
 import { fetchAPI } from "@/lib/api-client"
 import { lazySchema } from "@/lib/lazy-schema"
 import { HitSchema } from "@/features/search/api"
-import { StreamRowSchema } from "../schemas"
+import { ParticipantLabelSchema, StreamRowSchema } from "../schemas"
 
 /** Search every phone (Phones screen 2): counts by kind and phone, grouped hits, people saved differently, next steps. */
 
@@ -24,6 +24,22 @@ const PhoneHitSchema = lazySchema(() => HitSchema.and(z.object({
   direction: z.string().optional(),
   instant: z.string().nullable().optional(),
   day: DaySchema.nullable().optional(),
+  /** a message or call: its app ("WhatsApp"), and who wrote to whom as Conversations labels them */
+  app: z.string().nullable().optional(),
+  sender: ParticipantLabelSchema.nullable().optional(),
+  receivers: z.array(ParticipantLabelSchema).optional(),
+  /** where the words were found: in the words people wrote, in the message's English, or another field (a name) */
+  matched_in: z.enum(["words", "english", "record"]).optional(),
+  /** the words people wrote, when the match is not in them */
+  body: z.string().nullable().optional(),
+  /** the message's English: a person's correction when there is one (``machine`` false, the machine's kept in
+   * ``machine_text``), else the machine's; ``snippet`` when the words were found in it */
+  english: z.object({
+    text: z.string(), machine: z.boolean(), language: z.string().nullable(), label: z.string().nullable(),
+    machine_text: z.string().nullable(),
+    origin: z.object({ state: z.string(), words: z.string().nullable(), confirmed: z.boolean() }),
+    snippet: z.object({ before: z.string(), match: z.string(), after: z.string() }).optional(),
+  }).nullable().optional(),
 })))
 export type PhoneHit = z.infer<typeof PhoneHitSchema>
 
@@ -88,7 +104,14 @@ export async function searchPhones(caseId: string, p: PhoneSearchParams, signal?
   return PhoneSearchSchema.parse(await fetchAPI(`/api/search/phones?${query(caseId, p, { people: "false" })}`, { signal }))
 }
 
-const PeopleSchema = lazySchema(() => z.object({ saved_differently: z.array(SavedSchema), steps: z.array(StepSchema) }))
+const MatchedPersonSchema = lazySchema(() => SavedSchema.and(z.object({ saved_differently: z.boolean() })))
+export type MatchedPerson = z.infer<typeof MatchedPersonSchema>
+
+const PeopleSchema = lazySchema(() => z.object({
+  saved_differently: z.array(SavedSchema), steps: z.array(StepSchema),
+  /** every person the words find by a name or number, the first three; ``people_total`` how many */
+  people: z.array(MatchedPersonSchema).default([]), people_total: z.number().default(0),
+}))
 
 export async function searchPhonesPeople(caseId: string, p: PhoneSearchParams, signal?: AbortSignal) {
   return PeopleSchema.parse(await fetchAPI(`/api/search/phones/people?${query(caseId, { q: p.q, exact: p.exact, phones: p.phones })}`, { signal }))

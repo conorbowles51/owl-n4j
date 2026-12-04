@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Search } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { cn } from "@/lib/cn"
 import { swapPhoneInPath, TOGETHER } from "./header-path"
@@ -16,14 +17,17 @@ import { useCasePhoneTags } from "./use-phone-tags"
  * - ``togetherHref``: where "Several phones together" goes (pd-multi's screen); "All phones together" (phones?all=1) until pd-multi gives its own.
  * - ``onPhone``: replaces the default switch (the same screen on the chosen phone, keeping the query).
  * - ``actions``: a few controls of the screen's own, placed before "Times in". Keep it to one line.
+ * - ``search``: the "Search every phone" link, on by default so every phone page reaches it (pd-search); off on the
+ *   search page itself.
  */
-export function PhonePageHeader({ caseId, extraction, page, togetherHref, onPhone, actions, className }: {
+export function PhonePageHeader({ caseId, extraction, page, togetherHref, onPhone, actions, search = true, className }: {
   caseId: string
   extraction?: string
   page?: ReactNode
   togetherHref?: string
   onPhone?: (id: string) => void
   actions?: ReactNode
+  search?: boolean
   className?: string
 }) {
   const tags = useCasePhoneTags(caseId)
@@ -68,6 +72,12 @@ export function PhonePageHeader({ caseId, extraction, page, togetherHref, onPhon
       </nav>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {actions}
+        {search && (
+          <Link to={`/cases/${caseId}/phones/search`} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+            <Search className="size-4" aria-hidden />
+            Search every phone
+          </Link>
+        )}
         <TimesIn caseId={caseId} />
       </div>
     </div>

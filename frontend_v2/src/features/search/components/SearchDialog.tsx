@@ -139,6 +139,7 @@ export function SearchDialog({ caseId, initialOpen = false }: { caseId: string; 
               onOpenMeaning={(cite) => go(meaningPath(caseId, cite))}
               setTyped={setTyped}
               onOpen={(hit) => go(hitPath(caseId, hit))}
+              onPhones={() => go(`/cases/${encodeURIComponent(caseId)}/phones/search?${new URLSearchParams({ q, ...(exact ? { exact: "1" } : {}) })}`)}
               onAll={(g) =>
                 go(
                   GROUP_KINDS[g.group]
@@ -171,6 +172,8 @@ function SearchBody(props: {
   setTyped: (v: string) => void
   onOpen: (hit: SearchHit) => void
   onAll: (g: SearchGroup) => void
+  /** Search every phone for the same words (pd-search, UXP-18): offered when a phone holds them */
+  onPhones: () => void
 }) {
   const { q, typed, data, shown, empty, error } = props
   if (!typed.trim()) {
@@ -203,6 +206,13 @@ function SearchBody(props: {
         </p>
       ))}
       {shown.length === 0 && <p className="p-4 text-sm">No record holds these words as written: {data.query}.</p>}
+      {shown.some((g) => GROUP_KINDS[g.group] && g.total > 0) && (
+        <CommandGroup heading="Phones">
+          <CommandItem value="phones:search" onSelect={props.onPhones}>
+            Search every phone for “{data.query}”: the words, the date and who wrote to whom, by phone
+          </CommandItem>
+        </CommandGroup>
+      )}
       {shown.map((g) => (
         <CommandGroup key={g.group} heading={`${GROUP_NAMES[g.group] ?? g.group} (${g.total.toLocaleString("en-US")})`}>
           {g.note && <p className="px-2 pb-1 text-xs">{g.note}</p>}

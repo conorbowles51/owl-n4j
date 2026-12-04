@@ -183,6 +183,11 @@ describe("phone page header (pd-found E)", () => {
     fireEvent.change(sw, { target: { value: "p2" } })
     expect(screen.getByTestId("where").textContent).toBe("/cases/c1/phones/p2/records/conversations")
   })
+  it("reaches Search every phone from every phone page (pd-search, UXP-18)", () => {
+    header("/cases/c1/phones/p1/records/conversations")
+    const bar = screen.getByTestId("phone-page-header")
+    expect(within(bar).getByRole("link", { name: "Search every phone" })).toHaveAttribute("href", "/cases/c1/phones/search")
+  })
   it("lets a viewer read the case in their own zone (UXP-12), without changing the case's", async () => {
     header("/cases/c1/phones/p1/records/conversations")
     const zone = (await screen.findByRole("combobox", { name: "Times in" })) as HTMLSelectElement
