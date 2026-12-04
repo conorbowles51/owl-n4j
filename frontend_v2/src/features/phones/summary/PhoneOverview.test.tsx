@@ -182,6 +182,14 @@ describe("A phone's own page (pd-phone, Phone.dc.html)", () => {
     expect(within(card).queryByRole("button", { name: "Read them with the model" })).toBeNull()
   })
 
+  it("a phone with no texts says so and offers no reading", async () => {
+    mentionPhone = { ...NOT_READ, texts: 0 }
+    page()
+    const card = await screen.findByRole("region", { name: "People, places and money in messages" })
+    expect(await within(card).findByText("This phone has no texts to read.")).toBeTruthy()
+    expect(within(card).queryByRole("button", { name: "Read them with the model" })).toBeNull()
+  })
+
   it("Next for this phone gives 3 ranked steps from the facts, each opening its records", async () => {
     page()
     const next = await screen.findByRole("region", { name: "Next for this phone" })

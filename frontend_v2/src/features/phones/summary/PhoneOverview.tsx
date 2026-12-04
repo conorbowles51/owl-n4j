@@ -439,7 +439,8 @@ export function MentionsCard({ caseId, extraction, canEdit, zone }: { caseId: st
     mutationFn: () => mentionsAPI.start(caseId, extraction, "model"),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["phone-mentions", caseId] }),
   })
-  const p = q.data?.phones.find((x) => x.phone === extraction)
+  const listed = q.data?.phones.find((x) => x.phone === extraction)
+  const p = listed && listed.texts > 0 ? listed : undefined
   const page = `/cases/${encodeURIComponent(caseId)}/phones/mentions?phones=${encodeURIComponent(extraction)}`
   const run = p?.model?.status === "done" ? p.model : p?.rules?.status === "done" ? p.rules : null
   const by = run === p?.model ? "the model on this server" : "Loupe's word rules"
