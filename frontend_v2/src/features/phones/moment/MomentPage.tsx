@@ -77,6 +77,11 @@ export function MomentPage() {
       {d && d.outside && (
         <div className="flex flex-col gap-2 px-4 py-4 text-sm sm:px-7" data-testid="moment-outside">
           <p role="alert">No phone in this case holds records in this window, so it shows nothing. {d.coverage?.line}</p>
+          {!!d.coverage?.phones.length && (
+            <ul className="flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-muted-foreground" aria-label="Each phone's time">
+              {d.coverage.phones.map((p) => <li key={p.extraction_id}><span className="font-medium text-foreground">{p.tag}</span> {p.words}</li>)}
+            </ul>
+          )}
           {d.suggest && <Button size="sm" className="self-start" onClick={() => go({ ...addr, at: d.suggest!, fromRecord: null })}>Go to {formatDayLong(dayOf(d.suggest, zone)!)}, {formatRowTime(d.suggest, zone)}, inside the phones' time</Button>}
         </div>
       )}
@@ -146,10 +151,10 @@ function Picker({ addr, zone, d, phones, onGo, canEdit, caseId, savePath }: {
           </>
         )}
       </form>
-      {(d?.opened_from || cov) && (
+      {(d?.opened_from || (cov && !d?.outside)) && (
         <p className="text-[13px] text-muted-foreground" data-testid="moment-coverage">
           {d?.opened_from && <span className="text-foreground">{d.opened_from.words} </span>}
-          {cov && <>{cov.line}{missing.length > 0 && <> <span className="sr-only">Why: </span>{missing.map((p) => <span key={p.extraction_id} title={p.words} className="ml-1 rounded border px-1 text-xs">{p.tag}: {p.words}</span>)}</>}</>}
+          {cov && !d?.outside && <>{cov.line}{missing.length > 0 && <> <span className="sr-only">Why: </span>{missing.map((p) => <span key={p.extraction_id} title={p.words} className="ml-1 rounded border px-1 text-xs">{p.tag}: {p.words}</span>)}</>}</>}
         </p>
       )}
       {add.isSuccess && <p role="status" className="text-[13px]">{addedWords(add.data)}</p>}
@@ -168,6 +173,10 @@ function Body({ d, caseId, zone, addr, tags }: { d: Moment; caseId: string; zone
   const at = d.at ?? new Date((a + b) / 2).toISOString()
   const pct = (iso: string) => `${Math.min(100, Math.max(0, ((Date.parse(iso) - a) / len) * 100)).toFixed(2)}%`
   const tagOf = (id: string) => d.phones.find((p) => p.extraction_id === id)?.tag ?? tags.byId.get(id)?.tag ?? "A phone"
+  // a pair is drawn only when its strip says something: with nine phones, 36 strips of "not known" would push the
+  // records far down the page
+  const shownPairs = d.pairs.filter((pr) => pr.strip.some((x) => x.state !== "unknown"))
+  const quietPairs = d.pairs.length - shownPairs.length
   const ticks = Array.from({ length: 5 }, (_, i) => new Date(a + (len * i) / 4).toISOString())
   const act = (s: NextStep): { to?: string; onClick?: () => void } => {
     if (s.code === "wider" && s.from && s.to) return { to: momentAddress(caseId, { ...addr, either: "day" }) }
@@ -205,7 +214,7 @@ function Body({ d, caseId, zone, addr, tags }: { d: Moment; caseId: string; zone
               </div>
             )
           })}
-          {d.pairs.map((pr) => (
+          {shownPairs.map((pr) => (
             <div key={pr.phones.join(",")} className="mt-1.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
               <div className="shrink-0 text-xs text-muted-foreground sm:w-[168px]">{tagOf(pr.phones[0])} and {tagOf(pr.phones[1])}</div>
               <div className="grid h-2.5 w-full gap-0.5 sm:flex-1" style={{ gridTemplateColumns: `repeat(${pr.strip.length}, 1fr)` }} role="img" aria-label={pr.words}>
@@ -214,7 +223,7 @@ function Body({ d, caseId, zone, addr, tags }: { d: Moment; caseId: string; zone
             </div>
           ))}
           <p className="mt-2 text-xs text-muted-foreground sm:ml-[180px]">
-            Dots are messages and calls, diamonds are places, ticks below are the phone in use, hatching is time a phone was not recording. The line is {formatRowTime(at, zone)}.{d.pairs.length > 0 && ` The thin strips say whether two phones were together: ${d.strip_words.together.toLowerCase()} is green.`}
+            Dots are messages and calls, diamonds are places, ticks below are the phone in use, hatching is time a phone was not recording. The line is {formatRowTime(at, zone)}.{shownPairs.length > 0 && ` The thin strips say whether two phones were together: ${d.strip_words.together.toLowerCase()} is green.`}{quietPairs > 0 && ` ${quietPairs === 1 ? "One other pair of phones has" : `${n(quietPairs)} other pairs of phones have`} no places close enough in time to say whether they were together, so ${quietPairs === 1 ? "it is" : "they are"} not drawn.`}
           </p>
         </div>
       </section>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
@@ -195,8 +195,21 @@ describe("Around a moment", () => {
       coverage: { ...MOMENT.coverage, covering: 0, line: "0 of the 3 phones cover this time; PH1, PH2 and PH3 end earlier." } })
     mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?at=2025-01-01T09:00:00Z&either=120", <MomentPage />)
     expect(await screen.findByTestId("moment-outside")).toHaveTextContent("No phone in this case holds records in this window, so it shows nothing. 0 of the 3 phones cover this time; PH1, PH2 and PH3 end earlier.")
+    // said once: the picker's own coverage line stays out, and each phone's time is listed under the notice
+    expect(screen.getAllByText(/0 of the 3 phones cover this time/)).toHaveLength(1)
+    expect(screen.queryByTestId("moment-coverage") ?? document.body).not.toHaveTextContent(/cover this time/)
+    expect(within(screen.getByRole("list", { name: "Each phone's time" })).getAllByRole("listitem")).toHaveLength(MOMENT.coverage.phones.length)
     fireEvent.click(screen.getByRole("button", { name: /^Go to Tuesday 12 March 2024, 10:30 AM/ }))
     await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("at=2024-03-12T10%3A30%3A00%2B00%3A00"))
+  })
+
+  it("draws a pair of phones only when its strip says something, and counts the others in words", async () => {
+    const quiet = { ...MOMENT.pairs[0], phones: ["p1", "p3"], strip: MOMENT.pairs[0].strip.map((x) => ({ ...x, state: "unknown" })), words: "Phone 1 and Phone 3: not known." }
+    api.fetchAPI.mockResolvedValue({ ...MOMENT, pairs: [MOMENT.pairs[0], quiet, { ...quiet, phones: ["p2", "p3"] }] })
+    mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?from=2024-03-12T09:00:00Z&to=2024-03-12T12:00:00Z", <MomentPage />)
+    expect(await screen.findByRole("img", { name: MOMENT.pairs[0].words })).toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "Phone 1 and Phone 3: not known." })).toBeNull()
+    expect(screen.getByText(/2 other pairs of phones have no places close enough in time to say whether they were together, so they are not drawn\./)).toBeInTheDocument()
   })
 
   it("adds the whole moment to the case timeline in one click, saying how many first", async () => {
