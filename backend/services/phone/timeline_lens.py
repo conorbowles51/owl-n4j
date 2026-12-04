@@ -64,6 +64,10 @@ class TimelineLensFilter(StreamFilter):
     # the same length); "one": a communication on no other phone in scope. Only communications are judged, so the
     # other entries are left out while it is set (the screen says so).
     copies_on: Optional[Literal["one", "many"]] = None
+    # "once": a message or call held on several phones in scope is one row (pd-multi, Several phones together), the
+    # copy on the phone earliest in the case's capture order; the row names every phone holding it (``held_on``).
+    # The copy rule is copies_on's: same kind, same minute and same text (a call, the same length).
+    copies_across: Optional[Literal["once"]] = None
 
 
 # The rule behind copies_on, on the communication row ``ev``; the phones in scope are :cp_phones (null = every phone).
@@ -75,6 +79,12 @@ COPY_ON_OTHER_PHONE_SQL = (
     "AND (CASE WHEN ev.kind IN ('call', 'voicemail') THEN o.call_duration_s IS NOT DISTINCT FROM ev.call_duration_s "
     "ELSE coalesce(ev.body, '') <> '' AND o.body = ev.body END))")
 COPIES_WORDS = {"one": "On one phone only", "many": "On more than one phone"}
+# The copy key of the communication row ``m`` under copies_on's rule; null for a row that has no copy elsewhere by
+# that rule (no time, or a message with no text).
+COPY_KEY_SQL = (
+    "m.kind, date_trunc('minute', m.sort_instant), CASE WHEN m.sort_instant IS NULL OR (m.kind NOT IN ('call', "
+    "'voicemail') AND coalesce(m.body, '') = '') THEN m.event_uid::text END, CASE WHEN m.kind IN ('call', "
+    "'voicemail') THEN coalesce(m.call_duration_s::text, '-') ELSE m.body END")
 
 
 def _kind_sql(col="t.model_type"):
@@ -90,7 +100,8 @@ def _stream_filter(f: TimelineLensFilter) -> StreamFilter | None:
         chosen = [k for k in chosen if k in f.kinds]
     if not chosen or (f.activity_classes and "interaction" not in f.activity_classes) or f.model_types:
         return None
-    body = f.model_dump(exclude={"lens_kinds", "model_types", "activity_classes", "lane_by", "copies_on"})
+    body = f.model_dump(exclude={"lens_kinds", "model_types", "activity_classes", "lane_by", "copies_on",
+                                 "copies_across"})
     body["kinds"] = chosen
     return StreamFilter.model_validate(body)
 
@@ -226,8 +237,23 @@ def _union(conn, f, zone, extra_comm=(), extra_other=(), cols=("uid", "src", "in
             params["cp_phones"] = f.phones or None
         inner = q.matched_sql(list(extra_comm))
         # the lane expression refers to ev: compute it inside the matched rows
-        sels.append("SELECT m.event_uid AS uid, 'comm' AS src, m.sort_instant AS instant, m.lane FROM (%s) m WHERE %s"
-                    % (inner.replace("SELECT ev.*,", "SELECT ev.*, %s AS lane," % lane, 1), streams._shown(sf)))
+        inner = inner.replace("SELECT ev.*,", "SELECT ev.*, %s AS lane," % lane, 1)
+        xo = _scope_phones(conn, f) if f.copies_across == "once" else []
+        if len(xo) > 1:
+            # among the matching rows, the copies of one message on several phones keep the rows of the phone first
+            # in capture order; rows on one phone are never merged here (that phone's own copy groups did that).
+            # Measured 3 Dec on the largest case (14 phones, 417k messages and calls, load 25-40): the count 13-18 s
+            # without, 27-30 s with; a NOT EXISTS per row instead ran over 7 minutes.
+            params["xo"] = xo
+            sels.append(
+                "SELECT uid, src, instant, lane FROM (SELECT m.event_uid AS uid, 'comm' AS src, m.sort_instant AS "
+                "instant, m.lane, m.extraction_id AS ext, first_value(m.extraction_id) OVER (PARTITION BY "
+                "%s ORDER BY array_position(CAST(:xo AS uuid[]), m.extraction_id)) AS first_ext FROM (%s) m WHERE %s) z "
+                "WHERE ext = first_ext"
+                % (COPY_KEY_SQL, inner, streams._shown(sf).replace("copy_rank", "m.copy_rank")))
+        else:
+            sels.append("SELECT m.event_uid AS uid, 'comm' AS src, m.sort_instant AS instant, m.lane FROM (%s) m "
+                        "WHERE %s" % (inner, streams._shown(sf)))
         params.update(q.params)
     if other is not None:
         lane = other_lane or _lane_key_other(f, other)
@@ -384,6 +410,8 @@ def window(conn, f: TimelineLensFilter, *, snapshot_token, day, offset=0, limit=
                 "interpretation_level": r.interpretation_level or "generic", "line": "",
                 "model_type": r.model_type, "field_path": r.field_path, "field_meaning": r.field_meaning,
                 "activity_class": r.activity_class or "unknown", "lens_kind": r.lens_kind}
+    if f.copies_across == "once":
+        held_on(conn, f, [rows[str(u)] for u in comm_ids if str(u) in rows])
     labels = _lane_labels(conn, f, sorted({r.lane for r in page}))
     items = []
     for r in page:
@@ -393,6 +421,79 @@ def window(conn, f: TimelineLensFilter, *, snapshot_token, day, offset=0, limit=
         items.append(dict(x, entry_uid=str(r.uid), event_uid=str(r.uid), source=r.src, lane_key=r.lane,
                           lane_label=labels.get(r.lane)))
     return streams.envelope(conn, f, items=items)
+
+
+def _scope_phones(conn, f) -> list[str]:
+    """The phones in scope in the case's capture order (every active phone when the filter names none)."""
+    rows = [str(e) for (e,) in conn.execute(text(
+        "SELECT id FROM phone_extractions WHERE case_id = :c AND standing = 'active' ORDER BY created_at, id"),
+        {"c": f.case_id})]
+    return [e for e in rows if not f.phones or e in set(map(str, f.phones))]
+
+
+def held_on(conn, f: TimelineLensFilter, rows: list) -> None:
+    """Adds to each communication row ``held_on``: every phone in scope holding the message or call (copies_on's
+    rule), this one first, each ``{extraction_id, tag, label, deleted, record_uid}``; and ``differences``: words for
+    where the phones disagree, each ``{code, words}``:
+
+    - ``deleted``: deleted on some phones and kept on others ("Deleted on PH1, kept on PH6").
+    - ``missing``: held on this phone only while it is between this phone's owner and the owner of another phone in
+      scope, inside the time that phone's messages and calls cover ("On PH2 only, not on PH1"). The owner is the
+      account the phone itself records as its own; a time outside the other phone's span says nothing."""
+    if not rows:
+        return
+    from services.phone import labels as L, readings
+    scope = _scope_phones(conn, f)
+    order = {e: i for i, e in enumerate(scope)}
+    tags = readings.phone_tags(conn, f.case_id)
+    names = readings.phone_labels(conn, f.case_id)
+    tag = (lambda e: (tags.get(e) or {}).get("tag") or "A phone")
+    ids = [r["event_uid"] for r in rows]
+    found = conn.execute(text(
+        "SELECT p.event_uid::text AS uid, o.extraction_id::text AS ext, o.record_uid::text AS rec, o.deleted_state "
+        "FROM pv_comm_event p JOIN pv_comm_event o ON o.case_id = p.case_id AND o.extraction_id <> p.extraction_id "
+        "AND o.extraction_id = ANY(CAST(:scope AS uuid[])) AND o.kind = p.kind "
+        "AND o.sort_instant >= date_trunc('minute', p.sort_instant) "
+        "AND o.sort_instant < date_trunc('minute', p.sort_instant) + interval '1 minute' "
+        "AND (CASE WHEN p.kind IN ('call', 'voicemail') THEN o.call_duration_s IS NOT DISTINCT FROM p.call_duration_s "
+        "ELSE coalesce(p.body, '') <> '' AND o.body = p.body END) "
+        "WHERE p.case_id = :c AND p.event_uid = ANY(CAST(:ids AS uuid[])) ORDER BY o.record_uid"),
+        {"c": f.case_id, "scope": scope, "ids": ids}).fetchall()
+    others = {}
+    for x in found:
+        others.setdefault(x.uid, {}).setdefault(x.ext, x)
+    lone = [r for r in rows if not others.get(r["event_uid"])]
+    owner_keys, spans = {}, {}
+    if lone and len(scope) > 1:
+        ctx = L.LabelContext(conn, f.case_id, "phone")
+        owner_keys = {e: set(ctx.owner_keys(e)) for e in scope}
+        spans = {str(e): (a, b) for e, a, b in conn.execute(text(
+            "SELECT extraction_id, min(sort_instant), max(sort_instant) FROM pv_comm_event WHERE case_id = :c AND "
+            "extraction_id = ANY(CAST(:scope AS uuid[])) GROUP BY 1"), {"c": f.case_id, "scope": scope})}
+    for r in rows:
+        ext = r["phone"]["extraction_id"]
+        mine = {"extraction_id": ext, "tag": tag(ext), "label": names.get(ext, "A phone"),
+                "deleted": bool({"Deleted", "In trash", "deleted"} & set(r.get("flags") or [])),
+                "record_uid": r["record_uid"]}
+        rest = sorted(others.get(r["event_uid"], {}).values(), key=lambda x: order.get(x.ext, len(order)))
+        r["held_on"] = [mine] + [{"extraction_id": x.ext, "tag": tag(x.ext), "label": names.get(x.ext, "A phone"),
+                                  "deleted": (x.deleted_state or "").lower() in ("deleted", "trash"),
+                                  "record_uid": x.rec} for x in rest]
+        r["differences"] = []
+        gone = [h["tag"] for h in r["held_on"] if h["deleted"]]
+        kept = [h["tag"] for h in r["held_on"] if not h["deleted"]]
+        if gone and kept:
+            r["differences"].append({"code": "deleted", "words": "Deleted on %s, kept on %s" % (
+                " and ".join(gone), " and ".join(kept))})
+        if len(r["held_on"]) == 1 and owner_keys:
+            parties = {(p or {}).get("identity_key") for p in [r.get("from")] + list(r.get("to") or [])}
+            when = r.get("time", {}).get("instant")
+            when = datetime.fromisoformat(when.replace("Z", "+00:00")) if when else None
+            missing = [e for e in scope if e != ext and parties & (owner_keys.get(e, set()) - owner_keys.get(ext, set())) and when
+                       and e in spans and spans[e][0] <= when <= spans[e][1]]
+            if missing:
+                r["differences"].append({"code": "missing", "words": "On %s only, not on %s" % (
+                    tag(ext), " or ".join(tag(e) for e in missing))})
 
 
 def locate_record(conn, f: TimelineLensFilter, *, snapshot_token, record_uid) -> dict:
