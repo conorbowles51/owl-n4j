@@ -103,8 +103,8 @@ describe("One person across every phone", () => {
 const MOMENT = {
   case_id: "c1", from: "2024-03-12T09:00:00+00:00", to: "2024-03-12T12:00:00+00:00", zone: "UTC",
   phones: [
-    { extraction_id: "p1", label: "Phone 1", owner: "Dana Reyes", not_recording: [{ start: "2024-03-12T09:40:00+00:00", end: "2024-03-12T10:50:00+00:00" }], marks: [{ kind: "message", at: "2024-03-12T09:20:00+00:00", record_uid: "r1" }], counts: { messages: 1, calls: 0, places: 0, use: 0 } },
-    { extraction_id: "p2", label: "Phone 2", owner: "Sam Hale", not_recording: [], marks: [], counts: { messages: 0, calls: 0, places: 0, use: 0 } },
+    { extraction_id: "p1", tag: "PH1", label: "Phone 1", owner: "Dana Reyes", not_recording: [{ start: "2024-03-12T09:40:00+00:00", end: "2024-03-12T10:50:00+00:00" }], marks: [{ kind: "message", at: "2024-03-12T09:20:00+00:00", record_uid: "r1" }], counts: { messages: 1, calls: 0, places: 0, use: 0 } },
+    { extraction_id: "p2", tag: "PH2", label: "Phone 2", owner: "Sam Hale", not_recording: [], marks: [], counts: { messages: 0, calls: 0, places: 0, use: 0 } },
   ],
   pairs: [{ phones: ["p1", "p2"], strip: Array.from({ length: 12 }, (_, i) => ({ start: "2024-03-12T09:00:00+00:00", end: "2024-03-12T09:15:00+00:00", state: i < 4 ? "together" : "unknown" })), episodes: [], compared: 3, words: "Phone 1 and Phone 2: together 09:00 to 10:00 (UTC)." }],
   records: [
@@ -113,6 +113,14 @@ const MOMENT = {
   ],
   places: [], summary: "1 record in this window on 1 phone. Phone 1 has none from 09:40 to 10:50 because it was not recording.",
   strip_words: { together: "Together (within 150 m)", maybe: "Possibly together", apart: "Apart", unknown: "Not known" }, together_rule: "Two phones are together when…",
+  at: "2024-03-12T10:30:00+00:00",
+  coverage: { covering: 2, line: "2 of the 3 phones cover this time; PH3 starts later.", phones: [
+    { extraction_id: "p1", tag: "PH1", covers: true, reason: null, words: "Covers this time.", first: null, last: null },
+    { extraction_id: "p2", tag: "PH2", covers: true, reason: null, words: "Covers this time.", first: null, last: null },
+    { extraction_id: "p3", tag: "PH3", covers: false, reason: "later", words: "Starts later: its first record is from Friday 15 March 2024.", first: null, last: null }] },
+  outside: false,
+  where: [{ extraction_id: "p1", tag: "PH1", words: "No place recorded between 9:00 AM and 11:59 AM.", record_uid: null, lat: null, lon: null }],
+  opened_from: { record_uid: "r1", words: "Opened from the message \u201con my way\u201d (Dana Reyes → Sam Hale) on PH1." },
   next_steps: [{ code: "wider", rank: 1, title: "Widen to the whole of 12 March 2024", why: "See what led up to this window.", action: "Show the whole day", from: "2024-03-12T00:00:00+00:00", to: "2024-03-13T00:00:00+00:00" }],
 }
 
@@ -120,16 +128,22 @@ describe("Around a moment", () => {
   it("draws a lane per phone with not recording apart from quiet, a strip per pair, and moves the window", async () => {
     api.fetchAPI.mockResolvedValue(MOMENT)
     mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?from=2024-03-12T09:00:00Z&to=2024-03-12T12:00:00Z", <MomentPage />)
-    expect(await screen.findByText(/1 record in this window on 1 phone/)).toBeInTheDocument()
-    expect(screen.getByRole("img", { name: /Phone 1: 1 messages.*not recording 09:40 to 10:50/ })).toBeInTheDocument()
+    expect(await screen.findByText(/^1 record$/)).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: /PH1: 1 messages.*not recording 9:40 AM to 10:50 AM/ })).toBeInTheDocument()
     expect(screen.getByRole("img", { name: "Phone 1 and Phone 2: together 09:00 to 10:00 (UTC)." })).toBeInTheDocument()
     // stacked under their labels on a narrow screen, a lane and a strip keep their height: flex-1 there would set it to 0
-    for (const el of [screen.getByRole("img", { name: /^Phone 1: / }), screen.getByRole("img", { name: /^Phone 1 and Phone 2/ })])
+    for (const el of [screen.getByRole("img", { name: /^PH1: / }), screen.getByRole("img", { name: /^Phone 1 and Phone 2/ })])
       expect(el.className.split(" ")).not.toContain("flex-1")
     expect(screen.getByText("No records until 10:50: the phone was not recording")).toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Show the whole day" })).toHaveAttribute("href", expect.stringContaining("from=2024-03-12T00%3A00%3A00%2B00%3A00"))
-    fireEvent.click(screen.getByRole("button", { name: "Later" }))
-    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("from=2024-03-12T12%3A00%3A00.000Z"))
+    // the old address (from, to) opens on its middle, 2 hours... here 90 minutes either side
+    expect(api.fetchAPI).toHaveBeenCalledWith(expect.stringContaining("from=2024-03-12T09%3A00%3A00.000Z&to=2024-03-12T12%3A00%3A00.000Z"), expect.anything())
+    // where it was opened from, which phones cover it and why not, and where each phone was
+    expect(screen.getByTestId("moment-coverage")).toHaveTextContent("Opened from the message “on my way” (Dana Reyes → Sam Hale) on PH1. 2 of the 3 phones cover this time; PH3 starts later.")
+    expect(screen.getByRole("complementary", { name: "Where each phone was at 10:30 AM" })).toHaveTextContent("No place recorded between 9:00 AM and 11:59 AM.")
+    expect(screen.getByRole("link", { name: "Show the whole day" })).toHaveAttribute("href", expect.stringContaining("either=day"))
+    fireEvent.change(screen.getByLabelText("How long either side"), { target: { value: "day" } })
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("either=day"))
+    expect(screen.getByTestId("where").textContent).toContain("at=2024-03-12T10%3A30%3A00.000Z")
   })
 
   it("saves the window as a key moment through saved views", async () => {
@@ -148,11 +162,40 @@ describe("Around a moment", () => {
     mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?from=2024-03-12T09:00:00Z&to=2024-03-12T12:00:00Z", <MomentPage />)
     fireEvent.click(await screen.findByRole("button", { name: "Corroborate" }))
     expect(corro.openCorroborate).toHaveBeenCalledWith(expect.objectContaining({
-      caseId: "c1", kind: "together", label: "Phone 1 and Phone 2", members: [{ type: "phone", id: "p1" }, { type: "phone", id: "p2" }] }))
+      caseId: "c1", kind: "together", label: "PH1 and PH2", members: [{ type: "phone", id: "p1" }, { type: "phone", id: "p2" }] }))
   })
 
-  it("says what to do when the window has no clear start and end", () => {
+  it("says what to do when the address holds no date and time", async () => {
+    api.fetchAPI.mockResolvedValue({})
     mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?from=nonsense", <MomentPage />)
-    expect(screen.getByRole("alert")).toHaveTextContent("no clear start and end")
+    expect(await screen.findByRole("alert")).toHaveTextContent("not a date and time")
+    expect(screen.getByLabelText("Day")).toBeInTheDocument()
+  })
+
+  it("opened on its own, shows the picker and starts inside the time the phones cover", async () => {
+    api.fetchAPI.mockImplementation((url: string) => Promise.resolve(url.startsWith("/api/phones/moment/picker") ? { case_id: "c1", zone: "UTC", suggest: "2024-03-12T10:30:00+00:00", phones: [] } : MOMENT))
+    mount("/cases/:id/phones/moment", "/cases/c1/phones/moment", <MomentPage />)
+    expect(screen.getByLabelText("Day")).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("at=2024-03-12T10%3A30%3A00%2B00%3A00"))
+    expect(await screen.findByLabelText("Day")).toHaveValue("2024-03-12")
+    expect(screen.getByLabelText("Time")).toHaveValue("10:30")
+  })
+
+  it("never shows an empty window outside every phone: it says so and offers a time inside", async () => {
+    api.fetchAPI.mockResolvedValue({ ...MOMENT, outside: true, records: [], phones: [], pairs: [], where: [], suggest: "2024-03-12T10:30:00+00:00",
+      coverage: { ...MOMENT.coverage, covering: 0, line: "0 of the 3 phones cover this time; PH1, PH2 and PH3 end earlier." } })
+    mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?at=2025-01-01T09:00:00Z&either=120", <MomentPage />)
+    expect(await screen.findByTestId("moment-outside")).toHaveTextContent("No phone in this case holds records in this window, so it shows nothing. 0 of the 3 phones cover this time; PH1, PH2 and PH3 end earlier.")
+    fireEvent.click(screen.getByRole("button", { name: /^Go to Tuesday 12 March 2024, 10:30 AM/ }))
+    await waitFor(() => expect(screen.getByTestId("where").textContent).toContain("at=2024-03-12T10%3A30%3A00%2B00%3A00"))
+  })
+
+  it("adds the whole moment to the case timeline in one click, saying how many first", async () => {
+    api.fetchAPI.mockImplementation((url: string) => Promise.resolve(url.includes("/api/timeline/entries/preview") ? { revision: "v9", ready: 1, already_added: 0, undated: 0 }
+      : url.includes("/api/timeline/entries") ? { added: 1, already_added: 0, undated: 0, event_keys: ["k"] } : MOMENT))
+    mount("/cases/:id/phones/moment", "/cases/c1/phones/moment?from=2024-03-12T09:00:00Z&to=2024-03-12T12:00:00Z", <MomentPage />)
+    fireEvent.click(await screen.findByRole("button", { name: "Add this moment to the case timeline (1 record)" }))
+    await waitFor(() => expect(api.fetchAPI).toHaveBeenCalledWith("/api/timeline/entries?case_id=c1", expect.objectContaining({ method: "POST", body: { source_kind: "phone_record", source_ids: ["r1"], expected_revision: "v9" } })))
+    expect(await screen.findByText("1 added to the case timeline.")).toBeInTheDocument()
   })
 })

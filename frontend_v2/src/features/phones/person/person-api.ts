@@ -111,6 +111,7 @@ export interface MomentRecord {
 }
 
 export interface MomentPhone {
+  tag?: string
   extraction_id: string
   label: string
   owner: string | null
@@ -134,16 +135,41 @@ export interface Moment {
   strip_words: Record<StripState, string>
   together_rule: string
   next_steps: NextStep[]
+  /** pd-multi: the moment itself, which phones cover the window and why the others do not. */
+  at?: string
+  coverage?: { phones: { extraction_id: string; tag: string; covers: boolean; reason: string | null; words: string; first: string | null; last: string | null }[]; covering: number; line: string }
+  /** No phone covers the window: nothing was read; ``suggest`` is a moment inside the phones' time. */
+  outside?: boolean
+  suggest?: string | null
+  where?: { extraction_id: string; tag: string; words: string; record_uid: string | null; lat: number | null; lon: number | null }[]
+  opened_from?: { record_uid: string; words: string } | null
 }
 
-export function momentQuery(caseId: string, from: string, to: string, phones?: string[]) {
+export interface MomentPicker {
+  case_id: string
+  zone: string
+  suggest: string | null
+  phones: { extraction_id: string; tag: string; first: string | null; last: string | null; reading: boolean; partly: boolean }[]
+}
+
+export function momentQuery(caseId: string, from: string, to: string, phones?: string[], extra: { at?: string | null; fromRecord?: string | null } = {}) {
   return {
-    queryKey: ["phone-moment", caseId, from, to, phones ?? []],
+    queryKey: ["phone-moment", caseId, from, to, phones ?? [], extra.at ?? null, extra.fromRecord ?? null],
     queryFn: ({ signal }: { signal?: AbortSignal }) => {
       const q = new URLSearchParams({ case_id: caseId, from, to })
       if (phones?.length) q.set("phones", phones.join(","))
+      if (extra.at) q.set("at", extra.at)
+      if (extra.fromRecord) q.set("from_record", extra.fromRecord)
       return fetchAPI<Moment>(`/api/phones/moment?${q}`, { signal })
     },
+  }
+}
+
+export function momentPickerQuery(caseId: string) {
+  return {
+    queryKey: ["phone-moment-picker", caseId],
+    queryFn: ({ signal }: { signal?: AbortSignal }) => fetchAPI<MomentPicker>(`/api/phones/moment/picker?${new URLSearchParams({ case_id: caseId })}`, { signal }),
+    staleTime: 60_000,
   }
 }
 
