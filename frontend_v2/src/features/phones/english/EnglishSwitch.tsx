@@ -10,7 +10,8 @@ import { plural, restWords } from "./words"
 /**
  * The parts of a conversation that carry its English (pd-trans, design English). The conversation screen (pd-chat)
  * places them: the switch in its one-line header; the strip and the heading row above the first message when the
- * English is on; the footer line under the list.
+ * English is on; the footer line under the list. The switch is the header's only English part, so turning English
+ * on or off moves nothing in the header (the footer line links to the Translations page).
  */
 
 export function EnglishSwitch({ caseId, threadKey }: { caseId: string; threadKey: string | null | undefined }) {
@@ -39,11 +40,6 @@ export function EnglishSwitch({ caseId, threadKey }: { caseId: string; threadKey
         <option value="off">English: off</option>
         <option value="only">English: only</option>
       </select>
-      {mode !== "off" && (
-        <Link to={`/cases/${caseId}/phones/translations`} className="inline-flex h-8 items-center rounded-md border px-3 text-sm hover:bg-accent">
-          Fix translations
-        </Link>
-      )}
       {set.isError && (
         <span role="alert" className="text-xs">
           {failureText(set.error, "The choice could not be saved.")}

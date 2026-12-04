@@ -15,6 +15,8 @@ const english = vi.hoisted(() => ({
   getTranslationReview: vi.fn(),
   getTranslationSetting: vi.fn(),
   setTranslationSetting: vi.fn(),
+  getEnglishView: vi.fn(),
+  setEnglishMode: vi.fn(),
 }))
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...english }))
 const phones = vi.hoisted(() => ({ getTranslations: vi.fn(async () => ({})), createExport: vi.fn(async () => ({ export_id: "e1" })), getExport: vi.fn() }))
@@ -116,6 +118,32 @@ describe("EnglishCell", () => {
     await cell(tr(), false)
     expect(screen.getByText("Machine")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Correct" })).toBeNull()
+  })
+})
+
+describe("EnglishSwitch", () => {
+  it("turning English on or off changes nothing in the header but the switch's own word", async () => {
+    const { EnglishSwitch } = await import("./EnglishSwitch")
+    const shown = async (mode: string) => {
+      english.getEnglishView.mockResolvedValue({ mode, shown: mode !== "off" })
+      const { container, unmount } = render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <div data-testid="bar">
+              <EnglishSwitch caseId="case-1" threadKey="k1" />
+            </div>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      )
+      await waitFor(() => expect(screen.getByTestId("english-mode")).toHaveValue(mode))
+      const parts = Array.from(container.querySelectorAll("[data-testid=bar] > *")).map((e) => e.tagName)
+      unmount()
+      return parts
+    }
+    const on = await shown("beside")
+    const off = await shown("off")
+    expect(on).toEqual(off)
+    expect(await shown("only")).toEqual(off)
   })
 })
 
