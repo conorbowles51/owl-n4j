@@ -1,0 +1,29 @@
+import { fireEvent, render, screen } from "@testing-library/react"
+import { MemoryRouter } from "react-router-dom"
+import { describe, expect, it, vi } from "vitest"
+import { NarrowCaseBar } from "./NarrowCaseBar"
+import { isConversationPath, OPEN_SIDE_MENU } from "./narrow-shell"
+
+// pd-chat D: at phone width a conversation trades the side menu's unlabelled icons for a labelled bottom bar.
+describe("the phone-width shell of a conversation", () => {
+  it("applies to the conversation screens only", () => {
+    expect(isConversationPath("/cases/c1/conversations")).toBe(true)
+    expect(isConversationPath("/cases/c1/phones/e1/records/conversations")).toBe(true)
+    expect(isConversationPath("/cases/c1/phones/e1")).toBe(false)
+    expect(isConversationPath("/cases/c1/phones/e1/records/media")).toBe(false)
+    expect(isConversationPath("/cases/c1/evidence")).toBe(false)
+  })
+
+  it("labels every place in the bar, each at least 44 px tall, and Menu opens the side menu", () => {
+    const opened = vi.fn()
+    window.addEventListener(OPEN_SIDE_MENU, opened)
+    render(<MemoryRouter><NarrowCaseBar caseId="c1" /></MemoryRouter>)
+    const bar = screen.getByRole("navigation", { name: "Case" })
+    for (const name of ["Cases", "Phones", "Evidence"]) expect(screen.getByRole("link", { name })).toHaveClass("min-h-11")
+    expect(screen.getByRole("link", { name: "Phones" })).toHaveAttribute("href", "/cases/c1/phones")
+    expect(bar.querySelectorAll("a, button")).toHaveLength(5)
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }))
+    expect(opened).toHaveBeenCalled()
+    window.removeEventListener(OPEN_SIDE_MENU, opened)
+  })
+})

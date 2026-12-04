@@ -12,6 +12,8 @@ import { CaseSidePanelRail, CaseSidePanelContent } from "./CaseSidePanel"
 import { LazyPanel } from "@/components/ui/lazy-panel"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { phoneScreen } from "@/lib/phone-screen"
+import { NarrowCaseBar } from "@/features/phones/common/NarrowCaseBar"
+import { useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
 
 // Case search (Ctrl/Cmd+K) has nothing on screen until it is opened, so its code (search, phones and their schema
 // library) loads on the first open: the first Ctrl+K (the same event the keymap sends) or a return to saved results.
@@ -59,6 +61,8 @@ export function CaseLayout() {
   const isAgentRoute = !!useMatch("/cases/:id/agent")
   const isEvidenceRoute = !!useMatch("/cases/:id/evidence")
   const narrowViewport = useMediaQuery("(max-width: 767px)")
+  // a conversation at phone width: no side rail, a labelled bottom bar instead (pd-chat D)
+  const phoneShell = useNarrowPhoneShell()
   const location = useLocation()
   const screen = phoneScreen(location.pathname)
   const searchWanted = useSearchWanted(!!(location.state as { caseSearch?: unknown } | null)?.caseSearch)
@@ -110,7 +114,7 @@ export function CaseLayout() {
                 >
                   <div
                     className={
-                      narrowViewport && graphPanelCollapsed
+                      narrowViewport && graphPanelCollapsed && !phoneShell
                         ? "h-full min-w-0 overflow-hidden pr-12"
                         : "h-full min-w-0 overflow-hidden"
                     }
@@ -145,7 +149,7 @@ export function CaseLayout() {
               </ResizablePanelGroup>
               {narrowViewport &&
                 (graphPanelCollapsed ? (
-                  <div className="absolute inset-y-0 right-0 z-30">
+                  !phoneShell && <div className="absolute inset-y-0 right-0 z-30">
                     <CaseSidePanelRail />
                   </div>
                 ) : (
@@ -173,6 +177,7 @@ export function CaseLayout() {
         </div>
         {/* The look in progress follows the investigator on every case screen: fixed over the page from md up, a strip
             in this column's flow below md, so the page ends above it */}
+        {caseId && phoneShell && <NarrowCaseBar caseId={caseId} />}
         <TraySwitch />
         {caseId && (
           <ErrorBoundary fallback={<></>}>
