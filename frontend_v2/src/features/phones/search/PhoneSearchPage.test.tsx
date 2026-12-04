@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /** Search every phone (Phones screen 2): counts by kind and phone, highlights, the hit in context, saved
  * differently, next steps. Invented data only. */
+const tagList = vi.hoisted(() => ({ slow: false }))
 const api = vi.hoisted(() => ({ search: vi.fn(), kind: vi.fn(), elsewhere: vi.fn(), context: vi.fn(), save: vi.fn(), people: vi.fn(), facts: vi.fn() }))
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
@@ -22,7 +23,7 @@ vi.mock("@/features/phones/common", async (orig) => {
   return {
     ...real,
     PhonePageHeader: ({ page }: { page?: string }) => <nav aria-label="Where you are">Phones / {page}</nav>,
-    useCasePhoneTags: () => ({ phones: list, active: list, byId: new Map(list.map((p) => [p.id, p])), loading: false }),
+    useCasePhoneTags: () => (tagList.slow ? { phones: [], active: [], byId: new Map(), loading: true } : { phones: list, active: list, byId: new Map(list.map((p) => [p.id, p])), loading: false }),
     useViewZone: () => ({ zone: "America/New_York", own: null, loaded: true }),
     phoneFactsQuery: (_c: string, id: string) => ({ queryKey: ["facts", id], queryFn: () => api.facts(id) }),
   }
@@ -95,6 +96,7 @@ function open(url = "/cases/c1/phones/search?q=pell") {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  tagList.slow = false
   api.search.mockResolvedValue(result)
   api.elsewhere.mockResolvedValue({ counts: { documents: 21, payments: 0 }, step: corroborate })
   api.context.mockResolvedValue({ event_uid: "e1", extraction_id: "p2", phone: "Phone 2", thread_key: "t1", thread_title: "Front desk", thread_count: 14, deleted: true, items: [], note: null,
@@ -119,6 +121,16 @@ describe("Search every phone", () => {
     expect(api.kind.mock.calls[0][1]).toMatchObject({ q: "pell", phones: ["p2"] })
     expect(api.kind.mock.calls[0][2]).toBe("messages")
     expect(await screen.findByRole("heading", { name: "Messages on PH2 · Marisol Teague · 6" })).toBeInTheDocument()
+  })
+
+  it("shows the tags the search carries while the case phone list is still loading, never the report labels (pd-search)", async () => {
+    tagList.slow = true
+    api.search.mockResolvedValue({ ...result, phones: phones.map((p, i) => ({ ...p, tag: `PH${i + 1}`, tag_number: i + 1 })) })
+    open()
+    const table = await screen.findByRole("table")
+    expect(within(table).getAllByRole("row")[0].textContent).toBe("Found inPH1PH2PH3All")
+    expect(table).not.toHaveTextContent("Phone 1")
+    expect(table.querySelector("[data-phone-tag=PH2]")).toHaveAttribute("title", "PH2")
   })
 
   it("shows each hit's words with the match marked, its date and time, its phone and who wrote to whom (UXP-03)", async () => {

@@ -7,6 +7,9 @@ import type { StreamRow } from "../schemas"
 export interface PersonPhoneCard {
   extraction_id: string
   label: string
+  /** "PH3" and 3: the phone's tag, so the screen shows it before the case phone list arrives */
+  tag?: string | null
+  tag_number?: number | null
   owner: string | null
   is_own: boolean
   owner_key: string | null

@@ -7,7 +7,7 @@ import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { ExportDialog } from "@/features/conversations/ExportDialog"
 import { failureText, freezeSelection, type StreamFilter } from "@/features/phones/api"
 import { liveCollectClient } from "@/features/phones/collect.api"
-import { formatDateSpan, formatDayLong, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useViewZone, type TaggedPhone } from "@/features/phones/common"
+import { formatDateSpan, formatDayLong, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useViewZone, withResponseTags, type TaggedPhone } from "@/features/phones/common"
 import { dayOf, formatRowTime } from "@/lib/evidence-time"
 import { useCollectTargets } from "@/features/phones/hooks/use-collect"
 import { AddToMenu } from "@/features/phones/ui/AddToMenu"
@@ -82,7 +82,7 @@ export function BetweenPage() {
           <Button variant="outline" size="sm" onClick={() => talk.refetch()}>Try again</Button>
         </div>
       ) : (
-        <Conversation caseId={caseId} d={talk.data} only={only} offset={offset} set={set} tags={tags.byId} onExport={() => setExporting(true)} />
+        <Conversation caseId={caseId} d={talk.data} only={only} offset={offset} set={set} tags={withResponseTags(tags.byId, talk.data.phones)} onExport={() => setExporting(true)} />
       )}
     </div>
   )

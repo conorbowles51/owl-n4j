@@ -75,3 +75,22 @@ function possessive(name: string): string {
 export function colourIndex(p: Pick<TaggedPhone, "number">): number {
   return p.number - 1
 }
+
+/** A phone's tag from a screen's own response, used until the case phone list arrives: "PH3" alone (the owner's name
+ * comes with the list), never the report's full label, so a slow list never shows "C3 (report 1 of 2)" in a tag's place. */
+export function responseTag(p: { extraction_id: string; label: string; tag?: string | null; tag_number?: number | null }): TaggedPhone | null {
+  if (!p.tag || !p.tag_number) return null
+  return { id: p.extraction_id, tag: p.tag, number: p.tag_number, name: null, confirmed: true, shortName: p.tag, label: p.label, model: null, active: true }
+}
+
+/** ``byId`` with every phone it lacks taken from a response's phones (``responseTag``). */
+export function withResponseTags(byId: Map<string, TaggedPhone>, phones: readonly { extraction_id: string; label: string; tag?: string | null; tag_number?: number | null }[]): Map<string, TaggedPhone> {
+  const missing = phones.filter((p) => !byId.has(p.extraction_id))
+  if (!missing.length) return byId
+  const out = new Map(byId)
+  for (const p of missing) {
+    const t = responseTag(p)
+    if (t) out.set(p.extraction_id, t)
+  }
+  return out
+}

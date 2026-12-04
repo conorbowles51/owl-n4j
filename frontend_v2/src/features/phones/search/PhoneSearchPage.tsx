@@ -6,7 +6,7 @@ import { useCase } from "@/features/cases/hooks/use-cases"
 import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { failureText, revealValue } from "@/features/phones/api"
 import { liveCollectClient } from "@/features/phones/collect.api"
-import { formatDate, formatWhen, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useViewZone, type TaggedPhone } from "@/features/phones/common"
+import { formatDate, formatWhen, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useViewZone, withResponseTags, type TaggedPhone } from "@/features/phones/common"
 import { useCollectTargets } from "@/features/phones/hooks/use-collect"
 import { MentionMark } from "@/features/phones/mentions/MentionMark"
 import { labelText } from "@/features/phones/lib/labels"
@@ -78,6 +78,8 @@ export default function PhoneSearchPage() {
     setOpenKind(null)
   }, [q, exact, phoneKey, from, to])
   const data = search.data
+  // the tags come with the results too, so a case phone list slower than the search never shows full report labels
+  const tagMap = useMemo(() => withResponseTags(tags.byId, data?.phones ?? []), [tags.byId, data])
   useEffect(() => {
     if (data && !picked) setPicked(data.groups[0]?.items[0] ?? null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the first hit of a new result
@@ -133,7 +135,7 @@ export default function PhoneSearchPage() {
             <input type="checkbox" checked={exact} onChange={(e) => setExact(e.target.checked)} />
             Exact characters
           </label>
-          {data?.limits.map((l) => <PartlyRead key={String(l.phone ?? l.message)} caseId={caseId} limit={l} tags={tags.byId} />)}
+          {data?.limits.map((l) => <PartlyRead key={String(l.phone ?? l.message)} caseId={caseId} limit={l} tags={tagMap} />)}
         </ScopeBar>
       </header>
 
@@ -150,7 +152,7 @@ export default function PhoneSearchPage() {
           caseId={caseId}
           data={data}
           exact={exact}
-          tags={tags.byId}
+          tags={tagMap}
           picked={picked}
           onPick={setPicked}
           openKind={openKind}

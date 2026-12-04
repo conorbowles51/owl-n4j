@@ -4,7 +4,7 @@
  */
 export { PhoneTag } from "./PhoneTag"
 export { PhoneName } from "./PhoneName"
-export { tagPhone, phoneTagText, switcherText, colourIndex, OWNER_NOT_KNOWN, OWNER_SUGGESTED, type TaggedPhone } from "./phone-tag"
+export { tagPhone, responseTag, withResponseTags, phoneTagText, switcherText, colourIndex, OWNER_NOT_KNOWN, OWNER_SUGGESTED, type TaggedPhone } from "./phone-tag"
 export { useCasePhoneTags, type CasePhoneTags } from "./use-phone-tags"
 export { ReadByLoupe } from "./ReadByLoupe"
 export { readByLoupeWords, readByLoupeExplanation, READ_BY_LOUPE, type LoupeReading, type LoupeReadingState } from "./read-by-loupe"

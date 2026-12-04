@@ -112,6 +112,8 @@ def test_counts_by_kind_and_phone_are_exact_and_add_up(world):
     for g in out["groups"]:
         assert g["total"] == k[g["kind"]]["total"]
     assert sorted(p["label"] for p in out["phones"]) == ["C1", "C2", "C3"]  # in capture order (one instant here)
+    # each phone's tag comes with the result, so the screen never waits on the case phone list to show it (pd-search)
+    assert sorted((p["tag"], p["tag_number"]) for p in out["phones"]) == [("PH1", 1), ("PH2", 2), ("PH3", 3)]
 
 
 def test_every_kind_pages_to_its_total(world):

@@ -62,6 +62,7 @@ def test_person_across_every_phone(engine):
         out = PA.person_across(c, case, [DORIAN])
     assert sorted(p["extraction_id"] for p in out["phones"]) == sorted([x, y, z])
     cards = {p["extraction_id"]: p for p in out["phones"]}
+    assert sorted((p["tag"], p["tag_number"]) for p in out["phones"]) == [("PH1", 1), ("PH2", 2), ("PH3", 3)]
     assert cards[x]["saved_as"] == ["Dorian (office)"] and cards[y]["saved_as"] == ["D Pell"]
     assert cards[z]["is_own"] and not cards[x]["is_own"]
     assert (cards[x]["messages"], cards[y]["messages"], cards[z]["messages"]) == (1, 2, 5)

@@ -54,6 +54,11 @@ class PhoneSearchError(ValueError):
     pass
 
 
+def _tag(t):
+    """A phone's tag for the response ("PH3", 3), so the screen shows tags before the case phone list arrives."""
+    return {"tag": t["tag"], "tag_number": t["number"]} if t else {"tag": None, "tag_number": None}
+
+
 def _kind_case():
     parts = []
     for kind, types in RECORD_KINDS.items():
@@ -563,9 +568,11 @@ def phone_search(conn, case_id, q, *, exact=False, phones=None, start=None, end=
     saved = [] if short or not people else saved_differently(conn, case_id, q, exact, scope, ctx)
     other = _elsewhere(conn, case_id, q, exact) if elsewhere and not short else {}
     total = sum(k["total"] for k in kinds)
+    from services.phone import readings
+    tags = readings.phone_tags(conn, str(case_id))
     return {"query": q, "folded_query": F.fold(q, exact=exact), "exact": exact, "short": S.SHORT if short else None,
             "number_digits": None if exact else S.number_words.number_digits(q),
-            "phones": [{"extraction_id": e, "label": ctx["phones"].get(e, "Phone")} for e in scope],
+            "phones": [dict({"extraction_id": e, "label": ctx["phones"].get(e, "Phone")}, **_tag(tags.get(e))) for e in scope],
             "total": total, "kinds": kinds, "groups": groups, "saved_differently": saved,
             "people_pending": bool(not people and not short and scope),
             "elsewhere": other, "complete": not limits, "limits": limits,

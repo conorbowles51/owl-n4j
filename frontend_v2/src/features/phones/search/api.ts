@@ -68,7 +68,7 @@ export const PhoneSearchSchema = lazySchema(() => z.object({
   exact: z.boolean(),
   short: z.string().nullable(),
   number_digits: z.string().nullable(),
-  phones: z.array(z.object({ extraction_id: z.string(), label: z.string() })),
+  phones: z.array(z.object({ extraction_id: z.string(), label: z.string(), tag: z.string().nullish(), tag_number: z.number().nullish() })),
   total: z.number(),
   kinds: z.array(KindSchema),
   groups: z.array(z.object({ kind: z.string(), label: z.string(), total: z.number(), items: z.array(PhoneHitSchema), next_cursor: z.string().nullable() })),

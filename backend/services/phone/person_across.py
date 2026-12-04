@@ -271,9 +271,12 @@ def person_across(conn, case_id, keys, phones=None, with_keys=None, offset=0, li
             per[e]["last"] = max(x for x in (per[e]["last"], r.sort_instant) if x)
     zone = streams.case_zone(conn, case_id)["name"]
     cards = []
+    from services.phone import readings
+    tags = readings.phone_tags(conn, str(case_id))  # the tag comes with the cards: the case phone list can be slower
     for e in scope:
         p = per[e]
-        cards.append({"extraction_id": e, "label": lab(e), "owner": _owner_name(ctx, e), "is_own": e in own,
+        t = tags.get(e) or {}
+        cards.append({"extraction_id": e, "label": lab(e), "tag": t.get("tag"), "tag_number": t.get("number"), "owner": _owner_name(ctx, e), "is_own": e in own,
                       "owner_key": (ctx.owner_keys(e) or [None])[0],
                       "saved_as": names.get(e, []), "messages": p["messages"], "calls": p["calls"],
                       "first": _iso(p["first"]), "last": _iso(p["last"]),
