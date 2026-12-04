@@ -528,6 +528,22 @@ def test_timeline_lens_routes_index_window_and_buckets(api):
     assert bad.status_code == 422
 
 
+def test_a_slow_lens_read_is_stopped_by_the_database(api, monkeypatch):
+    """A lens query once ran 8 h 51 min on live after its request ended: each lens read has a statement time limit."""
+    from routers import phones as R
+    from services.phone import timeline_lens
+    monkeypatch.setattr(R, "LENS_READ_TIMEOUT_MS", 300)
+
+    def slow(conn, f):
+        conn.execute(text("SELECT pg_sleep(3)"))
+        return {"total": 0}
+    monkeypatch.setattr(timeline_lens, "index", slow)
+    r = api["client"].post("/api/phones/timeline/index", json={"case_id": api["case"]})
+    assert r.status_code == 500 and r.json()["detail"]["message"] == "The phone entries could not be loaded."
+    monkeypatch.setattr(R, "LENS_READ_TIMEOUT_MS", 10_000)
+    assert api["client"].post("/api/phones/timeline/index", json={"case_id": api["case"]}).status_code == 200
+
+
 def test_a_replace_that_adds_messages_makes_a_reviewed_thread_partly_reviewed(api):
     """07 J-13b with a real Replace: the newer report has its own extraction id, so the same conversation has a new
     thread key. The mark follows it (by key, or by app, kind, chat type, title and people when one to one), keeps the

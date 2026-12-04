@@ -2836,13 +2836,24 @@ def stream_find(body: FindBody, db: Session = Depends(get_db), user: User = Depe
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+# The browser stops waiting for a request after 300 s (frontend api-client), so no lens read may run longer: the
+# database does not notice that the caller has gone. Measured on live, 4 Dec: one lens list query ran 8 h 51 min
+# after its request ended and held the oldest transaction, so releases skipped CREATE INDEX CONCURRENTLY; the slowest
+# lens request that finished in the 14 days before took 27.9 s.
+LENS_READ_TIMEOUT_MS = 300_000
+
+
 def _lens_filter(body: dict, db, user):
+    """The Timeline phone lens filter of a request, after the case check; every statement of the request's
+    transaction is then stopped after LENS_READ_TIMEOUT_MS."""
+    from sqlalchemy import text as _text
     from services.phone.timeline_lens import TimelineLensFilter
     try:
         f = TimelineLensFilter.model_validate(body)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=[{"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()])
     authorize_case(db, UUID(f.case_id), user, ("case", "view"))
+    db.execute(_text("SET LOCAL statement_timeout = %d" % int(LENS_READ_TIMEOUT_MS)))
     return f
 
 
