@@ -1,228 +1,301 @@
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import { useQueries, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { useCase } from "@/features/cases/hooks/use-cases"
 import { PhoneReadinessCard } from "@/features/evidence/components/PhoneReadinessCard"
 import { useJobs } from "@/features/evidence/hooks/use-jobs"
-import { phonesQuery } from "../phones-query"
+import { failureText, getSettings, putSettings, setOwner } from "../api"
+import { PhoneTag, useCasePhoneTags } from "../common"
 import { phoneProfileQuery } from "../phone-queries"
-import { readingsAPI, type Reading } from "../review/readings.api"
+import { readingsAPI } from "../review/readings.api"
+import { identitiesAPI } from "../review/identities.api"
 import { IdentityLinkGroup } from "../review/IdentityLinkGroup"
 import { PeopleSuggestions } from "../review/PeopleSuggestions"
 import { ReadingRechecks } from "../review/ReadingRechecks"
-import type { Profile } from "../schemas"
 import { PhoneSetup } from "../summary/PhoneSetup"
 import { SetOwner } from "../summary/SetOwner"
-import { PhoneShape } from "../ui/PhoneChip"
+import { CaseZonePicker } from "../ui/CaseZonePicker"
+import { zoneOptionLabel } from "../ui/zone-choice"
 import { AutomaticReading } from "./AutomaticReading"
 import { ReadingCheck } from "./ReadingCheck"
-import { arrivalWords, investigatorNeeds, NEED_ACTION, NEED_ANCHOR, needTitle, phoneStatus, readingsMark, settleTitle, technicalNeeds, type PhoneStatus } from "./setup-words"
-import { CaseZonePicker } from "../ui/CaseZonePicker"
+import { confirmReason, deviceWords, setupPageQuery, type OwnerRow, type SameRow, type SetupPageData } from "./setup-page.api"
+import { TranslationSetting } from "./TranslationSetting"
 
 /**
- * Phones › Set up (screen 6). For whoever can set the case up: every phone with how it arrived and what is left to
- * settle, the chosen phone's decisions (time zone, clock, owner) each with a reason and undo, and the check of how
- * the system read it. People who can only view the case see each phone's readings state as a plain mark.
+ * Set up the phones (pd-trust D; design Setup.dc.html). It opens with the count of decisions for investigators and
+ * of things for the system owner. For investigators: whose phone each one is (Loupe's suggestion marked as one, its
+ * clues with their sources, a one-click confirm), the case time zone with its reason, and "Are these the same
+ * person?". Beside them the case's settings (translations) and the system owner's section, holding only real
+ * problems; how Loupe read each report waits behind "Show the checks". Counts and words come from the server.
  */
 const EDIT_ROLES = ["owner", "editor", "admin_access"]
 
-const PILL: Record<PhoneStatus["tone"], string> = {
-  ready: "bg-status-success-soft text-status-success",
-  todo: "bg-status-warning-soft text-status-warning",
-  busy: "bg-status-info-soft text-status-info",
-  held: "bg-status-neutral-soft text-foreground",
-}
-
-function go(anchor: string) {
-  // the control may sit in a folded section (Settings for a phone, or the system owner's part): open it first
-  let d = document.getElementById(anchor)?.closest("details")
-  while (d) {
-    d.open = true
-    d = d.parentElement?.closest("details") ?? null
-  }
-  window.location.hash = anchor
-  document.getElementById(anchor)?.scrollIntoView({ block: "start", behavior: "smooth" })
-}
-
-function PhoneRow({ label, index, owner, profile, readings, chosen, onChoose }: {
-  label: string; index: number; owner: string | null; profile: Profile | undefined; readings: Reading[]; chosen: boolean; onChoose: () => void
-}) {
-  const status = profile ? phoneStatus(profile) : null
-  const progress = profile?.phone.ingest_progress
-  const mark = readingsMark(readings)
+function Card({ id, title, aside, children, className }: { id: string; title: string; aside?: string; children: React.ReactNode; className?: string }) {
   return (
-    <li>
-      <button type="button" onClick={onChoose} aria-current={chosen ? "true" : undefined}
-        className="flex w-full items-center gap-3 border-t px-1 py-3 text-left hover:bg-muted/60 aria-[current=true]:bg-muted/40 aria-[current=true]:shadow-[inset_3px_0_0_var(--color-foreground)]">
-        <PhoneShape index={index} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">{label} <span className="font-normal text-muted-foreground">{owner ?? "owner not set yet"}</span></span>
-          <span className="mt-0.5 block text-xs text-muted-foreground">{profile ? arrivalWords(profile) : "Loading this phone's summary. The first time after a change it can take up to half a minute."}</span>
-          {profile?.verdict.word === "Still reading" && progress != null && (
-            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full bg-status-info" style={{ width: `${Math.round(progress * 100)}%` }} /></span>
-          )}
-          {!mark.checked && <span className="mt-0.5 block text-xs text-muted-foreground">{readings.filter((r) => r.status === "open").length.toLocaleString("en-US")} readings for the system owner to check. Nothing for investigators to do.</span>}
-        </span>
-        {status && <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold", PILL[status.tone])}>{status.word}</span>}
-      </button>
-    </li>
+    <section aria-labelledby={id} className={cn("rounded-xl border bg-card p-4", className)}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 id={id} className="text-[15px] font-semibold">{title}</h2>
+        {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
+      </div>
+      {children}
+    </section>
   )
 }
 
-type Need = Profile["needs"][number]
-
-/** One item: what it is, what it means, what happens if it is left, and who settles it (setup_guide.py). */
-function Item({ need, canEdit }: { need: Need; canEdit: boolean }) {
+function OwnerItem({ caseId, o, canEdit }: { caseId: string; o: OwnerRow; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const tags = useCasePhoneTags(caseId)
+  const [other, setOther] = useState(false)
+  const profile = useQuery({ ...phoneProfileQuery(caseId, o.extraction_id), enabled: other })
+  const confirm = useMutation({
+    mutationFn: () => setOwner(caseId, o.extraction_id, o.identity_key!, confirmReason(o)),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["phone-set-up-page", caseId] })
+      void qc.invalidateQueries({ queryKey: ["phones", caseId] })
+      void qc.invalidateQueries({ queryKey: ["phone-profile", caseId, o.extraction_id] })
+    },
+  })
+  const tag = tags.byId.get(o.extraction_id)
+  const device = deviceWords(o.device)
   return (
-    <div className="flex items-start gap-3 border-t py-3" data-testid={`need-${need.kind}`}>
-      <div className="flex-1">
-        <p className="text-sm font-semibold">{needTitle(need.kind)}</p>
-        <p className="mt-0.5 text-[13px] leading-relaxed">{need.words}</p>
-        {need.means && <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{need.means}</p>}
-        {need.if_left && <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{need.if_left}</p>}
-        {need.who_words && <p className="mt-1 text-xs font-medium text-muted-foreground">{need.who_words}{need.waits ? "." : ". It can be left as it is."}</p>}
+    <div className="flex flex-wrap items-start gap-3 border-t py-3 first:border-t-0" data-testid={`owner-${o.tag}`}>
+      <span className="pt-0.5">{tag ? <PhoneTag phone={tag} tagOnly /> : <span className="text-sm font-semibold">{o.tag}</span>}</span>
+      <div className="min-w-0 flex-[1_1_300px]">
+        {device && <p className="text-xs text-muted-foreground">{device}</p>}
+        <p className="text-sm">
+          <span className="font-semibold">{o.who}</span>
+          {o.suggested && <span className="ml-2 text-xs text-muted-foreground">Loupe's suggestion. Nobody on the case has confirmed it.</span>}
+        </p>
+        {o.clues.length > 0 && (
+          <ul className="mt-1 list-disc pl-5 text-[13px] leading-relaxed">
+            {o.clues.map((c, i) => <li key={i}>{c.what}{c.value ? ` ${c.value}` : ""} <span className="text-muted-foreground">({c.source})</span></li>)}
+          </ul>
+        )}
+        {(o.clues_more ?? 0) > 0 && <p className="text-xs text-muted-foreground">{o.clues_more!.toLocaleString("en-US")} more clues on the phone's page.</p>}
+        {o.state === "unknown" && o.clues.length === 0 && <p className="mt-1 text-[13px] text-muted-foreground">The report holds nothing that names the owner. Choose the owner if you know who it is.</p>}
+        {other && profile.data && <SetOwner caseId={caseId} extraction={o.extraction_id} owner={profile.data.owner} />}
+        {other && profile.isLoading && <p role="status" className="text-xs">Loading this phone's numbers</p>}
+        {confirm.isError && <p role="alert" className="text-xs">{failureText(confirm.error, "The owner could not be saved.")}</p>}
       </div>
-      {NEED_ANCHOR[need.kind] && canEdit && (
-        <Button variant="outline" onClick={() => go(NEED_ANCHOR[need.kind])}>{NEED_ACTION[need.kind]}</Button>
+      {canEdit && (o.state === "suggested" || o.state === "unknown") && (
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {o.state === "suggested" && o.identity_key && (
+            <Button onClick={() => confirm.mutate()} disabled={confirm.isPending}>Confirm {o.who}</Button>
+          )}
+          <Button variant="outline" onClick={() => setOther((v) => !v)} aria-expanded={other}>
+            {o.state === "suggested" ? "Someone else…" : "Choose the owner…"}
+          </Button>
+        </div>
       )}
     </div>
   )
 }
 
-function Decisions({ caseId, extraction, label, profile, canEdit, clockWords }: { caseId: string; extraction: string; label: string; profile: Profile; canEdit: boolean; clockWords?: string }) {
-  const needs = investigatorNeeds(profile.needs)
-  const waiting = needs.filter((n) => n.waits !== false).length
+function ZoneCard({ caseId, zone, canEdit }: { caseId: string; zone: SetupPageData["zone"]; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const [choose, setChoose] = useState(false)
+  const use = useMutation({
+    mutationFn: () => putSettings(caseId, zone.name),
+    onSuccess: () => void qc.invalidateQueries(),
+  })
+  const label = zoneOptionLabel(zone.name)
   return (
-    <section aria-label={`${label}: for investigators`} className="flex flex-[1_1_420px] flex-col gap-1 rounded-xl border bg-card p-[18px]">
-      <h2 className="text-[15px] font-semibold">{settleTitle(label, waiting)}</h2>
-      <p className="mb-2 text-[13px] text-muted-foreground">For investigators. These choices change what the evidence says, so each is recorded with who made it and why, and can be undone.</p>
-      {needs.length === 0 && <p className="text-[13px] text-muted-foreground">Nothing on this phone waits for an investigator. The settings below can still be changed, each with a reason.</p>}
-      {needs.map((n) => <Item key={n.kind} need={n} canEdit={canEdit} />)}
-      {clockWords && (
-        <div className="flex items-start gap-3 border-t py-3">
-          <div className="flex-1">
-            <p className="text-sm font-semibold">Is the clock right?</p>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{clockWords}</p>
-            <p className="mt-1 text-xs font-medium text-muted-foreground">An investigator decides. It can be left as it is.</p>
+    <Card id="setup-zone" title="2. Which time zone should the case read in?">
+      <div className="flex flex-wrap items-start gap-3" data-testid="setup-zone">
+        <p className="min-w-0 flex-[1_1_320px] text-[13px] leading-relaxed">
+          <span className="font-semibold">{zone.state === "unset" ? "Not chosen yet" : label}</span>{" "}
+          {zone.state === "proposed" && <span className="mr-1 rounded bg-status-info-soft px-1.5 py-0.5 text-xs">Loupe's suggestion</span>}
+          {zone.state === "chosen" ? "Chosen for this case." : zone.note}{" "}
+          This changes only how times are shown. The phones' own records stay as they were.
+        </p>
+        {canEdit && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {zone.state === "proposed" && <Button onClick={() => use.mutate()} disabled={use.isPending}>Use {label}</Button>}
+            <Button variant="outline" onClick={() => setChoose((v) => !v)} aria-expanded={choose}>Choose another</Button>
           </div>
-          {canEdit && <Button variant="outline" onClick={() => go("set-clock")}>Add an offset</Button>}
+        )}
+      </div>
+      {choose && <CaseZonePicker caseId={caseId} className="mt-2" />}
+      {use.isError && <p role="alert" className="text-xs">{failureText(use.error, "The time zone was not saved. Try again.")}</p>}
+      <p className="mt-2 text-xs text-muted-foreground">Anyone on the case can still choose a zone for their own view, from “Times in” at the top of any phone screen. That changes nothing for anyone else.</p>
+    </Card>
+  )
+}
+
+function SameItem({ caseId, s, canEdit }: { caseId: string; s: SameRow; canEdit: boolean }) {
+  const qc = useQueryClient()
+  const [done, setDone] = useState<string | null>(null)
+  const decide = useMutation({
+    mutationFn: (join: boolean) => {
+      if (join) {
+        return identitiesAPI.decide(caseId, {
+          decision: "link_phone_identity", identity_keys: s.identity_keys,
+          ...(s.dossier_id ? { dossier_id: s.dossier_id } : { new_person_name: s.new_person_name ?? s.who }),
+          reasons_shown: s.reasons.map((reason) => ({ reason })), origin: "review", expected_revision: s.expected_revision,
+        })
+      }
+      const [first, ...rest] = s.identity_keys
+      return identitiesAPI.decide(caseId, {
+        decision: "reject_phone_identity_link", identity_keys: [first],
+        ...(s.dossier_id ? { dossier_id: s.dossier_id } : rest[0] ? { target_identity_key: rest[0] } : {}),
+        expected_revision: s.expected_revision,
+      })
+    },
+    onSuccess: (_d, join) => {
+      setDone(join ? "Joined: they show as one person in search and in “Between two people”." : "Kept apart. Loupe will not suggest it again.")
+      void qc.invalidateQueries({ queryKey: ["phone-set-up-page", caseId] })
+      void qc.invalidateQueries({ queryKey: ["phone-identity-suggestions", caseId] })
+    },
+  })
+  return (
+    <div className="flex flex-wrap items-start gap-3 border-t py-3 first:border-t-0" data-testid="same-person">
+      <div className="min-w-0 flex-[1_1_320px]">
+        <p className="text-sm font-semibold">{s.who}</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">{s.why}</p>
+        {done && <p role="status" className="mt-1 text-xs">{done}</p>}
+        {decide.isError && <p role="alert" className="mt-1 text-xs">{failureText(decide.error, "That could not be saved. Reload and try again.")}</p>}
+      </div>
+      {canEdit && !done && (
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button onClick={() => decide.mutate(true)} disabled={decide.isPending}>Treat as one person</Button>
+          <Button variant="outline" onClick={() => decide.mutate(false)} disabled={decide.isPending}>Keep apart</Button>
         </div>
       )}
-      <details className="border-t pt-2 text-[13px]">
-        <summary className="cursor-pointer py-1 font-medium">Settings for {label}</summary>
-        <div className="text-[13px] [&_.text-xs]:text-[12px]">
-          <PhoneSetup caseId={caseId} extraction={extraction} />
-          {canEdit && <SetOwner caseId={caseId} extraction={extraction} owner={profile.owner} />}
-        </div>
-      </details>
-    </section>
+    </div>
+  )
+}
+
+function OnePhoneSettings({ caseId }: { caseId: string }) {
+  const tags = useCasePhoneTags(caseId)
+  const [ext, setExt] = useState("")
+  const chosen = ext || tags.active[0]?.id || ""
+  return (
+    <details className="rounded-xl border bg-card p-4 text-[13px]">
+      <summary className="cursor-pointer font-medium">One phone's own settings: a clock that was wrong, or a phone in another zone</summary>
+      <p className="mt-1 text-muted-foreground">Rarely needed. Each change is recorded with who made it and why, and can be undone.</p>
+      <label className="mt-2 flex items-center gap-2 text-xs">
+        Phone
+        <select className="rounded border bg-background px-2 py-1" value={chosen} onChange={(e) => setExt(e.target.value)}>
+          {tags.active.map((p) => <option key={p.id} value={p.id}>{p.tag} · {p.name ?? p.label}</option>)}
+        </select>
+      </label>
+      {chosen && <PhoneSetup caseId={caseId} extraction={chosen} />}
+    </details>
+  )
+}
+
+function SystemOwner({ caseId, data, canEdit, open }: { caseId: string; data: SetupPageData; canEdit: boolean; open: boolean }) {
+  const [show, setShow] = useState(open)
+  const tags = useCasePhoneTags(caseId)
+  const [params] = useSearchParams()
+  const readings = useQuery({ queryKey: ["phone-readings", caseId], queryFn: () => readingsAPI.list(caseId), enabled: !!caseId })
+  const settings = useQuery({ queryKey: ["phone-settings", caseId], queryFn: () => getSettings(caseId), enabled: !!caseId, staleTime: 60_000 })
+  const items = readings.data?.items ?? []
+  const linked = items.find((r) => r.id === params.get("reading"))
+  const [ext, setExt] = useState("")
+  const chosen = ext || linked?.extraction_id || tags.active[0]?.id || ""
+  const open_ = items.filter((r) => r.status === "open").length
+  return (
+    <div id="for-system-owner" className="flex flex-col gap-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">For your system owner</p>
+      {data.problems.map((p) => (
+        <section key={`${p.kind}-${p.extraction_id}`} aria-labelledby={`so-${p.extraction_id}`} className="rounded-xl border border-l-4 border-l-status-error bg-card p-4" data-testid="system-owner-problem">
+          <h2 id={`so-${p.extraction_id}`} className="text-[15px] font-semibold">{p.title}</h2>
+          <p className="mt-1 text-[13px] leading-relaxed">{p.words}</p>
+          {p.link && <Link className="mt-1 inline-block text-sm underline underline-offset-2" to={p.link}>Open the check</Link>}
+        </section>
+      ))}
+      <section aria-labelledby="so-rest" className="rounded-xl border bg-card p-4">
+        <h2 id="so-rest" className="text-[15px] font-semibold">{data.problems.length ? "Everything else read cleanly" : "Every report read cleanly"}</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground">
+          {readings.data
+            ? `${items.length.toLocaleString("en-US")} checks on how Loupe read the ${data.phones === 1 ? "report" : "reports"}${open_ ? `, ${open_.toLocaleString("en-US")} not looked at yet` : ""}. None needs an investigator: until one is checked, the records it touched carry “Read by Loupe”.`
+            : "Loading the checks on how Loupe read the reports."}
+        </p>
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => setShow((v) => !v)} aria-expanded={show}>
+          {show ? "Hide the checks" : `Show the ${items.length.toLocaleString("en-US")} checks`}
+        </Button>
+        {show && (
+          <div className="mt-3 flex flex-col gap-4 text-[13px]">
+            <label className="flex items-center gap-2 text-xs">
+              Phone
+              <select className="rounded border bg-background px-2 py-1" value={chosen} onChange={(e) => setExt(e.target.value)}>
+                {tags.active.map((p) => <option key={p.id} value={p.id}>{p.tag} · {p.name ?? p.label}</option>)}
+              </select>
+            </label>
+            <AutomaticReading caseId={caseId} extraction={chosen} />
+            {chosen && canEdit && readings.data && (
+              <ReadingCheck caseId={caseId} extraction={chosen} label={tags.byId.get(chosen)?.tag ?? "this phone"} items={items} initial={linked?.id} zone={settings.data?.case_effective?.name ?? settings.data?.effective.name ?? "UTC"} />
+            )}
+            {canEdit && <ReadingRechecks caseId={caseId} />}
+          </div>
+        )}
+      </section>
+    </div>
   )
 }
 
 export default function SetupPage() {
   const { id: caseId = "" } = useParams()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const kase = useCase(caseId)
   const canEdit = !!kase.data?.user_role && EDIT_ROLES.includes(kase.data.user_role)
-  const phones = useQuery({ ...phonesQuery(caseId), enabled: !!caseId })
-  const list = useMemo(() => (phones.data?.phones ?? []).map((p, index) => ({ p, index })).filter(({ p }) => p.standing !== "superseded"), [phones.data])
-  const profiles = useQueries({ queries: list.map(({ p }) => ({ ...phoneProfileQuery(caseId, p.extraction_id), enabled: !!caseId })) })
-  const readings = useQuery({ queryKey: ["phone-readings", caseId], queryFn: () => readingsAPI.list(caseId), enabled: !!caseId })
+  const q = useQuery({ ...setupPageQuery(caseId), enabled: !!caseId })
   const jobs = useJobs(caseId, true)
   const reading = (jobs.data ?? []).filter((j) => j.job_type === "phone_capture" && j.status !== "completed")
-  const items = readings.data?.items ?? []
-  const byPhone = (ext: string) => items.filter((r) => r.extraction_id === ext)
-  const firstToSettle = list.findIndex((_, i) => (profiles[i]?.data?.needs.length ?? 0) > 0)
-  // a link from a record names one reading (?reading=<id>): open its phone on it
-  const linked = items.find((r) => r.id === params.get("reading"))
-  const chosenId = params.get("phone") ?? linked?.extraction_id ?? list[Math.max(0, firstToSettle)]?.p.extraction_id
-  const ci = list.findIndex(({ p }) => p.extraction_id === chosenId)
-  const chosen = ci >= 0 ? list[ci] : undefined
-  const chosenProfile = ci >= 0 ? profiles[ci]?.data : undefined
-  const setup = useQuery({
-    queryKey: ["phone-setup", caseId, chosen?.p.extraction_id],
-    queryFn: () => import("../api").then((m) => m.getPhoneSetup(caseId, chosen!.p.extraction_id)),
-    enabled: !!chosen,
-  })
-  const clockWords = setup.data
-    ? setup.data.clock.periods.length === 0
-      ? "No offset has been recorded. Times are as the phone's clock gave them."
-      : `${setup.data.clock.periods.length} clock ${setup.data.clock.periods.length === 1 ? "offset is" : "offsets are"} recorded, each by decision. See the settings below.`
-    : undefined
-  const identity = params.get("decision") === "link_phone_identity" ? params.get("identity") : null
   const people = params.get("panel") === "people"
+  const identity = params.get("decision") === "link_phone_identity" ? params.get("identity") : null
+  const openChecks = !!params.get("reading") || params.get("panel") === "readings"
   useEffect(() => { document.title = "Set up the phones · Loupe" }, [])
-  const choose = (ext: string) => setParams((p) => { const n = new URLSearchParams(p); n.set("phone", ext); return n }, { replace: true })
+  useEffect(() => {
+    if (q.data && window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: "start" })
+  }, [q.data])
+  const owners = useMemo(() => q.data?.owners ?? [], [q.data])
   const base = `/cases/${encodeURIComponent(caseId)}`
   return (
-    <div className="flex h-full flex-col gap-5 overflow-auto px-4 py-6 text-foreground sm:px-8">
-      <div>
-        <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground"><Link className="underline-offset-2 hover:underline" to={`${base}/phones`}>Phones</Link> / Set up</nav>
-        <h1 className="mt-1 text-2xl font-bold">Setting up the phones</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">
-          {canEdit
-            ? "Decisions for investigators come first: they change what the evidence says and each is recorded. How Loupe read the reports is at the bottom, for the system owner; nothing there changes a message."
-            : "You can view this case. Whoever owns or edits it makes these decisions. How Loupe read the reports is at the bottom, for the system owner."}
-        </p>
-        {caseId && <CaseZonePicker caseId={caseId} className="mt-2" />}
-      </div>
-      {phones.isError && <p role="alert" className="text-[13px]">The phones of this case could not be loaded. <Button size="sm" variant="outline" onClick={() => void phones.refetch()}>Try again</Button></p>}
-      {readings.isError && <p role="alert" className="text-[13px]">The readings of this case could not be loaded, so the reading checks are not shown. <Button size="sm" variant="outline" onClick={() => void readings.refetch()}>Try again</Button></p>}
-      <div className="flex flex-wrap gap-4">
-        <section aria-label="Phones in this case" className="flex flex-[1_1_420px] flex-col gap-1 rounded-xl border bg-card p-[18px]">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-semibold">Phones in this case</h2>
-            {canEdit && <Button asChild><Link to={`${base}/evidence`}>Add a phone report</Link></Button>}
+    <div className="flex h-full flex-col overflow-auto px-4 py-5 text-foreground sm:px-6">
+      <nav aria-label="Breadcrumb" className="text-xs text-muted-foreground"><Link className="underline-offset-2 hover:underline" to={`${base}/phones`}>Phones</Link> / Set up</nav>
+      <h1 className="mt-1 text-2xl font-bold">Set up the phones</h1>
+      {q.data && <p className="mt-0.5 text-[15px]" data-testid="setup-count">{q.data.count_words}</p>}
+      {q.isLoading && <p role="status" className="mt-1 text-[13px] text-muted-foreground">Gathering the decisions. The first time on a large case it can take up to a minute.</p>}
+      {q.isError && <p role="alert" className="mt-1 text-[13px]">The decisions could not be loaded. {failureText(q.error, "")} <Button size="sm" variant="outline" onClick={() => void q.refetch()}>Try again</Button></p>}
+      {!canEdit && kase.data && <p className="mt-1 text-[13px] text-muted-foreground">You can view this case. Whoever owns or edits it makes these decisions.</p>}
+      {q.data && (
+        <div className="mt-4 flex flex-wrap items-start gap-5">
+          <div className="flex min-w-0 flex-[2_1_560px] flex-col gap-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">For investigators</p>
+            <Card id="setup-owners" title="1. Whose phone is each one?" aside="Confirming a name puts it on the phone everywhere">
+              {owners.length === 0 && <p className="text-[13px] text-muted-foreground">A person has confirmed the owner of every phone.</p>}
+              {owners.map((o) => <OwnerItem key={o.extraction_id} caseId={caseId} o={o} canEdit={canEdit} />)}
+              {q.data.confirmed.length > 0 && (
+                <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">Confirmed: {q.data.confirmed.map((o) => `${o.tag} ${o.who}${o.by ? ` (by ${o.by})` : ""}`).join("; ")}.</p>
+              )}
+              {reading.length > 0 && <div className="mt-2 flex flex-col gap-2 border-t pt-2">{reading.map((j) => <PhoneReadinessCard key={j.id} job={j} />)}</div>}
+            </Card>
+            <ZoneCard caseId={caseId} zone={q.data.zone} canEdit={canEdit} />
+            <Card id="setup-same" title="3. Are these the same person?" aside="Joined people show as one in search and in “Between two people”">
+              {q.data.same.length === 0 && <p className="text-[13px] text-muted-foreground">Loupe has no strong suggestion that two names on the phones are one person.</p>}
+              {q.data.same.map((s) => <SameItem key={s.id} caseId={caseId} s={s} canEdit={canEdit} />)}
+              {q.data.same_faint > 0 && (
+                <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">
+                  {q.data.same_faint.toLocaleString("en-US")} weaker suggestions rest on less (a shared name, or a single link).{" "}
+                  {people ? <Link className="underline" to={`${base}/phones/set-up`}>Hide them</Link> : <Link className="underline" to={`${base}/phones/set-up?panel=people`}>Look through them</Link>}
+                </p>
+              )}
+              {identity && <IdentityLinkGroup caseId={caseId} identityKey={identity} />}
+              {people && canEdit && <div className="mt-2"><PeopleSuggestions caseId={caseId} /></div>}
+            </Card>
+            <OnePhoneSettings caseId={caseId} />
           </div>
-          {phones.isLoading && <p role="status" className="text-[13px]">Loading the phones.</p>}
-          {phones.data && list.length === 0 && <p className="text-[13px] text-muted-foreground">This case has no phone yet. Add a phone report from the evidence page; it shows here while it is read.</p>}
-          <ul>
-            {list.map(({ p, index }, i) => (
-              <PhoneRow key={p.extraction_id} label={p.label} index={index} owner={p.owner?.name ?? null} profile={profiles[i]?.data}
-                readings={byPhone(p.extraction_id)} chosen={p.extraction_id === chosen?.p.extraction_id} onChoose={() => choose(p.extraction_id)} />
-            ))}
-          </ul>
-          {reading.length > 0 && (
-            <div className="mt-2 flex flex-col gap-2 border-t pt-3">
-              <h3 className="text-sm font-semibold">Reports being read</h3>
-              {reading.map((j) => <PhoneReadinessCard key={j.id} job={j} />)}
-            </div>
-          )}
-        </section>
-        {chosen && chosenProfile && (
-          <Decisions caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} profile={chosenProfile} canEdit={canEdit} clockWords={clockWords} />
-        )}
-      </div>
-      {canEdit && (
-        <section aria-label="People the phones may share" className="flex flex-col gap-3 rounded-xl border bg-card p-5 text-[13px]">
-          <nav aria-label="People" className="flex gap-3">
-            {people ? <Link className="underline" to={`${base}/phones/set-up`}>Hide the people the phones may share</Link> : <Link className="underline" to={`${base}/phones/set-up?panel=people`}>People the phones may share</Link>}
-          </nav>
-          <p className="text-muted-foreground">For investigators. Whether two phones hold the same person changes whose messages are read together. An investigator decides; it can be left as it is.</p>
-          {identity && <IdentityLinkGroup caseId={caseId} identityKey={identity} />}
-          {people && <PeopleSuggestions caseId={caseId} />}
-        </section>
-      )}
-      <details id="for-system-owner" className="rounded-xl border bg-card p-5 text-[13px]" open={!!linked || (params.get("panel") === "readings")}>
-        <summary className="cursor-pointer text-[15px] font-semibold">For the system owner: how Loupe read the reports</summary>
-        <p className="mt-1 text-muted-foreground">Readings, field mappings and re-reads. Nothing here changes what a message says; until a reading is checked, the records it touched carry a small mark. Investigators can leave this section.</p>
-        {chosen && chosenProfile && technicalNeeds(chosenProfile.needs).map((n) => <Item key={n.kind} need={n} canEdit={canEdit} />)}
-        <div className="mt-3 flex flex-col gap-4">
-          <AutomaticReading caseId={caseId} extraction={chosen?.p.extraction_id ?? list[0]?.p.extraction_id} />
-          {chosen && canEdit && readings.data && (
-            <ReadingCheck caseId={caseId} extraction={chosen.p.extraction_id} label={chosen.p.label} items={items} initial={linked?.id} zone={phones.data?.case_zone.name ?? "UTC"} />
-          )}
-          {chosen && !canEdit && readings.data && (
-            <section aria-label={`Readings of ${chosen.p.label}`} className="rounded-xl border p-5 text-[13px]">
-              <h2 className="text-[15px] font-semibold">How the system read {chosen.p.label}</h2>
-              <p className="mt-1">{readingsMark(byPhone(chosen.p.extraction_id)).words}</p>
-            </section>
-          )}
-          {canEdit && <ReadingRechecks caseId={caseId} />}
+          <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Settings for this case</p>
+            <TranslationSetting caseId={caseId} canEdit={canEdit} />
+            <SystemOwner caseId={caseId} data={q.data} canEdit={canEdit} open={openChecks} />
+          </div>
         </div>
-      </details>
+      )}
     </div>
   )
 }

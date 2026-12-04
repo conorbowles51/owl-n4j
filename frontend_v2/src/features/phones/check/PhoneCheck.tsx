@@ -49,7 +49,12 @@ export function PhoneCheckLine({ extraction }: { caseId: string; extraction: str
   if (q.isError) return <p role="alert" className="text-sm">The check against the report could not be loaded. Reload the page to try again.</p>
   if (!q.data) return <p className="text-sm text-muted-foreground" role="status">Checking this phone against its report</p>
   const ok = q.data.whole && q.data.differences === 0
-  return <p className={ok ? "text-sm" : "text-sm font-medium"} data-testid="phone-check-line">{q.data.line}</p>
+  return (
+    <p className={ok ? "text-sm" : "text-sm font-medium"} data-testid="phone-check-line">
+      {q.data.line}{" "}
+      <Link className="whitespace-nowrap font-normal underline underline-offset-2" to={`/cases/${encodeURIComponent(q.data.case_id)}/phones/${encodeURIComponent(extraction)}/complete`}>Is it complete?</Link>
+    </p>
+  )
 }
 
 export function CellebriteTable({ extraction }: { caseId: string; extraction: string }) {

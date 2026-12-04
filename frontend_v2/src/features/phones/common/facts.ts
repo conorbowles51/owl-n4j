@@ -115,6 +115,24 @@ export interface PhoneFactsStop {
   means: string
 }
 
+/** One Reader category beside Loupe's count (lx-phonecheck's table). `state` "stopped" marks the category reading
+ * stopped in; `why` is empty when the category matches and opens in full. */
+export interface PhoneFactsCheckRow {
+  model_type: string
+  reader_name: string
+  section: string
+  name_from: string
+  report: number
+  kept: number
+  deleted: number
+  shown: number | null
+  reason: string
+  why: string | null
+  link: string
+  state: "same" | "fewer" | "more" | "stopped"
+  state_words: string
+}
+
 export interface PhoneFactsCompleteness {
   extraction_id: string
   whole: boolean
@@ -124,6 +142,13 @@ export interface PhoneFactsCompleteness {
   differences: number
   stop: PhoneFactsStop | null
   state: string
+  rows?: PhoneFactsCheckRow[]
+  files?: { report: number; kept: number; same: boolean; link: string }
+  /** The answer first (pd-trust A): one headline with numbers, then what is missing and what it means. */
+  answer?: { state: "complete" | "differs" | "partly"; headline: string; detail: string | null; means: string | null }
+  /** Reading the report again: offered (`can`) or why it would not help. Null for a report read in full. */
+  again?: { can: boolean; button: string | null; words: string; why?: string | null } | null
+  counted_words?: string
 }
 
 type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: PhoneFactsPeople }

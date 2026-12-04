@@ -1813,6 +1813,18 @@ def identity_suggestions(case_id: UUID = Query(...), db: Session = Depends(get_d
             "by_level": counts(out), "scale": SCALE_WORDS}
 
 
+@router.get("/set-up-page")
+def phones_set_up_page(case_id: UUID = Query(...), db: Session = Depends(get_db),
+                       user: User = Depends(get_current_db_user)):
+    """Set up the phones (pd-trust D): decisions for investigators, counted, and the system owner's real problems
+    (services.phone.setup_page). Recomputes the same-person suggestions as /identity-suggestions does."""
+    from services.phone import setup_page
+    authorize_case(db, case_id, user, ("case", "view"))
+    out = setup_page.page(db.connection(), case_id)
+    db.commit()
+    return out
+
+
 @router.get("/identity-pair")
 def identity_pair(case_id: UUID = Query(...), keys: list[str] = Query(..., min_length=1, max_length=2),
                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):

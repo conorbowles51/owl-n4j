@@ -70,6 +70,7 @@ const PatternsPage = lazy(() =>
   import("@/features/pattern/components/PatternsPage").then((m) => ({ default: m.PatternsPage }))
 )
 const PhoneSetupPage = lazy(() => import("@/features/phones/setup/SetupPage"))
+const PhoneCompletePage = lazy(() => import("@/features/phones/check/CompletePage"))
 const ConversationsPage = lazy(() => import("@/features/conversations/ConversationsPage"))
 const MediaPage = lazy(() => import("@/features/phones/media/MediaPage"))
 const MediaSpreadPage = lazy(() => import("@/features/phones/media/MediaSpreadPage"))
@@ -247,6 +248,7 @@ export function AppRoutes() {
             <Route path="phones/person" element={<LazyPage><PersonAcrossPage /></LazyPage>} />
             <Route path="phones/moment" element={<LazyPage><MomentPage /></LazyPage>} />
             <Route path="phones/:extraction" element={<LazyPage><PhoneSummaryPage /></LazyPage>} />
+            <Route path="phones/:extraction/complete" element={<LazyPage><PhoneCompletePage /></LazyPage>} />
             <Route path="phones/:extraction/day" element={<LazyPage><PhoneDayPage /></LazyPage>} />
             <Route path="phones/:extraction/records/conversations" element={<LazyPage><ConversationsPage /></LazyPage>} />
             <Route path="phones/:extraction/records/media" element={<LazyPage><MediaPage /></LazyPage>} />
