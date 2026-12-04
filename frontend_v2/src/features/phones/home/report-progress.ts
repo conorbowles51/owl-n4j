@@ -27,8 +27,9 @@ export function reportProgress(job: Pick<EvidenceJob, "id" | "stage" | "counts" 
   const phone = job.pipeline_state?.phone
   const stage = job.stage || phone?.stage || null
   const counts = job.counts || phone?.counts
-  const records = counts?.records ?? null
-  const files = counts?.files ?? null
+  // nothing counted yet is said as nothing, never as "0 records" while the report is being read
+  const records = counts?.records || null
+  const files = counts?.files || null
   const bytesRead = counts?.bytes_read
   const bytesTotal = counts?.bytes_total
   const seen = stage ? observe(job.id, stage, counts, now) : null

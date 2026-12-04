@@ -70,3 +70,11 @@ describe("followReading (pd-list C)", () => {
     expect(followReading([{ capture_state: "captured" }], [sum("ingested")], "ext7")).toBe(false)
   })
 })
+
+describe("a report just starting to read (pd-list C, README check 3)", () => {
+  it("never says 0 records while the report is being read", () => {
+    const r = phoneReportRow("f1", "c1", [report({ capture_state: "capturing", record_count: null, engine_job_id: "j0" })], [], [{ id: "j0", stage: "capturing", counts: { bytes_read: 0, bytes_total: 869 * 1048576, records: 0, files: 0 } } as unknown as EvidenceJob], 0)
+    expect(r?.state).toBe("reading")
+    expect(r?.detail).not.toMatch(/(^|[^\d,])0 records/)
+  })
+})
