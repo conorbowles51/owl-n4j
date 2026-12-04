@@ -20,6 +20,8 @@ import { HomeRecordPanel } from "./HomeRecordPanel"
 import { PhonePageHeader, PhoneTag, phoneFactsQuery, READ_STATUS_WORDS, readStatusOf, useCasePhoneTags } from "../common"
 import { partlyReadWords } from "./together-api"
 import { hasRoute } from "../search/step-path"
+import { READING_NOTE, streamReadingMarked } from "../lib/chat-side"
+import { undatedSentence } from "../lib/stream-words"
 import { ALL_GROUP, DEFAULT_WHAT, groupCount, homeFacets, WHAT_GROUPS, whatGroup, type CopiesOn, type FacetPart, type HomeFacets, type StateKey } from "./home-api"
 
 const ExportDialog = lazy(() => import("@/features/conversations/ExportDialog").then((m) => ({ default: m.ExportDialog })))
@@ -70,6 +72,8 @@ function Differences({ row }: { row: StreamRow }) {
     </span>
   )
 }
+
+const NOUN = { one: "record", many: "records" }
 
 export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: string }) {
   const navigate = useNavigate()
@@ -154,6 +158,9 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const tags = useCasePhoneTags(caseId)
   const statusOf = (id: string) => { const p = active.find((x) => x.extraction_id === id); return p ? readStatusOf(p) : null }
   const partly = on.filter((id) => statusOf(id) === "partly")
+  const undatedCount = stream.index?.no_time_count ?? 0
+  // The ring beside a message is explained once on the screen, beside the filters rather than above the first record.
+  const marked = stream.status === "ready" && streamReadingMarked(stream)
   const stops = useQueries({ queries: partly.map((id) => ({ ...phoneFactsQuery(caseId, id, "completeness"), enabled: !!caseId, retry: 1 })) })
   const stopOf = new Map(partly.map((id, i) => [id, stops[i]?.data?.stop ?? null]))
   const tagOf = (id: string) => tags.byId.get(id)?.tag ?? "A phone"
@@ -162,11 +169,13 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   return (
     // Wide (the facets, the list and the panel side by side): the page fills its box and the list scrolls inside it.
     // Narrow: the page scrolls as a whole and the list keeps a set height, so it never takes its full content height.
-    <div className="@container flex min-h-0 flex-1 flex-col">
+    // min-h-min: in the page's scroll box the page keeps at least its own height, so the week strip never runs under
+    // what follows it (the replaced reports).
+    <div className="@container flex min-h-min flex-1 flex-col">
       <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
       <header className="flex flex-col gap-2.5 border-b px-4 pb-3 pt-3 md:px-7">
-        <div className="flex items-center gap-2 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
           <span className="shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Phones</span>
           {active.map((p) => {
             const isOn = on.includes(p.extraction_id)
@@ -177,11 +186,11 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             return (
               <label key={p.extraction_id} data-phone-card={p.extraction_id} data-on={isOn}
                 title={`${p.label}${s ? `: ${spanWords(s.first_day, s.last_day)}` : ""}. ${n(p.counts.messages)} messages, ${n(p.counts.calls)} calls, ${n(p.counts.locations)} places.`}
-                className={cn("inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[13px]",
+                className={cn("inline-flex h-8 max-w-[13rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[13px]",
                   isOn ? "border-primary/50 bg-accent text-foreground" : "bg-background text-muted-foreground")}>
                 <input type="checkbox" className="size-3.5" checked={isOn} aria-label={`${t?.shortName ?? p.label} on`}
                   onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} />
-                {t ? <PhoneTag phone={t} className="max-w-[11rem] text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
+                {t ? <PhoneTag phone={t} className="min-w-0 max-w-[8rem] text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
                 {note && <span className="rounded border border-status-warning/60 px-1 text-[11px] text-foreground">{note}</span>}
               </label>
             )
@@ -215,7 +224,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
       </header>
 
       <div className="flex flex-wrap @min-[62rem]:min-h-[24rem] @min-[62rem]:flex-1 @min-[62rem]:flex-nowrap" data-testid="phones-home-body">
-        <aside aria-label="Narrow" className="flex w-full flex-col gap-5 border-b px-3.5 py-4 md:w-60 md:flex-none md:border-b-0 md:border-r @min-[62rem]:overflow-y-auto">
+        <aside aria-label="Narrow" className="order-2 flex w-full flex-col gap-5 border-b px-3.5 py-4 md:order-none md:w-60 md:flex-none md:border-b-0 md:border-r @min-[62rem]:overflow-y-auto">
           {facetFailed && <p role="alert" className="text-xs">Some counts could not be loaded; the list is complete without them. Reload the page to count again.</p>}
           <div className="flex flex-col gap-0.5" role="group" aria-label="What">
             <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">What</p>
@@ -247,6 +256,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             ))}
             {facets.states_note && <p className="px-2 pt-1 text-xs leading-snug text-muted-foreground">{facets.states_note}</p>}
           </div>
+          {marked && <p className="px-2 text-xs leading-snug text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>}
           <nav aria-label="More about these phones" className="flex flex-col gap-0.5">
             <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">More about these phones</p>
             {MORE.map(([path, label]) => (
@@ -256,11 +266,11 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
         </aside>
 
         <section aria-label="Everything on the phones in time order" className="flex min-w-0 flex-[999_1_26rem] flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
-            <p className="flex flex-wrap items-baseline gap-2">
-              <span className="text-sm font-semibold">{what.label}</span>
-              <span className="text-sm text-muted-foreground" role="status">
-                {stream.status === "ready" ? `${n(total)} on ${onWords}, oldest first.${on.length > 1 && what.key === "comms" ? " A message on two phones is shown once." : ""}` : stream.status === "error" ? "" : "Counting"}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-2.5">
+            <p className="min-w-[16rem] flex-[1_1_0] text-sm">
+              <span className="font-semibold">{what.label}</span>{" "}
+              <span className="text-muted-foreground" role="status">
+                {stream.status === "ready" ? `${n(total)} on ${onWords}, oldest first.${on.length > 1 && what.key === "comms" ? " A message on two phones is shown once." : ""}${undatedCount ? ` ${undatedSentence(undatedCount, NOUN, stream.index?.no_time_position ?? "last")}` : ""}` : stream.status === "error" ? "" : "Counting"}
               </span>
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -283,7 +293,10 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
               zoneName={stream.index?.zone.label ?? "UTC"}
               zone={stream.index?.zone.name ?? "UTC"}
               zoneBasis={stream.index?.zone.basis}
-              noun={{ one: "record", many: "records" }}
+              noun={NOUN}
+              zoneInHeader
+              totalInHeader
+              limitShownAbove={(l) => l.kind === "phone_incomplete" && !!l.phone && partly.includes(l.phone)}
               globalKeys
               onFocusRow={setFocused}
               highlight={words.trim() ? { query: words.trim(), exact: false } : null}
@@ -294,7 +307,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
           )}
         </section>
 
-        <div className="w-full border-t bg-card/60 md:max-w-[25rem] md:flex-[1_1_21rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
+        <div className="order-3 w-full border-t bg-card/60 md:order-none md:max-w-[25rem] md:flex-[1_1_21rem] md:border-l md:border-t-0 @min-[62rem]:overflow-y-auto">
           <HomeRecordPanel caseId={caseId} row={focused} phoneIndex={phoneIndex} alsoOn={focused ? heldElsewhere(focused) : []} onThatDay={thatDay} />
         </div>
       </div>

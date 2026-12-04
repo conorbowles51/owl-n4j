@@ -94,6 +94,11 @@ export interface StreamListProps {
   /** The conversation reader (pd-chat B): day pills, the time inside each bubble, calls as slim lines, the toolbar
    * and the explanations only when they say something, each message's extras on hover. Chat layout only. */
   reader?: { namedSenders: boolean; onOpenPicture?: (fileUid: string, row: StreamRow) => void }
+  /** The page's own heading says the total, the undated count and the ring's meaning (Several phones together), so
+   * the list's toolbar and its reading note leave them out. */
+  totalInHeader?: boolean
+  /** A limit the page already states above the list (a partly read phone's line): the list does not repeat it. */
+  limitShownAbove?: (limit: { kind: string; phone?: string | null }) => boolean
 }
 
 /** The fields of a key event the list reads; both React and DOM keyboard events have them. */
@@ -136,6 +141,8 @@ export function StreamList({
   translationSlot,
   zoneInHeader = false,
   reader,
+  totalInHeader = false,
+  limitShownAbove,
   className,
 }: StreamListProps) {
   const inReader = !!reader && layout === "chat"
@@ -399,11 +406,13 @@ export function StreamList({
 
   return (
     <div data-stream-root className={cn("@container flex min-h-0 flex-1 flex-col", className)} onKeyDown={onKeyDown}>
-      <div className={cn("flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm", inReader && selectionCount === 0 && copyState.kind === "idle" && !stream.notice && "sr-only")} data-testid="stream-toolbar">
-        <span data-testid="stream-total" className="font-medium">
-          {stream.index ? totalWords(stream, noun) : ""}
-        </span>
-        {!!stream.index?.no_time_count && (
+      <div className={cn("flex flex-wrap items-center gap-3 border-b px-3 py-2 text-sm empty:hidden", inReader && selectionCount === 0 && copyState.kind === "idle" && !stream.notice && "sr-only")} data-testid="stream-toolbar">
+        {!totalInHeader && (
+          <span data-testid="stream-total" className="font-medium">
+            {stream.index ? totalWords(stream, noun) : ""}
+          </span>
+        )}
+        {!totalInHeader && !!stream.index?.no_time_count && (
           <span data-testid="stream-undated" className="text-muted-foreground">
             {undatedSentence(stream.index.no_time_count, noun, stream.index.no_time_position ?? "last")}
           </span>
@@ -447,14 +456,14 @@ export function StreamList({
           </span>
         )}
       </div>
-      {stream.index && !stream.index.complete && (
-        <div className="border-b bg-status-review-soft px-3 py-1 text-xs">
-          {stream.index.limits.map((l) => (
+      {stream.index && !stream.index.complete && stream.index.limits.some((l) => !limitShownAbove?.(l)) && (
+        <div className="border-b bg-status-review-soft px-3 py-1 text-xs" data-testid="stream-limits">
+          {stream.index.limits.filter((l) => !limitShownAbove?.(l)).map((l) => (
             <p key={l.message}>{l.message}</p>
           ))}
         </div>
       )}
-      {readingMarked && !inReader && (
+      {readingMarked && !inReader && !totalInHeader && (
         <p className="border-b px-3 py-1 text-xs text-muted-foreground" data-testid="reading-note">{READING_NOTE}</p>
       )}
       {rowAside && asideHeader}

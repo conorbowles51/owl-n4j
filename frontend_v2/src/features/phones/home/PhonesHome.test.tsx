@@ -8,7 +8,7 @@ import type { StreamRow } from "../schemas"
 // counts beside What / Who / State, one list of every kind of record, the record panel following the focused row
 // and the weekly strip narrowing everything by drag. Server parts are stubbed; their counts are tested in
 // backend/tests/test_phone_home_facets.py.
-const m = vi.hoisted(() => ({ facets: vi.fn(), index: vi.fn(), buckets: vi.fn(), stream: vi.fn(), focus: null as ((r: unknown) => void) | null }))
+const m = vi.hoisted(() => ({ facets: vi.fn(), index: vi.fn(), buckets: vi.fn(), stream: vi.fn(), focus: null as ((r: unknown) => void) | null, listProps: {} as Record<string, unknown> }))
 const PHONES: { extraction_id: string; label: string; standing: string; state?: string; owner: { name: string }; device: object; counts: object }[] = [
   { extraction_id: "p1", label: "Phone 1", standing: "active", owner: { name: "Priya Halloran" }, device: { manufacturer: "Apple", model: "iPhone" }, counts: { messages: 131, calls: 11, locations: 298 } },
   { extraction_id: "p2", label: "Phone 2", standing: "active", owner: { name: "Marisol Teague" }, device: { manufacturer: null, model: null }, counts: { messages: 54, calls: 10, locations: 120 } },
@@ -37,7 +37,7 @@ vi.mock("@/features/timeline/lens/lens-api", () => ({ LENS_SOURCE: {}, lensIndex
 vi.mock("./home-api", async (orig) => ({ ...(await orig<typeof import("./home-api")>()), homeFacets: m.facets }))
 vi.mock("@/features/phones/hooks/use-stream", () => ({ useStream: (f: unknown) => m.stream(f) }))
 vi.mock("@/features/phones/components/StreamList", () => ({
-  StreamList: ({ onFocusRow, className }: { onFocusRow: (r: unknown) => void; className?: string }) => { m.focus = onFocusRow; return <div data-testid="list" className={className} /> },
+  StreamList: (p: { onFocusRow: (r: unknown) => void; className?: string }) => { m.focus = p.onFocusRow; m.listProps = p; return <div data-testid="list" className={p.className} /> },
 }))
 vi.mock("./HomeRecordPanel", () => ({ HomeRecordPanel: ({ row }: { row: { body: string } | null }) => <aside aria-label="Selected record">{row ? row.body : "nothing chosen"}</aside> }))
 vi.mock("@/features/conversations/ExportDialog", () => ({ ExportDialog: () => null }))
@@ -102,14 +102,27 @@ describe("the Phones page", () => {
       show()
       const line = await screen.findByTestId("partly-read-line")
       expect(line).toHaveTextContent("PH2 is only partly read. The latest record Loupe read from it is from Wednesday 3 January 2024, so later records may be missing.")
-      expect(within(line).getByRole("link", { name: "See what is missing" })).toHaveAttribute("href", "/cases/c1/phones/p2")
+      expect(within(line).getByRole("link", { name: "See what is missing" })).toHaveAttribute("href", "/cases/c1/phones/p2/complete")
       expect(within(screen.getByRole("group", { name: "Phones shown" })).getByText("partly read")).toBeInTheDocument()
+      // the list does not say it a second time, nor the total or "Times in" the page heading already shows
+      const above = m.listProps.limitShownAbove as (l: { kind: string; phone?: string | null }) => boolean
+      expect(above({ kind: "phone_incomplete", phone: "p2" })).toBe(true)
+      expect(above({ kind: "phone_incomplete", phone: "p1" })).toBe(false)
+      expect(above({ kind: "owner_unknown", phone: "p2" })).toBe(false)
+      expect(m.listProps).toMatchObject({ zoneInHeader: true, totalInHeader: true })
       const strip = await screen.findByRole("region", { name: "Activity on each phone" })
       await waitFor(() => expect(strip.querySelectorAll("[data-unread]")).toHaveLength(0)) // both weeks hold records
       expect(strip).toHaveTextContent("Each phone, week by week")
     } finally {
       delete PHONES[1].state
     }
+  })
+
+  it("the list heading counts the records with no time, since the list itself no longer repeats the total", async () => {
+    m.stream.mockReturnValue({ status: "ready", index: { snapshot: "s", items: [], counts: { entries: 275 }, no_time_count: 16, no_time_position: "last", zone: { label: "UTC", name: "UTC" } }, total: 275, count: 0, rowsVersion: 0, item: () => ({ type: "header" }) })
+    show()
+    const heading = await screen.findByText(/275 on/)
+    expect(heading).toHaveTextContent("16 records have no time and are listed at the end.")
   })
 
   it("a card's switch turns a phone off for the whole page, and says so", async () => {
@@ -161,7 +174,10 @@ describe("the Phones page", () => {
     expect(list.className.split(" ")).toEqual(expect.arrayContaining(["h-[70dvh]", "flex-none", "@min-[62rem]:flex-1", "@min-[62rem]:h-auto"]))
     const body = screen.getByTestId("phones-home-body")
     expect(body.className.split(" ")).toEqual(expect.arrayContaining(["@min-[62rem]:flex-1", "@min-[62rem]:flex-nowrap"]))
-    expect(body.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["@container", "min-h-0", "flex-1"]))
+    // at least its own height in the page's scroll box, so the week strip never runs under the replaced reports
+    expect(body.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["@container", "min-h-min", "flex-1"]))
+    // narrow: the list comes before the filters and the panel; wide: side by side in their own order
+    expect(screen.getByRole("complementary", { name: "Narrow" }).className.split(" ")).toEqual(expect.arrayContaining(["order-2", "md:order-none"]))
     expect(container.querySelector("[data-testid=phones-home-body]")).toBe(body)
   })
 

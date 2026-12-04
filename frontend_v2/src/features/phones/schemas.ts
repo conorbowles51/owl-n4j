@@ -152,6 +152,7 @@ export type StreamRow = z.infer<typeof StreamRowSchema>
 
 export const LimitSchema = lazySchema(() => z.object({
   kind: z.string(),
+  phone: z.string().nullable().optional(),
   shown: z.number().nullable().optional(),
   total: z.number().nullable().optional(),
   message: z.string(),
