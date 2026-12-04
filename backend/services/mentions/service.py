@@ -317,7 +317,9 @@ def _view(row, copies, labels, people) -> dict:
         "corrected_fields": list(row.corrected_fields or []), "original": row.reading if row.corrected else None,
         "decided_by": row.decided_by_name, "decided_at": row.decided_at.isoformat() if row.decided_at else None,
         "outcome": row.outcome, "outcome_label": K.OUTCOME_LABELS.get(row.outcome or "cant_tell"),
-        "basis": res.get("basis"), "why": res.get("why"),
+        "basis": res.get("basis"),
+        # a result stored before it named what would test it says so now, from its own would_test
+        "why": C.untested_words(res.get("would_test")) if res.get("why") == C.NOTHING_READ else res.get("why"),
         "checked_at": row.checked_at.isoformat() if row.checked_at else None,
         "topic": topic_of(row), "topic_label": K.TOPIC_LABELS[topic_of(row)],
         "check": check_of(row), "check_label": K.CHECK_LABELS[check_of(row)],

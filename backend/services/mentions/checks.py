@@ -588,6 +588,17 @@ def outcome(checks: list[dict]) -> tuple[str, str]:
     return "cant_tell", "nothing in the case tests it yet"
 
 
+NOTHING_READ = "Nothing in the case could be read for it."
+
+
+def untested_words(would_test) -> str:
+    """Why nothing tests a mention, naming what the case lacks: "Nothing in the case can test it yet. It needs the
+    statement for the account the money moved through." """
+    if not would_test:
+        return NOTHING_READ
+    return f"Nothing in the case can test it yet. It needs {' or '.join(would_test)}."
+
+
 def check(data, mention: dict, context: dict) -> dict:
     ctx = Ctx(data, mention, context)
     checks = run_checks(ctx)
@@ -595,8 +606,9 @@ def check(data, mention: dict, context: dict) -> dict:
     checks.sort(key=lambda c: order[c["verdict"]])
     out, basis = outcome(checks)
     deciding = [c for c in checks if c["verdict"] not in ("context", "nothing")]
-    why = deciding[0]["text"] if deciding else (checks[0]["text"] if checks else "Nothing in the case could be read for it.")
+    would = _would_test(mention["kind"], ctx) if out == "cant_tell" else []
+    why = deciding[0]["text"] if deciding else (checks[0]["text"] if checks else untested_words(would))
     return {"outcome": out, "label": OUTCOME_LABELS[out], "basis": basis, "why": why, "checks": checks,
-            "would_test": _would_test(mention["kind"], ctx) if out == "cant_tell" else [],
+            "would_test": would,
             "window": {"start": ctx.lo.isoformat(), "end": ctx.hi.isoformat(), "label": (mention.get("when") or {}).get("label")},
             "people": [p["label"] for p in ctx.who], "with": [p["label"] for p in ctx.others]}

@@ -161,3 +161,13 @@ def test_a_link_to_a_message_puts_its_mention_first_even_when_filtered_out(monke
 def test_the_reading_time_on_this_server_uses_the_measured_rate():
     e = S.rules_estimate(1093)
     assert e["usd"] == 0 and 9 <= e["seconds"] <= 11 and "Measured" in e["basis"]
+
+
+def test_a_mention_nothing_tests_names_what_the_case_lacks():
+    r = row(kind="money", outcome="cant_tell", checks=())
+    r.result = {"checks": [], "basis": "nothing in the case tests it yet", "why": "Nothing in the case could be read for it.",
+                "would_test": ["the statement for the account the money moved through"]}
+    v = S._view(r, [r], {PHONE: "PH1"}, {"ada": "Ada Quill"})
+    assert v["why"] == ("Nothing in the case can test it yet. It needs the statement for the account the money moved "
+                        "through.")
+    assert S.C.untested_words([]) == "Nothing in the case could be read for it."
