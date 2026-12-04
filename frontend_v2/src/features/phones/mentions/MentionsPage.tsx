@@ -127,7 +127,7 @@ export default function MentionsPage() {
         page="What people said"
         actions={<span className="hidden md:inline-flex">{exportButton}</span>}
       />
-      <header className="flex min-w-0 flex-col gap-2.5 border-b px-4 pb-2.5 pt-3 md:px-7">
+      <header className="flex min-w-0 flex-col gap-2 border-b px-4 pb-2 pt-2.5 md:px-7">
         <div>
           <h1 className="text-xl font-bold md:text-2xl">What people said, checked against the case</h1>
           {sentence && (
@@ -146,18 +146,19 @@ export default function MentionsPage() {
           {exporting && !exporting.startsWith("Gathering") && <p role="alert" className="mt-1 text-sm">{exporting}</p>}
         </div>
         {data && (
-          <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 md:-mx-7 md:px-7" role="group" aria-label="Filters">
+          <div className="-mx-4 flex items-center gap-x-2 gap-y-1.5 overflow-x-auto px-4 pb-0.5 md:-mx-7 md:flex-wrap md:overflow-visible md:px-7" role="group" aria-label="Filters">
             <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">About</span>
             {data.topics.map((t) => (
               <Chip key={t.topic} on={topic === t.topic} n={t.n} onClick={() => set("topic", topic === t.topic ? null : t.topic)}>{t.label}</Chip>
             ))}
-            <span className="w-2 shrink-0" aria-hidden />
-            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Checked</span>
-            {data.checks.map((c) => (
-              <Chip key={c.check} on={check === c.check} n={c.n} onClick={() => set("check", check === c.check ? null : c.check)}>
-                <span className={cn("size-2 rounded-full", CHECK_TONE[c.check].dot)} aria-hidden />{c.label}
-              </Chip>
-            ))}
+            <span className="flex shrink-0 items-center gap-2 md:ml-2">
+              <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Checked</span>
+              {data.checks.map((c) => (
+                <Chip key={c.check} on={check === c.check} n={c.n} onClick={() => set("check", check === c.check ? null : c.check)}>
+                  <span className={cn("size-2 rounded-full", CHECK_TONE[c.check].dot)} aria-hidden />{c.label}
+                </Chip>
+              ))}
+            </span>
           </div>
         )}
       </header>
@@ -167,7 +168,7 @@ export default function MentionsPage() {
 
       {data && (
         <section aria-label="Mentions" className="min-w-0">
-          <div className="hidden gap-[18px] border-b px-7 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:grid lg:grid-cols-[2.1fr_1.5fr_2.2fr_190px]">
+          <div className="hidden gap-[18px] border-b px-7 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:grid lg:grid-cols-[2.1fr_1.5fr_2.2fr_190px]">
             <span>What was said</span><span>What Loupe read in it</span><span title={data.how.map((h) => `${h.label}: ${h.how}`).join("\n")}>Found elsewhere in the case</span><span />
           </div>
           {!data.mentions.length && <EmptyList data={data} filtered={!!(topic || check)} onClear={() => { setOffset(0); setParams((p) => { const n = new URLSearchParams(p); n.delete("topic"); n.delete("check"); return n }) }} />}
