@@ -77,6 +77,9 @@ export interface StreamListProps {
   rowAside?: (row: StreamRow) => React.ReactNode
   /** Drawn once above the rows when `rowAside` is given: the two columns' headings and the panel's tools. */
   asideHeader?: React.ReactNode
+  /** Words drawn in place of a message's own text (English only, pd-trans): the original is unchanged, only hidden.
+   * Undefined or null keeps the message's own text. */
+  rowBody?: (row: StreamRow) => React.ReactNode
   /** Comfortable (default) or Compact (07 section 4.4); neither removes the name or the number. */
   density?: "comfortable" | "compact"
   /** Offered on a reply whose original is in the extraction; without it the block is words only. */
@@ -134,6 +137,7 @@ export function StreamList({
   rowPhones,
   rowAside,
   asideHeader,
+  rowBody,
   density = "comfortable",
   onGoToOriginal,
   layout = "rows",
@@ -526,7 +530,7 @@ export function StreamList({
             const row = it.row
             const isSel = allSelected || selected.has(row.event_uid)
             const long = (row.body?.length ?? 0) > LONG_BODY && !expanded.has(row.event_uid)
-            const bodyText = row.body && (
+            const bodyText = rowBody?.(row) ?? (row.body && (
               <p className="whitespace-pre-wrap break-words">
                 {marked(long ? row.body.slice(0, LONG_BODY) : row.body, highlight)}
                 {long && (
@@ -535,7 +539,7 @@ export function StreamList({
                   </Button>
                 )}
               </p>
-            )
+            ))
             if (inReader) {
               const isCall = row.kind === "call"
               return (

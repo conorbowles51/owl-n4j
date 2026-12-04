@@ -34,6 +34,19 @@ const screenWide = vi.hoisted(() => ({ value: true }))
 const screenPhone = vi.hoisted(() => ({ value: false }))
 vi.mock("@/hooks/use-media-query", () => ({ useMediaQuery: (q: string) => (q.includes("max-width") ? screenPhone.value : screenWide.value) }))
 vi.mock("@/features/phones/api", async (orig) => ({ ...(await orig<object>()), ...api }))
+// pd-trans's English switch for one chat (beside, off, only)
+const english = vi.hoisted(() => ({ mode: "off" as "beside" | "off" | "only", set: [] as string[] }))
+vi.mock("@/features/phones/english/api", async (orig) => ({
+  ...(await orig<object>()),
+  getEnglishView: async () => ({ shown: english.mode !== "off", mode: english.mode, basis: "conversation", case: { shown: false, set_by: null, set_at: null } }),
+  setEnglishMode: async (_c: string, _t: string, mode: "beside" | "off" | "only") => {
+    english.set.push(mode)
+    english.mode = mode
+    return { shown: mode !== "off", mode, basis: "conversation", case: { shown: false, set_by: null, set_at: null } }
+  },
+  getRestOfThread: async () => ({ to_translate: 0 }),
+  getTranslationSetting: async () => ({ mode: "asked" }),
+}))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { title: "Synthetic case" } }) }))
 vi.mock("@/features/phones/hooks/use-collect", () => ({
   useCollectTargets: () => ({ data: [] }),
@@ -443,28 +456,36 @@ describe("Conversations", () => {
     )
   })
 
-  it("shows no English until a person turns it on for the conversation, then the English sits beside each message (lx-transview)", async () => {
+  it("shows no English until a person turns it on for the chat; then beside each message, or in its place (lx-transview, pd-trans switch)", async () => {
+    english.mode = "off"
+    english.set = []
     page()
     await waitFor(() => expect(seen.search).toContain("thread=t1"))
     await screen.findByTestId("stream")
-    const props = () => listProps.last as unknown as { rowExtra: (r: unknown) => React.ReactNode; rowAside?: (r: unknown) => React.ReactNode }
+    const props = () => listProps.last as unknown as { rowExtra: (r: unknown) => React.ReactNode; rowAside?: (r: unknown) => React.ReactNode; rowBody?: (r: unknown) => React.ReactNode }
     const row = { event_uid: "m1", record_uid: "r1", kind: "message", body: "Hola", copies: { count: 1, record_uids: [] },
       translation: { id: "tr1", state: "done", outcome: "translated", text: "Hello", label: "Machine translation", stale: false, origin: { state: "machine", words: "Not confirmed", confirmed: false } } }
-    const wrap = (n: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><TooltipProvider>{n}</TooltipProvider></QueryClientProvider>)
+    const wrap = (n: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><TooltipProvider>{n}</TooltipProvider></MemoryRouter></QueryClientProvider>)
     const under = wrap(props().rowExtra(row))
     expect(within(under.container).queryByText("Hello")).toBeNull() // nothing under the message, ever
     under.unmount()
     expect(props().rowAside).toBeUndefined()
+    expect(props().rowBody).toBeUndefined()
     expect((listProps.last as unknown as { translationSlot?: unknown }).translationSlot).toBeUndefined() // never inside the bubble
-    api.setTranslationView.mockResolvedValue({})
-    api.getTranslationView.mockResolvedValue({ shown: true, basis: "conversation", case: { shown: false, set_by: null, set_at: null }, set_by: "x", set_at: "y" })
-    fireEvent.click(screen.getByRole("button", { name: "English: off" }))
-    await waitFor(() => expect(api.setTranslationView).toHaveBeenCalledWith("case-1", "t1", true))
+    const sw = await screen.findByTestId("english-mode")
+    fireEvent.change(sw, { target: { value: "beside" } })
+    await waitFor(() => expect(english.set).toEqual(["beside"]))
     await waitFor(() => expect(props().rowAside).toBeDefined())
-    // a person who can only view the case reads the English; correcting it needs edit
+    expect(await screen.findByTestId("english-heading")).toHaveTextContent("Original, as written")
+    expect(screen.getByTestId("english-footer")).toHaveTextContent("The original is never changed.")
     const cell = within(wrap(props().rowAside!(row)).container)
     expect(cell.getByText("Hello")).toBeInTheDocument()
-    expect(cell.queryByRole("textbox")).toBeNull()
+    // English only: no column beside; the English sits in place of the words, and the original is left as it is
+    fireEvent.change(sw, { target: { value: "only" } })
+    await waitFor(() => expect(props().rowBody).toBeDefined())
+    expect(props().rowAside).toBeUndefined()
+    expect(within(wrap(props().rowBody!(row)).container).getByText("Hello")).toBeInTheDocument()
+    expect(row.body).toBe("Hola")
   })
 
   it("quick-find narrows the threads and says how many are shown", async () => {

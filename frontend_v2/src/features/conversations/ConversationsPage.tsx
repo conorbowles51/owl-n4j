@@ -33,6 +33,10 @@ import {
 } from "@/features/phones/api"
 import { liveCollectClient, undoCollect, type CollectLink, type CollectResult, type CollectTarget } from "@/features/phones/collect.api"
 import { EnglishCell, EnglishPanelHeader } from "@/features/phones/components/EnglishPanel"
+import { EnglishCell as EnglishRowCell } from "@/features/phones/english/EnglishCell"
+import { EnglishFooter, EnglishHeading, EnglishStrip, EnglishSwitch } from "@/features/phones/english/EnglishSwitch"
+import { useEnglishMode } from "@/features/phones/english/hooks"
+import { offersTranslation } from "@/features/phones/lib/translation-offer"
 import { LeadMark } from "@/features/leads/LeadMark"
 import { AcrossBadges, AcrossBadgesSource } from "@/features/phones/AcrossBadges"
 import { useAcrossBadges } from "@/features/phones/across-badges"
@@ -288,11 +292,14 @@ export function ConversationsPage() {
   // English beside the messages is a choice (lx-transview): the conversation's own switch, else the case setting, off
   // unless a person turns it on. Translating goes on in the background either way.
   const englishThread = view.thread ?? ""
-  const englishQ = useQuery({ queryKey: ["translation-view", caseId, englishThread], queryFn: () => getTranslationView(caseId, englishThread), enabled: !!caseId })
-  const showEnglish = englishQ.data?.shown ?? false
+  // In one chat the English follows pd-trans's switch: beside the original, off, or in its place. A list that mixes
+  // chats keeps the case's setting and the English panel. (Its own key: pd-trans's chat choice uses "translation-view".)
+  const englishQ = useQuery({ queryKey: ["translation-shown", caseId, englishThread], queryFn: () => getTranslationView(caseId, englishThread), enabled: !!caseId && !view.thread })
+  const englishMode = useEnglishMode(caseId, view.thread).mode
+  const showEnglish = view.thread ? englishMode === "beside" : (englishQ.data?.shown ?? false)
   const setEnglish = useMutation({
     mutationFn: ({ thread, shown }: { thread: string; shown: boolean }) => (thread ? setTranslationView(caseId, thread, shown) : setCaseTranslations(caseId, shown)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["translation-view", caseId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["translation-shown", caseId] }),
   })
   const canEditCase = useCasePermissions(caseQ.data).canEdit
   const [exporting, setExporting] = useState(false)
@@ -647,15 +654,8 @@ export function ConversationsPage() {
     )
   }
 
-  // English beside the messages: one switch in the header (pd-trans owns the column it opens)
-  const englishSwitch = (
-    <Button size="sm" variant="outline" className="h-8" aria-pressed={showEnglish}
-      disabled={setEnglish.isPending || englishQ.isLoading || (!englishThread && !canEditCase)}
-      title="Your own choice for this conversation. Translating goes on either way, so Spanish text is found by its English in search."
-      onClick={() => setEnglish.mutate({ thread: englishThread, shown: !showEnglish })}>
-      English: {showEnglish ? "on" : "off"}
-    </Button>
-  )
+  // English for this chat: pd-trans's one switch in the header (beside, off, or in place of the original)
+  const englishSwitch = view.thread ? <EnglishSwitch caseId={caseId} threadKey={view.thread} /> : null
   // The header line names the person's number when it is not the title, the app, the count and the dates
   const other = current?.participants.find((p) => !p.is_owner)
   const headerWords = current
@@ -1127,6 +1127,12 @@ export function ConversationsPage() {
           )}
           {alsoOn && <Suspense fallback={<p role="status" className="px-3 text-xs">Opening the list…</p>}><AlsoElsewherePanel caseId={caseId} /></Suspense>}
           {streamFilter && <AcrossBadgesSource run={across.run} />}
+          {streamFilter && view.thread && englishMode !== "off" && (
+            <>
+              <EnglishStrip caseId={caseId} threadKey={view.thread} canEdit={canEditCase} />
+              <EnglishHeading mode={englishMode} />
+            </>
+          )}
           {streamFilter ? (
             <StreamList
               zoneInHeader={!!fixedPhone || layout === "chat"}
@@ -1156,8 +1162,10 @@ export function ConversationsPage() {
                 onOpenPicture: current ? (fileUid) => { setChosenFile(fileUid); setFilesOpen(true) } : undefined,
               }}
               showSource={!view.thread}
-              rowAside={showEnglish ? (row) => <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} /> : undefined}
-              asideHeader={
+              rowAside={showEnglish ? (row) => (view.thread ? <EnglishRowCell caseId={caseId} row={row} canEdit={canEditCase} /> : <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} />) : undefined}
+              // English only: each message that has English shows it in place of its words; the original is unchanged
+              rowBody={view.thread && englishMode === "only" ? (row) => (offersTranslation(row) ? <EnglishRowCell caseId={caseId} row={row} canEdit={canEditCase} only /> : undefined) : undefined}
+              asideHeader={view.thread ? undefined : (
                 <EnglishPanelHeader
                   caseId={caseId}
                   threadKey={view.thread ?? null}
@@ -1166,7 +1174,7 @@ export function ConversationsPage() {
                   selection={selection}
                   canEdit={canEditCase}
                 />
-              }
+              )}
               rowExtra={(row) => (
                 <>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1211,6 +1219,7 @@ export function ConversationsPage() {
               )}
             </footer>
           )}
+          {streamFilter && view.thread && englishMode !== "off" && <EnglishFooter caseId={caseId} />}
           {stripShown && strip.length > 0 && (
             <div role="group" aria-label="Message density" data-guide="conversations-strip">
               <TimeStrip days={strip} zone={stream.index?.zone.label ?? zoneName} onPickDay={(day) => setJump({ day, seq: Date.now() })} />
