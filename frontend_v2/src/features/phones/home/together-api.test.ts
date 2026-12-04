@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { partlyReadWords, weekNotRead } from "./together-api"
 
 describe("a partly read phone on Several phones together", () => {
-  const stop = { last_read_instant: "2024-03-02T15:00:00Z", last_read_day: "Saturday 2 March 2024", words: null, means: null }
+  const stop = { last_read_instant: "2024-03-02T15:00:00Z", last_read_day: "Saturday 2 March 2024" }
   it("says where reading stopped without claiming nothing happened after it", () => {
     expect(partlyReadWords("PH2", stop)).toBe("PH2 is only partly read. The latest record Loupe read from it is from Saturday 2 March 2024, so later records may be missing.")
     expect(partlyReadWords("PH2", null)).toBe("PH2 is only partly read, so some of its records are not here.")

@@ -5,7 +5,8 @@ import type { LensBuckets } from "@/features/timeline/lens/lens-api"
 import { phoneMark } from "../lib/phone-palette"
 import { weekInWindow, weeksToWindow } from "./home-api"
 import { monthTicks, weekWords } from "./home-words"
-import { weekNotRead, type PhoneStop } from "./together-api"
+import type { PhoneFactsStop } from "../common"
+import { weekNotRead } from "./together-api"
 
 const n = (x: number) => x.toLocaleString("en-US")
 
@@ -23,7 +24,7 @@ export function ActivityStrip({ buckets, phoneIndex, window, onPick, loading, er
   loading?: boolean
   error?: string | null
   /** Partly read phones and where reading stopped: their later weeks are striped as not read yet, never drawn as quiet. */
-  notRead?: Map<string, PhoneStop | null>
+  notRead?: Map<string, PhoneFactsStop | null>
   /** A lane's short name ("PH1 · Priya Halloran"); the lane's own label otherwise. */
   laneLabel?: (key: string) => string | undefined
 }) {

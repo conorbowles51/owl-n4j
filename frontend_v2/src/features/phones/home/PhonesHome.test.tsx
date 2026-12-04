@@ -42,9 +42,9 @@ vi.mock("@/features/phones/components/StreamList", () => ({
 vi.mock("./HomeRecordPanel", () => ({ HomeRecordPanel: ({ row }: { row: { body: string } | null }) => <aside aria-label="Selected record">{row ? row.body : "nothing chosen"}</aside> }))
 vi.mock("@/features/conversations/ExportDialog", () => ({ ExportDialog: () => null }))
 vi.mock("../common/TimesIn", () => ({ TimesIn: () => <span>Times in UTC</span> }))
-vi.mock("./together-api", async (orig) => ({
-  ...(await orig<typeof import("./together-api")>()),
-  completenessQuery: (c: string, id: string) => ({ queryKey: ["completeness", c, id], queryFn: async () => ({ stop: { last_read_instant: "2024-01-03T10:00:00Z", last_read_day: "Wednesday 3 January 2024", words: null, means: null } }) }),
+vi.mock("../common/facts", async (orig) => ({
+  ...(await orig<typeof import("../common/facts")>()),
+  phoneFactsQuery: (c: string, id: string, section: string) => ({ queryKey: ["phone-facts", c, id, section], queryFn: async () => ({ stop: { last_read_instant: "2024-01-03T10:00:00Z", last_read_day: "Wednesday 3 January 2024" } }) }),
 }))
 
 import { PhonesHome } from "./PhonesHome"

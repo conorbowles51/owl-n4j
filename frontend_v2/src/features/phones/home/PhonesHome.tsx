@@ -17,8 +17,8 @@ import { LENS_SOURCE, lensBuckets, lensIndex, type LensFilter } from "@/features
 import { ActivityStrip } from "./ActivityStrip"
 import { copyKey, phonesByCopy, spanWords } from "./home-words"
 import { HomeRecordPanel } from "./HomeRecordPanel"
-import { PhonePageHeader, PhoneTag, READ_STATUS_WORDS, readStatusOf, useCasePhoneTags } from "../common"
-import { completenessQuery, partlyReadWords } from "./together-api"
+import { PhonePageHeader, PhoneTag, phoneFactsQuery, READ_STATUS_WORDS, readStatusOf, useCasePhoneTags } from "../common"
+import { partlyReadWords } from "./together-api"
 import { hasRoute } from "../search/step-path"
 import { ALL_GROUP, DEFAULT_WHAT, groupCount, homeFacets, WHAT_GROUPS, whatGroup, type CopiesOn, type FacetPart, type HomeFacets, type StateKey } from "./home-api"
 
@@ -154,7 +154,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const tags = useCasePhoneTags(caseId)
   const statusOf = (id: string) => { const p = active.find((x) => x.extraction_id === id); return p ? readStatusOf(p) : null }
   const partly = on.filter((id) => statusOf(id) === "partly")
-  const stops = useQueries({ queries: partly.map((id) => ({ ...completenessQuery(caseId, id), enabled: !!caseId })) })
+  const stops = useQueries({ queries: partly.map((id) => ({ ...phoneFactsQuery(caseId, id, "completeness"), enabled: !!caseId, retry: 1 })) })
   const stopOf = new Map(partly.map((id, i) => [id, stops[i]?.data?.stop ?? null]))
   const tagOf = (id: string) => tags.byId.get(id)?.tag ?? "A phone"
   const span = (id: string) => facets.phones?.find((s) => s.extraction_id === id)

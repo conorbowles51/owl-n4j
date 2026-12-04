@@ -50,6 +50,8 @@ export interface PhoneFactsStop {
   line: number | null
   words: string
   records_read: number | null
+  /** The latest record read, as an instant: records after it are the most likely to be missing. */
+  last_read_instant: string | null
   last_read_day: string | null
   extracted: string | null
   missing_words: string
