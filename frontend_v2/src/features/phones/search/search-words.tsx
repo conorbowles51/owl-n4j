@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { formatDate, phoneFactsQuery, type TaggedPhone } from "@/features/phones/common"
+import { formatDate, phoneFactsQuery, useViewZone, type TaggedPhone } from "@/features/phones/common"
 import { identifierText } from "@/features/phones/lib/labels"
 import type { ParticipantLabelData } from "@/features/phones/schemas"
 import type { PhoneHit } from "./api"
@@ -50,12 +50,13 @@ export function PartlyRead({ caseId, limit, tags }: { caseId: string; limit: Lim
   const partly = limit.state === "partial" || limit.state === "failed"
   const facts = useQuery({ ...phoneFactsQuery(caseId, phone ?? "", "completeness"), enabled: !!phone && partly, retry: false, staleTime: 300_000 })
   const tag = phone ? tags.get(phone)?.tag : undefined
-  const day = facts.data?.stop?.last_read_day
+  const { zone } = useViewZone(caseId)
+  const last = facts.data?.stop?.last_read_instant
   const words = !tag
     ? limit.message
     : partly
-      ? day
-        ? `${tag} is partly read: nothing from it after ${formatDate(day)} is searched yet`
+      ? last
+        ? `${tag} is partly read: nothing from it after ${formatDate(last, zone)} is searched yet`
         : `${tag} is partly read: its results are incomplete`
       : `${tag} is still being read: its results will grow`
   return <span role="status" className="text-xs font-medium text-status-warning">{words}</span>

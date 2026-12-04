@@ -102,7 +102,7 @@ beforeEach(() => {
   api.kind.mockResolvedValue({ kind: "messages", label: "Messages", total: 6, items: [msgHit], next_cursor: null, complete: true })
   api.save.mockResolvedValue({})
   api.people.mockResolvedValue({ saved_differently: result.saved_differently, steps: [], people_total: 1, people: [{ ...result.saved_differently[0], saved_differently: true }] })
-  api.facts.mockResolvedValue({ stop: { last_read_day: "2024-03-02" } })
+  api.facts.mockResolvedValue({ stop: { last_read_instant: "2024-03-03T03:00:00Z", last_read_day: "Saturday, March 2, 2024" } })
 })
 
 describe("Search every phone", () => {
