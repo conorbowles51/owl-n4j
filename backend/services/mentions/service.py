@@ -249,7 +249,7 @@ def effective(row) -> dict:
 
 
 def _check_row(data, row):
-    res = C.check(data, effective(row), row.context or {})
+    res = dict(C.check(data, effective(row), row.context or {}), checks_version=C.VERSION)
     row.outcome, row.result, row.checked_at = res["outcome"], res, _now()
     return res
 

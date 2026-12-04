@@ -63,3 +63,42 @@ def test_a_reading_counts_the_texts_it_reads_and_the_messages_it_cannot():
             facts_messages = db.execute(text(
                 "SELECT count(*) FROM phone_comm_events WHERE extraction_id = :e AND kind = 'message'"), {"e": ext}).scalar()
             assert parts["messages"] + parts["messages_unread"] == facts_messages == 4
+
+
+def test_stored_mentions_are_checked_again_when_the_checks_change_and_a_correction_stays():
+    """4 Dec: the checks moved to en-US dates, but a list row shows the checks stored when the mention was checked,
+    so every stored mention on live still said "22 Mar 2024". The sweep checks again each mention stored by another
+    version of the checks, through the path a read again uses; a person's correction and decision stay."""
+    from datetime import datetime, timezone
+    from postgres.models.phone_mention import PhoneMention
+    from services.mentions import checks as C, reader as R, recheck
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            ext, _ = phone(c, case, owner=OWNER, events=[_msg(at(2024, 3, 22, 22, 40), "phone was off, sorry")])
+        at_ = datetime(2024, 3, 22, 22, 40, tzinfo=timezone.utc)
+        found = R.read_message("phone was off, sorry", at=at_, zone="UTC", speaker=OWNER, addressee=[ANA], people=[],
+                               known=[])
+        assert found
+        m = found[0]
+        old = {"outcome": "cant_tell", "checks": [{"verdict": "nothing", "text": "Too few positions around Fri 22 Mar, "
+                                                   "10:40 PM."}], "window": {}}
+        with Session(engine) as db:
+            rows = []
+            for i, corrected in enumerate((None, {"kind": m["kind"], "who": ["Synthetic Ana"]})):
+                rows.append(PhoneMention(case_id=case, extraction_id=ext, record_uid="r%d" % i, at=at_, kind=m["kind"],
+                                         start=m["start"], end=m["end"], phrase=m["phrase"], reading=m, corrected=corrected,
+                                         context={"at": at_.isoformat(), "record_uid": "r%d" % i, "phone": str(ext),
+                                                  "body": "phone was off, sorry", "body_from": 0},
+                                         outcome="cant_tell", result=old))
+            db.add_all(rows)
+            db.commit()
+            ids = [r.id for r in rows]
+        assert recheck.recheck_stale(engine) == 2
+        assert recheck.recheck_stale(engine) == 0     # each is checked once a version
+        with Session(engine) as db:
+            got = {r.id: r for r in db.query(PhoneMention).filter(PhoneMention.id.in_(ids))}
+            for r in got.values():
+                assert r.result["checks_version"] == C.VERSION and r.checked_at is not None
+                assert "22 Mar" not in str(r.result["checks"])
+            assert got[ids[1]].corrected == {"kind": m["kind"], "who": ["Synthetic Ana"]}

@@ -33,6 +33,11 @@ _TRAVEL_SPEND = re.compile(r"\b(fuel|gas|shell|exxon|bp|toll|uber|lyft|taxi|airl
                            r"cabins?|lodge|parking|rail|amtrak)\b", re.I)
 
 
+# The checks' code: a stored mention checked by another version is checked again by the sweep (recheck.py). Change it
+# whenever a check's words or verdicts change.
+VERSION = "2026-12-04 en-US dates"
+
+
 def _dt(v):
     return M.as_utc(datetime.fromisoformat(str(v).replace("Z", "+00:00")))
 

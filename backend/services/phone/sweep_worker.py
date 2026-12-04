@@ -60,6 +60,8 @@ def main() -> int:
     places.install()  # place observations, towers and WiFi anchors, after the activity events (04 section 6)
     from services.phone import facts_memo
     facts_memo.install()  # the facts of each large phone, built ahead so its first open is a file read
+    from services.mentions import recheck as mentions_recheck
+    mentions_recheck.install()  # stored mentions checked again after the checks change
     from services.phone import add_intent
     add_intent.install()  # a phone report's name, owner and message reading, as given when it was added (pd-list B)
     generic.PACE["factor"] = float(os.environ.get("LOUPE_PHONE_SWEEP_PACE", DEFAULT_PACE))
