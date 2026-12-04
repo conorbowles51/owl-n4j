@@ -86,6 +86,7 @@ export default function MentionsPage() {
     onSettled: refresh,
   })
   const [exporting, setExporting] = useState<string | null>(null)
+  const [whole, setWhole] = useState(false)
   const exportAll = async () => {
     setExporting("Gathering the mentions…")
     try {
@@ -107,6 +108,11 @@ export default function MentionsPage() {
     }
   }
   const data = list.data
+  const exportButton = (
+    <Button size="sm" variant="outline" disabled={!data?.total || (!!exporting && exporting.startsWith("Gathering"))} disabledReason="Nothing to export with these filters" onClick={() => void exportAll()}>
+      Export the list
+    </Button>
+  )
   const sentence = data ? readingSentence(data, tagWords) : null
   const focused = data?.focus ?? null
   const focusRef = useRef<HTMLLIElement | null>(null)
@@ -119,17 +125,13 @@ export default function MentionsPage() {
       <PhonePageHeader
         caseId={caseId}
         page="What people said"
-        actions={
-          <Button size="sm" variant="outline" disabled={!data?.total || !!exporting && exporting.startsWith("Gathering")} disabledReason="Nothing to export with these filters" onClick={() => void exportAll()}>
-            Export the list
-          </Button>
-        }
+        actions={<span className="hidden md:inline-flex">{exportButton}</span>}
       />
-      <header className="flex flex-col gap-3 border-b px-4 pb-3 pt-4 md:px-7">
+      <header className="flex min-w-0 flex-col gap-2.5 border-b px-4 pb-2.5 pt-3 md:px-7">
         <div>
-          <h1 className="text-2xl font-bold">What people said, checked against the case</h1>
+          <h1 className="text-xl font-bold md:text-2xl">What people said, checked against the case</h1>
           {sentence && (
-            <p className="mt-1 max-w-5xl text-sm text-muted-foreground" data-testid="reading-sentence">
+            <p className={cn("mt-1 max-w-5xl text-sm text-muted-foreground", !whole && "line-clamp-3 md:line-clamp-none")} data-testid="reading-sentence">
               {sentence.text}{" "}
               {(sentence.unread.length > 0 || sentence.stopped.length > 0) && (
                 <Button size="sm" variant="outline" className="ml-1 h-7 align-baseline" disabled={read.isPending}
@@ -139,17 +141,18 @@ export default function MentionsPage() {
               )}
             </p>
           )}
+          {!whole && <button type="button" className="text-xs underline underline-offset-2 md:hidden" onClick={() => setWhole(true)}>Show all of it</button>}
           {read.isError && <p role="alert" className="mt-1 text-sm">{read.error instanceof Error ? read.error.message : "The reading could not start. Try again."}</p>}
           {exporting && !exporting.startsWith("Gathering") && <p role="alert" className="mt-1 text-sm">{exporting}</p>}
         </div>
         {data && (
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">About</span>
+          <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 md:-mx-7 md:px-7" role="group" aria-label="Filters">
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">About</span>
             {data.topics.map((t) => (
               <Chip key={t.topic} on={topic === t.topic} n={t.n} onClick={() => set("topic", topic === t.topic ? null : t.topic)}>{t.label}</Chip>
             ))}
-            <span className="w-3" aria-hidden />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Checked</span>
+            <span className="w-2 shrink-0" aria-hidden />
+            <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Checked</span>
             {data.checks.map((c) => (
               <Chip key={c.check} on={check === c.check} n={c.n} onClick={() => set("check", check === c.check ? null : c.check)}>
                 <span className={cn("size-2 rounded-full", CHECK_TONE[c.check].dot)} aria-hidden />{c.label}
@@ -184,6 +187,7 @@ export default function MentionsPage() {
           )}
         </section>
       )}
+      <div className="px-4 pt-3 md:hidden">{exportButton}</div>
       <p className="px-4 py-2.5 text-xs leading-relaxed text-muted-foreground md:px-7">
         A match is a lead, not a finding. It becomes part of the case only when a person confirms it, and it keeps “Read by Loupe” on it wherever it goes, exports included.
       </p>
@@ -194,7 +198,7 @@ export default function MentionsPage() {
 function Chip({ on, n, onClick, children }: { on: boolean; n: number; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn("inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium", on ? "border-primary/60 bg-accent text-foreground" : "bg-card text-foreground/90 hover:bg-accent/60")}>
+      className={cn("inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[13px] font-medium", on ? "border-primary/60 bg-accent text-foreground" : "bg-card text-foreground/90 hover:bg-accent/60")}>
       {children}{" "}
       <span className="font-mono text-xs text-muted-foreground">{n.toLocaleString("en-US")}</span>
     </button>
