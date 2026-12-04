@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { hitPath } from "@/features/search/lib/open-hit"
 import { failureText } from "../api"
-import { formatWhen, PhonePageHeader, phoneFactsQuery, useCasePhoneTags, useViewZone, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
+import { formatWhen, PhonePageHeader, phoneFactsQuery, useCasePhoneTags, useKeptScroll, useViewZone, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
 import { readAgain, recordCheck, recordName, systemOwnerPath, type RecordCheck } from "./record-check"
 
 /**
@@ -202,11 +202,12 @@ function CheckRecord({ caseId, extraction, rows }: { caseId: string; extraction:
 export default function CompletePage() {
   const { id: caseId = "", extraction = "" } = useParams()
   const tags = useCasePhoneTags(caseId)
+  const keptScroll = useKeptScroll("complete")
   const tag = tags.byId.get(extraction)?.tag ?? "this phone"
   const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "completeness"), enabled: !!caseId && !!extraction })
   useEffect(() => { document.title = `Is ${tag} complete? · Loupe` }, [tag])
   return (
-    <div className="flex h-full flex-col overflow-auto text-foreground">
+    <div ref={keptScroll} className="flex h-full flex-col overflow-auto text-foreground">
       <PhonePageHeader caseId={caseId} extraction={extraction} page="Is it complete?" />
       <div className="flex max-w-[1180px] flex-col gap-5 px-4 py-5 sm:px-6">
         <h1 className="text-2xl font-bold">Is {tag} complete?</h1>

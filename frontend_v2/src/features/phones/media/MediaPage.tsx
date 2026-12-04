@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { corroAttrs } from "@/features/corroborate/item-target"
 import { dayOf } from "@/lib/evidence-time"
-import { PhonePageHeader, phoneFactsQuery, useViewZone } from "../common"
+import { PhonePageHeader, phoneFactsQuery, useKeptScroll, useViewZone } from "../common"
 import type { FactsMediaKind } from "../common"
 import type { MediaFilter, MediaItem, MediaSource } from "../api"
 import { getMediaIndex } from "../api"
@@ -152,6 +152,8 @@ export default function MediaPage() {
   }, [open])
 
   const scroller = useRef<HTMLDivElement>(null)
+  const keptScroll = useKeptScroll("media")
+  const scrollerRef = useCallback((n: HTMLElement | null) => { scroller.current = n as HTMLDivElement | null; keptScroll(n) }, [keptScroll])
   const columns = useColumns(scroller)
   const rows = useMemo(() => gridRows(items, columns, zone, months, idx.data?.no_when ?? null), [items, columns, zone, months, idx.data])
   const tileSize = useRef(100)
@@ -235,7 +237,7 @@ export default function MediaPage() {
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <section ref={scroller} aria-label="Pictures, video and audio, newest month last" className={`min-w-0 flex-1 overflow-auto px-4 py-3 md:px-7 ${open ? "hidden md:block" : ""}`}>
+        <section ref={scrollerRef} aria-label="Pictures, video and audio, newest month last" className={`min-w-0 flex-1 overflow-auto px-4 py-3 md:px-7 ${open ? "hidden md:block" : ""}`}>
           {(words.trim() || chips.length > 0) && total != null && (
             <p role="status" className="mb-2 text-xs text-muted-foreground">
               {n(total)} {total === 1 ? "file" : "files"} {words.trim() ? `with "${words.trim()}" in the words read or written out from them` : "match"}.

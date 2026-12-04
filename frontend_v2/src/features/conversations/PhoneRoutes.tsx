@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { useKeptScroll } from "@/features/phones/common/use-kept-scroll"
 import { lazy, Suspense, useState } from "react"
 import { Link, Navigate, useLocation, useParams } from "react-router-dom"
 import { failureText, getMediaDetail, getRecord, getSavedView } from "@/features/phones/api"
@@ -41,6 +42,7 @@ function ReplacedReports({ caseId, replaced }: { caseId: string; replaced: { ext
 export function PhonesIndexPage() {
   const { id: caseId = "" } = useParams()
   const location = useLocation()
+  const keptScroll = useKeptScroll("phones")
   const target = phoneQueryTarget(caseId, location.search)
   const q = new URLSearchParams(location.search)
   const fileUid = q.get("file")
@@ -73,7 +75,7 @@ export function PhonesIndexPage() {
   const plain = !location.search || location.search === "?"
   if (phones.data && active.length > 0 && !opening && plain && !comparing)
     return (
-      <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="phones-page-scroll">
+      <div ref={keptScroll} className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="phones-page-scroll">
         <div className="px-4 pt-3 md:px-7 empty:hidden"><FirstPhoneCard caseId={caseId} /></div>
         {active.length === 1 ? (
           <div className="px-4 pb-6 pt-3 md:px-7">
@@ -91,7 +93,7 @@ export function PhonesIndexPage() {
   if (phones.data && active.length > 0 && !opening)
     return (
       // The case layout clips rather than scrolls: this box bounds the page and scrolls it when it is taller.
-      <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="phones-page-scroll">
+      <div ref={keptScroll} className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="phones-page-scroll">
         <div className="px-4 pt-3 md:px-7 empty:hidden">
           <FirstPhoneCard caseId={caseId} />
           {viewId && saved.isError && <p role="alert">{failureText(saved.error, "This saved view is not in this case.")}</p>}

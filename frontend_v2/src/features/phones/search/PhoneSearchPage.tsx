@@ -6,7 +6,7 @@ import { useCase } from "@/features/cases/hooks/use-cases"
 import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { failureText, revealValue } from "@/features/phones/api"
 import { liveCollectClient } from "@/features/phones/collect.api"
-import { formatDate, formatWhen, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useViewZone, withResponseTags, type TaggedPhone } from "@/features/phones/common"
+import { formatDate, formatWhen, PhonePageHeader, PhoneTag, ReadByLoupe, useCasePhoneTags, useKeptScroll, useViewZone, withResponseTags, type TaggedPhone } from "@/features/phones/common"
 import { useCollectTargets } from "@/features/phones/hooks/use-collect"
 import { MentionMark } from "@/features/phones/mentions/MentionMark"
 import { labelText } from "@/features/phones/lib/labels"
@@ -39,6 +39,7 @@ const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? on
 export default function PhoneSearchPage() {
   const { id: caseId = "" } = useParams()
   const [params, setParams] = useSearchParams()
+  const keptScroll = useKeptScroll("search")
   const q = (params.get("q") ?? "").trim()
   const exact = params.get("exact") === "1"
   const [typed, setTyped] = useState(q)
@@ -104,7 +105,7 @@ export default function PhoneSearchPage() {
     }, { replace: true })
 
   return (
-    <div className="flex h-full flex-col overflow-auto bg-background text-foreground" data-testid="phone-search">
+    <div ref={keptScroll} className="flex h-full flex-col overflow-auto bg-background text-foreground" data-testid="phone-search">
       <h1 className="sr-only">Search every phone</h1>
       <PhonePageHeader caseId={caseId} page="Search every phone" search={false} />
       <header className="flex flex-col gap-2.5 border-b px-4 pb-3 pt-3.5 md:px-6">
