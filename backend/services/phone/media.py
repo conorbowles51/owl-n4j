@@ -109,7 +109,11 @@ def thread_attachments(conn, case_id, thread_key) -> dict:
 
 
 def with_significant(conn, case_id, f: dict) -> dict:
-    """The filter with the toggle's identity keys, read once (``_where`` has no connection)."""
+    """The filter with the toggle's identity keys, read once (``_where`` has no connection). Every media statement
+    passes through here, so it also makes sure the phones in scope have their files' traits (``media_traits``),
+    which the source filter, the grid's order and its items read."""
+    from services.phone import media_traits
+    media_traits.ensure(conn, case_id, f.get("phones") or None)
     if not f.get("significant_only"):
         return f
     from services.phone import significant
@@ -126,8 +130,26 @@ HAS_POSITION_SQL = (
     "'metadata' AND it ->> 0 = 'item' AND it -> 1 ->> 'name' = ANY(:position_items) AND coalesce(it ->> 2, '') <> '')")
 
 
+# Where a file came from: carried by a message, else what its path on the device says (``media_traits``)
+SOURCE_SQL = "CASE WHEN c.file_uid IS NOT NULL THEN 'chats' ELSE coalesce(t.source, 'other') END"
+# A file's place in time: its first carrying message, else its creation time on the phone
+WHEN_SQL = "coalesce(c.first_at, t.made_at)"
+
+
+def _like(words: str) -> str:
+    return "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
 def _where(f: dict, p: dict) -> str:
     w = ["f.case_id = :c"]
+    if f.get("sources"):  # where it came from (pd-media): chats, camera, screenshot, web, system, other
+        w.append(SOURCE_SQL + " = ANY(:sources)")
+        p["sources"] = list(f["sources"])
+    if (f.get("words") or "").strip():
+        # words seen in a picture or said in audio: the reading in use, a person's correction over the machine's
+        w.append("EXISTS (SELECT 1 FROM phone_derived_texts dw WHERE dw.case_id = :c AND dw.file_uid = f.file_uid AND "
+                 "dw.state = 'done' AND coalesce(dw.corrected_text, dw.text) ILIKE :words)")
+        p["words"] = _like(f["words"].strip())
     if f.get("phones"):
         w.append("f.extraction_id = ANY(CAST(:phones AS uuid[]))")
         p["phones"] = phone_ids(f["phones"])
@@ -195,7 +217,8 @@ def _base(where, files=None, p=None):
     files only, not for every carried file of the case. ``p``: the statement's parameters; when they choose phones
     (``_where`` sets ``phones``), the first messages are read on those phones only."""
     carried = _CARRIED_LINKS if files is not None else _CARRIED_PHONES if (p or {}).get("phones") else _CARRIED
-    return ("FROM pv_file f LEFT JOIN (%s) c ON c.file_uid = f.file_uid WHERE %s" % (carried, where))
+    return ("FROM pv_file f LEFT JOIN (%s) c ON c.file_uid = f.file_uid LEFT JOIN phone_file_traits t ON t.file_uid = "
+            "f.file_uid WHERE %s" % (carried, where))
 
 
 def with_thread_files(conn, case_id, f: dict) -> dict:
@@ -219,6 +242,10 @@ def with_thread_files(conn, case_id, f: dict) -> dict:
     return dict(f, thread_files=files, thread_links=links)
 
 
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December")
+
+
 def index(conn, case_id, f: dict | None = None) -> dict:
     f, p = with_thread_files(conn, case_id, with_significant(conn, case_id, dict(f or {}))), {"c": str(case_id)}
     base = _base(_where(f, p), f.get("thread_files"), p)
@@ -232,6 +259,23 @@ def index(conn, case_id, f: dict | None = None) -> dict:
         "SELECT f.verification, count(*) " + base + " GROUP BY 1 ORDER BY 2 DESC, 1"), p)}
     out = {"case_id": str(case_id), "total": int(total), "no_time_count": int(no_time),
            "no_message_count": int(no_message), "missing": int(missing), "by_category": by_cat, "verification": by_ver}
+    if f.get("months"):
+        # the grid's month headings (pd-media): files per month of their place in time (``WHEN_SQL``), in the zone
+        # the viewer reads the case in, then the files with no time of any kind
+        from services.phone.streams import case_zone
+        zone = case_zone(conn, case_id)["name"]
+        q = dict(p, mz=zone)
+        months = []
+        for m, n in conn.execute(text(
+                "SELECT to_char(date_trunc('month', " + WHEN_SQL + " AT TIME ZONE :mz), 'YYYY-MM'), count(*) " + base +
+                " GROUP BY 1 ORDER BY 1 NULLS LAST"), q):
+            if m is None:
+                out["no_when"] = int(n)
+                continue
+            y, mo = (int(x) for x in m.split("-"))
+            months.append({"month": m, "label": "%s %d" % (MONTHS[mo - 1], y), "count": int(n)})
+        out["months"], out["months_zone"] = months, zone
+        out.setdefault("no_when", 0)
     if f.get("from_instant") or f.get("to_instant"):
         g = {k: v for k, v in f.items() if k not in ("from_instant", "to_instant")}
         q = {"c": str(case_id)}
@@ -270,6 +314,7 @@ def facets(conn, case_id, f: dict | None = None) -> dict:
 
 
 def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 200) -> dict:
+    from services.phone import media_traits
     f = with_thread_files(conn, case_id, with_significant(conn, case_id, dict(f or {})))
     p = {"c": str(case_id), "o": max(0, int(offset)), "l": max(1, min(WINDOW_MAX, int(limit)))}
     from services.phone.readings import phone_labels
@@ -279,8 +324,9 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
     items = []
     found = conn.execute(text(
         "SELECT f.file_uid, f.extraction_id, f.category, f.local_path, f.size, f.verification, f.deleted_state, "
-        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256 " + _base(_where(f, p), f.get("thread_files"), p) +
-        " ORDER BY c.first_at NULLS LAST, f.document_index, f.ordinal, f.file_uid OFFSET :o LIMIT :l"), p).fetchall()
+        "f.is_carved, c.first_at, coalesce(c.messages, 0) AS messages, f.md5, f.sha256, t.made_at, t.taken_text, "
+        + SOURCE_SQL + " AS source, " + WHEN_SQL + " AS sort_at " + _base(_where(f, p), f.get("thread_files"), p) +
+        " ORDER BY " + WHEN_SQL + " NULLS LAST, f.document_index, f.ordinal, f.file_uid OFFSET :o LIMIT :l"), p).fetchall()
     from services.phone import phone_setup
     zone_decided = phone_setup.zone_decided_files(conn, case_id, [r.file_uid for r in found])
     for r in found:
@@ -293,6 +339,11 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
             "taken_or_sent": {"instant": T.iso(r.first_at), "full": T.format_decided(
                 r.first_at, z, "zone_decision" if str(r.file_uid) in zone_decided else None) if r.first_at else T.NO_TIME,
                 "basis": "message_time" if r.first_at else "none"},
+            # the grid's place in time (pd-media): the message's time, else the file's creation time on the phone
+            "when": {"instant": T.iso(r.sort_at), "basis": "message_time" if r.first_at else "file_time" if r.made_at
+                     else "none"},
+            "source": r.source, "source_words": media_traits.SOURCE_WORDS.get(r.source, r.source),
+            "taken_text": r.taken_text,
             "verification": r.verification, "verification_words": OUTCOME_WORDS.get(r.verification or "",
                                                                                      "Not checked"),
             "missing": r.verification == "missing", "deleted_state": r.deleted_state, "is_carved": bool(r.is_carved),
@@ -319,6 +370,8 @@ def _machine_marks(conn, case_id, items) -> None:
         d = dict(r._mapping)
         mark = derive.origin(d)
         it = by_uid[str(d["file_uid"])]
+        if d.get("duration_seconds") and not it.get("duration_s"):
+            it["duration_s"] = float(d["duration_seconds"])  # the length a reading measured: the grid's badge
         it["machine_text"] = (it["machine_text"] or []) + [{
             "kind": d["kind"], "state": mark["state"], "short": SHORT_MARK.get(mark["state"], ""),
             "words": mark["words"]}]
@@ -347,16 +400,32 @@ def detail(conn, case_id, file_uid) -> dict | None:
     links = []
     for l in conn.execute(text(
             f"SELECT l.record_uid, {CARRIER_UID} AS message_uid, l.mechanism, "
-            "l.extracted_path, l.body_path, ev.sort_instant, ev.kind FROM pv_attachment_link l JOIN "
+            "l.extracted_path, l.body_path, ev.sort_instant, ev.kind, ev.app, ev.direction FROM pv_attachment_link l JOIN "
             f"phone_record_summaries s ON s.record_uid = l.record_uid {carrier_join()} WHERE "
             "l.case_id = :c AND l.file_uid = CAST(:u AS uuid) AND l.resolved AND NOT coalesce(l.ambiguous, false) "
             "ORDER BY ev.sort_instant NULLS LAST, l.record_uid"), {"c": str(case_id), "u": str(file_uid)}):
         mech = "attachment_extracted_path" if l.extracted_path else l.mechanism
         links.append({"record_uid": str(l.record_uid), "message_record_uid": str(l.message_uid),
                       "kind": l.kind, "instant": T.iso(l.sort_instant), "mechanism": mech,
+                      "app": l.app, "direction": l.direction,
                       "mechanism_words": MECHANISM_WORDS.get(mech, mech)})
+    from services.phone import media_traits
+    media_traits.ensure(conn, case_id, [r["extraction_id"]])
+    t = conn.execute(text("SELECT * FROM phone_file_traits WHERE file_uid = CAST(:u AS uuid)"),
+                     {"u": str(file_uid)}).mappings().first() or {}
+    _carrier_people(conn, case_id, links)
+    source = "chats" if links else (t.get("source") or "other")
+    lat, lon = t.get("latitude"), t.get("longitude")
     return {"file_uid": str(r["file_uid"]), "extraction_id": str(r["extraction_id"]), "category": r["category"],
             "local_path": r["local_path"], "size": r["size"],
+            "filename": (r["local_path"] or "").replace("\\", "/").rsplit("/", 1)[-1] or None,
+            "device_path": t.get("device_path"), "source": source,
+            "source_words": media_traits.SOURCE_ONE.get(source, source),
+            "made_at": T.iso(t.get("made_at")) if t.get("made_at") else None,
+            "taken": {"text": t.get("taken_text"), "words": media_traits.taken_words(t.get("taken_text")),
+                      "basis_words": "by the phone's clock, from the file's own data"} if t.get("taken_text") else None,
+            "position": {"latitude": lat, "longitude": lon,
+                         "words": "%.5f, %.5f, from the file's own data" % (lat, lon)} if lat is not None else None,
             "hashes": {"md5": r["md5"], "sha256": r["sha256"], "declared_md5": r["declared_md5"],
                        "declared_sha256": r["declared_sha256"], "disk_md5": r["disk_md5"],
                        "disk_sha256": r["disk_sha256"], "basis": r["hash_basis"]},
@@ -365,6 +434,40 @@ def detail(conn, case_id, file_uid) -> dict | None:
             "missing": r["verification"] == "missing", "missing_words": MISSING_WORDS if r["verification"] ==
             "missing" else None, "deleted_state": r["deleted_state"], "is_carved": bool(r["is_carved"]),
             "messages": links, "message_count": int(r["messages"])}
+
+
+def _carrier_people(conn, case_id, links) -> None:
+    """Who sent each carrying message and to whom, as the message records them: ``from`` and ``to`` (names, the
+    phone's owner as "the phone's owner" when the report names nobody), for "Sent by A to B on WhatsApp"."""
+    if not links:
+        return
+    from services.phone.graph_projection import _identity_labels
+    labels = None
+    rows = conn.execute(text(
+        "SELECT DISTINCT ON (pp.record_uid, pp.participation_uid) pp.record_uid, coalesce(nullif(pp.implied_role, ''), "
+        "pp.role) AS role, pp.is_phone_owner, pp.identity_key, nullif(pp.name_in_record, '') AS name, pp.identifier_raw "
+        "FROM phone_participations pp JOIN phone_comm_events ev ON ev.record_uid = pp.record_uid AND ev.generation = "
+        "pp.generation WHERE pp.case_id = :c AND pp.record_uid = ANY(CAST(:r AS uuid[])) ORDER BY pp.record_uid, "
+        "pp.participation_uid"), {"c": str(case_id), "r": [x["message_record_uid"] for x in links]}).fetchall()
+    by = {}
+    for p in rows:
+        if labels is None and p.identity_key:
+            labels = _identity_labels(conn, case_id)
+        who = ((labels or {}).get(p.identity_key) if p.identity_key else None) or p.name or p.identifier_raw
+        if not who and p.is_phone_owner:
+            who = "the phone's owner"
+        if not who:
+            continue
+        side = "from" if p.role in ("sender", "caller", "original_sender") else "to" if p.role in (
+            "recipient", "callee", "cc") else None
+        if side:
+            d = by.setdefault(str(p.record_uid), {"from": [], "to": []})
+            if who not in d[side]:
+                d[side].append(who)
+    for x in links:
+        d = by.get(x["message_record_uid"], {})
+        x["from"] = d.get("from", [])
+        x["to"] = d.get("to", [])
 
 
 CONTENT_MAX_BYTES = 200 * 1024 * 1024  # a file larger than this is not served inline; the viewer says so

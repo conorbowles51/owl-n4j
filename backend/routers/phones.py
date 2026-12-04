@@ -625,10 +625,15 @@ class MediaScope(BaseModel):
     significant_only: bool = False
     has_position: Optional[bool] = None
     deleted: Optional[bool] = None  # True: only files the report marks deleted (pd-facts' deleted counts open these)
+    # where it came from (pd-media): carried by a message, or what the file's path on the phone says
+    sources: list[Literal["camera", "chats", "screenshot", "web", "system", "other"]] = Field(default_factory=list,
+                                                                                              max_length=6)
+    words: Optional[str] = Field(None, max_length=200)  # words seen in a picture or said in audio (the reading in use)
 
 
 class MediaFilter(MediaScope):
     case_id: UUID
+    months: bool = False  # the index also counts files per month, in the viewer's zone (pd-media)
 
 
 class MediaDownloadBody(BaseModel):

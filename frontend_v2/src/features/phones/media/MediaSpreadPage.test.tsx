@@ -68,7 +68,7 @@ describe("Media spread (05 section 11, exact tier)", () => {
     expect(within(second).getByText(/message marked deleted/)).toBeInTheDocument()
     expect(within(first).getByRole("link", { name: "Sent on WhatsApp" })).toHaveAttribute("href", "/cases/c/records/m1")
     fireEvent.click(within(second).getByRole("button", { name: "Open synthetic-a.jpg" }))
-    const panel = await screen.findByRole("complementary", { name: "File" })
+    const panel = await screen.findByRole("complementary", { name: "Chosen file" })
     await waitFor(() => expect(api.getMediaDetail).toHaveBeenCalledWith("c", "f2"))
     expect(within(panel).getByText("Present; no hash stated to check")).toBeInTheDocument()
   })

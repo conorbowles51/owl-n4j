@@ -147,22 +147,58 @@ def _record_counts(conn, ext, gen) -> dict:
 
 
 def _media_counts(conn, case_id, ext) -> dict:
-    """{(category, from_chats, deleted): files}: the totals ``media.index`` gives for a phone, category,
-    ``linked_to_message`` and ``deleted`` (the same base query, one read)."""
-    from services.phone import media
+    """{(category, from_chats, deleted, source): files}: the totals ``media.index`` gives for a phone, category,
+    ``linked_to_message``, ``deleted`` and ``sources`` (the same base query, one read)."""
+    from services.phone import media, media_traits
+    media_traits.ensure(conn, case_id, [str(ext)])
     p = {"c": str(case_id)}
     base = media._base(media._where({"phones": [str(ext)]}, p), None, p)
     out = {}
-    for cat, chats, deleted, n in conn.execute(text(
+    for cat, chats, deleted, source, n in conn.execute(text(
             "SELECT f.category, c.file_uid IS NOT NULL, coalesce(f.deleted_state, '') IN ('Deleted', 'Trash'), "
-            "count(*) " + base + " GROUP BY 1, 2, 3"), p):
-        out[(cat, bool(chats), bool(deleted))] = int(n)
+            + media.SOURCE_SQL + ", count(*) " + base + " GROUP BY 1, 2, 3, 4"), p):
+        out[(cat, bool(chats), bool(deleted), source)] = int(n)
     return out
 
 
-def _media_sum(m, cats=None, chats=None, deleted=None) -> int:
-    return sum(n for (c, ch, d), n in m.items() if (cats is None or c in cats) and (chats is None or ch == chats)
-               and (deleted is None or d == deleted))
+def _media_sum(m, cats=None, chats=None, deleted=None, source=None) -> int:
+    return sum(n for (c, ch, d, so), n in m.items() if (cats is None or c in cats) and (chats is None or ch == chats)
+               and (deleted is None or d == deleted) and (source is None or so == source))
+
+
+# The Media page's kind tabs (pd-media), each with its counts by where the files came from and deleted ones
+MEDIA_KINDS = (("all", "All", ("Image", "Video", "Audio")), ("pictures", "Pictures", ("Image",)),
+               ("video", "Video", ("Video",)), ("audio", "Audio", ("Audio",)))
+
+
+def _media_kinds(m, base, ext) -> list:
+    """Kind tabs, each with ``sources`` (one per place a file came from, every file in exactly one, so they add up
+    to the kind's count) and ``deleted`` (the kind's files the report marks deleted), and each source with its own
+    deleted count. Every count opens the Media list with the same filter (``list``), whose length it is."""
+    from services.phone.media_traits import SOURCE_WORDS, SOURCES
+
+    def link(cats, source=None, deleted=False):
+        return base + "/records/media" + _q([("category", ",".join(cats)), ("source", source),
+                                             ("deleted", "only" if deleted else None)])
+
+    def lst(cats, source=None, deleted=False):
+        f = {"phones": [ext], "categories": list(cats)}
+        if source:
+            f["sources"] = [source]
+        if deleted:
+            f["deleted"] = True
+        return {"screen": "media", "filter": f}
+
+    def deleted(cats, source=None):
+        n = _media_sum(m, cats, deleted=True, source=source)
+        return {"count": n, "link": link(cats, source, True), "list": lst(cats, source, True)}
+    out = []
+    for key, label, cats in MEDIA_KINDS:
+        sources = [{"key": so, "label": SOURCE_WORDS[so], "count": _media_sum(m, cats, source=so),
+                    "link": link(cats, so), "list": lst(cats, so), "deleted": deleted(cats, so)} for so in SOURCES]
+        out.append({"key": key, "label": label, "categories": list(cats), "count": _media_sum(m, cats),
+                    "link": link(cats), "list": lst(cats), "deleted": deleted(cats), "sources": sources})
+    return out
 
 
 def counts(conn, case_id, extraction_id) -> dict:
@@ -292,7 +328,8 @@ def counts(conn, case_id, extraction_id) -> dict:
                                rec_list(m, True)))
     tiles.append(_tile("deleted", "Deleted, recovered", sum(p["count"] for p in parts), None, None, parts))
 
-    out = {"case_id": str(case_id), "extraction_id": ext, "state": x.state, "tiles": tiles}
+    out = {"case_id": str(case_id), "extraction_id": ext, "state": x.state, "tiles": tiles,
+           "media": {"kinds": _media_kinds(media, base, ext)}}
     if x.state != "ingested":
         out["partial_words"] = ("These counts are of the part of the report Loupe has read so far."
                                 if x.state != "partial" else

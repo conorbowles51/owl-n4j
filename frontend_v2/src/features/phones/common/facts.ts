@@ -18,11 +18,28 @@ export interface FactsTile extends FactsPart {
   overlap_words?: string | null
 }
 
+/** A count that opens a Media list (pd-media). */
+export interface FactsMediaCount { count: number; link: string; list: FactsList }
+
+/** One place files came from, within a kind (pd-media): camera, chats, screenshot, web, system, other. */
+export interface FactsMediaSource extends FactsMediaCount { key: string; label: string; deleted: FactsMediaCount }
+
+/** A kind tab of the Media page (all, pictures, video, audio). Its sources add up to its count. */
+export interface FactsMediaKind extends FactsMediaCount {
+  key: "all" | "pictures" | "video" | "audio"
+  label: string
+  categories: string[]
+  deleted: FactsMediaCount
+  sources: FactsMediaSource[]
+}
+
 export interface PhoneFactsCounts {
   extraction_id: string
   state: string
   partial_words?: string | null
   tiles: FactsTile[]
+  /** The Media page's counts (pd-media); absent from answers kept before it shipped. */
+  media?: { kinds: FactsMediaKind[] }
 }
 
 export interface FactsDay {

@@ -649,11 +649,23 @@ export interface MediaFilter {
   significant_only?: boolean
   /** Only files whose own metadata names a place. */
   has_position?: boolean
+  /** Only files the report marks deleted (pd-facts' deleted counts open these). */
+  deleted?: boolean
+  /** Where it came from (pd-media): carried by a message ("chats"), else what its path on the phone says. */
+  sources?: MediaSource[]
+  /** Words seen in a picture or said in audio: the reading in use, a person's correction over the machine's. */
+  words?: string
+  /** The index also counts files per month (pd-media). */
+  months?: boolean
 }
+export type MediaSource = "camera" | "chats" | "screenshot" | "web" | "system" | "other"
 export interface MediaIndex {
   total: number; no_time_count: number; no_message_count?: number; missing: number; by_category: Record<string, number>; verification: Record<string, number>
   /** With dates set: the files left out because no message gives them a time. */
   outside_dates_no_time?: number
+  /** With `months` asked for: files per month of their place in time, in the viewer's zone, and those with none. */
+  months?: { month: string; label: string; count: number }[]
+  no_when?: number
 }
 export interface MediaItem {
   file_uid: string; extraction_id: string; phone_label: string; category: string | null; filename: string; size: number | null
@@ -663,12 +675,31 @@ export interface MediaItem {
   hashes?: { md5: string | null; sha256: string | null }
   /** The machine text in use for each kind, with its one origin mark (07 4.6); null when there is none. */
   machine_text?: { kind: "ocr" | "transcript"; state: "machine" | "confirmed" | "corrected" | "pending"; short: string; words: string | null }[] | null
+  /** The grid's place in time: the carrying message's, else the file's creation time on the phone (pd-media). */
+  when?: { instant: string | null; basis: "message_time" | "file_time" | "none" }
+  source?: MediaSource
+  source_words?: string
+  /** The capture time as the picture's own data writes it (no zone). */
+  taken_text?: string | null
+  /** Its length, when a written-out reading measured it. */
+  duration_s?: number | null
 }
 export interface MediaDetail {
   file_uid: string; extraction_id: string; category: string | null; local_path: string | null; size: number | null
   hashes: Record<string, string | null>; verification: string | null; verification_words: string; missing: boolean
   missing_words: string | null; deleted_state: string | null; is_carved: boolean; message_count: number
-  messages: { record_uid: string; message_record_uid: string; kind: string | null; instant: string | null; mechanism: string; mechanism_words: string }[]
+  messages: {
+    record_uid: string; message_record_uid: string; kind: string | null; instant: string | null; mechanism: string; mechanism_words: string
+    app?: string | null; direction?: string | null; from?: string[]; to?: string[]
+  }[]
+  /** pd-media: the file's name, its path on the phone, where it came from, and when and where its own data says it was taken. */
+  filename?: string | null
+  device_path?: string | null
+  source?: MediaSource
+  source_words?: string
+  made_at?: string | null
+  taken?: { text: string; words: string | null; basis_words: string } | null
+  position?: { latitude: number; longitude: number; words: string } | null
 }
 
 export interface MediaFacets { apps: { app: string; files: number }[]; participants: { key: string; label: string; files: number }[] }
