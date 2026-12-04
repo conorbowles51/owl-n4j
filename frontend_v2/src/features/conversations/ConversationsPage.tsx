@@ -701,9 +701,12 @@ export function ConversationsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {fixedPhone && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} actions={reviewControls} />}
+      {/* At phone width the chat's own header is the first line on the screen (the Narrow design): the page's name is
+          said to screen readers, and review sits behind More */}
+      {fixedPhone && !narrow && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} actions={reviewControls} />}
+      {narrow && <h1 className="sr-only">Conversations</h1>}
       <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2 empty:hidden">
-        {!fixedPhone && <h1 className="text-lg font-semibold">Conversations</h1>}
+        {!fixedPhone && !narrow && <h1 className="text-lg font-semibold">Conversations</h1>}
         {view.selection && (
           // a saved link to a whole result opens on its frozen records, said as such (07 6.1)
           <p role="status" className="w-full text-sm" data-testid="saved-selection">
@@ -953,7 +956,7 @@ export function ConversationsPage() {
                   Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
                 </Button>
               )}
-              {!fixedPhone && reviewControls}
+              {(!fixedPhone || narrow) && reviewControls}
               <Button size="sm" variant="outline" aria-expanded={filtersOpen} aria-controls="conversation-filters" onClick={() => setFiltersOpen((o) => !o)}>
                 {filtersOpen ? "Fold the filters" : "Change phone or filters"}
               </Button>

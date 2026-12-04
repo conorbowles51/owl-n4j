@@ -109,7 +109,7 @@ export function ReaderBubble({ row, caseId, zone, zoneBasis, namedSenders, showS
           </div>
         )}
         <div
-          className={cn("min-w-0 max-w-full rounded-xl border px-3 pb-1.5 pt-2 text-sm", s.bubble, marks.deleted && "border-dashed border-status-deleted")}
+          className={cn("min-w-0 max-w-full rounded-xl border px-3 py-1.5 text-sm", s.bubble, marks.deleted && "border-dashed border-status-deleted")}
           data-testid="message-body"
         >
           {!named && <span className="sr-only">{side === "owner" ? "Sent by the phone's owner: " : "Received: "}</span>}
@@ -128,18 +128,22 @@ export function ReaderBubble({ row, caseId, zone, zoneBasis, namedSenders, showS
               ))}
             </div>
           )}
-          {body}
-          {holdsNothing(row) && (
-            <p className="text-xs italic text-muted-foreground" data-testid="bubble-nothing">No text. The report records only who sent it and when.</p>
-          )}
-          {translation}
-          <span className="float-right ml-3 mt-1 flex items-center gap-1" data-testid="bubble-time">
-            {marks.reading && (
-              <span aria-label={marks.reading} title={marks.reading} data-testid="reading-mark" className="inline-block h-2 w-2 rounded-full border border-muted-foreground" />
-            )}
-            <TimeCell caseId={caseId} recordUid={row.record_uid} time={row.time} zone={zone} zoneBasis={zoneBasis} />
-          </span>
-          <span className="clear-both block" aria-hidden />
+          {/* the time shares the last line when the words leave room for it, and drops below them when they do not */}
+          <div className="flex flex-wrap items-end gap-x-3">
+            <div className="min-w-0 max-w-full">
+              {body}
+              {holdsNothing(row) && (
+                <p className="text-xs italic text-muted-foreground" data-testid="bubble-nothing">No text. The report records only who sent it and when.</p>
+              )}
+              {translation}
+            </div>
+            <span className="ml-auto flex items-center gap-1" data-testid="bubble-time">
+              {marks.reading && (
+                <span aria-label={marks.reading} title={marks.reading} data-testid="reading-mark" className="inline-block h-2 w-2 rounded-full border border-muted-foreground" />
+              )}
+              <TimeCell caseId={caseId} recordUid={row.record_uid} time={row.time} zone={zone} zoneBasis={zoneBasis} />
+            </span>
+          </div>
         </div>
         <div
           className={cn(

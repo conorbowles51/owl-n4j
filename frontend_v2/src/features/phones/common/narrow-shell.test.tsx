@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { createPortal } from "react-dom"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 import { NarrowCaseBar } from "./NarrowCaseBar"
-import { isConversationPath, OPEN_SIDE_MENU } from "./narrow-shell"
+import { isConversationPath, OPEN_SIDE_MENU, setMenuToolsSlot, useMenuToolsSlot } from "./narrow-shell"
 
 // pd-chat D: at phone width a conversation trades the side menu's unlabelled icons for a labelled bottom bar.
 describe("the phone-width shell of a conversation", () => {
@@ -25,5 +26,21 @@ describe("the phone-width shell of a conversation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu" }))
     expect(opened).toHaveBeenCalled()
     window.removeEventListener(OPEN_SIDE_MENU, opened)
+  })
+
+  it("puts the case's tool bars in the Menu drawer while it is open, and nowhere while it is shut", () => {
+    function Tools() {
+      const slot = useMenuToolsSlot()
+      return slot ? createPortal(<button type="button">Report a problem</button>, slot) : null
+    }
+    render(<Tools />)
+    expect(screen.queryByRole("button", { name: "Report a problem" })).toBeNull()
+    const drawer = document.createElement("div")
+    document.body.appendChild(drawer)
+    act(() => setMenuToolsSlot(drawer))
+    expect(drawer).toContainElement(screen.getByRole("button", { name: "Report a problem" }))
+    act(() => setMenuToolsSlot(null))
+    expect(screen.queryByRole("button", { name: "Report a problem" })).toBeNull()
+    drawer.remove()
   })
 })

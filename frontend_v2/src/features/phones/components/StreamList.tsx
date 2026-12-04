@@ -43,8 +43,8 @@ const HEADER = 44
 const ROW = 76
 const ROW_COMPACT = 44
 const BUBBLE = 104
-const READER_HEADER = 40
-const READER_BUBBLE = 60
+const READER_HEADER = 32
+const READER_BUBBLE = 48
 
 export interface StreamListProps {
   stream: UseStream
@@ -476,8 +476,8 @@ export function StreamList({
               const s = stream.segments[it.segment]
               if (inReader) {
                 return (
-                  <div key={`h${it.segment}`} ref={virtualizer.measureElement} data-index={v.index} style={style} className="flex justify-center px-3 py-1.5" data-day={s.day ?? "none"}>
-                    <span role="heading" aria-level={3} className="rounded-full border bg-muted px-3 py-1 text-xs font-semibold" title={s.day === null ? undefined : `${plural(s.count, noun)}${s.zoneLabel ? `, times in ${s.zoneLabel}` : ""}`}>
+                  <div key={`h${it.segment}`} ref={virtualizer.measureElement} data-index={v.index} style={style} className="flex justify-center px-3 py-1" data-day={s.day ?? "none"}>
+                    <span role="heading" aria-level={3} className="rounded-full border bg-muted px-3 py-0.5 text-xs font-semibold" title={s.day === null ? undefined : `${plural(s.count, noun)}${s.zoneLabel ? `, times in ${s.zoneLabel}` : ""}`}>
                       {s.day === null ? undatedWords(s.count, noun, stream.index?.no_time_position ?? "last") : formatDayLong(s.day)}
                     </span>
                   </div>

@@ -1,5 +1,5 @@
 import { lazy, useEffect, useState } from "react"
-import { Outlet, useMatch } from "react-router-dom"
+import { Outlet, useLocation, useMatch } from "react-router-dom"
 import { AppSidebar } from "@/components/ui/sidebar"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 import {
@@ -13,7 +13,7 @@ import { useGlobalShortcuts } from "@/hooks/use-global-shortcuts"
 import { useRouteSpeed } from "@/lib/route-speed"
 import { FinancialViewUpdatingNotice } from "@/components/FinancialViewUpdatingNotice"
 import { AppStartWaiting } from "@/app/app-start-waiting"
-import { OPEN_SIDE_MENU, useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
+import { OPEN_SIDE_MENU, setMenuToolsSlot, useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
 
 // The app-level chat panel opens only on request; its code (chat, document viewer, markdown) loads then, not with
 // the shell.
@@ -82,6 +82,11 @@ export function AppLayout() {
   useEffect(() => {
     if (!phoneShell) setMenuDrawer(false)
   }, [phoneShell])
+  // going anywhere from the drawer, by the menu or by a tool in it, closes it
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    setMenuDrawer(false)
+  }, [pathname, search])
 
   // Only show app-level chat for non-case routes
   const showAppChat = chatPanelOpen && !isCaseRoute && !!currentCaseId
@@ -90,11 +95,15 @@ export function AppLayout() {
     <div className="flex h-screen overflow-hidden bg-background">
       {!phoneShell && <AppSidebar />}
       {phoneShell && menuDrawer && (
-        <div className="fixed inset-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="h-full" onClick={(e) => (e.target as HTMLElement).closest("a") && setMenuDrawer(false)}>
-            <AppSidebar />
+        <div className="fixed inset-0 z-50 flex flex-col" role="dialog" aria-modal="true" aria-label="Menu">
+          {/* the case's tool bars, kept off the conversation at this width, sit across the top of the drawer */}
+          <div ref={setMenuToolsSlot} className="flex shrink-0 flex-col bg-background empty:hidden" data-testid="menu-tools" />
+          <div className="flex min-h-0 flex-1">
+            <div className="h-full" onClick={(e) => (e.target as HTMLElement).closest("a") && setMenuDrawer(false)}>
+              <AppSidebar />
+            </div>
+            <button type="button" className="flex-1 bg-black/40" aria-label="Close the menu" onClick={() => setMenuDrawer(false)} />
           </div>
-          <button type="button" className="flex-1 bg-black/40" aria-label="Close the menu" onClick={() => setMenuDrawer(false)} />
         </div>
       )}
       <ResizablePanelGroup orientation="horizontal" className="flex-1">

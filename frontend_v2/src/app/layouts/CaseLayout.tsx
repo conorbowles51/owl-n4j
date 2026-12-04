@@ -13,7 +13,8 @@ import { LazyPanel } from "@/components/ui/lazy-panel"
 import { useMediaQuery } from "@/hooks/use-media-query"
 import { phoneScreen } from "@/lib/phone-screen"
 import { NarrowCaseBar } from "@/features/phones/common/NarrowCaseBar"
-import { useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
+import { useMenuToolsSlot, useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
+import { createPortal } from "react-dom"
 
 // Case search (Ctrl/Cmd+K) has nothing on screen until it is opened, so its code (search, phones and their schema
 // library) loads on the first open: the first Ctrl+K (the same event the keymap sends) or a return to saved results.
@@ -70,6 +71,27 @@ export function CaseLayout() {
   // Graph and Agent routes manage their own full-width workspaces.
   const showCaseSidePanel = !isGraphRoute && !isAgentRoute
 
+  const toolsSlot = useMenuToolsSlot()
+  const caseStrip = caseId && (
+    <ErrorBoundary fallback={<></>}>
+      <Suspense fallback={null}>
+        <CaseStrip caseId={caseId} problemScreen={screen} />
+      </Suspense>
+    </ErrorBoundary>
+  )
+  const trayAndHistory = (
+    <>
+      <TraySwitch />
+      {caseId && (
+        <ErrorBoundary fallback={<></>}>
+          <Suspense fallback={<div className="h-7 shrink-0 border-t border-border bg-card" />}>
+            <CaseBottomBar caseId={caseId} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+    </>
+  )
+
   return (
     <div className="flex h-full">
       {caseId && searchWanted && (
@@ -86,13 +108,7 @@ export function CaseLayout() {
         </ErrorBoundary>
       )}
       <div className="flex flex-1 flex-col overflow-hidden">
-        {caseId && (
-          <ErrorBoundary fallback={<></>}>
-            <Suspense fallback={null}>
-              <CaseStrip caseId={caseId} problemScreen={screen} />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+        {!phoneShell && caseStrip}
         <div className="relative flex flex-1 overflow-hidden">
           {caseId && (
             <ErrorBoundary fallback={<></>}>
@@ -178,14 +194,9 @@ export function CaseLayout() {
         {/* The look in progress follows the investigator on every case screen: fixed over the page from md up, a strip
             in this column's flow below md, so the page ends above it */}
         {caseId && phoneShell && <NarrowCaseBar caseId={caseId} />}
-        <TraySwitch />
-        {caseId && (
-          <ErrorBoundary fallback={<></>}>
-            <Suspense fallback={<div className="h-7 shrink-0 border-t border-border bg-card" />}>
-              <CaseBottomBar caseId={caseId} />
-            </Suspense>
-          </ErrorBoundary>
-        )}
+        {!phoneShell && trayAndHistory}
+        {/* At phone width on a conversation the tool bars sit in the Menu drawer, so the chat starts at the top (pd-chat D) */}
+        {phoneShell && toolsSlot && createPortal(<>{caseStrip}{trayAndHistory}</>, toolsSlot)}
       </div>
     </div>
   )
