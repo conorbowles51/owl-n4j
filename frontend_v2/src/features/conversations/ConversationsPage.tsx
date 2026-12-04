@@ -715,7 +715,7 @@ export function ConversationsPage() {
     <div className="flex h-full min-h-0 flex-col">
       {/* At phone width the chat's own header is the first line on the screen (the Narrow design): the page's name is
           said to screen readers, and review sits behind More */}
-      {fixedPhone && !narrow && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} actions={reviewControls} />}
+      {fixedPhone && !narrow && <PhonePageHeader caseId={caseId} extraction={fixedPhone} page={<h1 className="text-sm font-normal">Conversations</h1>} />}
       {narrow && <h1 className="sr-only">Conversations</h1>}
       <header className="flex flex-wrap items-baseline gap-3 border-b px-4 py-2 empty:hidden">
         {!fixedPhone && !narrow && <h1 className="text-lg font-semibold">Conversations</h1>}
@@ -970,7 +970,9 @@ export function ConversationsPage() {
                   Mark reviewed <kbd className="ml-1 text-xs text-muted-foreground">m</kbd>
                 </Button>
               )}
-              {(!fixedPhone || narrow) && reviewControls}
+              {/* behind More on every width: the Chat design keeps the page header to one line (path and Times in), and
+                  beside them the review line wrapped it to two, pushing the first message to 225 px (pd-walk) */}
+              {reviewControls}
               <Button size="sm" variant="outline" aria-expanded={filtersOpen} aria-controls="conversation-filters" onClick={() => setFiltersOpen((o) => !o)}>
                 {filtersOpen ? "Fold the filters" : "Change phone or filters"}
               </Button>

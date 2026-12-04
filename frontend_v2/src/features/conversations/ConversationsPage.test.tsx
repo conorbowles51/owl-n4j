@@ -110,6 +110,7 @@ function page(entry = "/cases/case-1/conversations") {
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
             <Route path="/cases/:id/conversations" element={<><ConversationsPage /><Where /></>} />
+            <Route path="/cases/:id/phones/:extraction/records/conversations" element={<><ConversationsPage /><Where /></>} />
           </Routes>
         </MemoryRouter>
       </TooltipProvider>
@@ -435,6 +436,12 @@ describe("Conversations", () => {
     await waitFor(() => expect(api.markReviewed).toHaveBeenCalledWith("case-1", "t1", expect.any(Object)))
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
     await waitFor(() => expect(api.undoReviewed).toHaveBeenCalledWith("case-1", "t1"))
+  })
+
+  it("on a phone's conversations the review line waits behind More, so the page header stays one line (pd-walk)", async () => {
+    page("/cases/case-1/phones/e1/records/conversations")
+    const line = await screen.findByText("Not yet reviewed: 2 of 2 threads")
+    expect(line.closest("#conversation-more")).not.toBeNull()
   })
 
   it("g opens Go to date beside its visible button (03 section 3.9, D-27)", async () => {
