@@ -136,7 +136,10 @@ it("at 390x844 every message time and call-line control in the chat is a 44 px t
   for (const t of times) expect(t.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
   const call = document.querySelector<HTMLElement>('[data-testid="call-line"]')
   expect(call).not.toBeNull()
-  for (const b of call!.querySelectorAll<HTMLElement>("button")) expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  for (const b of call!.querySelectorAll<HTMLElement>("button")) {
+    expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(b.getBoundingClientRect().width).toBeGreaterThanOrEqual(44)
+  }
   // the padding is cancelled by a margin: a one-line message keeps its height, so as many fit the screen
   const bubble = screen.getByText("synthetic row 1").closest<HTMLElement>('[data-testid="message-body"]')!
   expect(bubble.getBoundingClientRect().height).toBeLessThan(44)

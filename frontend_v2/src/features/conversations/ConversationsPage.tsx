@@ -136,7 +136,7 @@ function daysOf(items: { day: string; count: number }[]): StripDay[] {
 
 /** At phone width every control in the chat is a 44 px touch target (the Narrow design). A message's time and a call
  *  line's buttons grow to 44 px tall with padding that a matching negative margin cancels, so the layout does not move. */
-const NARROW_TOUCH = "[&_[data-time-cell]]:-my-3.5 [&_[data-time-cell]]:py-3.5 [&_[data-testid=call-line]]:min-h-11 [&_[data-testid=call-line]_button]:min-h-11"
+const NARROW_TOUCH = "[&_[data-time-cell]]:-my-3.5 [&_[data-time-cell]]:py-3.5 [&_[data-testid=call-line]]:min-h-11 [&_[data-testid=call-line]_button]:min-h-11 [&_[data-testid=call-line]_button]:min-w-11"
 
 export function ConversationsPage() {
   const { id: caseId = "", extraction } = useParams()
