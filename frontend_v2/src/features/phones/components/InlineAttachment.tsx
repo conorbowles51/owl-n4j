@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
@@ -44,10 +44,7 @@ export function InlineAttachment({ caseId, attachment, onOpenPicture, withTransc
       {kind === "image" ? (
         <PictureThumb caseId={caseId} fileUid={attachment.file_uid} name={name} onOpen={onOpenPicture} />
       ) : kind === "audio" || kind === "video" ? (
-        <>
-          <PlayInPlace caseId={caseId} fileUid={attachment.file_uid} name={name} kind={kind} />
-          {withTranscript && kind === "audio" && <VoiceTranscript caseId={caseId} fileUid={attachment.file_uid} />}
-        </>
+        <PlayWithWords caseId={caseId} fileUid={attachment.file_uid} name={name} kind={kind} withTranscript={!!withTranscript} />
       ) : (
         <span className="flex flex-wrap items-center gap-2 text-xs">
           <span className="break-all">{name}</span>
@@ -113,6 +110,17 @@ function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileU
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+/** A voice note and what is said in it: the words follow the player, so the line being spoken is marked (pd-chat). */
+function PlayWithWords({ caseId, fileUid, name, kind, withTranscript }: { caseId: string; fileUid: string; name: string; kind: "audio" | "video"; withTranscript: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  return (
+    <div ref={box} className="flex flex-col gap-1">
+      <PlayInPlace caseId={caseId} fileUid={fileUid} name={name} kind={kind} />
+      {withTranscript && kind === "audio" && <VoiceTranscript caseId={caseId} fileUid={fileUid} player={box} />}
+    </div>
   )
 }
 
