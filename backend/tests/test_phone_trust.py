@@ -159,3 +159,19 @@ def test_on_a_partly_read_phone_a_missing_record_may_come_after_the_stop():
             n = record_check.check(c, case, ext, "12906")
     assert r["found"] == [] and "read only part way" in r["why"] and "line 632" in r["why"]
     assert n["found"] == [] and "read only part way" in n["why"]
+
+
+def test_a_found_record_shows_its_time_once_in_the_case_zone_never_as_the_report_writes_it():
+    with fresh_engine() as engine:
+        case, ext = _world(engine)
+        with engine.begin() as c:
+            body = ["model", {"type": "Call"}, None,
+                    [["field", {"name": "TimeStamp"}, None, [["value", {"type": "TimeStamp"}, "2024-01-01T18:24:50.390+00:00", []]]],
+                     ["field", {"name": "Direction"}, None, [["value", {"type": "String"}, "Incoming", []]]]]]
+            c.execute(text(
+                "INSERT INTO phone_records (extraction_id, document_index, ordinal, parent_ordinal, top_ordinal, depth, "
+                "model_type, deleted_state, is_partial, body) VALUES (:e, 0, 600, NULL, 600, 0, 'Call', 'Intact', false, "
+                "CAST(:b AS jsonb))"), {"e": ext, "b": json.dumps(body)})
+        with engine.connect() as c:
+            r = record_check.check(c, case, ext, "1", model_type="Call")
+    assert [f["name"] for f in r["found"][0]["fields"]] == ["Direction"]

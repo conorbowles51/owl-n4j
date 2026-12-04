@@ -45,7 +45,21 @@ def _quoted(names) -> str:
     return q[0] if len(q) == 1 else "%s and %s" % (", ".join(q[:-1]), q[-1])
 
 
-def _owner_entry(conn, case_id, p) -> dict:
+def _clues(raw, tags) -> list:
+    """The strongest clues first, at most two from one source so the row shows different kinds of evidence; another
+    phone is named by its tag ("PH8"), as everywhere on the phone screens."""
+    out, per = [], {}
+    for c in sorted(raw, key=lambda c: CLUE_ORDER.get(c["source"], len(CLUE_ORDER))):
+        what = c["what"]
+        if c.get("kind") == "saved_elsewhere" and c.get("phone"):
+            what = "Its number is saved on %s as" % (tags.get(c["phone"]) or {}).get("tag", "another phone")
+        per[c["source"]] = per.get(c["source"], 0) + 1
+        if per[c["source"]] <= 2:
+            out.append({"what": what, "value": c["value"], "source": c["source"]})
+    return out
+
+
+def _owner_entry(conn, case_id, p, tags) -> dict:
     from services.phone import facts_memo
     ext = p["extraction_id"]
     base = {"extraction_id": ext, "tag": p["tag"], "short_name": p["short_name"], "device": p.get("device"),
@@ -57,8 +71,7 @@ def _owner_entry(conn, case_id, p) -> dict:
     if p["capture_state"] in FAILED:
         return dict(base, state="unread", who="Not read", suggested=False, clues=[], identity_key=None, counts=False)
     o = facts_memo.build(conn, case_id, ext, "owner", facts_memo.stamp(conn, case_id, ext))
-    clues = sorted(({"what": c["what"], "value": c["value"], "source": c["source"]} for c in o["clues"]),
-                   key=lambda c: CLUE_ORDER.get(c["source"], len(CLUE_ORDER)))
+    clues = _clues(o["clues"], tags)
     if o["confirmed"]:
         c = o["confirmed"]
         return dict(base, state="confirmed", who=c["name"] or c["number"], by=c["by"], on=c["on"], suggested=False,
@@ -67,7 +80,7 @@ def _owner_entry(conn, case_id, p) -> dict:
     who = (o.get("suggested") or {}).get("name") or sn.get("text")
     return dict(base, state="suggested" if who else "unknown", who=who or "Not known", suggested=bool(who),
                 suggested_words=o.get("suggested_words"), clues=clues[:MAX_CLUES],
-                clues_more=max(0, o["clues_total"] - MAX_CLUES), identity_key=sn.get("identity_key"),
+                clues_more=max(0, o["clues_total"] - len(clues[:MAX_CLUES])), identity_key=sn.get("identity_key"),
                 set_link=o["set_link"], counts=True)
 
 
@@ -173,12 +186,12 @@ def page(conn, case_id) -> dict:
     for p in records.phones(conn, case_id, counts=False):
         if p["extraction_id"] in states:
             phones.append(dict(p, capture_state=states[p["extraction_id"]]))
-    owners = [_owner_entry(conn, case_id, p) for p in phones]
+    tags = phone_tags(conn, case_id)
+    owners = [_owner_entry(conn, case_id, p, tags) for p in phones]
     zone = streams.the_case_zone(conn, case_id)
     identity_decisions.compute_suggestions(conn, case_id)
     sugg = identity_decisions.suggestions(conn, case_id)
     strong = [s for s in sugg if s.get("level") in SAME_LEVELS]
-    tags = phone_tags(conn, case_id)
     names = _names(conn, case_id, {i["identity_key"] for s in strong for i in s["identities"]}, tags)
     dids = [s["dossier_id"] for s in strong if s.get("dossier_id")]
     dossiers = {str(r[0]): r[1] for r in conn.execute(text(

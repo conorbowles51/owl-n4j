@@ -603,15 +603,16 @@ def zname_of(conn, case_id):
 def _missing_words(last_day, extracted) -> str:
     """What is most likely missing after the stop, by date; never a count (the report's counter stops there too)."""
     if last_day and extracted and last_day == extracted:
-        when = ("The latest record Loupe read is from %s, the day the phone was extracted, so the missing records are "
-                "most likely from that day." % last_day)
+        when = "The latest record read is from %s, the day the phone was extracted." % last_day
+    elif last_day and extracted:
+        when = "The missing records are most likely from %s to %s, the day the phone was extracted." % (
+            last_day, extracted)
     elif last_day:
-        when = ("The latest record Loupe read is from %s, so records from then until the phone was extracted%s are the "
-                "most likely to be missing." % (last_day, (" on %s" % extracted) if extracted else ""))
+        when = "The latest record read is from %s; the missing records are most likely from after it." % last_day
     else:
         when = "Loupe read no dated record before the stop, so the missing records could be from any day."
-    return ("Everything in the report after that point is not in Loupe. %s The report could not be counted past "
-            "that point either, so how many are missing is not known until it is read again." % when)
+    return ("Everything after that point is missing here. %s How many are missing is not known until it is read "
+            "again." % when)
 
 
 def _row_why(r, out) -> str | None:
@@ -673,9 +674,8 @@ def _again(conn, ext, out) -> dict | None:
                 "words": "An earlier version of Loupe's reader made this reading; the current one reads past more "
                          "faults. The reading in use stays until the new one is ready, and is kept after."}
     if v["why"] == read_again.SAME_READER:
-        words = ("Reading it again would stop at the same place: Loupe cannot read past this entry, and skipping it "
-                 "would mean guessing where it ends. Your system owner sees this on Set up and can check the report "
-                 "file.")
+        words = ("Reading it again would stop at the same place: Loupe cannot read past this entry or skip it "
+                 "safely. Your system owner sees this on Set up.")
     else:
         words = v["why"]
     return {"can": False, "button": None, "words": words, "why": v["why"]}

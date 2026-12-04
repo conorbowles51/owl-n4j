@@ -82,3 +82,17 @@ def test_same_person_words_never_recapitalise_an_identifier():
     assert row["who"] == "Travis Kell and “T”"
     assert "travis.kell@example.net" in row["why"] and "Travis.kell" not in row["why"]
     assert "“T” on PH4" in row["why"]
+
+
+def test_owner_clues_name_other_phones_by_tag_and_take_at_most_two_from_one_source():
+    raw = [{"kind": "saved_elsewhere", "what": "Saved on Phone H1 · 2024 extraction as", "value": "Avery", "source":
+            "Other phones in this case", "phone": "e8"},
+           {"kind": "saved_elsewhere", "what": "Saved on C3 as", "value": "Orrin", "source": "Other phones in this case",
+            "phone": "e3"},
+           {"kind": "saved_elsewhere", "what": "Saved on C2 as", "value": "O", "source": "Other phones in this case",
+            "phone": "e2"},
+           {"kind": "account", "what": "Account", "value": "@orrin", "source": "Messages it sent"}]
+    out = setup_page._clues(raw, {"e8": {"tag": "PH8"}, "e3": {"tag": "PH3"}, "e2": {"tag": "PH2"}})
+    assert [(c["what"], c["value"]) for c in out] == [("Its number is saved on PH8 as", "Avery"),
+                                                       ("Its number is saved on PH3 as", "Orrin"),
+                                                       ("Account", "@orrin")]

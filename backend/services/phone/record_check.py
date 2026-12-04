@@ -62,7 +62,8 @@ def _describe(conn, case_id, ext, row, zone, entry=None) -> dict:
     fields = []
     for fv in B.fields(row.body):
         vals = [v.text for v in fv.real_values if v.text and v.text.strip()]
-        if not fv.name or not vals:
+        # a time is shown once, in the case zone (``when``), never as the report writes it (UXP-27)
+        if not fv.name or not vals or "TimeStamp" in fv.value_types:
             continue
         shown = sensitive.masked(row.model_type, fv.name, vals[0]) if sensitive.is_sensitive(row.model_type, fv.name) \
             else vals[0]
