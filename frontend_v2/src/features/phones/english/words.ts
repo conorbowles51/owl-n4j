@@ -60,6 +60,13 @@ export function restWords(r: RestOfThread | undefined | null): string | null {
   return `${have}${waiting} Translating the other ${n(r.to_translate)} takes ${r.duration_words} on this server${cost}.`
 }
 
+/** The same at phone width, in one short line: how many, how long and the cost, nothing else. */
+export function restShort(r: RestOfThread | undefined | null): string | null {
+  if (!r || r.to_translate <= 0) return null
+  const cost = r.cost_usd > 0 ? `about $${r.cost_usd.toFixed(2)}` : "no charge"
+  return `${n(r.to_translate)} without English: ${r.duration_words}, ${cost}.`
+}
+
 /** English words the machine was unsure of, for underlining. */
 export function doubtfulEnglish(t: Translation): string[] {
   if (markKind(t) !== "unsure") return []

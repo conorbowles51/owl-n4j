@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StreamRow, Translation } from "../schemas"
-import { changedWords, markWords, originalWords, restWords, splitDoubtful } from "./words"
+import { changedWords, markWords, originalWords, restShort, restWords, splitDoubtful } from "./words"
 
 const english = vi.hoisted(() => ({
   saveLine: vi.fn(async () => ({ id: "tr1" })),
@@ -46,6 +46,9 @@ describe("English words", () => {
       "62 of 88 messages have English. Translating the other 26 takes about 20 seconds on this server, at no charge.",
     )
     expect(restWords({ messages_with_text: 2, with_english: 2, waiting: 0, to_translate: 0, chars: 0, seconds: 0, duration_words: "", cost_usd: 0 })).toBeNull()
+    // at phone width the same three facts in one short line
+    expect(restShort({ messages_with_text: 88, with_english: 62, waiting: 0, to_translate: 26, chars: 900, seconds: 20, duration_words: "about 20 seconds", cost_usd: 0 })).toBe("26 without English: about 20 seconds, no charge.")
+    expect(restShort({ messages_with_text: 2, with_english: 2, waiting: 0, to_translate: 0, chars: 0, seconds: 0, duration_words: "", cost_usd: 0 })).toBeNull()
   })
 
   it("finds the one changed stretch of words, and refuses a rewrite", () => {

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { failureText } from "../api"
 import { getRestOfThread, getTranslationSetting, setEnglishMode, translateRest, type EnglishMode } from "./api"
 import { useEnglishMode, viewKey } from "./hooks"
-import { plural, restWords } from "./words"
+import { plural, restShort, restWords } from "./words"
 
 /**
  * The parts of a conversation that carry its English (pd-trans, design English). The conversation screen (pd-chat)
@@ -67,8 +67,15 @@ export function EnglishStrip({ caseId, threadKey, canEdit = true }: { caseId: st
   const words = restWords(q.data)
   if (hidden === threadKey || (!words && !note && !go.isError)) return null
   return (
-    <div role="region" aria-label="English for this conversation" data-testid="english-strip" className="flex flex-wrap items-center gap-3 border-b bg-accent/40 px-4 py-1.5 text-sm">
-      <span className="min-w-0 flex-1">{note ?? words}</span>
+    <div role="region" aria-label="English for this conversation" data-testid="english-strip" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-accent/40 px-3 py-1.5 text-sm sm:px-4">
+      {note ? (
+        <span className="min-w-0 flex-1">{note}</span>
+      ) : (
+        <>
+          <span className="hidden min-w-0 flex-1 sm:inline">{words}</span>
+          <span className="min-w-0 flex-1 sm:hidden">{restShort(q.data)}</span>
+        </>
+      )}
       {!note && canEdit && q.data && q.data.to_translate > 0 && (
         <Button size="sm" disabled={go.isPending} onClick={() => go.mutate()}>
           Translate the {q.data.to_translate.toLocaleString("en-US")}
@@ -90,14 +97,20 @@ export function EnglishStrip({ caseId, threadKey, canEdit = true }: { caseId: st
 export function EnglishHeading({ mode }: { mode: EnglishMode }) {
   if (mode === "off") return null
   return (
-    <div data-testid="english-heading" className="grid grid-cols-2 gap-7 border-b px-7 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div data-testid="english-heading" className="grid grid-cols-2 gap-3 border-b px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:gap-7 sm:px-7 sm:py-1.5">
       {mode === "beside" ? (
         <>
-          <span>Original, as written</span>
-          <span>English · the machine's unless marked</span>
+          <span>
+            Original<span className="hidden sm:inline">, as written</span>
+          </span>
+          <span>
+            English<span className="hidden sm:inline"> · the machine's unless marked</span>
+          </span>
         </>
       ) : (
-        <span className="col-span-2">English in place of the original · the machine's unless marked · the original is unchanged</span>
+        <span className="col-span-2">
+          English in place of the original<span className="hidden sm:inline"> · the machine's unless marked · the original is unchanged</span>
+        </span>
       )}
     </div>
   )
