@@ -401,10 +401,13 @@ function DayList({ d, rows, pinOf, many, chosen, focus, onToggle, onRemove, remo
           <li key={r.key} className={all ? "bg-sky-500/10" : ""}>
             <div className="flex items-start gap-3 px-4 py-2.5 sm:px-7">
               <input type="checkbox" aria-label={`Tick all ${r.items.length} place records, ${w.span}`} checked={all} disabled={!free.length} onChange={() => onToggle(free, !all)} className="mt-1 size-4 shrink-0" />
-              <span className="w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground">{w.span}</span>
-              <span className={`w-[82px] shrink-0 pt-0.5 text-xs font-semibold ${KIND_TONE.locations}`}>Places</span>
+              <span className="hidden w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground sm:block">{w.span}</span>
+              <span className={`hidden w-[82px] shrink-0 pt-0.5 text-xs font-semibold sm:block ${KIND_TONE.locations}`}>Places</span>
               <div className="min-w-0 flex-1">
-                {src && <div className="text-xs text-muted-foreground">{src}</div>}
+                <div className="text-xs text-muted-foreground">
+                  <span className="sm:hidden">{w.span} · <span className={`font-semibold ${KIND_TONE.locations}`}>Places</span>{src ? " · " : ""}</span>
+                  {src && <span>{src}</span>}
+                </div>
                 <div className="mt-0.5 text-sm">
                   {w.title}{" "}
                   <Button size="sm" variant="link" className="h-auto p-0" aria-expanded={isOpen} onClick={() => setOpen((s) => {
@@ -463,12 +466,13 @@ function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
           onChange={() => onToggle([it.record_uid], !on)}
           className="mt-1 size-4 shrink-0"
         />
-        <span className="w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground" title={it.time.full}>{it.time.row}</span>
-        <span className={`w-[82px] shrink-0 pt-0.5 text-xs font-semibold ${KIND_TONE[it.kind] ?? "text-muted-foreground"}`}>{KIND_SHORT[it.kind]}</span>
+        <span className="hidden w-[64px] shrink-0 pt-0.5 font-mono text-xs text-muted-foreground sm:block" title={it.time.full}>{it.time.row}</span>
+        <span className={`hidden w-[82px] shrink-0 pt-0.5 text-xs font-semibold sm:block ${KIND_TONE[it.kind] ?? "text-muted-foreground"}`}>{KIND_SHORT[it.kind]}</span>
         <div className="min-w-0 flex-1">
           <div className="text-xs text-muted-foreground">
+            <span className="sm:hidden">{it.time.row} · <span className={`font-semibold ${KIND_TONE[it.kind] ?? ""}`}>{KIND_SHORT[it.kind]}</span> · </span>
             {many && <span className="mr-1 font-medium text-foreground">{it.phone.label} ·</span>}
-            {who}
+            {who && <span>{who}</span>}
             {it.deleted && <span> · Deleted on the phone</span>}
             {it.attachments > 0 && <span> · {it.attachments === 1 ? "1 attachment" : `${it.attachments} attachments`}</span>}
           </div>
@@ -476,7 +480,7 @@ function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
         </div>
         {pin != null && <PinMark n={pin} />}
         {it.on_case_timeline && (
-          <span className="flex shrink-0 items-center gap-2 text-[11px]">
+          <span className="flex shrink-0 flex-col items-end gap-1 text-[11px] sm:flex-row sm:items-center sm:gap-2">
             <span className="whitespace-nowrap rounded border border-emerald-600/50 px-1.5 py-px text-emerald-700 dark:text-emerald-300">On the case timeline</span>
             <Button size="sm" variant="link" className="h-auto p-0 text-[11px]" disabled={removing} onClick={() => onRemove(it.on_case_timeline!)}>
               Remove
