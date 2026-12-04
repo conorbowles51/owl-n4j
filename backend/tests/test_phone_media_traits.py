@@ -129,7 +129,9 @@ def test_each_file_says_where_it_came_from_and_a_carried_file_is_from_chats(phon
     assert rows == len(FILES)
     assert {u: items[u]["source"] for u in (CAMERA, SHOT, ICON, WEB, CHAT, GONE)} == {
         CAMERA: "camera", SHOT: "screenshot", ICON: "system", WEB: "web", CHAT: "chats", GONE: "other"}
-    assert items[CAMERA]["source_words"] == "Taken with the camera"
+    # each tile names where its own file came from, in the words for one file (the filter uses the group words)
+    assert items[CAMERA]["source_words"] == "Taken with this phone's camera"
+    assert items[SHOT]["source_words"] == "A screenshot" and items[CHAT]["source_words"] == "Sent or received in a chat"
     assert items[CAMERA]["when"]["basis"] == "file_time" and items[CHAT]["when"]["basis"] == "message_time"
 
 

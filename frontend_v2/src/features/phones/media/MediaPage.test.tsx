@@ -7,15 +7,15 @@ const item = (over: Record<string, unknown>) => ({
   file_uid: "f1", extraction_id: "e1", phone_label: "C1", category: "Image", filename: "synthetic-a.jpg", size: 10,
   taken_or_sent: { instant: "2024-01-05T22:06:00Z", full: "x", basis: "message_time" }, verification: "match",
   verification_words: "Intact: matches its stated hash", missing: false, deleted_state: null, is_carved: false, message_count: 1,
-  thumbnail_url: null, when: { instant: "2024-01-05T22:06:00Z", basis: "message_time" }, source: "chats", source_words: "Sent or received in chats",
+  thumbnail_url: null, when: { instant: "2024-01-05T22:06:00Z", basis: "message_time" }, source: "chats", source_words: "Sent or received in a chat",
   ...over,
 })
 const ITEMS = [
   item({}),
-  item({ file_uid: "f2", filename: "IMG_0002.JPG", source: "camera", source_words: "Taken with the camera", message_count: 0, deleted_state: "Deleted", when: { instant: "2024-01-20T10:00:00Z", basis: "file_time" } }),
+  item({ file_uid: "f2", filename: "IMG_0002.JPG", source: "camera", source_words: "Taken with this phone's camera", message_count: 0, deleted_state: "Deleted", when: { instant: "2024-01-20T10:00:00Z", basis: "file_time" } }),
   item({ file_uid: "f3", filename: "clip.mp4", category: "Video", source: "camera", duration_s: 21, when: { instant: "2024-02-02T10:00:00Z", basis: "file_time" } }),
   item({ file_uid: "f4", filename: "PTT-20240203-WA0001.opus", category: "Audio", source: "chats", duration_s: 42, when: { instant: "2024-02-03T10:00:00Z", basis: "message_time" } }),
-  item({ file_uid: "f5", filename: "Screenshot_1.png", source: "screenshot", source_words: "Screenshots", when: { instant: "2024-02-04T10:00:00Z", basis: "file_time" } }),
+  item({ file_uid: "f5", filename: "Screenshot_1.png", source: "screenshot", source_words: "A screenshot", when: { instant: "2024-02-04T10:00:00Z", basis: "file_time" } }),
   item({ file_uid: "f6", filename: "PTT-gone.opus", category: "Audio", missing: true, verification: "missing", source: "other", when: { instant: null, basis: "none" } }),
 ]
 const kindCounts = (key: string, count: number, cats: string) => ({
@@ -176,7 +176,7 @@ describe("Pictures, video and audio (pd-media)", () => {
     // the missing voice note shows once, as missing, never as a broken picture
     expect(within(g).getAllByText("File missing")).toHaveLength(1)
     expect(within(g).getAllByText("Not in the report")).toHaveLength(1)
-    expect(within(g).getByRole("button", { name: /^Picture IMG_0002\.JPG\. Taken with the camera, saved on the phone 2024-01-20$/ })).toBeInTheDocument()
+    expect(within(g).getByRole("button", { name: /^Picture IMG_0002\.JPG\. Taken with this phone's camera, saved on the phone 2024-01-20$/ })).toBeInTheDocument()
   })
 
   it("each tile names its file for Corroborate (lx-corrorest D)", async () => {

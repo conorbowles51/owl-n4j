@@ -342,7 +342,7 @@ def window(conn, case_id, f: dict | None = None, offset: int = 0, limit: int = 2
             # the grid's place in time (pd-media): the message's time, else the file's creation time on the phone
             "when": {"instant": T.iso(r.sort_at), "basis": "message_time" if r.first_at else "file_time" if r.made_at
                      else "none"},
-            "source": r.source, "source_words": media_traits.SOURCE_WORDS.get(r.source, r.source),
+            "source": r.source, "source_words": media_traits.SOURCE_ONE.get(r.source, r.source),
             "taken_text": r.taken_text,
             "verification": r.verification, "verification_words": OUTCOME_WORDS.get(r.verification or "",
                                                                                      "Not checked"),
