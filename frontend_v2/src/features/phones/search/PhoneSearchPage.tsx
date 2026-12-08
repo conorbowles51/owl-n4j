@@ -213,7 +213,7 @@ function Results({ caseId, data, exact, tags, picked, onPick, openKind, onOpenKi
       </aside>
 
       <section aria-label="Results" className="flex min-w-0 flex-[999_1_440px] flex-col py-3">
-        <PeopleCards caseId={caseId} q={data.query} people={people} total={peopleTotal} loading={peopleLoading} failed={peopleFailed} tags={tags} phones={stepScope.phones} />
+        <PeopleCards caseId={caseId} q={data.query} people={people} total={peopleTotal} loading={peopleLoading} failed={peopleFailed} tags={tags} phones={stepScope.phones} counted={phonesWith} />
         {data.total === 0 && (
           <p className="px-5 py-3 text-sm text-muted-foreground">
             No record on {phoneCount === 1 ? "this phone" : `these ${n(phoneCount)} phones`} holds “{data.query}”. Check the spelling, try part of the word, or take a phone or the dates off the scope.
@@ -468,25 +468,28 @@ function KindList({ caseId, data, exact, kind, phone, tags, picked, onPick, onCl
 
 /** A person the words name, first (the design's person card): how each phone saves them, their own phone, and the
  * way into every conversation between them and someone else. */
-function PeopleCards({ caseId, q, people, total, loading, failed, tags, phones }: {
+function PeopleCards({ caseId, q, people, total, loading, failed, tags, phones, counted }: {
   caseId: string; q: string; people: MatchedPerson[]; total: number; loading: boolean; failed: boolean
-  tags: Map<string, TaggedPhone>; phones: string[]
+  tags: Map<string, TaggedPhone>; phones: string[]; counted: Set<string>
 }) {
   if (loading || failed || !people.length) return null
   return (
     <div className="flex flex-col gap-2 px-5 pb-1">
-      {people.map((p) => <PersonCard key={p.identity_keys.join(",")} caseId={caseId} q={q} person={p} tags={tags} phones={phones} />)}
+      {people.map((p) => <PersonCard key={p.identity_keys.join(",")} caseId={caseId} q={q} person={p} tags={tags} phones={phones} counted={counted} />)}
       {total > people.length && <p className="text-xs text-muted-foreground">{n(total - people.length)} more {total - people.length === 1 ? "person is" : "people are"} named like “{q}”. Add more of the name to find them.</p>}
     </div>
   )
 }
 
-function PersonCard({ caseId, q, person, tags, phones }: { caseId: string; q: string; person: MatchedPerson; tags: Map<string, TaggedPhone>; phones: string[] }) {
+function PersonCard({ caseId, q, person, tags, phones, counted }: { caseId: string; q: string; person: MatchedPerson; tags: Map<string, TaggedPhone>; phones: string[]; counted: Set<string> }) {
   const initials = person.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("")
   const tagOf = (id: string, label: string) => tags.get(id)?.tag ?? label
   const saved = person.names.map((x) => `${x.names.map((s) => `“${s}”`).join(" or ")} on ${tagOf(x.extraction_id, x.phone)}`)
   const own = person.own_phones.map((o) => tagOf(o.extraction_id, o.phone))
   const first = personName(person.name)
+  // The record count finds the words typed, not the person: a phone that saves them under other words counts 0
+  // there (task walk 8 Dec, T13: "Travis Kell" 0 on PH4 and PH5, which save him as "T" and "Travis 💙"). Say so.
+  const uncounted = person.names.filter((x) => !counted.has(x.extraction_id)).map((x) => `${x.names.map((s) => `“${s}”`).join(" or ")} on ${tagOf(x.extraction_id, x.phone)}`)
   return (
     <section aria-label={`A person named like “${q}”`} className="flex flex-wrap items-center gap-3.5 rounded-xl border bg-card px-4 py-3.5">
       <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted font-bold">{initials || "?"}</span>
@@ -500,6 +503,11 @@ function PersonCard({ caseId, q, person, tags, phones }: { caseId: string; q: st
           {saved.length ? `Saved as ${saved.join(", ")}.` : "No phone in scope saves them as a contact."}
           {person.saved_differently ? " The phones save them differently." : ""}
         </p>
+        {uncounted.length > 0 && (
+          <p className="mt-0.5 text-[13px]" data-testid="person-uncounted">
+            The record count finds the words “{q}”, so it leaves out what is saved as {uncounted.join(", ")}. Read {first}’s messages to see those too.
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm"><Link to={betweenHref(caseId, person.identity_keys, null, phones)}>Between {first} and…</Link></Button>

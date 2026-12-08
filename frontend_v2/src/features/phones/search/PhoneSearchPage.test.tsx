@@ -179,6 +179,22 @@ describe("Search every phone", () => {
     expect(results.firstElementChild?.contains(card)).toBe(true)
   })
 
+  it("says when a phone saves the person under other words, which the record count leaves out (task walk T13)", async () => {
+    // the words are found on Phone 1 only; Phone 2 saves Dorian as "D Pell", which a word count cannot reach
+    const onlyP1 = result.kinds.map((k) => ({ ...k, by_phone: { p1: k.by_phone.p1, p2: 0, p3: 0 } }))
+    api.search.mockResolvedValue({ ...result, kinds: onlyP1 })
+    open()
+    const card = await screen.findByRole("region", { name: "A person named like “pell”" })
+    expect(within(card).getByTestId("person-uncounted")).toHaveTextContent(
+      "The record count finds the words “pell”, so it leaves out what is saved as “D Pell” on PH2. Read Dorian’s messages to see those too.")
+  })
+
+  it("says nothing more when every phone that saves the person is counted", async () => {
+    open()
+    await screen.findByRole("region", { name: "A person named like “pell”" })
+    expect(screen.queryByTestId("person-uncounted")).toBeNull()
+  })
+
   it("opens the chosen hit in context with the design's actions", async () => {
     open()
     await waitFor(() => expect(api.context).toHaveBeenCalledWith("c1", "e1", expect.anything()))
