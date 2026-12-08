@@ -1,4 +1,4 @@
-import { BrainCircuit, KeyRound, SlidersHorizontal } from "lucide-react"
+import { BrainCircuit, KeyRound, Plug, SlidersHorizontal } from "lucide-react"
 import { Link, useLocation } from "react-router-dom"
 import { cn } from "@/lib/cn"
 
@@ -6,6 +6,7 @@ const items = [
   { to: "/settings", label: "General", icon: SlidersHorizontal, end: true },
   { to: "/settings/security", label: "Security", icon: KeyRound, end: false },
   { to: "/settings/ai", label: "AI settings", icon: BrainCircuit, end: false },
+  { to: "/settings/mcp", label: "Connect an assistant", icon: Plug, end: false },
 ]
 
 export function SettingsNav() {

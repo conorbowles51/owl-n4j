@@ -424,3 +424,69 @@ def two_step_turn_off(request: PasswordAndCode, user: dict = Depends(get_current
     activity_trail.record('two_step_turned_off', db=db, user=account)
     db.commit()
     return {"success": True}
+
+
+class CreateApiTokenRequest(BaseModel):
+    name: str
+    expires_in_days: int | None = 90
+
+
+@router.get("/tokens")
+def list_api_tokens(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """List Personal Access Tokens belonging to the signed-in user (never returns token secrets)."""
+    from services.mcp import tokens as pat_service
+
+    account = _account(db, user)
+    if two_step.must_enrol(db, account):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=two_step.MUST_ENROL)
+    return _no_store({"tokens": pat_service.list_tokens(db, account.id)})
+
+
+@router.post("/tokens")
+def create_api_token(
+    body: CreateApiTokenRequest,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Create a revocable Personal Access Token for MCP clients. The secret is returned once."""
+    from services.mcp import tokens as pat_service
+
+    account = _account(db, user)
+    if two_step.must_enrol(db, account):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=two_step.MUST_ENROL)
+    try:
+        row, raw_token = pat_service.create_token(
+            db,
+            account,
+            name=body.name,
+            expires_in_days=body.expires_in_days,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    activity_trail.record("api_token_created", db=db, user=account, detail={"token_id": str(row.id), "name": row.name})
+    db.commit()
+    return _no_store({"token": raw_token, "record": pat_service.serialize_token(row)})
+
+
+@router.delete("/tokens/{token_id}")
+def revoke_api_token(
+    token_id: str,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revoke one Personal Access Token belonging to the signed-in user."""
+    import uuid as _uuid
+    from services.mcp import tokens as pat_service
+
+    account = _account(db, user)
+    try:
+        parsed_id = _uuid.UUID(token_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid token ID.") from exc
+    try:
+        row = pat_service.revoke_token(db, account.id, parsed_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Token not found.") from exc
+    activity_trail.record("api_token_revoked", db=db, user=account, detail={"token_id": str(row.id), "name": row.name})
+    db.commit()
+    return _no_store({"revoked": True, "record": pat_service.serialize_token(row)})

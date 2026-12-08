@@ -201,6 +201,11 @@ const AISettingsPage = lazy(() =>
     default: m.AISettingsPage,
   }))
 )
+const McpAccessPage = lazy(() =>
+  import("@/features/settings/components/McpAccessPage").then((m) => ({
+    default: m.McpAccessPage,
+  }))
+)
 
 /** A route page behind the loading panel. */
 function LazyPage({ children }: { children: React.ReactNode }) {
@@ -315,6 +320,7 @@ export function AppRoutes() {
           <Route path="/settings" element={<LazyPage><SettingsPage /></LazyPage>} />
           <Route path="/settings/security" element={<LazyPage><SecurityPage /></LazyPage>} />
           <Route path="/settings/ai" element={<LazyPage><AISettingsPage /></LazyPage>} />
+          <Route path="/settings/mcp" element={<LazyPage><McpAccessPage /></LazyPage>} />
           <Route path="/guide/phones" element={<LazyPage><PhoneGuidePage /></LazyPage>} />
         </Route>
       </Route>

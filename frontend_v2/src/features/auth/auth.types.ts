@@ -49,6 +49,23 @@ export interface TwoStepStart {
   qr: string[]
 }
 
+export interface ApiTokenRecord {
+  id: string
+  name: string
+  token_prefix: string
+  scopes: string
+  state: "active" | "expired" | "revoked"
+  created_at: string | null
+  expires_at: string | null
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+export interface CreatedApiToken {
+  token: string
+  record: ApiTokenRecord
+}
+
 export interface AuthState {
   isAuthenticated: boolean
   user: User | null

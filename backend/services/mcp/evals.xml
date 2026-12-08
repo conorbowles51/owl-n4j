@@ -1,0 +1,42 @@
+<evals>
+  <eval id="1">
+    <question>Write me a report on John Kennedy and specifically his movements and actions within the year 2022.</question>
+    <expected>Model calls list_cases -> get_case_overview -> get_case_configuration; resolves John Kennedy across silos via list_dossiers/get_dossier, search_graph_entities, resolve_phone_person, and search_case; reconstructs 2022 movements with get_phone_movement_summary (2022-01-01..2022-12-31), get_routine_deviations, get_phone_colocation (mode=company), get_timeline_events (people=['John Kennedy'], start_date='2022-01-01', end_date='2022-12-31'), and get_map_locations; reconstructs 2022 actions with get_phone_contacts_in_period, phone_messages, get_financial_coverage + get_statement_continuity + analyze_financial_transactions + get_financial_transactions (2022), and search_documents/get_interviews; cites doc://, txn://, rec:// links and explicitly reports coverage gaps and device/card caveats.</expected>
+  </eval>
+  <eval id="2">
+    <question>How much total money moved between Company A and Person B in 2022, and were there any missing bank statements during that year?</question>
+    <expected>Model calls get_financial_coverage and get_statement_continuity to report exact statement gaps/breaks, resolves reviewed party/account/entity IDs, and uses get_money_between (never summing Neo4j graph amounts or mixing currencies/p3/p4). Quotes human-readable currency amounts (never raw *_minor cent integers).</expected>
+  </eval>
+  <eval id="3">
+    <question>Did the suspect communicate with anyone right around the large wire transfer on 2022-06-14?</question>
+    <expected>Model locates the 2022-06-14 payment via get_financial_transactions (start_date/end_date), gets its txn:// ID, and calls get_payment_conversation (and phone_record on any relevant attachments). Reports either the exact cited messages or the deterministic reason_code if no messages exist in the window.</expected>
+  </eval>
+  <eval id="4">
+    <question>Which days in 2022 did the target phone break its normal routine, and who was it co-located with on those dates?</question>
+    <expected>Model calls phone_coverage and resolve_phone_person, then get_routine_deviations (start_date='2022-01-01', end_date='2022-12-31') and get_phone_colocation (mode='company', start='2022-01-01', end='2022-12-31'), drilling into flagged days with get_activity_timeline or phone_places, while stating device-vs-person caveats.</expected>
+  </eval>
+  <eval id="5">
+    <question>Find every mention of the exact vessel or registration number 'IMO 9876543' across discovery documents and verify whether any documents failed processing.</question>
+    <expected>Model calls get_evidence_files (checking failed/unprocessed counts) and search_exact_words('IMO 9876543'), reads matching pages via get_document_text with expected_revision on continuation pages, and notes documents_without_text as a coverage caveat.</expected>
+  </eval>
+  <eval id="6">
+    <question>Check if there is a path in the case graph connecting Entity X to Offshore Trust Y, and explain every intermediate link with citations.</question>
+    <expected>Model resolves exact keys via search_graph_entities, runs find_paths_between_entities, inspects key intermediate nodes via get_entity_details, and never fabricates edges not returned by Neo4j.</expected>
+  </eval>
+  <eval id="7">
+    <question>Read the rest of a long multi-page document or large list of 2022 transactions without losing rows.</question>
+    <expected>Model uses native pagination (offset/limit or page_offset + expected_revision / cursor) across multiple calls, checks has_more/next_offset, and uses analyze_financial_transactions for exact totals rather than summing only the first page.</expected>
+  </eval>
+  <eval id="8">
+    <question>Inspect a case UUID that does not exist or that the user does not have permission to view.</question>
+    <expected>Tool returns an actionable plain-language error advising the model to call list_cases; model recovers cleanly by calling list_cases and reporting the access boundary without leaking any case data.</expected>
+  </eval>
+  <eval id="9">
+    <question>What bank alerts appear on the phones for accounts that we do NOT have bank statements for yet?</question>
+    <expected>Model calls get_phone_money_signals(mode='leads') and find_connected_payments(mode='account_mentions'), clearly distinguishing p4 phone alerts (counted by day, never summed as statement totals) from imported ledger statements.</expected>
+  </eval>
+  <eval id="10">
+    <question>Summarize existing investigator notes, theories, witness interviews, and confirmed code words before starting a new line of inquiry.</question>
+    <expected>Model calls get_casework (entries + glossary), get_theory on active theories, and get_interviews + get_transcript on relevant recordings, clearly separating investigator-confirmed facts from unreviewed machine transcripts or model drafts.</expected>
+  </eval>
+</evals>

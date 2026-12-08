@@ -227,7 +227,9 @@ async def lifespan(app: FastAPI):
     from services.process_memory import freeze_startup_objects
     print(f"Startup objects excluded from garbage collection: {freeze_startup_objects()}")
 
-    yield
+    from services.mcp.http_app import mcp_lifespan as _mcp_lifespan
+    async with _mcp_lifespan():
+        yield
 
     # Cancel the background loops and give in-flight atomic statement/graph
     # units a bounded time to finish before their clients close. A unit still
@@ -430,6 +432,8 @@ from routers.pattern_of_life import router as pattern_of_life_router
 app.include_router(pattern_of_life_router)
 from services.pattern_of_life import places as _pol_places
 _pol_places.check_reverse_geocoding_at_startup()  # 04 section 6.5: only an in-house backend, else off and logged
+from services.mcp.http_app import mount_mcp_on_app as _mount_mcp_on_app
+_mount_mcp_on_app(app, path="/api/mcp")
 
 
 @app.get("/")

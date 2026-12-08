@@ -1,5 +1,7 @@
 import { fetchAPI } from "@/lib/api-client"
 import type {
+  ApiTokenRecord,
+  CreatedApiToken,
   LoginRequest,
   LoginResponse,
   SignedIn,
@@ -70,5 +72,19 @@ export const authAPI = {
     fetchAPI<void>("/api/auth/change-password", {
       method: "PUT",
       body: { current_password: currentPassword, new_password: newPassword },
+    }),
+
+  listApiTokens: () =>
+    fetchAPI<{ tokens: ApiTokenRecord[] }>("/api/auth/tokens").then((r) => r.tokens),
+
+  createApiToken: (name: string, expiresInDays: number | null) =>
+    fetchAPI<CreatedApiToken>("/api/auth/tokens", {
+      method: "POST",
+      body: { name, expires_in_days: expiresInDays },
+    }),
+
+  revokeApiToken: (tokenId: string) =>
+    fetchAPI<{ revoked: boolean; record: ApiTokenRecord }>(`/api/auth/tokens/${encodeURIComponent(tokenId)}`, {
+      method: "DELETE",
     }),
 }
