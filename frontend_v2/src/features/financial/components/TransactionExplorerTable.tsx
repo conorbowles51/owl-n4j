@@ -26,6 +26,7 @@ import {
   absentPaymentBalance,
   paymentBalanceExplanation,
 } from "../lib/payment-balance"
+import { CorrectedFromNote } from "./CorrectedFromNote"
 import { AddToTheory } from "@/features/theory/AddToTheory"
 
 /** "Columns (8 of 15) ▾": a checkbox per optional column and Reset to default. */
@@ -387,6 +388,7 @@ export function TransactionExplorerTable({
                     <td colSpan={7 + columns.length} className="p-3">
                       <div className="space-y-2 text-xs">
                         <p>{row.description}</p>
+                        {caseId && <CorrectedFromNote caseId={caseId} row={row} />}
                         <dl className="flex flex-wrap gap-x-6 gap-y-2">
                           <div>
                             <dt className="text-muted-foreground">Reference</dt>

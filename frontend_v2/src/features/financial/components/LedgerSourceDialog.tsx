@@ -336,7 +336,7 @@ export function LedgerSourceDialog({
                   </p>
                   {data.ledger_status === "superseded" && (
                     <div className="space-y-2 rounded-md border border-[#e9b949] bg-[#fdf0d5] p-3 text-[#8a5300]">
-                      <p>This is the original transaction before correction.</p>
+                      <p>A correction replaced this transaction. It is kept as it was before that correction.</p>
                       {data.superseded_by_id && (
                         <Button
                           variant="outline"
@@ -521,7 +521,7 @@ export function LedgerSourceDialog({
                 </p>
                 {data.ledger_status === "superseded" && (
                   <div className="space-y-2">
-                    <p>This is the original transaction before correction.</p>
+                    <p>A correction replaced this transaction. It is kept as it was before that correction.</p>
                     {data.superseded_by_id && (
                       <Button
                         variant="outline"

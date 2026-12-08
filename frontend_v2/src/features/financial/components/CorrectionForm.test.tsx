@@ -184,7 +184,7 @@ it("preserves a debit direction when editing the magnitude", async () => {
   mount("debit")
   expect(screen.getByLabelText("Direction")).toHaveValue("debit")
   fireEvent.click(screen.getByRole("button", { name: "Preview correction" }))
-  await screen.findByText(/Original TX-OLD/)
+  await screen.findByText(/Now TX-OLD/)
   expect(JSON.parse(String(fetch.mock.calls[0][1]?.body)).direction).toBe(
     "debit"
   )
@@ -264,14 +264,14 @@ it("invalidates the preview when the proposal changes", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(response(preview))
   mount()
   fireEvent.click(screen.getByRole("button", { name: "Preview correction" }))
-  await screen.findByText(/Original TX-OLD/)
+  await screen.findByText(/Now TX-OLD/)
   fireEvent.change(screen.getByLabelText("Proposed amount (GBP)"), {
     target: { value: "3" },
   })
   expect(
     screen.getByRole("button", { name: "Record correction" })
   ).toBeDisabled()
-  expect(screen.queryByText(/Original TX-OLD/)).toBeNull()
+  expect(screen.queryByText(/Now TX-OLD/)).toBeNull()
 })
 it.each([409, 500, 200])(
   "handles an unconfirmed write without retry (%s)",
@@ -287,7 +287,7 @@ it.each([409, 500, 200])(
       )
     mount()
     fireEvent.click(screen.getByRole("button", { name: "Preview correction" }))
-    await screen.findByText(/Original TX-OLD/)
+    await screen.findByText(/Now TX-OLD/)
     fireEvent.click(screen.getByRole("button", { name: "Record correction" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(
       status === 409 ? "refused" : "may have been recorded"

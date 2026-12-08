@@ -358,7 +358,7 @@ function CorrectionFormForm({
       {reviewed && !preview.isPending && (
         <div className="space-y-2 text-sm">
           <p>
-            Original {reviewed.original.ref_id}:{" "}
+            Now {reviewed.original.ref_id}:{" "}
             {correctionMoney(reviewed.original.amount_minor, currency)}{" "}
             {reviewed.original.direction}
           </p>

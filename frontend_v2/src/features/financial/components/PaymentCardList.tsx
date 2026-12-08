@@ -16,6 +16,7 @@ import { ReviewCorrectionNote } from "./ReviewCorrectionNote"
 import { MONEY, SourceTag } from "@/lib/data-colour"
 import { dayTotals } from "./day-totals"
 import { PaymentPlace } from "@/features/pattern/components/PaymentPlace"
+import { CorrectedFromNote } from "./CorrectedFromNote"
 import { AddToTheory } from "@/features/theory/AddToTheory"
 
 /** A payment card; in a list of judgement calls it carries its tier's tint and left border. */
@@ -279,6 +280,7 @@ export function PaymentCardList({
                     <div className="space-y-2 border-t bg-muted/30 p-4 text-[13px]">
                       <p>{row.description}</p>
                       <DescriptionCorrectionNote correction={row.description_correction} />
+                      {caseId && <CorrectedFromNote caseId={caseId} row={row} />}
                       <dl className="flex flex-wrap gap-x-6 gap-y-2">
                         <div>
                           <dt className="text-muted-foreground">Date</dt>

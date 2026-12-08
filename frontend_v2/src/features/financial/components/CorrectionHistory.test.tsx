@@ -43,7 +43,7 @@ const after = {
 }
 it("opens each historical version by its own ID without changing the recorded readings", () => {
   render(<CorrectionHistory before={before} after={after} caseId="case" />)
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   fireEvent.click(screen.getByRole("button", { name: "View original source" }))
   expect(screen.getByRole("dialog")).toHaveTextContent("case:old")
   fireEvent.click(screen.getByRole("button", { name: "Close source" }))
@@ -51,10 +51,10 @@ it("opens each historical version by its own ID without changing the recorded re
     screen.getByRole("button", { name: "View replacement source" })
   )
   expect(screen.getByRole("dialog")).toHaveTextContent("case:new")
-  expect(screen.getByText(/Original TX-OLD/)).toHaveTextContent(
+  expect(screen.getByText(/Before TX-OLD/)).toHaveTextContent(
     "90071992547409.93 GBP"
   )
-  expect(screen.getByText(/Replacement TX-NEW/)).toHaveTextContent(
+  expect(screen.getByText(/After TX-NEW/)).toHaveTextContent(
     "90071992547409.94 GBP"
   )
 })
@@ -62,7 +62,7 @@ it("does not carry an open source into another case", () => {
   const view = render(
     <CorrectionHistory before={before} after={after} caseId="first" />
   )
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   fireEvent.click(screen.getByRole("button", { name: "View original source" }))
   view.rerender(
     <CorrectionHistory before={before} after={after} caseId="second" />
@@ -71,7 +71,7 @@ it("does not carry an open source into another case", () => {
 })
 it("offers no source navigation without case context or readable snapshots", () => {
   const view = render(<CorrectionHistory before={before} after={after} />)
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   expect(
     screen.queryByRole("button", { name: "View original source" })
   ).toBeNull()
@@ -97,7 +97,7 @@ it("shows saved comparison availability without recomputing historical results",
       caseId="case"
     />
   )
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   expect(screen.getByText(/Saved comparison at the time/)).toBeVisible()
   fireEvent.click(screen.getByText("Running-balance comparison"))
   expect(
@@ -112,15 +112,15 @@ it("keeps original readings available when optional diagnostics are malformed", 
       caseId="case"
     />
   )
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   expect(
     screen.getByText(/Saved running-balance comparison is unavailable/)
   ).toBeVisible()
-  expect(screen.getByText(/Original TX-OLD/)).toBeVisible()
+  expect(screen.getByText(/Before TX-OLD/)).toBeVisible()
 })
 it("does not claim older corrections have a recorded comparison", () => {
   render(<CorrectionHistory before={before} after={after} />)
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   expect(
     screen.getByText(
       "No running-balance comparison was recorded with this correction."

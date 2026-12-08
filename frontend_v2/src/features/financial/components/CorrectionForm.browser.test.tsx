@@ -97,7 +97,7 @@ it("reviews exact held-out amounts and displays both readings in Chromium", asyn
   ).toBeDisabled()
   fireEvent.click(screen.getByRole("button", { name: "Preview correction" }))
   expect(
-    await screen.findByText(/Original TX-OLD: 90071992547409.93 GBP debit/)
+    await screen.findByText(/Now TX-OLD: 90071992547409.93 GBP debit/)
   ).toBeVisible()
   expect(
     screen.getByText(
@@ -121,7 +121,7 @@ it("reviews exact held-out amounts and displays both readings in Chromium", asyn
       after={{ row: replacement }}
     />
   )
-  fireEvent.click(screen.getByText("Original and replacement readings"))
+  fireEvent.click(screen.getByText("Before and after this correction"))
   expect(
     screen.getByText(/Replacement TX-NEW: 90071992547409.94 GBP debit/)
   ).toBeVisible()

@@ -66,7 +66,7 @@ function mount(data: unknown = citation, status = 200) {
 it("opens the evidence file and stored page, preserving the historical reading label", async () => {
   const fetch = mount()
   expect(
-    await screen.findByText(/original transaction before correction/)
+    await screen.findByText(/A correction replaced this transaction/)
   ).toBeVisible()
   expect(screen.getByTestId("highlight-input")).toHaveTextContent(
     citation.evidence_file_id
@@ -87,7 +87,7 @@ it("opens the evidence file and stored page, preserving the historical reading l
 })
 it("follows the recorded correction without losing the original source link", async () => {
   const fetch = mount()
-  await screen.findByText(/original transaction before correction/)
+  await screen.findByText(/A correction replaced this transaction/)
   fetch.mockResolvedValue(
     new Response(
       JSON.stringify({

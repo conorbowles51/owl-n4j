@@ -62,14 +62,14 @@ export function CorrectionHistory({
       (comparison.data.currency === old.data.row.currency &&
         comparison.data.currency === replacement.data.row.currency))
   return (
-    <Disclosure className="text-xs" label="Original and replacement readings">
+    <Disclosure className="text-xs" label="Before and after this correction">
       <p>
-        Original {old.data.row.ref_id}:{" "}
+        Before {old.data.row.ref_id}:{" "}
         {correctionMoney(old.data.row.amount_minor, old.data.row.currency)}{" "}
         {old.data.row.direction}
       </p>
       <p>
-        Replacement {replacement.data.row.ref_id}:{" "}
+        After {replacement.data.row.ref_id}:{" "}
         {correctionMoney(
           replacement.data.row.amount_minor,
           replacement.data.row.currency
