@@ -157,6 +157,23 @@ describe("the search box on a phone's contacts", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("placement=top")
   })
 
+  it("keeps every letter typed while the address catches up with an earlier pause", async () => {
+    mocks.list.mockImplementation(async (_c, _t, f) => page([contact("a")], 1, null, { q: f.q ?? null, unsearched_total: 9 }))
+    show(contacts, "Contact")
+    const box = await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(box, { target: { value: "z" } })
+      vi.advanceTimersByTime(350)  // the pause ends: the address is asked for "z", and is not yet drawn
+      fireEvent.change(box, { target: { value: "ze" } })  // a letter typed in the same moment
+      vi.advanceTimersByTime(350)
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("q=ze"))
+    expect(box).toHaveValue("ze")
+  })
+
   it("opens a shared link with its search, and Back brings the earlier search back into the box", async () => {
     mocks.list.mockImplementation(async (_c, _t, f) => page([contact("a")], 1, null, { q: f.q ?? null, unsearched_total: 9 }))
     show("/cases/c1/phones/x1/records/Contact?q=ana", "Contact", ["/cases/c1/phones/x1/records/Contact?q=jos%C3%A9"])

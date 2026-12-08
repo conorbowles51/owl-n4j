@@ -63,13 +63,18 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
   const chosen = recordListFilter(`?${params}`)
   const words = SEARCHABLE[modelType]
   // the box shows what is typed at once; the address (and so the list) follows after a pause. Back or a shared link
-  // changes the address, and the box follows it.
+  // changes the address, and the box follows it; the address catching up with words this box sent never rewrites
+  // the box (typing goes on while it catches up, and the newer letters would be lost).
   const urlQ = chosen.q ?? ""
   const [typed, setTyped] = useState(urlQ)
   const [seenQ, setSeenQ] = useState(urlQ)
+  const [sentQ, setSentQ] = useState(urlQ)
   if (urlQ !== seenQ) {
     setSeenQ(urlQ)
-    if (urlQ !== typed.trim()) setTyped(urlQ)
+    if (urlQ !== sentQ && urlQ !== typed.trim()) {
+      setTyped(urlQ)
+      setSentQ(urlQ)
+    }
   }
   const searchBox = useRef<HTMLInputElement>(null)
   // the one phone scope (COMMON rule 1): phones named in the address are the phones listed; "phone=all" is every
@@ -118,11 +123,15 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
   useEffect(() => {
     const want = typed.trim()
     if (want === urlQ) return
-    const t = window.setTimeout(() => set("q", want || null), SEARCH_PAUSE_MS)
+    const t = window.setTimeout(() => {
+      setSentQ(want)
+      set("q", want || null)
+    }, SEARCH_PAUSE_MS)
     return () => window.clearTimeout(t)
   }, [typed, urlQ, set])
   const clearSearch = () => {
     setTyped("")
+    setSentQ("")
     set("q", null)
     searchBox.current?.focus()
   }
