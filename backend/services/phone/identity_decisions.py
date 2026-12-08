@@ -381,6 +381,26 @@ def name_only_rows(persons, names, found, linked, rejected, dossier_names) -> li
     under a dossier's name, when no other reason pairs them. Weight 0.1, so always faint."""
     out = []
     taken = set(found)
+    # identities a stronger suggestion already joins, directly or through another identity: "nothing else links
+    # them" would be false for any two of them (task walk 8 Dec: two keys of one Telegram handle, one on a contact
+    # card with a number, the other told "the same name only" with that number)
+    group = {}
+
+    def root(i):
+        while group.get(i, i) != i:
+            i = group[i]
+        return i
+    for ids, _ in found:
+        for other in ids[1:]:
+            group[root(other)] = root(ids[0])
+    joined_to = defaultdict(set)
+    for ids, d in found:
+        if d:
+            for i in ids:
+                joined_to[root(i)].add(d)
+    for i, d in linked.items():
+        if d:
+            joined_to[root(i)].add(d)
     by_name = defaultdict(set)
     for i, ns in names.items():
         if i in persons:
@@ -393,7 +413,7 @@ def name_only_rows(persons, names, found, linked, rejected, dossier_names) -> li
         for a in range(len(ids)):
             for b in range(a + 1, len(ids)):
                 x, y = ids[a], ids[b]
-                if ((x, y), None) in taken or (linked.get(x) and linked.get(x) == linked.get(y)):
+                if ((x, y), None) in taken or (linked.get(x) and linked.get(x) == linked.get(y)) or root(x) == root(y):
                     continue
                 if (x, "identity:" + y) in rejected or (y, "identity:" + x) in rejected:
                     continue
@@ -409,7 +429,7 @@ def name_only_rows(persons, names, found, linked, rejected, dossier_names) -> li
     for n, ids in by_name.items():
         for d in by_dossier.get(n, ()):
             for i in sorted(ids):
-                if ((i,), d) in taken or linked.get(i) == d or (i, d) in rejected:
+                if ((i,), d) in taken or linked.get(i) == d or (i, d) in rejected or d in joined_to[root(i)]:
                     continue
                 out.append({"ids": [i], "dossier": d, "score": _score([{"weight": WEIGHTS["name_only"]}]),
                             "reasons": [{"reason": "name_only", "weight": WEIGHTS["name_only"], "records": [],

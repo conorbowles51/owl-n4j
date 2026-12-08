@@ -136,7 +136,15 @@ def test_a_message_on_both_phones_counts_once_and_a_group_message_is_contact():
     assert ann_pre["count"] == 8  # 4 nights x ("bay is clear" held twice, counted once, + "ok")
     bc = _pair(g, "bob", "cat")
     assert bc["kinds"]["contact"]["count"] == 1 and bc["direct"]
+    # the group message is counted, and said to be one (task walk 8 Dec: 282 on the graph, 270 one to one)
+    assert bc["kinds"]["contact"]["in_groups"] == 1 and "1 in group chats with others" in bc["kinds"]["contact"]["words"]
+    assert ann_pre_words_have_no_group(g)
+    assert {(x["a"], x["b"]): x["in_groups"] for x in g["graph"]["lines"]}[("bob", "cat")] == 1
     assert bc["kinds"]["groups"]["count"] == 1 and "“night shift” on Signal" in bc["kinds"]["groups"]["words"]
+
+
+def ann_pre_words_have_no_group(g):
+    return "group" not in _pair(g, "ann", "phone:phP")["kinds"]["contact"]["words"]
 
 
 def test_photo_places_never_place_two_people_together():

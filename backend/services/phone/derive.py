@@ -706,4 +706,7 @@ def start_worker(engine):
 
 def install():
     from services.phone import sweep
+    # started when the sweep starts, not after its first pass: a first pass that re-reads every phone took 9.5 hours
+    # on 8 Dec (06:32-16:04) and no voice note or translation was read in that time
+    sweep.register_at_start(start_worker)
     sweep.register_after_pass(start_worker)

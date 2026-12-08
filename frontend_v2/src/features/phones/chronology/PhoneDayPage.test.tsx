@@ -12,7 +12,8 @@ vi.mock("../api", async (orig) => ({
   })),
 }))
 // the one-line header is pd-found's and tested there; here it only has to name the page
-vi.mock("../common/PhonePageHeader", () => ({ PhonePageHeader: ({ page }: { page: string }) => <header>Phones / PH1 / {page} · Times in Eastern Time</header> }))
+vi.mock("../common/PhonePageHeader", () => ({ PhonePageHeader: ({ page, togetherHref }: { page: string; togetherHref?: string }) => <header>Phones / PH1 / {page} · Times in Eastern Time<a href={togetherHref}>Several phones together</a></header> }))
+vi.mock("../common/use-phone-tags", () => ({ useCasePhoneTags: () => ({ active: [{ id: "e1" }, { id: "e2" }, { id: "e3" }], byId: new Map(), loading: false }) }))
 vi.mock("../hooks/use-collect", () => ({ useCollectTargets: () => ({ data: [] }) }))
 // the map library needs WebGL; the stub shows what the page hands it
 vi.mock("@/features/map/components/PlacesMap", () => ({
@@ -102,6 +103,12 @@ function show(path: string) {
 }
 
 describe("A phone, day by day", () => {
+  it("Several phones together keeps the day, with every other phone beside this one (task walk 8 Dec)", async () => {
+    show("/cases/c1/phones/e1/day?day=2023-03-14")
+    await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })
+    expect(screen.getByRole("link", { name: "Several phones together" })).toHaveAttribute("href", "/cases/c1/phones/e1/day?day=2023-03-14&with=e2%2Ce3")
+  })
+
   it("opens on the busiest day from pd-facts, not the first day with records", async () => {
     show("/cases/c1/phones/e1/day")
     expect(await screen.findByRole("heading", { name: "Tuesday, March 14, 2023" })).toBeInTheDocument()

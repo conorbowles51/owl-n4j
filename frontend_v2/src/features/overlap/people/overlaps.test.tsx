@@ -49,7 +49,7 @@ const DATA: Overlaps = {
   },
   graph: {
     nodes: [person("ann", "Ann Arden", "d1"), person("bob", "Bob Brook", "d2"), person("phone:p", "the user of Phone P", null)],
-    lines: [{ a: "ann", b: "bob", records: 191 }],
+    lines: [{ a: "ann", b: "bob", records: 191, in_groups: 11 }],
     dashed: [{ a: "ann", b: "phone:p", via: "bob", via_label: "Bob Brook", money: 0 }],
     squares: [{ people: ["ann", "bob"], documents: [{ file_id: "f1", file: "lease.pdf", people: [{ key: "ann", by: "model", pages: [2] }, { key: "bob", by: "name in the text", pages: [] }] }] }],
     documents: { read: 43, naming_two_phone_owners: 16 },
@@ -115,6 +115,9 @@ describe("People, go-betweens and documents", () => {
     expect(within(panel).getByText(/same order on 5 of its 40/)).toBeTruthy()
     expect(within(panel).getByText(/bay 4 is clear/)).toBeTruthy()
     expect(screen.getByText(/16 of 43 name two or more phone owners/)).toBeTruthy()
+    // a line's number says how much of it is group chats, which one-to-one lists leave out (task walk 8 Dec)
+    expect(screen.getByText("Ann Arden and Bob Brook: 191 records, 11 of them in group chats with others")).toBeTruthy()
+    expect(screen.getByText(/group chats with others included/)).toBeTruthy()
     expect(screen.getByText(/read by a model, page 2/)).toBeTruthy()
     expect(screen.getByText(/full name in the text/)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Bob Brook: show who it reaches" }))

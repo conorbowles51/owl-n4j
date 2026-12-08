@@ -7,6 +7,7 @@ import { recordPath } from "@/lib/record-links"
 import { getPhones } from "../api"
 import { liveCollectClient, type CollectLink } from "../collect.api"
 import { PhonePageHeader } from "../common/PhonePageHeader"
+import { useCasePhoneTags } from "../common/use-phone-tags"
 import { useKeptScroll } from "../common/use-kept-scroll"
 import { useCollectTargets } from "../hooks/use-collect"
 import { AddToMenu } from "../ui/AddToMenu"
@@ -95,6 +96,15 @@ export function PhoneDayPage() {
   // the busiest day comes from pd-facts; until it answers (or if it fails) the first day with records stands in
   const waitingForShape = !asked && !record && shapeQ.isLoading
   const day = noTime ? null : record && !asked ? null : openingDay(asked, shapeQ.data, waitingForShape ? null : days[0]?.day ?? null)
+  // "Several phones together" keeps the day: the same day with every other phone of the case beside this one
+  const tags = useCasePhoneTags(caseId)
+  const togetherHref = useMemo(() => {
+    const q = new URLSearchParams(params)
+    q.set("with", tags.active.map((p) => p.id).filter((p) => p !== extraction).join(","))
+    q.delete("record")
+    if (day) q.set("day", day)
+    return `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}/day?${q.toString()}`
+  }, [params, tags.active, caseId, extraction, day])
   const dayQ = useQuery({
     ...chronoDayQuery(caseId, phones, kinds, day),
     enabled: !!caseId && !waitingForLocate && (noTime || !!day),
@@ -152,7 +162,7 @@ export function PhoneDayPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-y-auto" ref={keptScroll} data-testid="day-scroll">
-      <PhonePageHeader caseId={caseId} extraction={extraction} page="Day by day" />
+      <PhonePageHeader caseId={caseId} extraction={extraction} page="Day by day" togetherHref={togetherHref} />
 
       <div className="flex flex-col gap-3 px-4 pt-3 sm:px-7">
         <div className="flex flex-wrap items-start gap-x-7 gap-y-3">

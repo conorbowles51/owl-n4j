@@ -73,6 +73,13 @@ def _ends(rec: dict) -> set[str]:
     return ({rec.get("owner")} | set(rec.get("parties") or ())) - {None}
 
 
+def in_group(rec: dict) -> bool:
+    """A message to a group chat: more than two people or numbers on it. It is contact between each two of them, and
+    lists that pair numbers one to one leave it out, so it is counted apart in the words (task walk 8 Dec: 282 here,
+    270 one to one)."""
+    return len(_ends(rec)) > 2 or len(rec.get("counterpart_values") or ()) > 1
+
+
 def _brief(rec: dict, labels: dict[str, str]) -> dict:
     return {"ref": rec["ref"], "kind": rec["kind"], "at": M.iso(rec.get("at")), "day_only": bool(rec.get("day_only")),
             "phone": rec.get("phone"),
@@ -297,10 +304,12 @@ def _pair(a, b, everyone, labels, contact, money, access, place, docs, groups, r
     n_calls = sum(1 for r in c if r["kind"] == "call")
     n_mail = sum(1 for r in c if r["kind"] == "email")
     both = sum(1 for r in c if len(r.get("copies") or ()) > 1)
+    grouped = sum(1 for r in c if in_group(r))
     words = (f"{len(c):,} record{'' if len(c) == 1 else 's'} on their phones: {len(c) - n_calls - n_mail:,} messages, "
              f"{n_calls:,} calls" + (f", {n_mail:,} e-mails" if n_mail else "") +
-             (f"; {both:,} held on both phones, counted once" if both else "") + ".") if c else "No direct contact."
-    kinds["contact"] = {"count": len(c), "words": words, "records": [_brief(r, labels) for r in c[:MAX_LISTED]],
+             (f"; {both:,} held on both phones, counted once" if both else "") +
+             (f"; {grouped:,} in group chats with others" if grouped else "") + ".") if c else "No direct contact."
+    kinds["contact"] = {"count": len(c), "in_groups": grouped, "words": words, "records": [_brief(r, labels) for r in c[:MAX_LISTED]],
                         "first": M.iso(c[0]["at"]) if c else None, "last": M.iso(c[-1]["at"]) if c else None,
                         "deleted": sum(1 for r in c if r.get("deleted"))}
     gb = _gobetweens(a, b, reach, labels)
@@ -526,7 +535,7 @@ def graph(pairs: list[dict], people: list[dict], docs: list[dict], reaches: dict
     for p in pairs:
         n = p["kinds"]["contact"]["count"]
         if n:
-            lines.append({"a": p["a"], "b": p["b"], "records": n})
+            lines.append({"a": p["a"], "b": p["b"], "records": n, "in_groups": p["kinds"]["contact"].get("in_groups", 0)})
             continue
         via = [g for g in p["kinds"]["through_others"]["go_betweens"] if reaches.get(g["key"], 99) <= NARROW_REACH]
         money = p["kinds"]["money"]["count"]

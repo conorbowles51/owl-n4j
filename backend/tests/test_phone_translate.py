@@ -93,6 +93,10 @@ class FakeChild:
         def run(argv, *a, **k):
             if argv[:2] == [sys.executable, "-I"]:
                 self.calls.append({"argv": argv, "input": json.loads(k["input"]), "env": k["env"]})
+                if self.fail == "after_one":  # out of memory after finishing the first text of the draw
+                    first = self.answer(json.loads(k["input"]))["answers"][0]
+                    return subprocess.CompletedProcess(argv, 1, stdout=json.dumps({"one": first}) + "\n",
+                                                       stderr="RuntimeError: can't allocate memory")
                 if self.fail:
                     return subprocess.CompletedProcess(argv, 1, stdout="", stderr="Killed")
                 return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(self.answer(json.loads(k["input"]))),
@@ -326,6 +330,34 @@ def test_requests_from_another_case_or_with_no_text_are_refused(world):
             translate.request(c, world["case"], "message", world["evs"][4]["event_uid"])
         with pytest.raises(LookupError):
             translate.request(c, world["case"], "derived_text", uuid.uuid4())
+
+
+def test_a_draw_stopped_part_way_keeps_what_it_finished_and_only_the_text_it_was_on_goes_alone(world, monkeypatch):
+    # 8 Dec: one draw of 60 ran out of memory and all 60 went back one at a time; the rate fell from 600-1,400 an
+    # hour to 5-34
+    from services.phone import translate
+    child = FakeChild(monkeypatch, fail="after_one")
+    a, b, d = (world["evs"][i]["event_uid"] for i in (0, 2, 1))
+    for k in (a, b, d):
+        _request(world, k)
+    assert sorted(x["state"] for x in translate.run_pending(world["engine"])) == ["done", "queued", "queued"]
+    with world["engine"].connect() as c:
+        rows = dict(c.execute(text("SELECT source_key, solo FROM phone_translations WHERE state = 'queued'")).fetchall())
+    assert {str(k): v for k, v in rows.items()} == {str(b): True, str(d): False}
+    assert [g["state"] for g in _translations(world, [a]).values()] == ["done"]
+    child.fail = False
+    assert [x["state"] for x in translate.run_pending(world["engine"])] == ["done"]  # the one it stopped on, alone
+    assert len(child.calls[-1]["input"]["items"]) == 1
+    assert [x["state"] for x in translate.run_pending(world["engine"])] == ["done"]
+
+
+def test_the_derive_thread_starts_with_the_sweep_not_after_its_first_pass(monkeypatch):
+    # 8 Dec: a first pass re-reading every phone took 06:32-16:04 and nothing was transcribed or translated
+    from services.phone import derive, sweep
+    monkeypatch.setitem(sweep._hooks, "at_start", [])
+    monkeypatch.setitem(sweep._hooks, "after_pass", [])
+    derive.install()
+    assert derive.start_worker in sweep._hooks["at_start"]
 
 
 def test_a_failed_draw_of_several_is_drawn_again_one_by_one_so_the_failure_names_its_text(world, monkeypatch):

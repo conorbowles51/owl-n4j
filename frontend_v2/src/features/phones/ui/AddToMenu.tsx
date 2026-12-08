@@ -168,13 +168,17 @@ export function AddToMenu({
         {disabledReason && <span className="text-sm text-muted-foreground">{disabledReason}</span>}
       </div>
       {reply && (
-        <p role="status" className="text-sm">
-          {reply.text}{" "}
+        // fixed at the foot of the screen: inside a crowded toolbar it was squeezed into a narrow column over the
+        // chat's header (task walk 8 Dec, Conversations at 1440 x 900)
+        <p role="status" data-testid="add-to-reply"
+          className="fixed bottom-4 left-1/2 z-50 flex w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-baseline gap-x-2 rounded-md border bg-card px-3 py-2 text-sm shadow-lg">
+          <span>{reply.text}</span>
           {onUndo && reply.result.added > 0 && (
             <button type="button" className="underline underline-offset-2" onClick={() => (onUndo(reply.target, reply.result), setReply(null))}>
               Undo
             </button>
           )}
+          <button type="button" className="underline underline-offset-2" onClick={() => setReply(null)}>Close</button>
         </p>
       )}
       <Dialog open={open} onOpenChange={(v) => !progress && setOpen(v)}>

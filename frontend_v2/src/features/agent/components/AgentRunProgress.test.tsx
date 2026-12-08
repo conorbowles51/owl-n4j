@@ -106,6 +106,14 @@ it("the chat panel says what it is doing and for how long, not bare dots", () =>
   expect(screen.getByRole("status").textContent).toBe("Searching the case and writing an answer · 0 s so far")
 })
 
+it("after 30 s the chat line says leaving the page does not lose the answer (task walk 8 Dec)", () => {
+  vi.useFakeTimers()
+  render(<ChatWaitingLine />)
+  expect(screen.getByRole("status").textContent).not.toMatch(/leave this page/)
+  act(() => { vi.advanceTimersByTime(31_000) })
+  expect(screen.getByRole("status").textContent).toMatch(/You can leave this page: the answer is saved to your conversations when it is ready\./)
+})
+
 it("shows a retried step in plain words with the time so far and Stop (lx-callagent AG-06)", () => {
   const onStop = vi.fn()
   render(

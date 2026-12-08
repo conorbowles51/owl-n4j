@@ -104,7 +104,7 @@ export interface Overlaps {
   go_betweens: Record<string, GoBetweenPanel>
   graph: {
     nodes: OverlapPerson[]
-    lines: { a: string; b: string; records: number }[]
+    lines: { a: string; b: string; records: number; in_groups?: number }[]
     dashed: { a: string; b: string; via: string | null; via_label: string | null; money: number }[]
     squares: GraphSquare[]
     documents: { read: number; naming_two_phone_owners: number }

@@ -338,3 +338,16 @@ def test_between_counts_the_undecided_joins_that_name_either_person(people):
             assert PA.pending_joins(c, case, [B, C]) == 1
             assert PA.pending_joins(c, case, [C]) == 0
             assert PA.pending_joins(c, case, []) == 0
+
+
+def test_a_name_alone_is_not_suggested_between_identities_a_stronger_reason_already_joins():
+    # task walk 8 Dec (Demo): @dee_o28 is keyed twice; one key shares a contact card with +1 410-555-0141, the dossier
+    # lists that number, and the other key was still told "the same name only (nothing else links them)" with both
+    rule = {"reason": "x", "weight": 0.6, "records": [], "record_count": 0, "phones": []}
+    found = {(("card", "num"), None): [rule], (("account", "card"), None): [rule], (("num",), "d1"): [rule]}
+    names = {k: {"dee"} for k in ("card", "account", "num", "other")}
+    rows = idd.name_only_rows(dict.fromkeys(names), names, found, {}, set(), {"d1": "dee"})
+    pairs = sorted(tuple(r["ids"]) + ((r["dossier"],) if r["dossier"] else ()) for r in rows)
+    assert ("account", "num") not in pairs and ("account", "d1") not in pairs and ("card", "d1") not in pairs
+    # an identity nothing else joins is still listed, faint, by its name
+    assert ("account", "other") in pairs and ("other", "d1") in pairs

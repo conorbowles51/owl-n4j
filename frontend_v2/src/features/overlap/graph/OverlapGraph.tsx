@@ -26,7 +26,7 @@ export function OverlapGraph({ caseId }: { caseId: string }) {
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row" data-testid="overlap-graph">
       <div className="min-w-0 flex-1 p-3">
         <p className="text-xs text-muted-foreground">
-          Line width = records between the two. Dashed = through a go-between. Square = documents naming both.
+          Line width = calls, messages and e-mails between the two, group chats with others included. Dashed = through a go-between. Square = documents naming both.
         </p>
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full max-w-3xl" role="img" aria-label="People, go-betweens and documents">
           {g.dashed.map((d) => {
@@ -48,6 +48,7 @@ export function OverlapGraph({ caseId }: { caseId: string }) {
             if (!a || !b) return null
             return (
               <g key={`l:${l.a}:${l.b}`}>
+                <title>{`${label.get(l.a) ?? l.a} and ${label.get(l.b) ?? l.b}: ${l.records.toLocaleString("en-US")} records${l.in_groups ? `, ${l.in_groups.toLocaleString("en-US")} of them in group chats with others` : ""}`}</title>
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="hsl(215 60% 45%)" strokeOpacity={0.7} strokeWidth={lineWidth(l.records, most)} />
                 <text x={a.x + (b.x - a.x) * 0.42} y={a.y + (b.y - a.y) * 0.42 - 4} textAnchor="middle" paintOrder="stroke"
                   style={{ stroke: "hsl(var(--background))" }} strokeWidth={4} className="fill-foreground text-[11px]">{l.records}</text>

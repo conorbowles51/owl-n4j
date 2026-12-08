@@ -401,6 +401,8 @@ for item in req["items"]:
         out["transformers_version"] = metadata.version("transformers")
         out["torch_version"] = metadata.version("torch")
     answers.append(out)
+    # each answer as it is finished, so a draw stopped part way keeps what it finished
+    print(json.dumps({"one": out}), flush=True)
 print(json.dumps({"answers": answers}))
 '''
 
@@ -439,6 +441,28 @@ def pieces_of(value: str) -> list:
     return lines
 
 
+class ChildStopped(TranslateError):
+    """The child stopped part way (out of memory, too long, a crash): ``answered`` holds the answers it finished,
+    in order, for the first items of the draw."""
+
+    def __init__(self, words, answered):
+        super().__init__(words)
+        self.answered = answered
+
+
+def _answered(out) -> list:
+    if isinstance(out, bytes):
+        out = out.decode("utf-8", "replace")
+    got = []
+    for line in (out or "").splitlines():
+        if line.startswith('{"one": '):
+            try:
+                got.append(json.loads(line)["one"])
+            except ValueError:
+                break  # a line cut short by the stop
+    return got
+
+
 def run_child(items: list, timeout: int) -> list:
     """``items``: [{"detect": text, "pieces": [...]}]. Identify each one's language and, when a model for it is
     installed, translate its pieces. The text goes on standard input. Returns one answer per item."""
@@ -448,8 +472,12 @@ def run_child(items: list, timeout: int) -> list:
                 "HF_HUB_DISABLE_TELEMETRY": "1", "OMP_NUM_THREADS": "2", "TOKENIZERS_PARALLELISM": "false"})
     payload = json.dumps({"items": items, "models": models, "min_confidence": MIN_CONFIDENCE, "target": TARGET,
                           "num_beams": NUM_BEAMS, "keep_below": D.KEEP_BELOW})
-    r = subprocess.run([sys.executable, "-I", "-c", _CHILD], input=payload, capture_output=True, text=True,
-                       timeout=timeout, env=env)
+    try:
+        r = subprocess.run([sys.executable, "-I", "-c", _CHILD], input=payload, capture_output=True, text=True,
+                           timeout=timeout, env=env)
+    except subprocess.TimeoutExpired as e:
+        raise ChildStopped("Translating this text took too long and was stopped. The original is unchanged.",
+                           _answered(e.stdout))
     if r.returncode != 0:
         err = r.stderr or ""
         if "No module named 'lingua'" in err:
@@ -457,7 +485,7 @@ def run_child(items: list, timeout: int) -> list:
         if any("No module named '%s'" % m in err for m in ("transformers", "torch", "sentencepiece")):
             raise TranslateError("The translation program is not installed on this server. Nothing was sent anywhere.")
         log.warning("translation child failed: %s", (err.strip().splitlines() or [""])[-1][:200])
-        raise TranslateError("This text could not be translated. The original is unchanged.")
+        raise ChildStopped("This text could not be translated. The original is unchanged.", _answered(r.stdout))
     answers = json.loads(r.stdout.strip().splitlines()[-1])["answers"]
     if len(answers) != len(items):
         raise TranslateError("This text could not be translated. The original is unchanged.")
@@ -624,16 +652,28 @@ def run_pending(engine, limit=BATCH) -> list:
     try:
         answers = run_child([p["item"] for _, _, p in work], timeout)
     except Exception as e:  # noqa: BLE001
+        answered = getattr(e, "answered", None) or []
         if len(work) > 1:
-            # one text may have stopped the whole draw (a very long message): each is drawn again on its own, so a
-            # failure is stated against the text that failed
+            # the child stopped part way (a very long message, or out of memory beside other readings): the answers
+            # it finished are kept; the text it was on is drawn again on its own, so a failure is stated against the
+            # text that failed; the texts it had not reached go back to the queue as they were (8 Dec: putting the
+            # whole draw back one text at a time cut the rate from 600-1,400 to 5-34 an hour)
+            kept = list(zip(work, answered))
+            for (job, src, p), got in kept:
+                try:
+                    done.append(_finish(engine, job, got=result(src, p, got)))
+                except Exception as e2:  # noqa: BLE001
+                    done.append(_finish(engine, job, error=_fail_words(e2)))
+            rest = work[len(kept):]
             with engine.begin() as c:
-                for job, _, _ in work:
+                for n, (job, _, _) in enumerate(rest):
                     c.execute(text(
-                        "UPDATE phone_translations SET state = 'queued', solo = true, attempts = attempts - 1, "
+                        "UPDATE phone_translations SET state = 'queued', solo = :solo, attempts = attempts - 1, "
                         "started_at = NULL WHERE id = :i AND state = 'running' AND started_at = :t"),
-                        {"i": job.id, "t": job.started_at})
-            return done + [{"id": str(job.id), "state": "queued"} for job, _, _ in work]
+                        {"i": job.id, "t": job.started_at, "solo": n == 0})
+            return done + [{"id": str(job.id), "state": "queued"} for job, _, _ in rest]
+        if answered:
+            return done + [_finish(engine, work[0][0], got=result(work[0][1], work[0][2], answered[0]))]
         return done + [_finish(engine, work[0][0], error=_fail_words(e))]
     for (job, src, p), got in zip(work, answers):
         try:

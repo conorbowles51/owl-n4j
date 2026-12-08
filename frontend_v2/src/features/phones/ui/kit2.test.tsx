@@ -276,6 +276,10 @@ describe("Add to… (07 J-12, 6.2)", () => {
     fireEvent.click(within(dialog).getByRole("option", { name: /Payments were arranged by phone/ }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added 12,345 messages to Payments were arranged by phone."))
     expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument()
+    // the reply sits at the foot of the screen, not inside the toolbar it came from, and can be closed (task walk 8 Dec)
+    expect(screen.getByTestId("add-to-reply").className).toMatch(/\bfixed\b/)
+    fireEvent.click(screen.getByRole("button", { name: "Close" }))
+    expect(screen.queryByTestId("add-to-reply")).toBeNull()
   })
   it("one item: c, d and choosing the dossier adds it, worded for one (07 J-12: 3 actions or fewer)", async () => {
     const add = vi.fn(async (_c: string, _t: unknown, part: unknown[]) => ({ added: part.length, skipped: 0, refused: 0 }))
