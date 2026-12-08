@@ -285,3 +285,56 @@ def test_suggestions_are_stored_when_a_phone_is_read_and_when_a_dossier_contact_
             s = idd.suggestions(c, case)
         assert [(r["reason"], x["dossier_id"] == dossier["id"]) for x in s for r in x["reasons"]
                 if r["reason"] == "dossier_contact"] == [("dossier_contact", True)]
+
+
+def test_an_app_handle_names_its_app_whichever_record_keyed_it():
+    # task walk 8 Dec (T06): Demo PH4's contact card keys a Telegram handle under the phone's contacts list, the
+    # Telegram chat keys the same handle under Telegram; both must read as one app and one handle
+    assert idd.app_handle("app:phone:telegram:@tk_nights") == ("telegram", "tk_nights", "card")
+    assert idd.app_handle("app:telegram:id:@tk_nights") == ("telegram", "tk_nights", "account")
+    assert idd.app_handle("app:telegram:username:TK_Nights") == ("telegram", "tk_nights", "account")
+    assert idd.app_handle("app:phone:id:@tk_nights") is None  # no word names the app
+    assert idd.app_handle("app:telegram:id:@t") is None  # too short to name one account
+    # display names are not accounts (live 8 Dec: thousands of WhatsApp push/business name pairs on real cases)
+    assert idd.app_handle("app:whatsapp:push-name:Mary") is None
+    assert idd.app_handle("app:whatsapp:business-name:Mary") is None
+    assert idd.app_handle("app:tiktok:unique-id:angel.garcia702") is None
+    assert idd.app_handle("phone:+12025550143") is None
+
+
+@needs_template
+def test_one_handle_keyed_twice_in_one_app_is_a_moderate_suggestion(people):
+    with fresh_engine() as engine:
+        case, _, _, _ = _setup(engine, [_contact(0, "Synthetic Pat", "+12025550143")])
+        with engine.begin() as c:
+            for key, value in (("app:phone:telegram:@syn_nights", "@syn_nights"),
+                               ("app:telegram:id:@syn_nights", "@syn_nights"),
+                               ("app:signal:id:@syn_nights", "@syn_nights"),
+                               ("app:whatsapp:push-name:syn_nights", "syn_nights"),
+                               ("app:whatsapp:business-name:syn_nights", "syn_nights")):
+                c.execute(text("INSERT INTO phone_identities (id, case_id, identity_key, kind, subkind, value_normalised, "
+                               "value_display, sighting_count, phone_count) VALUES (gen_random_uuid(), :c, :k, "
+                               "'app_user', 'id', :v, :v, 1, 1)"), {"c": case, "k": key, "v": value})
+            idd.compute_suggestions(c, case)
+            s = [x for x in idd.suggestions(c, case) if any("syn_nights" in i["identity_key"] for i in x["identities"])]
+        # the two Telegram keys pair; the Signal account (another app) and the WhatsApp display names do not
+        assert len(s) == 1
+        assert [i["identity_key"] for i in s[0]["identities"]] == ["app:phone:telegram:@syn_nights",
+                                                                   "app:telegram:id:@syn_nights"]
+        assert [r["reason"] for r in s[0]["reasons"]] == ["same_handle"] and s[0]["score"] == 0.8
+        assert s[0]["level"] == "moderate"
+        assert "the same handle in the same app" in s[0]["strength_reasons"]["match"]
+
+
+@needs_template
+def test_between_counts_the_undecided_joins_that_name_either_person(people):
+    from services.phone import person_across as PA
+    with fresh_engine() as engine:
+        case, _, _, _ = _setup(engine, [_card(0, "Synthetic Two", "+12025550143", "+12025550144")])
+        with engine.begin() as c:
+            idd.compute_suggestions(c, case)
+            # the shared card's suggestion (moderate) names A and B; nothing names C
+            assert PA.pending_joins(c, case, [A]) == 1
+            assert PA.pending_joins(c, case, [B, C]) == 1
+            assert PA.pending_joins(c, case, [C]) == 0
+            assert PA.pending_joins(c, case, []) == 0

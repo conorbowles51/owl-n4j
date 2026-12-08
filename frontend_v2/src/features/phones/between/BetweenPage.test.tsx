@@ -132,6 +132,23 @@ describe("Between two people", () => {
     expect(await screen.findByRole("button", { name: "Export as PDF" })).toBeEnabled()
   })
 
+  it("says when undecided joins may hold more of their contacts, with the way to decide (task walk T06)", async () => {
+    api.fetch.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/phones/person-across")) return { ...talk, pending_joins: 2 }
+      return { case_id: "c1", phones: ["p1", "p6"], owners, people: [], first: null, often: [] }
+    })
+    open(`/cases/c1/phones/between?a=${encodeURIComponent(NELL)}&b=${encodeURIComponent(PRIYA)}`)
+    const note = await screen.findByTestId("pending-joins")
+    expect(note).toHaveTextContent("2 suggestions that another number, name or account is Nell Ashby or Priya Halloran wait for a decision. Until someone decides, those contacts are not counted here.")
+    expect(within(note).getByRole("link", { name: "Decide in Set up" })).toHaveAttribute("href", "/cases/c1/phones/set-up")
+  })
+
+  it("says nothing about joins when none waits", async () => {
+    open(`/cases/c1/phones/between?a=${encodeURIComponent(NELL)}&b=${encodeURIComponent(PRIYA)}`)
+    await screen.findByRole("region", { name: "Every message and call between Nell Ashby and Priya Halloran" })
+    expect(screen.queryByTestId("pending-joins")).toBeNull()
+  })
+
   it("opens two phones chosen on the Phones list with each phone's owner as a side", async () => {
     open("/cases/c1/phones/between?phones=p6,p1")
     await waitFor(() => expect(screen.getByTestId("where").textContent).toBe(`?phones=p6%2Cp1&a=${encodeURIComponent(NELL)}&b=${encodeURIComponent(PRIYA)}`))

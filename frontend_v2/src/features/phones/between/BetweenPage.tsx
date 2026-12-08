@@ -252,6 +252,14 @@ function Conversation({ caseId, d, only, offset, set, tags, onExport }: {
             </span>
             <span>Shown once when several phones hold it. {d.person.name} left, {d.with?.name ?? "everyone else"} right.</span>
           </div>
+          {!!d.pending_joins && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-status-warning-soft px-6 py-2 text-[13px]" role="note" data-testid="pending-joins">
+              <span>
+                {d.pending_joins === 1 ? "1 suggestion" : `${fmt(d.pending_joins)} suggestions`} that another number, name or account is {d.person.name} or {d.with?.name ?? "the other person"} {d.pending_joins === 1 ? "waits" : "wait"} for a decision. Until someone decides, those contacts are not counted here.
+              </span>
+              <Link className="font-medium underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones/set-up`}>Decide in Set up</Link>
+            </div>
+          )}
           {only && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-6 py-2 text-[13px]" role="status">
               <span>Showing {plural(d.records_total, "message or call", "messages and calls")}: {onlyCard?.title ?? "a list of what differs"}.</span>

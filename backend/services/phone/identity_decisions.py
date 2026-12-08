@@ -9,7 +9,7 @@ ledger and are never its source.
 
 Suggestions (8.7) never rest on names alone: R5 ``name_support`` only adds to another reason. Weights: R1
 ``same_card`` 0.6 on one phone, 0.8 on two or more; R2 ``owner_accounts`` 0.7; R3 ``dossier_contact`` 0.9; R5 adds
-0.1; R4 ``financial_identifier`` 0.8 (a reviewed account identifier of kind ``phone_number`` or ``email``, 02-U11,
+0.1; R6 ``same_handle`` 0.8 (one app handle keyed twice); R4 ``financial_identifier`` 0.8 (a reviewed account identifier of kind ``phone_number`` or ``email``, 02-U11,
 whose account's holder is linked to a dossier). Score = 1 - product(1 - w).
 
 Every suggestion is listed, whatever its score (Neil 2026-11-04: "We don't want to miss things based on an arbitrary
@@ -36,7 +36,32 @@ log = logging.getLogger(__name__)
 
 SUGGESTION_NS = uuid.UUID("2f7a9c41-0d6b-4e3a-9a52-8c1e7b3d5f60")
 WEIGHTS = {"same_card": (0.6, 0.8), "owner_accounts": 0.7, "dossier_contact": 0.9, "financial_identifier": 0.8,
-           "name_support": 0.1, "name_only": 0.1}
+           "same_handle": 0.8, "name_support": 0.1, "name_only": 0.1}
+# A contact card read from the phone's own contacts list keys a Telegram handle as ``app:phone:telegram:@x`` (the
+# list as namespace, the app as label), while the Telegram chat keys the same handle as ``app:telegram:id:@x`` (Demo
+# PH4, task walk 8 Dec). Only that pair is one account keyed twice. Display names (WhatsApp push and business names)
+# and an app's two id fields are not paired: names are not accounts, and on live 8 Dec they made 2,051 and 1,898
+# suggestions on two real cases.
+_LIST_NAMESPACES = frozenset(("phone", "contacts", "contact", "unknown-app"))
+_ACCOUNT_LABELS = frozenset(("id", "username", "user-id", "userid"))
+
+
+def app_handle(identity_key):
+    """``(app, handle, form)`` for an app identity key ``app:<namespace>:<label>:<value>``, or None. ``form`` is
+    ``card`` when a contacts list names the app as the label, ``account`` when the app's own record keys an id or
+    username. ``handle`` is the value folded (case, a leading @); a value under 3 characters names no one account."""
+    parts = (identity_key or "").split(":", 3)
+    if len(parts) != 4 or parts[0] != "app":
+        return None
+    ns, label = parts[1], parts[2]
+    handle = parts[3].casefold().lstrip("@")
+    if len(handle) < 3 or not ns or not label:
+        return None
+    if ns in _LIST_NAMESPACES and label not in _ACCOUNT_LABELS and label not in _LIST_NAMESPACES:
+        return label, handle, "card"
+    if ns not in _LIST_NAMESPACES and label in _ACCOUNT_LABELS:
+        return ns, handle, "account"
+    return None
 #: The boundary between a moderate and a weak suggestion (never a cutoff: every suggestion is listed).
 THRESHOLD = 0.5
 STRONG_AT, WEAK_AT = 0.8, 0.2
@@ -266,6 +291,24 @@ def candidate_rows(conn, case_id) -> list:
         if i and linked.get(i) != d and (i, d) not in rejected:
             found[((i,), d)].append({"reason": "financial_identifier", "weight": WEIGHTS["financial_identifier"],
                                      "records": [], "record_count": 1, "phones": [], "account_id": account_id})
+    # R6: the same handle in the same app, keyed twice because the two records name the app differently (a contact
+    # card's "Telegram" category under the phone's contacts list, and the Telegram chat itself)
+    handles = defaultdict(lambda: {"card": [], "account": []})
+    for k, v in persons.items():
+        h = app_handle(v.identity_key)
+        if h:
+            handles[(h[0], h[1])][h[2]].append(k)
+    for v in handles.values():
+        for card in v["card"]:
+            for account in v["account"]:
+                x, y = sorted((card, account))
+                if linked.get(x) and linked.get(x) == linked.get(y):
+                    continue
+                if (x, "identity:" + y) in rejected or (y, "identity:" + x) in rejected:
+                    continue
+                found[((x, y), None)].append({"reason": "same_handle", "weight": WEIGHTS["same_handle"],
+                                              "records": [], "record_count": 0, "phones": []})
+
     if found:
         for d, name in conn.execute(text("SELECT id::text, display_name FROM case_profiles WHERE case_id = :c"),
                                     {"c": case_id}):
@@ -377,6 +420,7 @@ def name_only_rows(persons, names, found, linked, rejected, dossier_names) -> li
 _MATCH_WORDS = {"same_card": "listed together on one contact card", "owner_accounts": "the phone's own account",
                 "dossier_contact": "a contact detail on the person's dossier",
                 "financial_identifier": "an account identifier on a reviewed statement",
+                "same_handle": "the same handle in the same app",
                 "name_support": "the same name, seen apart from the other reason",
                 "name_only": "the same name only: nothing else links them"}
 
@@ -544,6 +588,7 @@ def standard_reason_kinds(reasons_shown):
 READING = {"same_card": "listed together on one contact card", "owner_accounts": "the phone's own account",
            "dossier_contact": "a contact detail on this person's dossier", "name_support": "the same name", "name_only": "the same name only (nothing else links them)",
            "financial_identifier": "an account identifier on a statement",
+           "same_handle": "the same handle in the same app",
            "number_change": "a possible number change, one stopping as the other starts"}
 
 

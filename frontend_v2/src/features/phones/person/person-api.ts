@@ -77,6 +77,8 @@ export interface PersonAcross {
   places: { own_phones: string[]; squares: { extraction_id: string; lat: number; lon: number; observations: number; first: string | null; last: string | null }[]; observations: number; words: string }
   next_steps: NextStep[]
   rule_words: string
+  /** Between only: undecided Set up joins naming either person; their other side's contacts are not counted. */
+  pending_joins?: number
 }
 
 export interface PersonQuery {

@@ -331,8 +331,27 @@ def person_across(conn, case_id, keys, phones=None, with_keys=None, offset=0, li
            "places": places(conn, case_id, own),
            "rule_words": ("Messages that appear on more than one phone are shown once, marked with each phone that "
                           "holds them. " + C.KEY_WORDS)}
+    out["pending_joins"] = pending_joins(conn, case_id, keys + others) if others else 0
     out["next_steps"] = next_steps(out, lab)
     return out
+
+
+def pending_joins(conn, case_id, keys) -> int:
+    """Open moderate or strong suggestions (Set up's "Are these the same person?") that name one of ``keys``. Until a
+    person decides one, the other side's contacts are not counted with these people (task walk 8 Dec, T06: Between
+    left out a Telegram group and chat held under an undecided handle and said nothing)."""
+    from services.phone import identity_decisions as idd
+    from services.phone.setup_page import SAME_LEVELS
+    if not keys:
+        return 0
+    n = 0
+    for score, reasons in conn.execute(text(
+            "SELECT s.score, s.reasons FROM phone_identity_suggestions s WHERE s.case_id = :c AND s.state = 'open' "
+            "AND EXISTS (SELECT 1 FROM phone_identities i WHERE i.id = ANY(s.identity_ids) AND i.identity_key = "
+            "ANY(:k))"), {"c": case_id, "k": list(keys)}):
+        if idd.strength(float(score), reasons or [])[0] in SAME_LEVELS:
+            n += 1
+    return n
 
 
 def _owner_name(ctx, e):

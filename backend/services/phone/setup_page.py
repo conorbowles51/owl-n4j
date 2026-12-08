@@ -130,6 +130,8 @@ def _same_entry(s, names, dossiers) -> dict:
         bits.append("The dossier for %s lists %s." % (person, joined))
     if "owner_accounts" in reasons:
         bits.append("The accounts of one phone hold %s." % joined)
+    if "same_handle" in reasons:
+        bits.append("Both are the handle %s in the same app." % values[0])
     if "number_change" in reasons:
         bits.append("One number stops being used as the other starts.")
     if "financial_identifier" in reasons:
