@@ -161,12 +161,13 @@ def _history(conn, case_id, dossier_id) -> tuple[list, int]:
     p = {"c": str(case_id), "d": d, "r": "rejected:" + d}
     total = conn.execute(text("SELECT count(*) FROM adjudications a WHERE " + where), p).scalar()
     rows = conn.execute(text(
-        "SELECT a.id::text AS id, a.decision, a.reason, a.reason_kind, a.actor_name, a.actor_email, a.created_at, "
+        "SELECT a.id::text AS id, a.decision, a.reason, a.reason_kind, a.after ->> 'note' AS note, a.actor_name, "
+        "a.actor_email, a.created_at, "
         "i.identity_key, i.value_display FROM adjudications a JOIN phone_identities i ON i.id = a.subject_id WHERE "
         + where + " ORDER BY a.created_at DESC, a.subject_sequence DESC LIMIT :n"), dict(p, n=HISTORY_LIMIT)).fetchall()
     return [{"id": r.id, "decision": str(r.decision), "reason": r.reason, "reason_kind": r.reason_kind,
              "actor": r.actor_name or r.actor_email, "at": T.iso(r.created_at), "identity_key": r.identity_key,
-             "value_display": r.value_display} for r in rows], int(total)
+             "value_display": r.value_display, "note": r.note} for r in rows], int(total)
 
 
 def dossier_phones(conn, case_id, dossier_id) -> dict:

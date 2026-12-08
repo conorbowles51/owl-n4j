@@ -180,6 +180,9 @@ def test_contact_claim_fits_with_a_message_and_is_cant_tell_without_phone_record
     assert claim_weigh.run(Store([msg]), _claim(what=what, where=None))["level"]["verdict"] == "fits"
     res = claim_weigh.run(Store([]), _claim(what=what, where=None))
     assert res["level"]["verdict"] == "cant_tell" and "would leave none" in res["level"]["sentence"]
+    later = dict(msg, ref="m0", at=datetime(2025, 1, 3, 21, 0, tzinfo=UTC))
+    two = claim_weigh.run(Store([later, msg]), _claim(what=what, where=None))
+    assert "the first at 20:00" in two["level"]["sentence"] and [c["ref"] for c in two["cited"]] == ["m1", "m0"]
     absent = claim_weigh.run(Store([dict(msg, ref="m2", parties=["dan"])]), _claim(what=what, where=None))
     assert absent["level"]["verdict"] == "cant_tell"  # a contact not found is never a contradiction
 
@@ -243,3 +246,27 @@ def test_a_claim_run_result_can_be_read_back_like_any_run_result():
     assert out["candidates"] == [] and out["no_links"] == [] and out["paging"]["candidates"]["total"] == 0
     assert out["corroboration"]["claim"] == {"id": "c"}
     json.dumps(out)
+
+
+def test_never_in_contact_reads_as_contact_about_the_first_person_named_not_with_themself():
+    # task walk 8 Dec: "X said he was never in contact with Y" was read as "was with" and weighed X against X
+    out = _read("Bob Brook said he was never in contact with Ann Arden on 3 January.", speaker=None)
+    who = [w["key"] for w in out["chips"]["who"]["value"]]
+    what = out["chips"]["what"]["value"]
+    assert who[0] == "bob" and what["action"] == "contact" and what["negated"] and what["with"] == ["ann"]
+    met = _read("Ann Arden said she met Bob Brook on 3 January.", speaker=None)["chips"]["what"]["value"]
+    assert met["action"] == "with" and met["with"] == ["bob"]
+
+
+def test_a_with_claim_never_weighs_a_person_against_themself_and_counts_each_position_once():
+    what = {"action": "with", "negated": True, "with": ["ann", "bob"]}
+    pa = [_pos(i, "ann", 20, 51.5, -0.1, i) for i in range(3)]
+    pb = [dict(_pos(10 + i, "bob", 20, 51.5, -0.1, i), phone="phB") for i in range(3)]
+    res = claim_weigh.run(Store(pa + pb), _claim(what=what, where=None))
+    reason = res["level"]["reasons"][0]
+    assert "Ann Arden and Ann Arden" not in reason and "3 of 3 of Ann Arden's positions" in reason, reason
+    refs = [c["ref"] for c in res["cited"]]
+    assert len(refs) == len(set(refs)) and all(c.get("kind") == "position" for c in res["cited"])
+    assert res["level"]["verdict"] == "contradicts"  # negated: they were together
+    alone = claim_weigh.run(Store(pa), _claim(what={"action": "with", "negated": False, "with": ["ann"]}, where=None))
+    assert alone["level"]["verdict"] == "cant_tell" and "who they were with" in alone["level"]["sentence"]

@@ -48,7 +48,9 @@ def run(store, claim, question: dict | None = None, started: float | None = None
         missing.append("what")
     if what.get("action") == "presence" and not where:
         missing.append("where" + (f" ({c['where_text']})" if c.get("where_text") else ""))
-    counter = [k for k in (what.get("with") or []) if k in everyone] if what.get("action") in ("contact", "with") else []
+    # the person the claim is about is never weighed against themself
+    counter = ([k for k in dict.fromkeys(what.get("with") or []) if k in everyone and k != (who[0] if who else None)]
+               if what.get("action") in ("contact", "with") else [])
     if what.get("action") in ("contact", "with") and not counter:
         missing.append("who they were with" if what["action"] == "with" else "who was contacted")
     out = {"schema": SCHEMA, "claim": {"id": str(claim.id), "sentence": claim.sentence,
@@ -148,7 +150,7 @@ def _presence(people, who, where, recs, lo, hi, zone, neg, store):
                        f"{_local(lo, zone)} and {_local(hi, zone)}: {len(ins)} inside {place}, {len(outs)} outside"
                        + (f"; the nearest outside is {int(min(o for _, o in outs) + where['radius_m'])} m from its centre" if outs else "")
                        + ".")
-        cited += [{"ref": r["ref"], "at": r["at"].isoformat(), "person": label, "inside": ok_} for r, ok_ in
+        cited += [{"ref": r["ref"], "at": r["at"].isoformat(), "person": label, "kind": r["kind"], "inside": ok_} for r, ok_ in
                   ((r, _inside(r, where)[0]) for r in pos[:6])]
     return _combine(verdicts), reasons, gaps, cited
 
@@ -163,8 +165,8 @@ def _contact(people, a, others, recs, lo, hi, zone, neg, store):
     reasons, gaps, cited, verdicts = [], [], [], []
     for b in others:
         la, lb = people[a]["label"], people[b]["label"]
-        hits = [r for r in recs if r["kind"] in COMM_KINDS and ((r.get("owner") == a and b in (r.get("parties") or ())) or
-                                                                  (r.get("owner") == b and a in (r.get("parties") or ())))]
+        hits = sorted((r for r in recs if r["kind"] in COMM_KINDS and ((r.get("owner") == a and b in (r.get("parties") or ())) or
+                                                                  (r.get("owner") == b and a in (r.get("parties") or ())))), key=lambda r: r["at"])
         if hits:
             v = "fits"
             reasons.append(f"{len(hits)} contact{'' if len(hits) == 1 else 's'} between {la} and {lb} in the window, the first at {_local(hits[0]['at'], zone)}.")
@@ -185,6 +187,16 @@ def _contact(people, a, others, recs, lo, hi, zone, neg, store):
     return _combine(verdicts), reasons, gaps, cited
 
 
+def _once(rows):
+    """Each record once, in the order first met."""
+    seen, out = set(), []
+    for who_, r in rows:
+        if r["ref"] not in seen:
+            seen.add(r["ref"])
+            out.append((who_, r))
+    return out
+
+
 def _with(people, a, others, recs, lo, hi, zone, neg):
     reasons, gaps, cited, verdicts = [], [], [], []
     pa = sorted((r for r in recs if r["kind"] == "position" and r.get("owner") == a and r.get("place")), key=lambda r: r["at"])
@@ -200,13 +212,14 @@ def _with(people, a, others, recs, lo, hi, zone, neg):
                  M.haversine_m(x["place"]["lat"], x["place"]["lon"], y["place"]["lat"], y["place"]["lon"]) <=
                  TOGETHER_M + (x["place"].get("radius_m") or 0) + (y["place"].get("radius_m") or 0)]
         v = "fits" if pairs else "contradicts"
+        near = list(dict.fromkeys(x["ref"] for x, _ in pairs))
         reasons.append(f"{la} and {lb} were within {int(TOGETHER_M)} m and {TOGETHER_MIN} minutes of each other at "
-                       f"{len(pairs)} of {len(pa)} of {la}'s positions." if pairs else
+                       f"{len(near)} of {len(pa)} of {la}'s positions." if pairs else
                        f"{la}'s {len(pa)} positions and {lb}'s {len(pb)} are never within {int(TOGETHER_M)} m of each other "
                        f"inside {TOGETHER_MIN} minutes.")
         if pairs:
-            cited += [{"ref": x["ref"], "at": x["at"].isoformat(), "person": la} for x, _ in pairs[:3]] + \
-                     [{"ref": y["ref"], "at": y["at"].isoformat(), "person": lb} for _, y in pairs[:3]]
+            cited += [{"ref": r["ref"], "at": r["at"].isoformat(), "person": who_, "kind": r["kind"]}
+                      for who_, r in _once([(la, x) for x, _ in pairs] + [(lb, y) for _, y in pairs])][:6]
         if neg:
             v = "contradicts" if v == "fits" else "fits"
         verdicts.append(v)

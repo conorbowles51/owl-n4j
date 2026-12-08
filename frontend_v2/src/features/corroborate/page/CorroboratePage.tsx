@@ -127,7 +127,7 @@ function AskTab({ caseId }: { caseId: string }) {
         </section>
       )}
       {run?.status === "failed" && <p role="alert" className="rounded-lg border border-status-error p-4 text-sm">Corroborate stopped: {run.error}. Press Ask to try again.</p>}
-      {corro?.claim && <ClaimResult c={corro} />}
+      {corro?.claim && <ClaimResult c={corro} caseId={caseId} />}
       {corro && !corro.claim && run && q && (
         <AnswerView c={corro} caseId={caseId} runId={run.id} selectionId={q} members={src.members}
           onAsk={(question) => void ask(src.members, { kind: question.kind, text: "", chips: question.chips })} />

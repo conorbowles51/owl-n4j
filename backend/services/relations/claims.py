@@ -45,7 +45,8 @@ PARTS = [(r"after work", 17, 3, True), (r"all evening|the whole evening|that eve
          (r"all morning|in the morning|morning", 6, 6, False), (r"all afternoon|in the afternoon|afternoon", 12, 6, False),
          (r"all day|the whole day|that day", 0, 24, False), (r"lunchtime|at lunch|lunch", 12, 2, True)]
 _NEG = re.compile(r"\b(did not|didn't|never|wasn't|was not|weren't|were not|not|no)\b", re.I)
-_CONTACT = re.compile(r"\b(called|phoned|rang|telephoned|texted|messaged|e-?mailed|spoke to|talked to|wrote to)\b", re.I)
+_CONTACT = re.compile(r"\b(in contact with|in touch with|had contact with|contacted|called|phoned|rang|telephoned|texted|"
+                      r"messaged|e-?mailed|spoke to|spoke with|talked to|talked with|wrote to)\b", re.I)
 _WITH = re.compile(r"\b(was with|were with|met|saw|met up with|stayed with|with)\b", re.I)
 _PRESENT = re.compile(r"\b(was|were|am|stayed|remained|went|drove|walked|slept|worked|in|at|on)\b", re.I)
 _COORD = re.compile(r"(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})")
@@ -282,7 +283,10 @@ def read_who(sentence: str, people: list[dict], speaker: str | None) -> dict:
     value, notes = [], []
     if speaker and speaker in labels and _I.search(sentence):
         value.append({"key": speaker, "label": labels[speaker], "words": "I", "how": "the person making the statement"})
-    for k, (w, how) in found.items():
+    # the person named first is the one the claim is about ("A said he was never in contact with B")
+    low = sentence.lower()
+    order = sorted(found.items(), key=lambda kv: (low.find(kv[1][0].lower()) if kv[1][0].lower() in low else len(low)))
+    for k, (w, how) in order:
         if all(v["key"] != k for v in value):
             value.append({"key": k, "label": labels[k], "words": w, "how": how})
     ambiguous = sorted(w for table in (first, last) for w, keys in table.items() if len(keys) > 1 and w in low_words)
@@ -359,7 +363,7 @@ def read_what(sentence: str, who: list[dict], speaker: str | None) -> dict:
                      note=None if others else "the other person is not named")
     w = _WITH.search(sentence)
     if w and w[1].lower() != "with" or (w and len(who) >= 2):
-        others = [x["key"] for x in who if x["key"] != speaker]
+        others = [x["key"] for x in who if x["key"] != speaker] if speaker else [x["key"] for x in who[1:]]
         return _chip("read", {"action": "with", "negated": negated, "with": others}, _words(sentence, w), "medium",
                      note=None if others else "who they were with is not named")
     p = _PRESENT.search(sentence)

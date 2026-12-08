@@ -39,7 +39,7 @@ const DATA: DossierPhones = {
   review_href: "/cases/c1/phone-review",
   phones_in_case: 14,
   history: [
-    { id: "h1", decision: "unlink_phone_identity", reason: "A different Ana", reason_kind: "typed", actor: "Jane Reviewer", at: "2023-04-01T10:00:00Z", identity_key: "phone:+9", value_display: "+1 202 555 0199" },
+    { id: "h1", decision: "unlink_phone_identity", reason: "A different Ana", reason_kind: "typed", actor: "Jane Reviewer", at: "2023-04-01T10:00:00Z", identity_key: "phone:+9", value_display: "+1 202 555 0199", note: "Same number on his card" },
     { id: "h2", decision: "reject_phone_identity_link", reason: "Not her", reason_kind: "typed", actor: "Jane Reviewer", at: "2023-04-01T09:00:00Z", identity_key: "phone:+8", value_display: "+1 202 555 0198" },
   ],
   history_total: 2,
@@ -111,6 +111,7 @@ describe("On the phones", () => {
     panel()
     await user.click(await screen.findByText("Link decisions (2)"))
     expect(screen.getByText(/Unlinked: \+1 202 555 0199 by Jane Reviewer, 2023-04-01\. A different Ana/)).toBeInTheDocument()
+    expect(screen.getByText(/Note: “Same number on his card”/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Link again" }))
     expect(api.decide).toHaveBeenLastCalledWith("c1", expect.objectContaining({ decision: "link_phone_identity", identity_keys: ["phone:+9"], dossier_id: "d1" }))
     await user.click(screen.getByRole("button", { name: "Restore" }))

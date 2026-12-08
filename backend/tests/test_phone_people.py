@@ -162,7 +162,7 @@ def test_u2_linking_then_unlinking_keeps_counts_and_both_decisions_show_with_the
         actor = Actor(name="Jane Reviewer", email="jane@synthetic.test")
         before = X.count(w["conn"], X.conversations_scope(w["case"], [BEN])[0])
         D.decide(db, case_id=w["case"], decision="link_phone_identity", identity_keys=[BEN], actor=actor, user=None,
-                 dossier_id=w["unlinked"])
+                 dossier_id=w["unlinked"], note="Same number on his business card")
         linked = P.dossier_phones(w["conn"], w["case"], w["unlinked"])
         assert linked["total"] == before and [i["identity_key"] for i in linked["identities"]] == [BEN]
         D.decide(db, case_id=w["case"], decision="unlink_phone_identity", identity_keys=[BEN], actor=actor, user=None,
@@ -171,6 +171,8 @@ def test_u2_linking_then_unlinking_keeps_counts_and_both_decisions_show_with_the
     assert out["identities"] == [] and X.count(w["conn"], X.conversations_scope(w["case"], [BEN])[0]) == before
     assert [h["decision"] for h in out["history"]] == ["unlink_phone_identity", "link_phone_identity"]
     assert {h["actor"] for h in out["history"]} == {"Jane Reviewer"} and out["history_total"] == 2
+    # the note typed at Link is shown with the decision (task walk 8 Dec)
+    assert [h["note"] for h in out["history"]] == [None, "Same number on his business card"]
 
 
 def test_a_count_with_its_channel_and_direction_equals_conversations(world):

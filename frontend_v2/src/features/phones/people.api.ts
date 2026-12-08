@@ -48,6 +48,8 @@ export interface PanelDecision {
   decision: string
   reason: string
   reason_kind: string
+  /** The note typed at Link, if any. */
+  note?: string | null
   actor: string | null
   at: string | null
   identity_key: string

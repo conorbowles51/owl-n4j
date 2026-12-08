@@ -258,7 +258,7 @@ function History({ data, caseId, canEdit }: { data: DossierPhones; caseId: strin
           const action = undo(h)
           return (
             <li key={h.id}>
-              {DECISION_WORDS[h.decision] ?? h.decision}: {h.value_display ?? h.identity_key} by {h.actor ?? "a person"}, {dayOf(h.at)}. {h.reason}{" "}
+              {DECISION_WORDS[h.decision] ?? h.decision}: {h.value_display ?? h.identity_key} by {h.actor ?? "a person"}, {dayOf(h.at)}. {h.reason}{h.note ? <> Note: “{h.note}”</> : null}{" "}
               {action && canEdit && (
                 <button type="button" className="underline underline-offset-2" disabled={busy} onClick={() => void run(action.body)}>
                   {action.words}
