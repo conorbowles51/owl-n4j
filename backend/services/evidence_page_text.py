@@ -163,6 +163,9 @@ def page_image_failure(record: EvidenceFile) -> str | None:
     return f"A page-image reading was tried{' on ' + day if day else ''} and failed: {latest.get('message') or 'no reason kept'}"
 
 
+EMPTY_BELOW = 256  # characters; a longer text is not looked at for being only spaces
+
+
 def no_text_ids(db: Session, evidence_ids) -> set[str]:
     """Files whose stored text is empty: every page was read and none held text (a scan OCR could not read, a blank
     file). The Evidence list marks them, so "Processed" with no names is not read as "read and nothing in it" (task
@@ -170,8 +173,11 @@ def no_text_ids(db: Session, evidence_ids) -> set[str]:
     ids = [i for i in evidence_ids if i]
     if not ids:
         return set()
-    rows = db.execute(select(EvidenceDocumentText.evidence_file_id)
-                      .where(EvidenceDocumentText.evidence_file_id.in_(ids), EvidenceDocumentText.character_count == 0))
+    # only page breaks and spaces count as empty: a 3-page scan OCR could not read is stored as 2 line breaks (live,
+    # 8 Dec; 349 processed files then, 346 of them 0 characters long)
+    rows = db.execute(select(EvidenceDocumentText.evidence_file_id).where(
+        EvidenceDocumentText.evidence_file_id.in_(ids), EvidenceDocumentText.character_count < EMPTY_BELOW,
+        func.btrim(EvidenceDocumentText.content, " \n\r\t\f") == ""))
     return {str(r[0]) for r in rows}
 
 
