@@ -56,3 +56,34 @@ def test_waiting_files_cost_and_credit_state():
 def test_nothing_waiting_costs_nothing():
     summary = evidence_waiting.waiting_summary(FakeDb([], [], []), 'case-1')
     assert summary['count'] == 0 and summary['estimated_cost_usd'] == 0 and summary['credit'] == []
+
+
+def test_a_copy_of_another_cases_file_waits_in_this_case():
+    """Task walk 8 Dec (T01): a scan and an interview uploaded to this case were also in another case, so they were
+    marked duplicates and left out of "3 files wait" over 6 unprocessed rows. A duplicate is a copy within one case;
+    a file whose only other copy is in another case waits like any other. Needs the scratch PostgreSQL template."""
+    import uuid
+    import pytest
+    from sqlalchemy import text
+    from tests.phone_pg import TEMPLATE_REASON, TEMPLATE_URL, fresh_engine, make_case
+    if not TEMPLATE_URL:
+        pytest.skip(TEMPLATE_REASON)
+    from sqlalchemy.orm import Session
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            here, other = make_case(c), make_case(c)
+
+            def put(case, name, sha, dup_of=None):
+                fid = uuid.uuid4()
+                c.execute(text("INSERT INTO evidence_files (id, case_id, original_filename, stored_path, sha256, size, "
+                               "status, is_duplicate, duplicate_of_id) VALUES (:i, :c, :n, '/x', :s, 1, 'unprocessed', "
+                               ":d, :o)"), {"i": fid, "c": case, "n": name, "s": sha, "d": dup_of is not None,
+                                            "o": dup_of})
+                return fid
+            elsewhere = put(other, 'scan.pdf', 'a' * 64)
+            first = put(here, 'statement.pdf', 'b' * 64)
+            put(here, 'scan.pdf', 'a' * 64, dup_of=elsewhere)  # its only other copy is in the other case
+            put(here, 'statement copy.pdf', 'b' * 64, dup_of=first)  # a copy within this case
+        with Session(bind=engine) as db:
+            names = sorted(f['name'] for f in evidence_waiting.waiting_files(db, here))
+    assert names == ['scan.pdf', 'statement.pdf']

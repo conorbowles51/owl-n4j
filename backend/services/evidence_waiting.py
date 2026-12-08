@@ -2,7 +2,10 @@
 service has run out of credit (lx-credits).
 
 Waiting means: uploaded and never processed, or stopped because a paid AI service ran out of credit (the file itself
-is fine). Duplicates and phone report items are left out: they are not processed as files.
+is fine). Duplicates and phone report items are left out: they are not processed as files. A duplicate is a copy of a
+file in the same case: a file whose only other copy is in another case is this case's own evidence and waits like any
+other (task walk 8 Dec, T01: a scan and an interview also in another synthetic case were left out of "3 files wait";
+on live the real case SB4 - Pop & Locke held 50 such unprocessed files, copies of its sibling case's).
 
 The estimate is the mean measured cost of files of the same kind (by file ending) processed in the last 60 days, from
 the cost records; a kind with fewer than 5 such files takes the mean of all kinds. It is an estimate, not a
@@ -69,7 +72,9 @@ def waiting_files(db, case_id) -> list[dict]:
     rows = db.execute(text(f"""
         SELECT e.id, e.original_filename, e.status, {CREDIT_FAILURE_SQL} AS no_credit
         FROM evidence_files e
-        WHERE e.case_id = :case_id AND e.deleted_at IS NULL AND NOT coalesce(e.is_duplicate, false)
+        WHERE e.case_id = :case_id AND e.deleted_at IS NULL
+          AND NOT (coalesce(e.is_duplicate, false) AND (e.duplicate_of_id IS NULL OR EXISTS (
+              SELECT 1 FROM evidence_files o WHERE o.id = e.duplicate_of_id AND o.case_id = e.case_id)))
           AND coalesce(e.source_type, '') <> 'cellebrite'
           AND (e.status = 'unprocessed' OR (e.status = 'failed' AND {CREDIT_FAILURE_SQL}))
         ORDER BY e.created_at"""), dict(case_id=str(case_id))).all()
