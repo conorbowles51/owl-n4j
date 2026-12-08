@@ -290,3 +290,27 @@ def test_a_failed_first_reading_is_recorded_and_waits_behind_newer_phones(monkey
         with engine.connect() as c:
             assert c.execute(text("SELECT status, counts ? 'failed_for' FROM phone_interpretation_state WHERE "
                                   "extraction_id = :e"), {"e": first}).one() == ("done", False)
+
+
+def test_a_record_first_read_by_its_app_is_titled_by_its_name():
+    assert generic.record_title("Contact", "WhatsApp", "Source", "Zeno Oakhurst") == "Contact Zeno Oakhurst"
+    assert generic.record_title("Contact", "WhatsApp", "Source", None) == "Contact WhatsApp"
+    assert generic.record_title("Chat", "100000004334015", "Id", "Soto Nelly") == "Chat 100000004334015"
+    assert generic.record_title("Call", None, None, None) == "Call"
+
+
+@needs_template
+def test_a_contacts_title_names_the_person_not_the_app():
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            registry.apply_seed(c)
+            case = make_case(c)
+            named = model("Contact", [fld("Source", ("String", "WhatsApp")), fld("Name", ("String", "Zeno Oakhurst"))])
+            bare = model("Contact", [fld("Source", ("String", "Telegram"))])
+            ext = make_extraction(c, case, [(0, None, 0, named), (1, None, 1, bare)])
+        assert sweep.interpret_one(engine, ext)["status"] == "done"
+        with engine.connect() as c:
+            got = dict(c.execute(text("SELECT record_uid, title FROM phone_record_summaries WHERE extraction_id = :e"),
+                                 {"e": ext}).fetchall())
+        assert got[ids.record_uid(ext, 0, 0)] == "Contact Zeno Oakhurst"
+        assert got[ids.record_uid(ext, 0, 1)] == "Contact Telegram"

@@ -25,7 +25,8 @@ from services.phone import fold as F
 from services.phone import identifiers, ids
 from services.phone import values as V
 
-GENERIC_VERSION = "generic-2"  # 2: records under RelatedModels carry the related_copy flag (02 decision 39)
+GENERIC_VERSION = "generic-3"  # 2: records under RelatedModels carry the related_copy flag (02 decision 39)
+# 3: a record whose first text is its app (Source) and that has a Name is titled by the Name (``record_title``)
 BATCH = 5000
 FLUSH_ROWS = 20000
 # A copy of a record from another source (``isrelated="True"`` under ``RelatedModels``, 02 decision 39) and everything
@@ -205,6 +206,13 @@ class Writer:
 
 # ---- the pass ------------------------------------------------------------------------------------------------------
 
+def record_title(model_type, first_text, first_field, name_text) -> str:
+    """``<type> <text>``: the record's first text, or its Name when that first text is the app it came from (Source).
+    A contact, chat or account titled by its app named WhatsApp on every row of a list (8 Dec: 31,259 contacts)."""
+    shown = name_text if first_field == "Source" and name_text else first_text
+    return model_type if not shown else "%s %s" % (model_type, shown[:120])
+
+
 class _Ctx:
     """What a descendant needs from an ancestor."""
     __slots__ = ("type", "uid", "ordinal", "doc", "prefix", "container", "first_time", "accuracy", "precision",
@@ -327,6 +335,7 @@ class Interpreter:
         c.affiliation = _first_text(fmap, "DeviceLocationAffiliation") or _first_text(fmap, "AccountLocationAffiliation")
         c.direction = None
         title_text, first_instant, has_time, duration, user_mapping = None, None, False, None, None
+        title_field, name_text = None, None
         for f in fields:
             if f.kind in B.MODEL_FIELD_KINDS:
                 for i, o in enumerate(f.children):
@@ -399,7 +408,9 @@ class Interpreter:
                     self.w.add("phone_texts", row)
                     self.stats["texts"] += 1
                     if title_text is None and not sens:
-                        title_text = v.text
+                        title_text, title_field = v.text, f.name
+                    if name_text is None and not sens and f.name == "Name":
+                        name_text = v.text
                 elif v.type == "ModelDirections" and c.direction is None:
                     c.direction = v.text
                 elif v.type == "TimeSpan" and duration is None:
@@ -416,7 +427,7 @@ class Interpreter:
             self.w.add("phone_unplaced_records", dict(self._common(doc, ordinal, uid, root_uid, model_type, ds, dc),
                                                       reason="cell_identity_only"))
             self.stats["unplaced:cell_identity_only:CellTower"] += 1
-        title = model_type if not title_text else "%s %s" % (model_type, title_text[:120])
+        title = record_title(model_type, title_text, title_field, name_text)
         c.summary = dict(self._common(doc, ordinal, uid, root_uid, model_type, ds, dc),
                          parent_record_uid=pctx.uid if pctx else (ids.record_uid(self.ext, doc, parent)
                                                                   if parent is not None else None),
