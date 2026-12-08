@@ -127,3 +127,12 @@ export function sourceWordFor(t: Translation, englishWord: string): string | nul
 }
 
 export const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`
+
+/** After "Translate the N": how far it has got, read again while lines wait (task walk 8 Dec, T05: the strip said
+ * the same words for 19 minutes, and the count moved only on reload). */
+export function progressWords(r: RestOfThread | undefined | null, queued: number): string {
+  if (!r) return `${n(queued)} ${queued === 1 ? "message is" : "messages are"} being translated on this server. Each line shows its English when it is ready.`
+  const have = `${n(r.with_english)} of ${n(r.messages_with_text)} ${r.messages_with_text === 1 ? "message has" : "messages have"} English.`
+  if (r.waiting > 0) return `${have} ${n(r.waiting)} still being translated on this server; each line shows its English when it is ready.`
+  return r.to_translate > 0 ? `${have} ${n(r.to_translate)} could not be translated yet.` : `${have} Translating is finished.`
+}

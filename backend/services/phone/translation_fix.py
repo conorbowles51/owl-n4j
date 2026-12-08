@@ -442,7 +442,9 @@ def rest_of_thread(conn, case_id, thread_key) -> dict:
     counts_ = TR.request_thread(conn, case_id, thread_key, dry_run=True)
     with_text = counts_["in_conversation"] - counts_["left_out"]["no_text"] - counts_["left_out"]["call_or_system"]
     seconds = estimate_seconds(counts_["queued"], counts_["chars"])
-    return {"messages_with_text": with_text, "with_english": counts_["left_out"]["already_translated"],
+    # a line already in English has English: it is counted with the translated ones, never as still to do
+    return {"messages_with_text": with_text,
+            "with_english": counts_["left_out"]["already_translated"] + counts_["left_out"]["already_english"],
             "waiting": counts_["left_out"]["already_waiting"], "to_translate": counts_["queued"],
             "chars": counts_["chars"], "seconds": seconds, "duration_words": duration_words(seconds),
             "cost_usd": 0.0}

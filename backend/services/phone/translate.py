@@ -198,12 +198,18 @@ CALL_NOTICE = re.compile(r"^(incoming|outgoing|missed|cancell?ed|rejected|declin
 
 def request_thread(conn, case_id, thread_key, user_id=None, dry_run=False) -> dict:
     """Queue every message with text in one conversation, one row each. Returns true counts: queued, and left out by
-    reason (already translated, already waiting, no text), and the characters queued. ``dry_run``: count only, so
-    the screen can say how many and how long before anything starts."""
+    reason (already translated, already waiting, no text, already English), and the characters queued. ``dry_run``:
+    count only, so the screen can say how many and how long before anything starts.
+
+    A line the language identification (services.phone.languages) found English, for this same text, is left out:
+    on the task walk of 8 Dec, 58 of the 78 lines one press queued were English, went through the model, came back
+    "already English", and made the press take 23 minutes, not the 3 it said."""
     rows = conn.execute(text(
         "SELECT ev.event_uid, ev.extraction_id, ev.body, d.source_sha256 AS done_sha, d.outcome AS done_outcome, "
-        "d.parameters AS done_parameters, o.id AS open_id FROM "
-        "pv_comm_event ev "
+        "d.parameters AS done_parameters, o.id AS open_id, l.outcome AS lang_outcome, l.source_sha256 AS lang_sha "
+        "FROM pv_comm_event ev "
+        "LEFT JOIN phone_text_languages l ON l.case_id = ev.case_id AND l.source_type = 'message' AND l.source_key = "
+        "ev.event_uid "
         "LEFT JOIN LATERAL (SELECT t.source_sha256, t.outcome, t.parameters FROM phone_translations t WHERE t.case_id = ev.case_id AND "
         "t.source_type = 'message' AND t.source_key = ev.event_uid AND t.state = 'done' ORDER BY t.finished_at DESC, "
         "t.id LIMIT 1) d ON true "
@@ -214,7 +220,8 @@ def request_thread(conn, case_id, thread_key, user_id=None, dry_run=False) -> di
     if not rows:
         raise LookupError("This conversation is not in this case.")
     counts = {"in_conversation": len(rows), "queued": 0, "chars": 0,
-              "left_out": {"no_text": 0, "already_translated": 0, "already_waiting": 0, "call_or_system": 0}}
+              "left_out": {"no_text": 0, "already_translated": 0, "already_waiting": 0, "call_or_system": 0,
+                           "already_english": 0}}
     system = {str(u) for (u,) in conn.execute(text(
         "SELECT ev.event_uid FROM pv_comm_event ev JOIN phone_participations p ON p.record_uid = ev.record_uid JOIN "
         "phone_interpretation_state st ON st.extraction_id = p.extraction_id AND st.generation = p.generation WHERE "
@@ -230,6 +237,8 @@ def request_thread(conn, case_id, thread_key, user_id=None, dry_run=False) -> di
             counts["left_out"]["already_waiting"] += 1
         elif r.done_sha == sha256_text(body) and reusable(r.done_outcome, r.done_parameters):
             counts["left_out"]["already_translated"] += 1
+        elif r.lang_outcome == "english" and r.lang_sha == sha256_text(body):
+            counts["left_out"]["already_english"] += 1
         elif dry_run or _insert(conn, case_id, "message", r.event_uid, r.extraction_id, user_id) is not None:
             counts["queued"] += 1
             counts["chars"] += len(body)

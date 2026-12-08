@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { failureText } from "../api"
 import { getRestOfThread, getTranslationSetting, setEnglishMode, translateRest, type EnglishMode } from "./api"
 import { useEnglishMode, viewKey } from "./hooks"
-import { plural, restShort, restWords } from "./words"
+import { progressWords, restShort, restWords } from "./words"
 
 /**
  * The parts of a conversation that carry its English (pd-trans, design English). The conversation screen (pd-chat)
@@ -54,12 +54,20 @@ export function EnglishSwitch({ caseId, threadKey }: { caseId: string; threadKey
 export function EnglishStrip({ caseId, threadKey, canEdit = true }: { caseId: string; threadKey: string; canEdit?: boolean }) {
   const qc = useQueryClient()
   const [hidden, setHidden] = useState<string | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const q = useQuery({ queryKey: ["translation-rest", caseId, threadKey], queryFn: () => getRestOfThread(caseId, threadKey), staleTime: 15_000 })
+  const [queued, setQueued] = useState<number | null>(null)
+  // read again every 5 s while lines of this conversation wait, so the count moves without a reload
+  const q = useQuery({ queryKey: ["translation-rest", caseId, threadKey], queryFn: () => getRestOfThread(caseId, threadKey), staleTime: 15_000,
+    refetchInterval: (query) => (query.state.data?.waiting ? 5000 : false) })
+  const note = queued === null ? null : progressWords(q.data, queued)
+  // each newly finished line shows its English: the lines are read again when the count of lines with English moves
+  const done = q.data?.with_english
+  useEffect(() => {
+    if (queued !== null && done !== undefined) void qc.invalidateQueries({ queryKey: ["phone-translation", caseId] })
+  }, [done, queued, qc, caseId])
   const go = useMutation({
     mutationFn: () => translateRest(caseId, threadKey),
     onSuccess: (got) => {
-      setNote(`${plural(got.queued, "message is", "messages are")} being translated on this server. Each line shows its English when it is ready.`)
+      setQueued(got.queued)
       void qc.invalidateQueries({ queryKey: ["translation-rest", caseId, threadKey] })
       void qc.invalidateQueries({ queryKey: ["phone-translation", caseId] })
     },

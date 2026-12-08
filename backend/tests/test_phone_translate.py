@@ -280,7 +280,8 @@ def test_translate_this_conversation_queues_one_row_per_message_with_text_and_co
             translate.request_thread(c, world["other"], world["thread"])
     assert got["chars"] == 35  # the characters queued, for the time it takes (pd-trans)
     assert {k: v for k, v in got.items() if k != "chars"} == {"in_conversation": 5, "queued": 2,
-                   "left_out": {"no_text": 1, "already_translated": 1, "already_waiting": 1, "call_or_system": 0}}
+                   "left_out": {"no_text": 1, "already_translated": 1, "already_waiting": 1, "call_or_system": 0,
+                                "already_english": 0}}
     assert again["queued"] == 0 and again["left_out"]["already_waiting"] == 3
     # one child for the three waiting messages
     assert sorted(d["state"] for d in translate.run_pending(world["engine"])) == ["done", "done", "failed"]
@@ -295,6 +296,25 @@ def test_translate_this_conversation_leaves_out_call_notices(world):
                   {"u": world["evs"][0]["event_uid"]})
         got = translate.request_thread(c, world["case"], world["thread"], user_id=world["user"])
     assert got["left_out"]["call_or_system"] == 1 and got["queued"] == 3
+
+
+def test_translate_this_conversation_leaves_out_lines_found_english(world):
+    """Task walk 8 Dec (T05): 58 of the 78 lines one press queued were English and went through the model. A line the
+    language identification found English, for this same text, is left out and counted; a line whose text changed
+    since it was identified is still queued."""
+    from services.phone import translate
+    with world["engine"].begin() as c:
+        evs = c.execute(text("SELECT event_uid, extraction_id, body FROM phone_comm_events WHERE event_uid = ANY(:u)"),
+                        {"u": [e["event_uid"] for e in world["evs"][:2]]}).fetchall()
+        for i, ev in enumerate(evs):
+            c.execute(text(
+                "INSERT INTO phone_text_languages (id, case_id, extraction_id, source_type, source_key, source_sha256, "
+                "outcome, language, rule_version) VALUES (gen_random_uuid(), CAST(:c AS uuid), :e, 'message', :k, :sha, "
+                "'english', 'en', 'test')"),
+                {"c": str(world["case"]), "e": ev.extraction_id, "k": ev.event_uid,
+                 "sha": translate.sha256_text(ev.body) if i == 0 else translate.sha256_text("an earlier text")})
+        got = translate.request_thread(c, world["case"], world["thread"], user_id=world["user"])
+    assert got["left_out"]["already_english"] == 1 and got["queued"] == 3
 
 
 def test_requests_from_another_case_or_with_no_text_are_refused(world):

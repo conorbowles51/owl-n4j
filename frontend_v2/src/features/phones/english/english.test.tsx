@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StreamRow, Translation } from "../schemas"
-import { changedWords, markWords, originalWords, restShort, restWords, splitDoubtful } from "./words"
+import { changedWords, markWords, originalWords, progressWords, restShort, restWords, splitDoubtful } from "./words"
 
 const english = vi.hoisted(() => ({
   saveLine: vi.fn(async () => ({ id: "tr1" })),
@@ -49,6 +49,14 @@ describe("English words", () => {
     // at phone width the same three facts in one short line
     expect(restShort({ messages_with_text: 88, with_english: 62, waiting: 0, to_translate: 26, chars: 900, seconds: 20, duration_words: "about 20 seconds", cost_usd: 0 })).toBe("26 without English: about 20 seconds, no charge.")
     expect(restShort({ messages_with_text: 2, with_english: 2, waiting: 0, to_translate: 0, chars: 0, seconds: 0, duration_words: "", cost_usd: 0 })).toBeNull()
+  })
+
+  it("after Translate, says how far it has got, from the count read again (task walk T05)", () => {
+    const r = { messages_with_text: 78, with_english: 38, waiting: 40, to_translate: 0, chars: 0, seconds: 0, duration_words: "", cost_usd: 0 }
+    expect(progressWords(undefined, 17)).toBe("17 messages are being translated on this server. Each line shows its English when it is ready.")
+    expect(progressWords(r, 78)).toBe("38 of 78 messages have English. 40 still being translated on this server; each line shows its English when it is ready.")
+    expect(progressWords({ ...r, with_english: 78, waiting: 0 }, 78)).toBe("78 of 78 messages have English. Translating is finished.")
+    expect(progressWords({ ...r, with_english: 71, waiting: 0, to_translate: 7 }, 78)).toBe("71 of 78 messages have English. 7 could not be translated yet.")
   })
 
   it("finds the one changed stretch of words, and refuses a rewrite", () => {

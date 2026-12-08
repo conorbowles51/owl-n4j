@@ -12,4 +12,9 @@ describe("translateWords", () => {
       "Nothing new to translate in this conversation of 1 message. Left out: 1 already translated.",
     )
   })
+  it("names the lines left out because they are already in English (task walk T05)", () => {
+    expect(translateWords({ in_conversation: 78, queued: 17, left_out: { no_text: 0, already_translated: 0, already_waiting: 0, already_english: 61 } })).toBe(
+      "17 messages of 78 queued for translation on this server; nothing is sent anywhere. Left out: 61 already in English.",
+    )
+  })
 })
