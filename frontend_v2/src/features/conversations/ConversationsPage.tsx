@@ -120,6 +120,9 @@ const SORT_WORDS: Record<ThreadSort, string> = {
 const AROUND_MINUTES = 60
 const SELECTION_AS_ONE = 500
 
+/** Typed words this long are also looked for in every message of the chats; shorter ones match names only. */
+const FIND_WORDS_MIN = 3
+
 function daysOf(items: { day: string; count: number }[]): StripDay[] {
   if (!items.length) return []
   const sorted = [...items].sort((a, b) => a.day.localeCompare(b.day))
@@ -260,11 +263,27 @@ export function ConversationsPage() {
     : null
 
   const [find, setFind] = useState("")
+  // "A word in these chats" means any message, not only the last one shown (task walk 8 Dec, T08: "alternator" gave
+  // "Showing 0 of 8" on Demo PH1, which holds it): the server's own text filter names the chats holding the words,
+  // asked once typing pauses; a title, app or person still matches here at once.
+  const [findWords, setFindWords] = useState("")
+  useEffect(() => {
+    const q = find.trim()
+    const t = window.setTimeout(() => setFindWords(q.length >= FIND_WORDS_MIN ? q : ""), 400)
+    return () => window.clearTimeout(t)
+  }, [find])
+  const wordThreadsQ = useQuery({
+    ...phoneThreadsQuery({ ...listFilter, text: { query: findWords } }, view.threadSort),
+    enabled: !!caseId && settingsQ.isSuccess && !!findWords,
+  })
+  const wordKeys = useMemo(() => new Set((findWords ? wordThreadsQ.data?.items ?? [] : []).map((t) => t.thread_key)), [findWords, wordThreadsQ.data])
+  const findingWords = find.trim().length >= FIND_WORDS_MIN && (find.trim() !== findWords || wordThreadsQ.isPending)
   const shownThreads = useMemo(() => {
     const q = find.trim().toLowerCase()
     if (!q) return threads
-    return threads.filter((t) => `${t.title} ${t.app ?? ""} ${t.participants.map(labelText).join(" ")} ${t.last_text ?? ""}`.toLowerCase().includes(q))
-  }, [threads, find])
+    return threads.filter((t) => wordKeys.has(t.thread_key) ||
+      `${t.title} ${t.app ?? ""} ${t.participants.map(labelText).join(" ")} ${t.last_text ?? ""}`.toLowerCase().includes(q))
+  }, [threads, find, wordKeys])
   const multiPhone = new Set(threads.map((t) => t.phone.extraction_id)).size > 1
   const current: ThreadRow | undefined = allThreads.find((t) => t.thread_key === view.thread)
   // a link to a thread of another tab (a call log, a group) opens that tab
@@ -806,6 +825,8 @@ export function ConversationsPage() {
                 {threadsQ.data && (narrowed || shownThreads.length < threads.length) && (
                   <p className="mt-1 text-xs" data-testid="thread-count">
                     {narrowed && threadsQ.data.counts.threads_total !== undefined && shownThreads.length === threads.length ? `${fmt(threads.length)} here ${threads.length === 1 ? "has" : "have"} messages matching these filters` : `Showing ${fmt(shownThreads.length)} of ${fmt(threads.length)}`}
+                    {findingWords ? `; looking for “${find.trim()}” in every message` : ""}
+                    {!findingWords && wordThreadsQ.isError && findWords ? "; the messages could not be searched, so only names and last messages are matched" : ""}
                   </p>
                 )}
                 {!threadsQ.data && !threadsQ.isError && (

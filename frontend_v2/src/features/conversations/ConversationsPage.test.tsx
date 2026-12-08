@@ -218,6 +218,30 @@ describe("Conversations", () => {
     expect(screen.getByRole("tab", { name: "Calls 0" })).toBeInTheDocument()
   })
 
+  it("finds a word in any message of the chats, not only in their names (task walk T08)", async () => {
+    const all = { case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { threads: 2, threads_total: 2, reviewed: 0, not_reviewed: 2 }, items: [thread("t1", "Synthetic A"), thread("t2", "Synthetic B")], sort: "recent" }
+    api.getThreads.mockImplementation(async (f: { text?: { query: string } }) =>
+      f.text?.query === "alternator" ? { ...all, counts: { ...all.counts, threads: 1 }, items: [thread("t2", "Synthetic B")] } : all)
+    page("/cases/case-1/conversations?thread=t1")
+    expect(await threadOptions()).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText("Find a chat"), { target: { value: "alternator" } })
+    expect(await screen.findByTestId("thread-count")).toHaveTextContent("looking for “alternator” in every message")
+    await waitFor(() => expect(screen.getByTestId("thread-count")).toHaveTextContent(/^Showing 1 of 2$/))
+    const options = await threadOptions()
+    expect(options).toHaveLength(1)
+    expect(options[0]).toHaveTextContent("Synthetic B")
+    expect(api.getThreads.mock.calls.some(([f]) => (f as { text?: { query: string } }).text?.query === "alternator")).toBe(true)
+  })
+
+  it("matches two letters against chat names only, without asking the server", async () => {
+    page("/cases/case-1/conversations?thread=t1")
+    expect(await threadOptions()).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText("Find a chat"), { target: { value: "zz" } })
+    await waitFor(() => expect(screen.getByTestId("thread-count")).toHaveTextContent(/^Showing 0 of 2$/))
+    await new Promise((r) => setTimeout(r, 500))
+    expect(api.getThreads.mock.calls.some(([f]) => (f as { text?: { query: string } }).text?.query)).toBe(false)
+  })
+
   it("moves off an open thread a filter has emptied, and says when nothing matches", async () => {
     api.streamIndex.mockResolvedValue({ snapshot: "s", counts: { events: 3 }, no_time_count: 0, items: [], zone: { label: "UTC" } })
     page("/cases/case-1/conversations?thread=gone&apps=SyntheticApp")
@@ -508,11 +532,14 @@ describe("Conversations", () => {
   })
 
   it("quick-find narrows the threads and says how many are shown", async () => {
+    // the server's text filter answers the chats whose messages hold the words: none here, so the name decides
+    const all = { case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { threads: 2, threads_total: 2, reviewed: 0, not_reviewed: 2 }, items: [thread("t1", "Synthetic A"), thread("t2", "Synthetic B")], sort: "recent" }
+    api.getThreads.mockImplementation(async (f: { text?: { query: string } }) => (f.text?.query ? { ...all, items: [] } : all))
     page()
     await threadOptions()
     fireEvent.change(screen.getByLabelText("Find a chat"), { target: { value: "synthetic b" } })
     expect(await threadOptions()).toHaveLength(1)
-    expect(screen.getByText("Showing 1 of 2")).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId("thread-count")).toHaveTextContent(/^Showing 1 of 2$/))
   })
 
   it("a person link opens the people tab and reads that person's messages", async () => {
