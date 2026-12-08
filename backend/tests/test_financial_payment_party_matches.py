@@ -17,6 +17,11 @@ ACCOUNTS = dict(
     gamma=dict(account_id=_id(), holder='ALPHA EJEMPLO SA DE CV', institution='BBVA Mexico', identifier='0100000001'),
     card=dict(account_id=_id(), holder='JANE EXAMPLE', institution='Capital One', identifier='****0001'),
     bank=dict(account_id=_id(), holder='JANE EXAMPLE / JOHN EXAMPLE', institution='Truist Bank', identifier='Share 0001'),
+    # a bank in no list: two accounts at it, one at another such bank, one with no bank recorded
+    kp1=dict(account_id=_id(), holder='EXAMPLE AUTO LLC', institution='Kestrel Point Bank', identifier='8847'),
+    kp2=dict(account_id=_id(), holder='JOHN EXAMPLE', institution='KESTREL POINT BANK', identifier='8830'),
+    of=dict(account_id=_id(), holder='JOHN EXAMPLE', institution='Old Ferrow Savings Bank', identifier='1234'),
+    nobank=dict(account_id=_id(), holder='JOHN EXAMPLE', institution='', identifier='9999'),
 )
 
 
@@ -152,6 +157,21 @@ class MatchPartiesTests(unittest.TestCase):
         out = row('alpha', 'RETIRO EN EFECTIVO CAJERO', 'debit', amount=1234561)
         into = row('beta', 'ABONO TRANSFERENCIA ENLACE', 'credit', amount=1234561)
         self.assertEqual(match_parties([out, into]), {})
+
+    def test_two_accounts_at_one_unlisted_bank_are_at_one_bank(self):
+        # task walk 8 Dec (T12): both statements name Kestrel Point Bank, yet the pair was graded weak because 'an
+        # account has no recognisable bank'
+        out = row('kp1', 'OWNER DRAW TO J EXAMPLE', 'debit', currency='USD')
+        into = row('kp2', 'TRANSFER FROM EXAMPLE AUTO', 'credit', currency='USD')
+        self.assertIsNone(compatible(out, into))
+        self.assertEqual(compatible(out, row('nobank', 'TRANSFER FROM EXAMPLE AUTO', 'credit', currency='USD')),
+                         'an account has no bank recorded')
+        # a transfer inside one bank still needs the other account at that bank, now named or not
+        inside = row('kp1', 'CARGO TRANSFERENCIA ENLACE PAGO DE PRUEBA', 'debit', currency='USD')
+        self.assertIsNone(compatible(inside, row('kp2', 'ABONO TRANSFERENCIA ENLACE PAGO DE PRUEBA', 'credit', currency='USD')))
+        self.assertEqual(compatible(row('kp1', 'CARGO TRANSFERENCIA ENLACE', 'debit', currency='USD'),
+                                    row('of', 'ABONO TRANSFERENCIA ENLACE', 'credit', currency='USD')),
+                         'a transfer inside one bank cannot be paid to or from another bank')
 
     def test_banks_in(self):
         self.assertEqual(banks_in('T17 SPEI ENVIADO BMONEX 0000001'), {'MONEX'})

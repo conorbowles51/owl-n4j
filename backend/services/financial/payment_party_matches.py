@@ -59,6 +59,18 @@ def banks_in(text):
     return {key for key, pattern in _BANK_RES if pattern.search(text)}
 
 
+def account_banks(institution):
+    """The bank keys of an account's institution. A bank not in the list above is still a bank: its printed name,
+    compared as printed, so two accounts at the same unlisted bank are at one bank (task walk 8 Dec, T12: two
+    Kestrel Point Bank accounts were 'an account has no recognisable bank')."""
+    from services.financial.payment_inference import normalized
+    keys = banks_in(institution)
+    if keys:
+        return keys
+    name = ' '.join(re.sub(r'[^A-Z0-9& ]', ' ', normalized(institution or '')).split())
+    return {'NAMED ' + name} if name else set()
+
+
 def _same_holder(left, right):
     from services.financial.linkage import normalise_name, name_similarity
     left, right = normalise_name(left), normalise_name(right)
@@ -121,17 +133,17 @@ def compatible(unnamed, other):
             _CHEQUE.search(line.replace('CUENTA DE CHEQUES', '')) for line in lines):
         return 'a cheque deposit can only match a cheque'
     shared = _shared(unnamed, other)
-    own_bank = banks_in(unnamed['institution'])
-    other_bank = banks_in(other['institution'])
+    own_bank = account_banks(unnamed['institution'])
+    other_bank = account_banks(other['institution'])
     if not own_bank or not other_bank:
-        return 'an account has no recognisable bank'
+        return 'an account has no bank recorded'
     # A bank the line names (other than its own) must be the other account's bank.
     for row, bank, theirs in ((unnamed, own_bank, other_bank), (other, other_bank, own_bank)):
         named = banks_in(row['description']) - bank
         if named and not named & theirs:
             return 'a line names a different bank'
     for row, theirs, line in ((unnamed, other, lines[0]), (other, unnamed, lines[1])):
-        if _SAME_BANK_ONLY.search(line) and not banks_in(row['institution']) & banks_in(theirs['institution']) \
+        if _SAME_BANK_ONLY.search(line) and not account_banks(row['institution']) & account_banks(theirs['institution']) \
                 and not shared and not _prints_account(row['description'], theirs['identifier']):
             return 'a transfer inside one bank cannot be paid to or from another bank'
     names_holder = bool(other.get('name')) and _same_holder(other['name'], unnamed['holder'])
@@ -368,7 +380,7 @@ def case_party_matches(session, case_id, *, accounts=None):
 
 OTHER_LEG_RULE = ('Every payment in another account of the case with the same currency and amount, in the other '
                   'direction, within 365 days, is listed as a possible other leg, strongest first, with the strength '
-                  'of the transfer-pair rule (services.financial.linkage.GRADED_RULE). A reason the two lines cannot be '
+                  'of the rule for two payments that look like one transfer. A reason the two lines cannot be '
                   'one payment (a cash line, a different bank named, a round amount between strangers) is listed '
                   'against it and keeps it at weak or below. A candidate is never used as the name: the name shown '
                   'comes only from a single matching payment the deterministic rule resolves, as before.')
