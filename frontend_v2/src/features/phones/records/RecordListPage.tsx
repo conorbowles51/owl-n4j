@@ -320,8 +320,8 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
             total={total}
             columns={columns}
             rowId={(r) => r.record_uid}
-            noun={`${modelType} records`}
-            singular={`${modelType} record`}
+            noun={words ? words.noun : `${modelType} records`}
+            singular={words ? words.one : `${modelType} record`}
             label={`${modelType} records`}
             height={Math.max(320, window.innerHeight - 300)}
             onOpen={open}

@@ -158,6 +158,13 @@ describe("the search box on a phone's contacts", () => {
     expect(screen.getByLabelText("From")).toBeInTheDocument()
   })
 
+  it("counts contacts in the same word with and without a search", async () => {
+    mocks.list.mockResolvedValue(page([contact("a"), contact("b")], 2, null, { model_type: "Contact" }))
+    show(contacts, "Contact")
+    await waitFor(() => expect(screen.getByTestId("result-count")).toHaveTextContent(/\b2 contacts\b/))
+    expect(screen.getByTestId("result-count")).not.toHaveTextContent(/Contact records/)
+  })
+
   it("asks again after a short pause, keeps the words in the address and counts N of M contacts", async () => {
     mocks.list.mockImplementation(async (_c, _t, f) => (f.q ? page([contact("a"), contact("b")], 2, null, { q: f.q, unsearched_total: 4391 }) : page([contact("a")], 4391, null, { unsearched_total: 4391 })))
     show(contacts, "Contact")
