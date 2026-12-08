@@ -143,6 +143,21 @@ describe("the search box on a phone's contacts", () => {
     expect(box.className).toContain("h-11")
   })
 
+  it("keeps the filters behind one button that says how many are set, so the records come first", async () => {
+    mocks.list.mockResolvedValue(page([contact("a")], 1, null, { model_type: "Contact" }))
+    show(`${contacts}&deleted=hide`, "Contact")
+    await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    const button = screen.getByRole("button", { name: "Filters (2 set)" })
+    expect(button).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByLabelText("From")).toBeNull()
+    expect(screen.queryByLabelText("Deleted")).toBeNull()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByRole("group", { name: "Filters" })).toBeInTheDocument()
+    expect(screen.getByLabelText("Deleted")).toHaveValue("hide")
+    expect(screen.getByLabelText("From")).toBeInTheDocument()
+  })
+
   it("asks again after a short pause, keeps the words in the address and counts N of M contacts", async () => {
     mocks.list.mockImplementation(async (_c, _t, f) => (f.q ? page([contact("a"), contact("b")], 2, null, { q: f.q, unsearched_total: 4391 }) : page([contact("a")], 4391, null, { unsearched_total: 4391 })))
     show(contacts, "Contact")

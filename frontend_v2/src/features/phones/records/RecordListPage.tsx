@@ -60,6 +60,9 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
   const targets = useCollectTargets(caseId)
   const [panel, setPanel] = useState<string | null>(null)
   const [restarted, setRestarted] = useState(false)
+  // the filters sit behind one button so the first records show near the top at every width (8 Dec: at 1440 px the
+  // row wrapped, at 390 px seven controls stacked and one row showed above the fold)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const chosen = recordListFilter(`?${params}`)
   const words = SEARCHABLE[modelType]
   // the box shows what is typed at once; the address (and so the list) follows after a pause. Back or a shared link
@@ -202,6 +205,8 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
       return r ? [{ target_type: "phone_record", target_id: id, label: r.title || modelType, source_anchor: { extraction_id: r.extraction_id, record_type: modelType } }] : []
     })
   }, [rows, selection.ids, modelType])
+  const filtersSet = [wholeCase, (filter.placement ?? "all") !== "all", !!filter.deleted && filter.deleted !== "any",
+    !!filter.copies && filter.copies !== "any", !!filter.from, !!filter.to].filter(Boolean).length
   const summary = `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(extraction)}`
 
   return (
@@ -238,6 +243,17 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
             )}
           </span>
         </label>}
+        <Button
+          type="button"
+          variant="outline"
+          className={`${CONTROL} px-3 text-sm`}
+          aria-expanded={filtersOpen}
+          aria-controls="record-list-filters"
+          onClick={() => setFiltersOpen((o) => !o)}
+        >
+          {filtersSet ? `Filters (${filtersSet} set)` : "Filters"}
+        </Button>
+        {filtersOpen && <div id="record-list-filters" role="group" aria-label="Filters" className="flex w-full flex-wrap items-end gap-3">
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">Phones</span>
           <select className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={wholeCase ? "all" : "this"} onChange={(e) => set("phone", e.target.value === "all" ? "all" : null)}>
@@ -275,6 +291,7 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
           <span className="font-medium">To</span>
           <input type="date" className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.to ?? ""} onChange={(e) => set("to", e.target.value || null)} />
         </label>
+        </div>}
       </form>
       {list.isLoading && <p role="status" className="text-sm">Loading the list</p>}
       {list.isError && !stale && (
