@@ -334,6 +334,13 @@ describe("start here and processing watch", () => {
     expect(failed.map((j) => j.id)).toEqual(["b"])
     expect(processedFacts(done, failed)).toEqual({ kind: "document-processed", files: 1, names: 5, links: 2, failed: 1, fileName: "a.pdf", evidenceId: "e-a" })
   })
+
+  it("leaves out a statement's Financial reading, which finds payments, never names (task walk 8 Dec)", () => {
+    const job = (id: string, job_type: string, entities: number) =>
+      ({ id, status: "completed", job_type, entity_count: entities, relationship_count: 0, file_name: "bayview-statement-2024-01.pdf", evidence_file_id: `e-${id}` }) as unknown as EvidenceJob
+    expect(finishedBetween(new Set(["copy"]), [job("copy", "pdf_review", 0)]).done).toEqual([])
+    expect(finishedBetween(new Set(["read"]), [job("read", "ingestion", 12)]).done.map((j) => j.id)).toEqual(["read"])
+  })
 })
 
 describe("next steps for the features added since the first guidance (lx-guidecover E)", () => {

@@ -597,6 +597,7 @@ class EvidenceRecord(BaseModel):
     financial_imports_removed: bool = False
     processing_stale: bool = False
     search_pending_chunks: int = 0  # chunks of this file waiting for their meaning-search vector
+    no_text: bool = False  # its stored text is empty: no page held text the reading could find
     is_duplicate: bool = False
     duplicate_of: Optional[str] = None
     is_relevant: bool = False
@@ -757,7 +758,8 @@ def _validated_text_query(q: str) -> str:
 @router.get("", response_model=EvidenceListResponse, dependencies=[Depends(get_current_user)])
 # Of the statement batches it reads their id, case and files list (file_scope: each file's ids), never the keys the
 # release sweeps stamp on each file: proved by test_financial_batch_stamp_views.
-@cached_view('evidence-list', columns={'financial_import_batches': ('id', 'case_id', BATCH_FILES_UNSTAMPED)})
+@cached_view('evidence-list', columns={'financial_import_batches': ('id', 'case_id', BATCH_FILES_UNSTAMPED)},
+             file_scoped=('evidence_document_texts',))
 def list_evidence(
     case_id: str = Query(..., description="Case ID"),
     status_filter: Optional[str] = Query(None, alias="status"),
@@ -788,10 +790,12 @@ def list_evidence(
         roots = {str(file.id): root for root, versions in case_lineage(db, UUID(case_id)).items() for file in versions} if include_reading_versions else {}
         from services.meaning_search import pending_chunk_counts
         pending = pending_chunk_counts(db, case_id=case_id)
+        from services.evidence_page_text import no_text_ids
+        empty = no_text_ids(db, [f.id for f in db_files])
         listing = {"files": [{**_evidence_record_from_db(f),
             'statement_root_evidence_id': roots.get(str(f.id), str(f.id)),
             'reading_versions': history.get(str(f.id), []),
-            'search_pending_chunks': pending.get(str(f.id), 0)} for f in db_files]}
+            'search_pending_chunks': pending.get(str(f.id), 0), 'no_text': str(f.id) in empty} for f in db_files]}
         # What FastAPI sends for the response model: a saved answer is sent as it is, past the model.
         return ModelOutput(EvidenceListResponse.model_validate(listing).model_dump(mode='json'))
     except Exception as e:

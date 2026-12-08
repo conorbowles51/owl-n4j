@@ -163,6 +163,18 @@ def page_image_failure(record: EvidenceFile) -> str | None:
     return f"A page-image reading was tried{' on ' + day if day else ''} and failed: {latest.get('message') or 'no reason kept'}"
 
 
+def no_text_ids(db: Session, evidence_ids) -> set[str]:
+    """Files whose stored text is empty: every page was read and none held text (a scan OCR could not read, a blank
+    file). The Evidence list marks them, so "Processed" with no names is not read as "read and nothing in it" (task
+    walk 8 Dec; 346 processed files on live that day)."""
+    ids = [i for i in evidence_ids if i]
+    if not ids:
+        return set()
+    rows = db.execute(select(EvidenceDocumentText.evidence_file_id)
+                      .where(EvidenceDocumentText.evidence_file_id.in_(ids), EvidenceDocumentText.character_count == 0))
+    return {str(r[0]) for r in rows}
+
+
 def _missing_words(section: dict[str, Any] | None, failure: str | None) -> str:
     location = (section or {}).get("location") or {}
     status = location.get("ocr_status")

@@ -286,6 +286,15 @@ export function FileRow({
             {isPhoneReport(file) || phoneRow ? "Phone report" : typeCategory}
           </Badge>
           <RouteBadge route={route} />
+          {file.status === "processed" && file.no_text && (
+            <Badge
+              variant="outline"
+              className="text-[10px]"
+              title="No page of this file held text the reading could find: a scan it could not read, or a blank file. Its Text view says which pages. Nothing was found in it because there was nothing to read."
+            >
+              No readable text
+            </Badge>
+          )}
           {(file.search_pending_chunks ?? 0) > 0 && (
             <Badge
               variant="outline"

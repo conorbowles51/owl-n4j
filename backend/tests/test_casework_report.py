@@ -96,3 +96,35 @@ def test_an_unreachable_store_keeps_every_link_with_its_id():
 
     cr.fill_missing_link_labels(entries, broken)
     assert entries["notes"][0]["links"][0]["target_label"] == "no name on record"
+
+
+def test_a_linked_file_prints_its_file_name_and_a_phone_message_its_phone_time_and_text():
+    # task walk 8 Dec: "Evidence file: Kell's proffer" with no file name; a phone message with no text or time
+    entries = {"findings": [{"title": "F", "significance": "high", "body": "b", "_report": {"sources": {
+        "l1": "File: kell-proffer-2024-05-10.pdf",
+        "l2": "PH2 · May 3, 2024, 9:14 PM (America/New_York) · “Dee → Owner: bay 4 is clear”"}},
+        "links": [{"id": "l1", "relationship": "supports", "target_type": "evidence", "target_label": "Kell's proffer"},
+                  {"id": "l2", "relationship": "supports", "target_type": "phone_record", "target_label": "Dee"}]}]}
+    html = cr.render_casework_report_html(entries, sections=["findings"], case_name="Case A", generated_by="Jobs")
+    assert "File: kell-proffer-2024-05-10.pdf" in html
+    assert "May 3, 2024, 9:14 PM (America/New_York) · “Dee → Owner: bay 4 is clear”" in html
+
+
+def test_sources_name_a_file_whose_label_differs_and_read_a_phone_record(monkeypatch):
+    from services import casework_report_facts as F
+    monkeypatch.setattr(F, "link_names", lambda db, case, t, ids: {"11111111-1111-1111-1111-111111111111": "kell-proffer.pdf",
+                                                                   "22222222-2222-2222-2222-222222222222": "same.pdf"})
+    monkeypatch.setattr(F, "_phone_record_words", lambda conn, case, rid: "PH2 · “ok”")
+
+    class Db:
+        def connection(self):
+            return None
+
+        def rollback(self):
+            pass
+    entry = {"links": [
+        {"id": "a", "target_type": "evidence", "target_id": "11111111-1111-1111-1111-111111111111", "target_label": "Kell's proffer"},
+        {"id": "b", "target_type": "evidence", "target_id": "22222222-2222-2222-2222-222222222222", "target_label": "same.pdf"},
+        {"id": "c", "target_type": "phone_record", "target_id": "33333333-3333-3333-3333-333333333333", "target_label": "Dee"}]}
+    F._sources(Db(), "case", [entry])
+    assert entry["_report"]["sources"] == {"a": "File: kell-proffer.pdf", "c": "PH2 · “ok”"}

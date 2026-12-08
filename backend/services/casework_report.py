@@ -194,6 +194,9 @@ def _link_html(link: dict[str, Any], report: dict[str, Any]) -> str:
     if production:
         head += f' · <span class="bates">Production numbers: {_e(production)}</span>'
     lines = []
+    source = (report.get("sources") or {}).get(str(link.get("id")))
+    if source:
+        lines.append(_e(source))
     meta = link.get("metadata") or {}
     if meta.get("counter_argument"):
         model = ((meta.get("actor_origin") or {}).get("origin") or {}).get("model") or "the case agent"

@@ -43,6 +43,8 @@ export interface EvidenceFile {
   status: string
   processing_stale?: boolean
   search_pending_chunks?: number
+  /** Processed, but no page held text the reading could find (a scan OCR could not read, a blank file). */
+  no_text?: boolean
   duplicate_of?: string | null
   created_at: string
   processed_at?: string | null
@@ -350,6 +352,8 @@ export interface EvidenceFileRecord {
   status: "unprocessed" | "processing" | "processed" | "failed"
   processing_stale: boolean
   search_pending_chunks?: number
+  /** Processed, but no page held text the reading could find (a scan OCR could not read, a blank file). */
+  no_text?: boolean
   is_duplicate: boolean
   duplicate_of: string | null
   is_relevant: boolean

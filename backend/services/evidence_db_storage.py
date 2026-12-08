@@ -532,8 +532,11 @@ class EvidenceDBStorage:
         history = reading_history(db, files)
         from services.meaning_search import pending_chunk_counts
         pending = pending_chunk_counts(db, evidence_ids=[ef.id for ef in files])
+        from services.evidence_page_text import no_text_ids
+        empty = no_text_ids(db, [ef.id for ef in files])
         file_dicts = [{**EvidenceDBStorage._file_to_dict(ef), 'reading_versions': history.get(str(ef.id), []),
-                       'search_pending_chunks': pending.get(str(ef.id), 0)} for ef in files]
+                       'search_pending_chunks': pending.get(str(ef.id), 0), 'no_text': str(ef.id) in empty}
+                      for ef in files]
 
         return {
             "folders": folder_dicts,
@@ -627,8 +630,11 @@ class EvidenceDBStorage:
         history = reading_history(db, files)
         from services.meaning_search import pending_chunk_counts
         pending = pending_chunk_counts(db, evidence_ids=[file.id for file in files])
+        from services.evidence_page_text import no_text_ids
+        empty = no_text_ids(db, [file.id for file in files])
         return {"files": [{**EvidenceDBStorage._file_to_dict(file), 'reading_versions': history.get(str(file.id), []),
-                           'search_pending_chunks': pending.get(str(file.id), 0), "folder_path": path(file.folder_id)} for file in files],
+                           'search_pending_chunks': pending.get(str(file.id), 0), 'no_text': str(file.id) in empty,
+                           "folder_path": path(file.folder_id)} for file in files],
                 "file_total": total, "file_limit": limit, "file_offset": offset}
 
     @staticmethod

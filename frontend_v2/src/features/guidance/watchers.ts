@@ -21,8 +21,11 @@ export interface Finished {
 
 /** The document jobs that finished between two reads of the list (pure, for tests). */
 export function finishedBetween(running: ReadonlySet<string>, jobs: EvidenceJob[]): { done: EvidenceJob[]; failed: EvidenceJob[] } {
-  const done = jobs.filter((j) => running.has(j.id) && j.status === "completed")
-  const failed = jobs.filter((j) => running.has(j.id) && j.status === "failed")
+  // a statement's Financial reading (pdf_review) finds payments, never names: counted here it said "No names were
+  // found" for a file whose own reading found 12 (task walk 8 Dec); the Financial page reports those jobs
+  const reading = (j: EvidenceJob) => j.job_type !== "pdf_review"
+  const done = jobs.filter((j) => running.has(j.id) && j.status === "completed" && reading(j))
+  const failed = jobs.filter((j) => running.has(j.id) && j.status === "failed" && reading(j))
   return { done, failed }
 }
 

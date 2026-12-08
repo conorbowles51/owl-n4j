@@ -9,6 +9,8 @@ Per entry, under ``entry["_report"]``:
 * ``counter_arguments``: for a theory, each accepted counter-argument: its title, strength, the model's text (a model
   reading, with the model's name), the person's edit when there is one, and who accepted it;
 * ``timeline``: for a theory, every dated member of every addition, in date order;
+* ``sources``: per link id, what the linked item is beyond its label: an evidence file's own file name, a phone
+  record's phone, time and words (the record's own text, never reworded);
 * ``production``: per link id, the production (Bates) numbers of the cited file and page, each saying what kind it is;
 * ``body_citations``: per citation link in the entry's body (``doc://``, ``txn://``, ``rec://``), the words printed
   after the link's own words: the cited file and page with its production numbers, or that it is not in this case.
@@ -24,6 +26,7 @@ from typing import Any, Iterable
 from postgres import link_types
 
 TIMELINE_LIMIT = 500
+SOURCE_TEXT_LIMIT = 1000
 NO_NAME = "no name on record"
 
 
@@ -90,6 +93,60 @@ def link_names(db, case_id, target_type: str, ids: set[str]) -> dict[str, str]:
         return {str(i): f"Interview on {value or (when.date().isoformat() if when else 'no date')}"
                 for i, value, when in rows}
     return {}
+
+
+# --- what each linked item is ---------------------------------------------------------------------------------------
+
+def _phone_record_words(conn, case_id, record_id: str) -> str | None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from services.phone.chronology import record_facts
+    f = record_facts(conn, case_id, record_id)
+    bits = []
+    if f.get("phone_label"):
+        bits.append(str(f["phone_label"]))
+    instant = f.get("instant")
+    if instant:
+        at = instant if isinstance(instant, datetime) else datetime.fromisoformat(str(instant).replace("Z", "+00:00"))
+        try:
+            at = at.astimezone(ZoneInfo(f.get("zone") or "UTC"))
+        except Exception:  # noqa: BLE001 - not a zone name: the record's own offset is kept
+            pass
+        bits.append(at.strftime("%b %d, %Y, %I:%M %p").replace(" 0", " ") + " (%s)" % (f.get("zone") or "UTC"))
+    summary = f.get("summary")
+    if summary:
+        summary = str(summary)
+        if len(summary) > SOURCE_TEXT_LIMIT:
+            summary = summary[:SOURCE_TEXT_LIMIT] + " … (the first %s of %s characters)" % (
+                f"{SOURCE_TEXT_LIMIT:,}", f"{len(summary):,}")
+        bits.append("“%s”" % summary)
+    return " · ".join(bits) or None
+
+
+def _sources(db, case_id, entries: list[dict[str, Any]]) -> None:
+    """Per link, what the item is beyond the label a person gave it (task walk 8 Dec: the report named a file only as
+    "Kell's proffer" and a phone message only by its people, with no file name, time or text)."""
+    files = {str(link["target_id"]) for e in entries for link in e.get("links") or []
+             if link.get("target_type") == "evidence" and link.get("target_id")}
+    names = link_names(db, case_id, "evidence", files) if files else {}
+    conn = db.connection()
+    for entry in entries:
+        words = {}
+        for link in entry.get("links") or []:
+            lid, tid = str(link.get("id")), str(link.get("target_id") or "")
+            if link.get("target_type") == "evidence" and names.get(tid):
+                if names[tid].strip().lower() != str(link.get("target_label") or "").strip().lower():
+                    words[lid] = "File: %s" % names[tid]
+            elif link.get("target_type") == "phone_record" and _uuid(tid):
+                try:
+                    got = _phone_record_words(conn, case_id, tid)
+                except Exception:  # noqa: BLE001 - said in the report, never dropped
+                    db.rollback()
+                    got = "The phone record could not be read for this report."
+                if got:
+                    words[lid] = got
+        entry.setdefault("_report", {})["sources"] = words
 
 
 # --- production numbers -----------------------------------------------------------------------------------------------
@@ -233,6 +290,7 @@ def gather(db, case_id, entries_by_section: dict[str, list[dict[str, Any]]]) -> 
                 if str(entry["id"]) in theories:
                     entry["_report"]["counter_arguments"] = by_theory.get(str(entry["id"]), [])
     _body_citations(db, case_id, entries)
+    _sources(db, case_id, entries)
     try:
         _production(db, case_id, entries)
     except Exception:  # noqa: BLE001

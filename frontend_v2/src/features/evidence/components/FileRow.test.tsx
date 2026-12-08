@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
 import { Table, TableBody } from "@/components/ui/table"
@@ -74,6 +74,14 @@ function renderRow(props: Partial<React.ComponentProps<typeof FileRow>> = {}) {
 }
 
 describe("FileRow search state", () => {
+  it("marks a processed file with no readable text, so 0 names is not read as nothing in it (task walk 8 Dec)", () => {
+    renderRow({ file: { ...file, status: "processed", no_text: true } })
+    expect(screen.getByText("No readable text").getAttribute("title")).toMatch(/a scan it could not read, or a blank file/)
+    cleanup()
+    renderRow({ file: { ...file, status: "processed", no_text: false } })
+    expect(screen.queryByText("No readable text")).toBeNull()
+  })
+
   it("says a file is not yet fully searchable while its passages wait for the search service", () => {
     renderRow({ file: { ...file, search_pending_chunks: 3 } })
     const badge = screen.getByText("Search pending")
