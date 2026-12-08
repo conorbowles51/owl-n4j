@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import type { FeatureCollection, LineString, Point } from "geojson"
 import { Button } from "@/components/ui/button"
+import { recordPath } from "@/lib/record-links"
 import { getPhones } from "../api"
 import { liveCollectClient, type CollectLink } from "../collect.api"
 import { PhonePageHeader } from "../common/PhonePageHeader"
@@ -216,6 +217,7 @@ export function PhoneDayPage() {
           {dayQ.isError && <p role="alert" className="px-7 py-3 text-sm">{chronoError(dayQ.error, "This day could not be read. Reload the page.")}</p>}
           {shown && (
             <DayList
+              caseId={caseId}
               d={shown}
               rows={rows}
               pinOf={pinOf}
@@ -377,7 +379,8 @@ function DayHeading({ shape, day, noTime, header, shown, defaultKinds, prev, nex
   )
 }
 
-function DayList({ d, rows, pinOf, many, chosen, focus, onToggle, onRemove, removing }: {
+function DayList({ caseId, d, rows, pinOf, many, chosen, focus, onToggle, onRemove, removing }: {
+  caseId: string
   d: ChronoDay
   rows: ChronoRow[]
   pinOf: Map<string, number>
@@ -394,7 +397,7 @@ function DayList({ d, rows, pinOf, many, chosen, focus, onToggle, onRemove, remo
     <ol className="divide-y" aria-label={`Records on ${d.header}`}>
       {rows.map((r) => {
         const pin = pinOf.get(rowKey(r))
-        if (r.type === "one") return <Row key={r.item.uid} it={r.item} pin={pin} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />
+        if (r.type === "one") return <Row key={r.item.uid} caseId={caseId} it={r.item} pin={pin} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />
         const w = runWords(r.items)
         const isOpen = open.has(r.key) || r.items.some((i) => i.record_uid === focus)
         const free = r.items.filter((i) => !i.on_case_timeline).map((i) => i.record_uid)
@@ -427,7 +430,7 @@ function DayList({ d, rows, pinOf, many, chosen, focus, onToggle, onRemove, remo
             </div>
             {isOpen && (
               <ol className="ml-10 divide-y border-l">
-                {r.items.map((it) => <Row key={it.uid} it={it} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />)}
+                {r.items.map((it) => <Row key={it.uid} caseId={caseId} it={it} many={many} chosen={chosen} focus={focus} onToggle={onToggle} onRemove={onRemove} removing={removing} />)}
               </ol>
             )}
           </li>
@@ -445,7 +448,16 @@ function PinMark({ n }: { n: number }) {
   )
 }
 
-function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
+/** Where a row opens (task walk 8 Dec, T07: "a row opens nothing"): a message or call in its chat, at it; any other
+ * record on its own page with every field the report holds. */
+function rowHref(caseId: string, it: ChronoItem): { to: string; words: string } {
+  if (it.source === "comm" && it.thread)
+    return { to: `/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(it.phone.extraction_id)}/records/conversations?record=${encodeURIComponent(it.record_uid)}`, words: "Show it in the chat" }
+  return { to: recordPath(caseId, it.record_uid), words: "Open the record" }
+}
+
+function Row({ caseId, it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
+  caseId: string
   it: ChronoItem
   pin?: number
   many: boolean
@@ -458,6 +470,7 @@ function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
   const on = chosen.has(it.record_uid)
   const who = it.who_words ?? it.who
   const what = it.what_words ?? it.what
+  const open = rowHref(caseId, it)
   return (
     <li data-record={it.record_uid} className={focus === it.record_uid ? "bg-sky-500/20" : on ? "bg-sky-500/10" : ""}>
       <div className="flex items-start gap-3 px-4 py-2.5 sm:px-7">
@@ -480,6 +493,8 @@ function Row({ it, pin, many, chosen, focus, onToggle, onRemove, removing }: {
             {it.attachments > 0 && <span> · {it.attachments === 1 ? "1 attachment" : `${it.attachments} attachments`}</span>}
           </div>
           {what && <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-sm">{what}</p>}
+          <Link className="mt-0.5 inline-block text-xs font-medium underline underline-offset-2 hover:no-underline" to={open.to}
+            aria-label={`${open.words}: the ${KIND_SHORT[it.kind].toLowerCase()} at ${it.time.row}`}>{open.words}</Link>
         </div>
         {pin != null && <PinMark n={pin} />}
         {it.on_case_timeline && (

@@ -56,7 +56,7 @@ function item(uid: string, kind: string, row: string, extra: object = {}) {
 }
 const at = (lat: number, lon: number) => ({ lat, lon, radius_m: 25, text: `${lat}, ${lon} (within 25 m)` })
 const day14 = { case_id: "c1", phones: ["e1"], day: "2023-03-14", header: "Tuesday, March 14, 2023", zone, counts: {}, total: 6, places: [], items: [
-  item("a", "messages", "9:00 AM", { source: "comm", who: "Synthetic Owner → Ana", what: "on the 14th", app: "WhatsApp", who_words: "WhatsApp, to Ana", what_words: "on the 14th", model_type: null }),
+  item("a", "messages", "9:00 AM", { source: "comm", who: "Synthetic Owner → Ana", what: "on the 14th", app: "WhatsApp", who_words: "WhatsApp, to Ana", what_words: "on the 14th", model_type: null, thread: { thread_key: "t-ana", title: "Ana" } }),
   item("b", "navigation", "10:00 AM", { what: "Journey Apple Maps", who_words: "Journey in Apple Maps", what_words: "1201 Chocolate Ave", where: at(38.9, -77.03), model_type: "Journey" }),
   item("c", "locations", "11:00 AM", { where: at(38.91, -77.04) }), item("d", "locations", "11:05 AM", { what_words: "Near 38.92000, -77.05000" }), item("e", "locations", "11:10 AM"),
   item("f", "calls", "12:00 PM", { source: "comm", who: "Ana → Synthetic Owner", what: "Call, 2 min", who_words: "From Ana", what_words: "Call, 2 min", on_case_timeline: "timeline-entry:k1", model_type: null }),
@@ -161,6 +161,13 @@ describe("A phone, day by day", () => {
     expect(screen.queryByText(/→/)).not.toBeInTheDocument()
     expect(screen.queryByText("Journey Apple Maps")).not.toBeInTheDocument()
     expect(screen.getByText("3 place records")).toBeInTheDocument()
+  })
+
+  it("opens each row: a message in its chat, any other record on its own page (task walk T07)", async () => {
+    show("/cases/c1/phones/e1/day?day=2023-03-14")
+    const chat = await screen.findByRole("link", { name: "Show it in the chat: the message at 9:00 AM" })
+    expect(chat).toHaveAttribute("href", "/cases/c1/phones/e1/records/conversations?record=r-a")
+    expect(screen.getByRole("link", { name: /^Open the record: .* at 10:00 AM$/ })).toHaveAttribute("href", "/cases/c1/records/r-b")
   })
 
   it("numbers the day's places on the map to match the list and says the line is not a route", async () => {
