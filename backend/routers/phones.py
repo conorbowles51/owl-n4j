@@ -3424,9 +3424,11 @@ def record_list(model_type: str, case_id: UUID = Query(...), phones: List[UUID] 
                 sort: Literal["time", "report", "title", "deleted"] = Query("time"),
                 direction: Literal["asc", "desc"] = Query("asc"), cursor: Optional[str] = Query(None, max_length=512),
                 limit: int = Query(200, ge=1, le=500), zone: Optional[str] = Query(None, max_length=64),
+                q: Optional[str] = Query(None, max_length=200),  # type_lists.MAX_QUERY
                 db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
     """One window of the list for a record type (03 section 7.5): the exact total for the filters, keyset paging, and
-    the columns the type's mapping or field names give. No phone chosen means every active phone of the case."""
+    the columns the type's mapping or field names give. No phone chosen means every active phone of the case. ``q``
+    keeps the records holding those words or that number in any text of theirs (``type_lists.matching``)."""
     from services.phone import type_lists
     authorize_case(db, case_id, user, ("case", "view"))
     if day_from and day_to and day_from > day_to:
@@ -3436,10 +3438,10 @@ def record_list(model_type: str, case_id: UUID = Query(...), phones: List[UUID] 
     try:
         return type_lists.page(conn, case_id, model_type, extraction_ids=phones, placement=placement, deleted=deleted,
                                copies=copies, day_from=day_from, day_to=day_to, sort=sort, direction=direction,
-                               cursor=cursor, limit=limit, zone=z)
+                               cursor=cursor, limit=limit, zone=z, q=q)
     except type_lists.NotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    except type_lists.BadCursor as exc:
+    except (type_lists.BadCursor, type_lists.NotSearchable) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except type_lists.StaleWindow:
         raise HTTPException(status_code=409, detail={"code": "stale_snapshot", "text": (

@@ -45,6 +45,7 @@ export function PhoneTable<Row>({
   unconfirmed,
   serverSort,
   onNearEnd,
+  count,
 }: {
   rows: Row[]
   /** The exact total for the scope; equals rows.length unless the server still sends rows (then "(so far)"). */
@@ -61,6 +62,8 @@ export function PhoneTable<Row>({
   serverSort?: ServerSort
   /** Called when the reader nears the last row held, while rows.length < total. */
   onNearEnd?: () => void
+  /** The count line in other words, e.g. "12 of 4,391 contacts" while a search narrows the list. */
+  count?: string
 }) {
   const [sort, setSort] = useState<{ id: string; dir: "ascending" | "descending" } | null>(null)
   const [widths, setWidths] = useState(() => Object.fromEntries(columns.map((c) => [c.id, c.width])))
@@ -122,7 +125,11 @@ export function PhoneTable<Row>({
   const template = columns.map((c) => `${widths[c.id]}px`).join(" ")
   return (
     <div className="flex flex-col gap-1 text-foreground" data-testid="phone-table">
-      <ResultCount shown={rows.length} total={total} noun={noun} singular={singular} soFar={rows.length < total && !onNearEnd} unconfirmed={unconfirmed} />
+      {count ? (
+        <p role="status" aria-live="polite" className="text-sm font-medium text-foreground" data-testid="result-count">{count}</p>
+      ) : (
+        <ResultCount shown={rows.length} total={total} noun={noun} singular={singular} soFar={rows.length < total && !onNearEnd} unconfirmed={unconfirmed} />
+      )}
       <div
         role="grid"
         aria-label={label}

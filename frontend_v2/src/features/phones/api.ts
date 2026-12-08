@@ -150,6 +150,8 @@ export interface RecordListFilter {
   to?: string
   sort?: "time" | "report" | "title" | "deleted"
   direction?: "asc" | "desc"
+  /** Words or a number: keeps the records holding them in any text of theirs or of a record nested in them. */
+  q?: string
 }
 
 /** One window of the list for a record type (03 section 7.5); `cursor` is the `next` of the window before it. */

@@ -15,6 +15,7 @@ export function recordListFilter(search: string): RecordListFilter {
     to: q.get("to") ?? undefined,
     sort: one("sort", ["time", "report", "title", "deleted"] as const),
     direction: one("direction", ["asc", "desc"] as const),
+    q: q.get("q")?.trim() || undefined,
   }
 }
 

@@ -9,6 +9,13 @@ figure), ``nested`` the records held inside another record, ``all`` both. ``copi
 copies from another source the report lists under ``RelatedModels`` (02 decision 39). A copy stays in every list that
 has it, marked; it is never merged into its owner.
 
+``q`` narrows the list to the records holding the typed words in any text a person can see on the record or on a
+record nested inside it (a contact's name, its numbers, e-mails, accounts and notes). Words match after ``fold`` (case,
+accents and punctuation ignored), and a number matches however it was written (``number_words``). A corrected value is
+matched by its correction only (CLAUDE.md), read live so a correction counts before the phone is read again. A
+sensitive value matches only on its whole value and is never shown. Times are not searched: the date filter covers
+them.
+
 Columns come from the type's mapping, then from the field names the registry saw on these phones, most filled first.
 Up to ``MAX_COLUMNS`` show; the response says how many more fields the record panel holds. Sensitive values are masked
 here exactly as in the record panel (05 section 3.8), and a corrected value shows with its original beside it.
@@ -23,6 +30,7 @@ from datetime import datetime
 from sqlalchemy import text
 
 from services.phone import body as B
+from services.phone import fold as F
 from services.phone import ids, sensitive
 from services.phone import time_display as T
 
@@ -35,6 +43,17 @@ DELETED_STATES = ("Deleted", "Trash")
 COPY_FLAG = "related_copy"
 PLACEMENTS = ("all", "top", "nested")
 RELATED_KIND = "RelatedModels"
+MAX_QUERY = 200
+# The lists the search serves. The matching is the same for any type, but its cost is not: on the largest phone a
+# first search took under 1 s on Contacts and 43.8 s on InstantMessage (the messages nested in 4,491 chats are read
+# too; live, 8 Dec 2026, load 8). Add a type once a first search on the largest phone measures under 2 s.
+SEARCHABLE_TYPES = frozenset({"Contact"})
+# Nested types the search leaves out. A KeyValueModel is a key and its value; its value is always sensitive (hidden
+# until Reveal: generic.SENSITIVE_DEFAULT, and a mapping can add a sensitive field, never remove one) and its key is a
+# label ("About", "Alias"). On live, 8 Dec 2026, on the largest phone, KeyValueModel is 172,226 of the 279,686 texts the
+# contact search would read and about 12,000 of its 14,700 disk blocks: a first search took 7 to 11 s with it, under
+# 1 s without. Reverse if a KeyValueModel value can ever be shown unmasked.
+NOT_SEARCHED_NESTED = frozenset({"KeyValueModel"})
 
 
 class NotFound(LookupError):
@@ -47,6 +66,10 @@ class StaleWindow(RuntimeError):
 
 class BadCursor(ValueError):
     pass
+
+
+class NotSearchable(ValueError):
+    """A search on a list the search does not serve (``SEARCHABLE_TYPES``)."""
 
 
 def _phones(conn, case_id, extraction_ids):
@@ -125,10 +148,12 @@ def _after(sort, direction, cur, p):
            ":cd, :co)" % (KEY_SQL[sort], op)
 
 
-def _shape(phones, model_type, placement, deleted, copies, start, end, sort, direction):
+def _shape(phones, model_type, placement, deleted, copies, start, end, sort, direction, q=None):
     """What a cursor belongs to: the generations read and every choice that orders or narrows the list."""
-    raw = json.dumps([sorted(phones.items()), model_type, placement, deleted, copies, str(start), str(end), sort,
-                      direction], sort_keys=True)
+    parts = [sorted(phones.items()), model_type, placement, deleted, copies, str(start), str(end), sort, direction]
+    if q:
+        parts.append(q)
+    raw = json.dumps(parts, sort_keys=True)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -147,6 +172,99 @@ def _decode(cursor, shape):
     if cur["s"] != shape:
         raise StaleWindow("The list changed since it was opened.")
     return cur
+
+
+# ---- the text search ------------------------------------------------------------------------------------------------
+
+def search_terms(q):
+    """``(folded words, number digits)`` a typed search looks for, or None when nothing searchable was typed."""
+    from services.search import number_words
+    q = (q or "").strip()[:MAX_QUERY]
+    folded = F.fold(q)
+    if not folded:
+        return None
+    return folded, number_words.number_digits(q)
+
+
+def text_matches(folded_value, terms, is_sensitive=False):
+    """Python twin of ``_text_sql``: whether one folded stored value holds the search."""
+    from services.search import number_words
+    words, digits = terms
+    if is_sensitive:
+        return folded_value == words
+    if words in folded_value:
+        return True
+    return bool(digits) and (digits in folded_value or digits in number_words.joined(folded_value))
+
+
+def _text_sql(terms, p):
+    """The SQL twin of ``text_matches`` on ``t.value_folded``. ``strpos`` rather than ``LIKE``: the case-wide trigram
+    index would read every case's matching texts (long message bodies among them) before the phone and type narrow
+    them; the phone, generation and type index reads only this list's texts (measured in LX-CONTACTSEARCH-STATUS.md)."""
+    words, digits = terms
+    p["qw"] = words
+    plain = "strpos(t.value_folded, :qw) > 0"
+    if digits:
+        p["qd"] = digits
+        plain = ("(%s OR strpos(t.value_folded, :qd) > 0 OR (t.value_folded ~ '[0-9] [0-9]' AND strpos(regexp_replace("
+                 "t.value_folded, '([0-9]) (?=[0-9])', '\\1', 'g'), :qd) > 0))" % plain)
+    return "((NOT t.is_sensitive AND %s) OR (t.is_sensitive AND t.value_folded = :qw))" % plain
+
+
+def _family(conn, model_type):
+    """The type and every type the registry has seen nested in it, at any depth (copies included), less
+    ``NOT_SEARCHED_NESTED``."""
+    return sorted(r[0] for r in conn.execute(text(
+        "WITH RECURSIVE f(t) AS (SELECT CAST(:t AS varchar) UNION SELECT n.child_type FROM phone_schema_nesting n "
+        "JOIN f ON n.parent_type = f.t) SELECT t FROM f"), {"t": model_type})
+        if r[0] == model_type or r[0] not in NOT_SEARCHED_NESTED)
+
+
+def _alts(phones, alias, p):
+    out = []
+    for i, (e, g) in enumerate(phones.items()):
+        p["e%d" % i], p["g%d" % i] = e, g
+        out.append("(%s.extraction_id = CAST(:e%d AS uuid) AND %s.generation = :g%d)" % (alias, i, alias, i))
+    return "(%s)" % " OR ".join(out)
+
+
+def matching(conn, case_id, phones, model_type, terms, undated_where, base_params):
+    """The records of the list (``undated_where``: every filter but the dates) holding the search in a text of their
+    own or of a record nested in them: any depth below a record standing on its own (its texts share its root), one
+    level below a nested one. Sorted record ids."""
+    p = dict(base_params)
+    p.update(c=str(case_id), fam=_family(conn, model_type))
+    scope = _alts(phones, "t", p)
+    # current corrections: matched by the corrected text only, whether or not the phone was read again since
+    fixed_hit, fixed_keys = [], ([], [], [])
+    for r in conn.execute(text(
+            "SELECT c.record_uid, c.field_path, c.value_index, c.corrected_text, t.root_record_uid, t.is_sensitive "
+            "FROM phone_value_corrections c JOIN phone_texts t ON t.record_uid = c.record_uid AND t.field_path = "
+            "c.field_path AND t.value_index = c.value_index AND " + scope + " WHERE c.case_id = :c AND "
+            "c.superseded_by_id IS NULL AND c.extraction_id = ANY(CAST(:ce AS uuid[])) AND t.model_type = ANY(:fam)"),
+            {**p, "ce": list(phones)}):
+        fixed_keys[0].append(str(r.record_uid))
+        fixed_keys[1].append(r.field_path)
+        fixed_keys[2].append(int(r.value_index))
+        if text_matches(F.fold(r.corrected_text or ""), terms, r.is_sensitive):
+            fixed_hit.append((str(r.record_uid), str(r.root_record_uid)))
+    cond = _text_sql(terms, p)
+    if fixed_keys[0]:
+        p.update(xr=fixed_keys[0], xf=fixed_keys[1], xi=fixed_keys[2])
+        cond += (" AND (t.record_uid, t.field_path, t.value_index) NOT IN (SELECT * FROM unnest(CAST(:xr AS uuid[]), "
+                 "CAST(:xf AS text[]), CAST(:xi AS int[])))")
+    p.update(fr=[a for a, _ in fixed_hit], fo=[b for _, b in fixed_hit])
+    rows = conn.execute(text(
+        "WITH m AS MATERIALIZED (SELECT t.record_uid, t.root_record_uid FROM phone_texts t WHERE t.case_id = "
+        "CAST(:c AS uuid) AND " + scope + " AND t.model_type = ANY(:fam) AND " + cond + " UNION SELECT * FROM "
+        "unnest(CAST(:fr AS uuid[]), CAST(:fo AS uuid[]))), "
+        "hit AS (SELECT record_uid AS u FROM m UNION SELECT root_record_uid FROM m UNION "
+        "SELECT d.parent_record_uid FROM phone_record_summaries d WHERE d.parent_record_uid IN (SELECT s.record_uid "
+        "FROM phone_record_summaries s WHERE " + undated_where + " AND NOT s.is_top_level) AND "
+        + _alts(phones, "d", p) + " AND d.record_uid IN (SELECT record_uid FROM m)) "
+        "SELECT s.record_uid FROM phone_record_summaries s WHERE " + undated_where + " AND s.record_uid IN "
+        "(SELECT u FROM hit) ORDER BY 1"), p).fetchall()
+    return [str(r[0]) for r in rows]
 
 
 # ---- columns --------------------------------------------------------------------------------------------------------
@@ -260,17 +378,29 @@ def _bare_title(title, model_type):
 # ---- the window -----------------------------------------------------------------------------------------------------
 
 def page(conn, case_id, model_type, *, extraction_ids=(), placement="all", deleted="any", copies="any", day_from=None,
-         day_to=None, sort="time", direction="asc", cursor=None, limit=PAGE, zone="UTC") -> dict:
+         day_to=None, sort="time", direction="asc", cursor=None, limit=PAGE, zone="UTC", q=None) -> dict:
     phones = _phones(conn, case_id, extraction_ids)
     start = T.day_bounds(day_from, zone)[0] if day_from else None
     end = T.day_bounds(day_to, zone)[1] if day_to else None
+    terms = search_terms(q)
+    q = (q or "").strip()[:MAX_QUERY] if terms else None
+    if terms and model_type not in SEARCHABLE_TYPES:
+        raise NotSearchable("This list cannot be searched yet. Contacts can.")
     if not phones:
         return {"case_id": str(case_id), "model_type": model_type, "total": 0, "no_time": 0, "items": [], "next": None,
-                "columns": [], "more_fields": 0, "zone": zone}
+                "columns": [], "more_fields": 0, "zone": zone, "q": q, "unsearched_total": 0}
     where, undated, p = _where(phones, model_type, placement=placement, deleted=deleted, copies=copies, start=start,
                                end=end)
     limit = max(1, min(int(limit), MAX_PAGE))
-    shape = _shape(phones, model_type, placement, deleted, copies, start, end, sort, direction)
+    shape = _shape(phones, model_type, placement, deleted, copies, start, end, sort, direction, q)
+    unsearched = None
+    if terms:
+        # "N of M": M is the list with every other filter, without the words
+        unsearched = int(conn.execute(text("SELECT count(*) FROM phone_record_summaries s WHERE " + where), p).scalar()
+                         or 0)
+        p["qm"] = matching(conn, case_id, phones, model_type, terms, undated, p)
+        where += " AND s.record_uid = ANY(CAST(:qm AS uuid[]))"
+        undated += " AND s.record_uid = ANY(CAST(:qm AS uuid[]))"
     total = int(conn.execute(text("SELECT count(*) FROM phone_record_summaries s WHERE " + where), p).scalar() or 0)
     # a date filter leaves out records with no time: the count says so, so the list is never silently partial
     no_time = 0
@@ -314,4 +444,5 @@ def page(conn, case_id, model_type, *, extraction_ids=(), placement="all", delet
         next_cursor = _encode(shape, k.isoformat() if isinstance(k, datetime) else k, last)
     return {"case_id": str(case_id), "model_type": model_type, "total": total, "no_time": no_time, "items": items,
             "next": next_cursor, "columns": cols, "more_fields": more_fields, "zone": zone,
-            "placement": placement, "sort": sort, "direction": direction}
+            "placement": placement, "sort": sort, "direction": direction, "q": q,
+            "unsearched_total": total if unsearched is None else unsearched}

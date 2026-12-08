@@ -573,6 +573,9 @@ export const RecordListSchema = lazySchema(() => z.object({
   next: z.string().nullable(),
   more_fields: z.number(),
   zone: z.string(),
+  /** The search the server applied (null when none), and the list's size with every other filter but not the search. */
+  q: z.string().nullable().optional(),
+  unsearched_total: z.number().optional(),
   columns: z.array(z.object({ id: z.string(), header: z.string(), sensitive: z.boolean(), mapped: z.boolean() })),
   items: z.array(z.object({
     record_uid: z.string(),

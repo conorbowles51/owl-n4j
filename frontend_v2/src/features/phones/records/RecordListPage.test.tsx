@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom"
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { RecordListPage } from "./RecordListPage"
 import { recordListFilter, recordListHref } from "./record-list-url"
@@ -36,20 +36,27 @@ function Where() {
   return <p data-testid="where">{l.pathname + l.search}</p>
 }
 
-function show(path = "/cases/c1/phones/x1/records/VisitedPage?placement=top") {
+function Back() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => navigate(-1)}>Go back</button>
+}
+
+function show(path = "/cases/c1/phones/x1/records/VisitedPage?placement=top", modelType = "VisitedPage", before: string[] = []) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[...before, path]} initialIndex={before.length}>
         <Routes>
           <Route path="/cases/:id/phones/:extraction/records/conversations" element={<Where />} />
-          <Route path="/cases/:id/phones/:extraction/records/:type" element={<><RecordListPage caseId="c1" extraction="x1" modelType="VisitedPage" /><Where /></>} />
+          <Route path="/cases/:id/phones/:extraction/records/:type" element={<><RecordListPage caseId="c1" extraction="x1" modelType={modelType} /><Where /><Back /></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
 }
 
-beforeEach(() => mocks.list.mockReset())
+beforeEach(() => {
+  mocks.list.mockReset()
+})
 
 describe("the list for a record type (03 section 7.5)", () => {
   it("states the exact total from the server and asks for the filter in the address", async () => {
@@ -123,11 +130,89 @@ describe("the list for a record type (03 section 7.5)", () => {
   })
 })
 
+describe("the search box on a phone's contacts", () => {
+  const contacts = "/cases/c1/phones/x1/records/Contact?placement=top"
+  const contact = (id: string) => row(id, { cells: { Name: { text: `name ${id}`, more: 0 } } })
+
+  it("is first in the filter row and says what it searches", async () => {
+    mocks.list.mockResolvedValue(page([contact("a")], 1, null, { model_type: "Contact" }))
+    show(contacts, "Contact")
+    const box = await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    const form = screen.getByRole("form", { name: "Filter the list" })
+    expect(form.querySelector("input, select")).toBe(box)
+    expect(box.className).toContain("h-11")
+  })
+
+  it("asks again after a short pause, keeps the words in the address and counts N of M contacts", async () => {
+    mocks.list.mockImplementation(async (_c, _t, f) => (f.q ? page([contact("a"), contact("b")], 2, null, { q: f.q, unsearched_total: 4391 }) : page([contact("a")], 4391, null, { unsearched_total: 4391 })))
+    show(contacts, "Contact")
+    const box = await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    fireEvent.change(box, { target: { value: "j" } })
+    fireEvent.change(box, { target: { value: "jos" } })
+    fireEvent.change(box, { target: { value: "(201) 555-0102 " } })
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("q=%28201%29+555-0102"))
+    await waitFor(() => expect(screen.getByTestId("result-count")).toHaveTextContent("2 of 4,391 contacts"))
+    const asked = mocks.list.mock.calls.map((c) => c[2].q)
+    expect(asked).toEqual([undefined, "(201) 555-0102"])  // nothing is asked while typing goes on
+    expect(screen.getByTestId("where")).toHaveTextContent("placement=top")
+  })
+
+  it("opens a shared link with its search, and Back brings the earlier search back into the box", async () => {
+    mocks.list.mockImplementation(async (_c, _t, f) => page([contact("a")], 1, null, { q: f.q ?? null, unsearched_total: 9 }))
+    show("/cases/c1/phones/x1/records/Contact?q=ana", "Contact", ["/cases/c1/phones/x1/records/Contact?q=jos%C3%A9"])
+    const box = await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    expect(box).toHaveValue("ana")
+    await waitFor(() => expect(mocks.list.mock.calls[0][2]).toMatchObject({ q: "ana" }))
+    fireEvent.click(screen.getByRole("button", { name: "Go back" }))
+    await waitFor(() => expect(box).toHaveValue("josé"))
+    await waitFor(() => expect(mocks.list.mock.calls.at(-1)?.[2]).toMatchObject({ q: "josé" }))
+  })
+
+  it("says what was searched when nothing matches, and Clear brings the whole list back", async () => {
+    mocks.list.mockImplementation(async (_c, _t, f) => (f.q ? page([], 0, null, { q: f.q, unsearched_total: 85 }) : page([contact("a")], 85)))
+    show("/cases/c1/phones/x1/records/Contact?q=nobody", "Contact")
+    expect(await screen.findByText('None of the 85 contacts on this phone match "nobody".')).toBeInTheDocument()
+    expect(screen.queryByText(/No Contact records match/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Clear the search" }))
+    await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("q="))
+    expect(screen.getByLabelText("Search names, numbers, e-mails and notes")).toHaveValue("")
+    expect(await screen.findByText("value a")).toBeInTheDocument()
+  })
+
+  it("names the scope it searched when every phone is listed", async () => {
+    mocks.list.mockResolvedValue(page([], 0, null, { q: "zz", unsearched_total: 12 }))
+    show("/cases/c1/phones/x1/records/Contact?phone=all&q=zz", "Contact")
+    expect(await screen.findByText('None of the 12 contacts on every phone in the case match "zz".')).toBeInTheDocument()
+  })
+
+  it("Escape clears the box", async () => {
+    mocks.list.mockImplementation(async (_c, _t, f) => page([contact("a")], 1, null, { q: f.q ?? null }))
+    show("/cases/c1/phones/x1/records/Contact?q=ana", "Contact")
+    const box = await screen.findByLabelText("Search names, numbers, e-mails and notes")
+    fireEvent.keyDown(box, { key: "Escape" })
+    expect(box).toHaveValue("")
+    await waitFor(() => expect(screen.getByTestId("where")).not.toHaveTextContent("q="))
+  })
+
+  it("is not offered on a list the server does not search", async () => {
+    mocks.list.mockResolvedValue(page([row("a")], 1))
+    show("/cases/c1/phones/x1/records/VisitedPage?q=a.example")
+    expect(await screen.findByText("value a")).toBeInTheDocument()
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+    expect(mocks.list.mock.calls[0][2].q).toBeUndefined()
+    expect(screen.getByTestId("result-count")).toHaveTextContent("1 VisitedPage record")
+  })
+})
+
 describe("record list addresses", () => {
   it("round-trip what a Summary count asks for", () => {
     const href = recordListHref("c1", "x1", "Instant Message", { placement: "top", deleted: "only" })
     expect(href).toBe("/cases/c1/phones/x1/records/Instant%20Message?placement=top&deleted=only")
     expect(recordListFilter(href.split("?")[1])).toMatchObject({ placement: "top", deleted: "only" })
+  })
+  it("keep the search and drop a blank one", () => {
+    expect(recordListFilter("?q=Jos%C3%A9+N").q).toBe("José N")
+    expect(recordListFilter("?q=++").q).toBeUndefined()
   })
   it("drops a value it does not know", () => {
     expect(recordListFilter("?placement=nowhere&sort=size")).toMatchObject({ placement: undefined, sort: undefined })

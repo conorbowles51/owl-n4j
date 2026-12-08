@@ -1,6 +1,6 @@
 import { AddOtherPhones } from "../ui/AddOtherPhones"
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api-client"
@@ -29,6 +29,16 @@ const LEVEL_WORDS: Record<string, string> = {
   captured_only: "Held, not yet read",
 }
 const PLACEMENT_WORDS = { all: "All records", top: "Standing on their own", nested: "Inside other records" } as const
+/** How long typing must pause before the list is asked for again. */
+export const SEARCH_PAUSE_MS = 300
+/** The control height at phone width (44 px touch targets); from the sm breakpoint the filter row is compact. */
+const CONTROL = "h-11 sm:h-8"
+
+/** The lists with a search box: the server's type_lists.SEARCHABLE_TYPES (a first search measured under 2 s on the
+ * largest phone), with what the box searches, said on the box, and the words for the records. */
+const SEARCHABLE: Record<string, { label: string; noun: string; one: string }> = {
+  Contact: { label: "Search names, numbers, e-mails and notes", noun: "contacts", one: "contact" },
+}
 
 function Cell({ cell }: { cell?: RecordListRow["cells"][string] }) {
   if (!cell) return <span className="text-muted-foreground">—</span>
@@ -51,14 +61,25 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
   const [panel, setPanel] = useState<string | null>(null)
   const [restarted, setRestarted] = useState(false)
   const chosen = recordListFilter(`?${params}`)
+  const words = SEARCHABLE[modelType]
+  // the box shows what is typed at once; the address (and so the list) follows after a pause. Back or a shared link
+  // changes the address, and the box follows it.
+  const urlQ = chosen.q ?? ""
+  const [typed, setTyped] = useState(urlQ)
+  const [seenQ, setSeenQ] = useState(urlQ)
+  if (urlQ !== seenQ) {
+    setSeenQ(urlQ)
+    if (urlQ !== typed.trim()) setTyped(urlQ)
+  }
+  const searchBox = useRef<HTMLInputElement>(null)
   // the one phone scope (COMMON rule 1): phones named in the address are the phones listed; "phone=all" is every
   // phone; with neither, the phone in the address (the count on its Phone summary opens exactly that list)
   const scopePhones = (params.get("phones") ?? "").split(",").filter(Boolean)
   const wholeCase = params.get("phone") === "all" || scopePhones.length > 1
   const filter: RecordListFilter = useMemo(
-    () => ({ ...chosen, phones: params.get("phone") === "all" ? [] : scopePhones.length ? scopePhones : [extraction] }),
+    () => ({ ...chosen, q: SEARCHABLE[modelType] ? chosen.q : undefined, phones: params.get("phone") === "all" ? [] : scopePhones.length ? scopePhones : [extraction] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params, extraction],
+    [params, extraction, modelType],
   )
   const queryKey = useMemo(() => ["phone-record-list", caseId, modelType, filter] as const, [caseId, modelType, filter])
   const list = useInfiniteQuery({
@@ -87,13 +108,27 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
   }, [hasNextPage, isFetchingNextPage, fetchNextPage])
 
-  const set = (name: string, value: string | null) =>
+  const set = useCallback((name: string, value: string | null) =>
     setParams((p) => {
       const next = new URLSearchParams(p)
       if (value) next.set(name, value)
       else next.delete(name)
       return next
-    }, { replace: true })
+    }, { replace: true }), [setParams])
+  useEffect(() => {
+    const want = typed.trim()
+    if (want === urlQ) return
+    const t = window.setTimeout(() => set("q", want || null), SEARCH_PAUSE_MS)
+    return () => window.clearTimeout(t)
+  }, [typed, urlQ, set])
+  const clearSearch = () => {
+    setTyped("")
+    set("q", null)
+    searchBox.current?.focus()
+  }
+  const searched = first?.q ?? null
+  const scopeWords = params.get("phone") === "all" ? "on every phone in the case" : scopePhones.length > 1 ? "on the chosen phones" : "on this phone"
+  const unsearched = first?.unsearched_total ?? total
 
   const open = useCallback(
     (row: RecordListRow) => {
@@ -173,22 +208,43 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
       </header>
       <AddOtherPhones caseId={caseId} extraction={extraction} />
       <form aria-label="Filter the list" className="flex flex-wrap items-end gap-3 text-xs" onSubmit={(e) => e.preventDefault()}>
+        {words && <label className="flex w-full flex-col gap-0.5 sm:w-80">
+          <span className="font-medium">{words.label}</span>
+          <span className="flex items-center gap-1">
+            <input
+              ref={searchBox}
+              type="search"
+              className={`${CONTROL} min-w-0 flex-1 rounded border bg-background px-2 text-sm`}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape" && typed) { e.preventDefault(); clearSearch() } }}
+              maxLength={200}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {typed && (
+              <Button type="button" variant="outline" className={`${CONTROL} min-w-11 px-2 sm:min-w-0`} onClick={clearSearch}>
+                Clear
+              </Button>
+            )}
+          </span>
+        </label>}
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">Phones</span>
-          <select className="h-8 rounded border bg-background px-1 text-sm" value={wholeCase ? "all" : "this"} onChange={(e) => set("phone", e.target.value === "all" ? "all" : null)}>
+          <select className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={wholeCase ? "all" : "this"} onChange={(e) => set("phone", e.target.value === "all" ? "all" : null)}>
             <option value="this">This phone</option>
             <option value="all">Every phone in the case</option>
           </select>
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">Where in the report</span>
-          <select className="h-8 rounded border bg-background px-1 text-sm" value={filter.placement ?? "all"} onChange={(e) => set("placement", e.target.value === "all" ? null : e.target.value)}>
+          <select className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.placement ?? "all"} onChange={(e) => set("placement", e.target.value === "all" ? null : e.target.value)}>
             {Object.entries(PLACEMENT_WORDS).map(([k, w]) => <option key={k} value={k}>{w}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">Deleted</span>
-          <select className="h-8 rounded border bg-background px-1 text-sm" value={filter.deleted ?? "any"} onChange={(e) => set("deleted", e.target.value === "any" ? null : e.target.value)}>
+          <select className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.deleted ?? "any"} onChange={(e) => set("deleted", e.target.value === "any" ? null : e.target.value)}>
             <option value="any">Deleted and not deleted</option>
             <option value="only">Deleted or in trash only</option>
             <option value="hide">Leave out deleted</option>
@@ -196,7 +252,7 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">Copies from another source</span>
-          <select className="h-8 rounded border bg-background px-1 text-sm" value={filter.copies ?? "any"} onChange={(e) => set("copies", e.target.value === "any" ? null : e.target.value)}>
+          <select className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.copies ?? "any"} onChange={(e) => set("copies", e.target.value === "any" ? null : e.target.value)}>
             <option value="any">Shown, marked</option>
             <option value="only">Copies only</option>
             <option value="hide">Leave out copies</option>
@@ -204,11 +260,11 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">From</span>
-          <input type="date" className="h-8 rounded border bg-background px-1 text-sm" value={filter.from ?? ""} onChange={(e) => set("from", e.target.value || null)} />
+          <input type="date" className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.from ?? ""} onChange={(e) => set("from", e.target.value || null)} />
         </label>
         <label className="flex flex-col gap-0.5">
           <span className="font-medium">To</span>
-          <input type="date" className="h-8 rounded border bg-background px-1 text-sm" value={filter.to ?? ""} onChange={(e) => set("to", e.target.value || null)} />
+          <input type="date" className={`${CONTROL} rounded border bg-background px-1 text-sm`} value={filter.to ?? ""} onChange={(e) => set("to", e.target.value || null)} />
         </label>
       </form>
       {list.isLoading && <p role="status" className="text-sm">Loading the list</p>}
@@ -219,7 +275,17 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
         </div>
       )}
       {restarted && <p role="status" className="text-xs">This phone was read again while the list was open, so the list started again from the top.</p>}
-      {first && total === 0 && <p className="text-sm">No {modelType} records match these filters.</p>}
+      {first && total === 0 && !searched && <p className="text-sm">No {modelType} records match these filters.</p>}
+      {first && total === 0 && searched && words && (
+        <div role="status" className="rounded border p-3 text-sm" data-testid="search-empty">
+          <p>
+            {unsearched > 0
+              ? `None of the ${fmt(unsearched)} ${unsearched === 1 ? words.one : words.noun} ${scopeWords} match "${searched}".`
+              : `No ${words.noun} ${scopeWords} match the other filters, so there was nothing to search for "${searched}".`}
+          </p>
+          <Button type="button" variant="outline" className={`${CONTROL} mt-2`} onClick={clearSearch}>Clear the search</Button>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 gap-2">
       {first && total > 0 && (
         <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -235,6 +301,7 @@ export function RecordListPage({ caseId, extraction, modelType }: { caseId: stri
             onOpen={open}
             serverSort={sort}
             onNearEnd={more}
+            count={searched && words ? `${fmt(total)} of ${fmt(unsearched)} ${unsearched === 1 ? words.one : words.noun}` : undefined}
           />
           <p className="text-xs text-muted-foreground">
             Times in {first.zone}.
