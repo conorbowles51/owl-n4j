@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
 import type { LedgerTransaction } from "../api"
 import { TableColumnPicker, TransactionExplorerTable } from "./TransactionExplorerTable"
@@ -50,8 +51,12 @@ it("adds optional columns from the picker, remembers them, and resets to the def
 it("an open payment shows the place section, so a place can be attached where the payment is read (04 8.5)", async () => {
   const key = "11111111-2222-3333-4444-555555555555"
   vi.spyOn(patternAPI, "manualPlaces").mockResolvedValue({ total: 0, items: [] })
-  render(<TransactionExplorerTable caseId="c" rows={[{ ...row, key }]} selected={[]} expanded={[key]} sort="newest" onSort={vi.fn()}
-    onExpand={vi.fn()} onToggle={vi.fn()} onParty={vi.fn()} columns={[]} statementNames={new Map()} amountAllowed={false} />)
+  // The app renders under a QueryClientProvider; an open payment's Details read its correction history through it.
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }))
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><TransactionExplorerTable caseId="c" rows={[{ ...row, key }]} selected={[]} expanded={[key]}
+    sort="newest" onSort={vi.fn()} onExpand={vi.fn()} onToggle={vi.fn()} onParty={vi.fn()} columns={[]} statementNames={new Map()}
+    amountAllowed={false} /></QueryClientProvider>)
   expect(await screen.findByRole("button", { name: "Attach a place" })).toBeTruthy()
   vi.restoreAllMocks()
 })
