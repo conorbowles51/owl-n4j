@@ -25,12 +25,31 @@ def load():
     return module
 
 
+def engine_dependencies_missing() -> list[str]:
+    """The evidence engine's declared dependencies not installed in this interpreter. Every one is checked: one
+    shared package (pydantic-settings, which the backend's mcp also installs) does not mean the engine can run."""
+    import re
+    import tomllib
+    from importlib.metadata import PackageNotFoundError, version
+    declared = tomllib.loads((BACKEND.parent / 'evidence-engine/pyproject.toml').read_text())['project']['dependencies']
+    missing = []
+    for requirement in declared:
+        name = re.match(r'[A-Za-z0-9_.-]+', requirement).group(0)
+        try:
+            version(name)
+        except PackageNotFoundError:
+            missing.append(name)
+    return missing
+
+
 @pytest.fixture(scope='module')
 def corpus(tmp_path_factory):
     """The three corpus PDFs, read once by the real engine into a census cache."""
     # The engine reads in a child of this interpreter, so it needs the engine's dependencies
     # (evidence-engine/pyproject.toml). The live venv has them; the CLAUDE.md bootstrap line does not.
-    pytest.importorskip('pydantic_settings', reason="needs the evidence engine's dependencies (evidence-engine/pyproject.toml)")
+    missing = engine_dependencies_missing()
+    if missing:
+        pytest.skip("needs the evidence engine's dependencies (evidence-engine/pyproject.toml); missing: " + ', '.join(missing))
     census = load()
     root = tmp_path_factory.mktemp('census-corpus')
     originals = {}
@@ -276,3 +295,17 @@ def test_summary_labels_only_product_text():
     assert census._label('x', 'Loupe could not read "SMITH #,###" as an amount.', code) == 'Loupe could not read "…" as an amount.'
     assert census._label('x', 'Paid to SMITHERSON on ##/##.', code) == 'template x'
     assert census._label('x', 'Check the printed interest total.', code + ' interest') == 'Check the printed interest total.'
+
+
+def test_engine_dependency_check_names_each_missing_package(monkeypatch):
+    """A venv with only some of the engine's packages (pydantic-settings arrives with mcp) skips, naming the rest."""
+    from importlib import metadata
+
+    def only_pydantic_settings(name):
+        if name.lower().replace('_', '-') == 'pydantic-settings':
+            return '2.7.0'
+        raise metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(metadata, 'version', only_pydantic_settings)
+    missing = engine_dependencies_missing()
+    assert 'pydantic-settings' not in missing and {'asyncpg', 'redis', 'arq'} <= set(missing)

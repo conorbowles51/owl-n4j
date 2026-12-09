@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from postgres.base import Base
 from postgres.models.case import Case
-from postgres.models.evidence import EvidenceFile, EvidenceFolder, IngestionLog, PendingChunkVector
+from postgres.models.evidence import EvidenceDocumentText, EvidenceFile, EvidenceFolder, IngestionLog, PendingChunkVector
 from postgres.models.user import User
 from routers import evidence_folders
 from services.evidence_db_storage import EvidenceDBStorage as Storage, EvidenceMoveError, evidence_ordering
@@ -23,7 +23,7 @@ from services.evidence_processing_service import process_db_files
 @pytest.fixture
 def fixture():
     engine = create_engine("sqlite+pysqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    Base.metadata.create_all(engine, tables=[User.__table__, Case.__table__, EvidenceFolder.__table__, EvidenceFile.__table__, PendingChunkVector.__table__, IngestionLog.__table__])
+    Base.metadata.create_all(engine, tables=[User.__table__, Case.__table__, EvidenceFolder.__table__, EvidenceFile.__table__, PendingChunkVector.__table__, IngestionLog.__table__, EvidenceDocumentText.__table__])
     with Session(engine) as db:
         case_id = uuid4()
         def folder(name, parent=None, case=None):
@@ -88,7 +88,7 @@ def test_search_unopened_subtree_literal_characters_filters_paths_and_batched_qu
     result = Storage.search_files(f.db, f.case, "REPORT_100%", status="processed", type_category="Document")
     event.remove(f.engine, "before_cursor_execute", record)
     assert result["file_total"] == 1
-    assert len(statements) == 5  # One batched reading-history query and one waiting-chunks count, not one per file.
+    assert len(statements) == 6  # One batched reading-history query, one waiting-chunks count and one no-text check, not one per file.
     assert result["files"][0]["id"] == str(target.id)
     assert result["files"][0]["processing_stale"] is False
     assert result["files"][0]["folder_path"] == [{"id": str(parent.id), "name": "Parent"}, {"id": str(child.id), "name": "Child"}]

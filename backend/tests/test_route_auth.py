@@ -35,6 +35,11 @@ PUBLIC = {
 # FastAPI's own schema pages; served by the API process only, not proxied on the public port.
 FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
+# Raw ASGI endpoints that check the Bearer token themselves, before any handling: the sweep cannot read their
+# dependencies, so each is proved to refuse a request without a token below.
+SELF_AUTHENTICATING = {"/api/mcp": "MCP server: Personal Access Token or sign-in JWT (services/mcp/auth.py)",
+                       "/api/mcp/": "the same endpoint, registered without a redirect"}
+
 
 def _calls(dependant):
     for dep in dependant.dependencies:
@@ -77,7 +82,20 @@ class AppRouteSweepTests(unittest.TestCase):
         from main import app
 
         other = {r.path for r in app.routes if not isinstance(r, (APIRoute, APIWebSocketRoute))}
-        self.assertEqual(other - FRAMEWORK_PATHS, set())
+        self.assertEqual(other - FRAMEWORK_PATHS - set(SELF_AUTHENTICATING), set())
+
+    def test_self_authenticating_endpoints_refuse_a_request_without_a_token(self):
+        from starlette.routing import Route
+        from main import app
+
+        routes = {r.path: r for r in app.routes if isinstance(r, Route) and r.path in SELF_AUTHENTICATING}
+        self.assertEqual(set(routes), set(SELF_AUTHENTICATING))
+        client = TestClient(app)  # no lifespan: the refusal comes before any MCP session
+        for path in SELF_AUTHENTICATING:
+            for method in ("GET", "POST", "DELETE"):
+                response = client.request(method, path, json={}, headers={"Accept": "application/json, text/event-stream"})
+                self.assertEqual(response.status_code, 401, f"{method} {path}")
+                self.assertIn("Bearer", response.headers.get("WWW-Authenticate", ""))
 
 
 class ProfilesRouteAuthTests(unittest.TestCase):

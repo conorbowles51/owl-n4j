@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from postgres.base import Base
 from postgres.models.case import Case
-from postgres.models.evidence import EvidenceFile, EvidenceFolder, IngestionLog, PendingChunkVector
+from postgres.models.evidence import EvidenceDocumentText, EvidenceFile, EvidenceFolder, IngestionLog, PendingChunkVector
 from postgres.models.user import User
 from routers import evidence_folders
 from services.evidence_db_storage import EvidenceDBStorage
@@ -21,6 +21,7 @@ class EvidenceFileLocationTests(unittest.TestCase):
         Base.metadata.create_all(self.engine, tables=[
             User.__table__, Case.__table__, EvidenceFolder.__table__,
             EvidenceFile.__table__, IngestionLog.__table__, PendingChunkVector.__table__,
+            EvidenceDocumentText.__table__,
         ])
         self.db = Session(self.engine)
         self.case_id = uuid.uuid4()
@@ -63,6 +64,21 @@ class EvidenceFileLocationTests(unittest.TestCase):
             self.db, self.case_id, child.id, offset=location["file_offset"],
         )
         self.assertEqual([row["id"] for row in listing["files"]], [str(uuid.UUID(int=0xaaaaaaaa000000000000000000000000 + i)) for i in [2, 3, 4, 5]])
+
+    def test_folder_listing_marks_a_file_whose_stored_text_is_empty(self):
+        """The Evidence list's 'No readable text' mark: a file whose stored text is empty, and only that file."""
+        empty = self.add_file("scan.pdf")
+        breaks = self.add_file("unread-scan.pdf")
+        read = self.add_file("statement.pdf")
+        self.add_file("not-read-yet.pdf")
+        for file, text in ((empty, ""), (breaks, "\n\n"), (read, "Opening balance")):
+            self.db.add(EvidenceDocumentText(evidence_file_id=file.id, content=text, content_sha256="b" * 64,
+                                             character_count=len(text), source_locations=[]))
+        self.db.flush()
+        listing = EvidenceDBStorage.list_contents(self.db, self.case_id, None)
+        self.assertEqual({row["original_filename"]: row["no_text"] for row in listing["files"]},
+                         {"scan.pdf": True, "unread-scan.pdf": True, "statement.pdf": False,
+                          "not-read-yet.pdf": False})
 
     def test_root_and_moved_file_resolve_current_location(self):
         file = self.add_file("target.pdf")

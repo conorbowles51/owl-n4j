@@ -175,10 +175,10 @@ def no_text_ids(db: Session, evidence_ids) -> set[str]:
         return set()
     # only page breaks and spaces count as empty: a 3-page scan OCR could not read is stored as 2 line breaks (live,
     # 8 Dec; 349 processed files then, 346 of them 0 characters long)
-    rows = db.execute(select(EvidenceDocumentText.evidence_file_id).where(
-        EvidenceDocumentText.evidence_file_id.in_(ids), EvidenceDocumentText.character_count < EMPTY_BELOW,
-        func.btrim(EvidenceDocumentText.content, " \n\r\t\f") == ""))
-    return {str(r[0]) for r in rows}
+    # The texts are under EMPTY_BELOW characters, so they are stripped here rather than in SQL (btrim is Postgres only).
+    rows = db.execute(select(EvidenceDocumentText.evidence_file_id, EvidenceDocumentText.content).where(
+        EvidenceDocumentText.evidence_file_id.in_(ids), EvidenceDocumentText.character_count < EMPTY_BELOW))
+    return {str(file_id) for file_id, content in rows if not (content or "").strip(" \n\r\t\f")}
 
 
 def _missing_words(section: dict[str, Any] | None, failure: str | None) -> str:
