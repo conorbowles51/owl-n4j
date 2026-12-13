@@ -4,7 +4,8 @@ import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { StreamRow } from "../schemas"
 
-const m = vi.hoisted(() => ({ fetch: vi.fn() }))
+const m = vi.hoisted(() => ({ fetch: vi.fn(), getRecord: vi.fn() }))
+vi.mock("../api", async (orig) => ({ ...(await orig<typeof import("../api")>()), getRecord: (...a: unknown[]) => m.getRecord(...a) }))
 vi.mock("@/lib/api-client", async (orig) => ({ ...(await orig<typeof import("@/lib/api-client")>()), fetchAPI: m.fetch }))
 vi.mock("../collect-targets", () => ({ useCollectTargets: () => ({ targets: [], note: null, loading: false, error: null }) }))
 
@@ -28,9 +29,34 @@ function show(alsoOn: string[] = [], row: StreamRow = ROW) {
   )
 }
 
-beforeEach(() => m.fetch.mockReset())
+beforeEach(() => {
+  m.fetch.mockReset()
+  m.getRecord.mockReset()
+  m.getRecord.mockRejectedValue(new Error("not asked for in this test"))
+})
 
 describe("the Phones page's record panel", () => {
+  it("puts the record on the case Timeline in one click, and opens the record as well as its chat (cf-phonetime)", async () => {
+    m.fetch.mockResolvedValue({ parts: [] })
+    m.getRecord.mockResolvedValue({ on_timeline: true, on_case_timeline: null })
+    show()
+    const panel = screen.getByRole("complementary", { name: "Selected record" })
+    expect(await within(panel).findByRole("button", { name: "Add to case timeline" })).toBeInTheDocument()
+    expect(within(panel).getByRole("link", { name: "Open the record" })).toBeInTheDocument()
+    expect(within(panel).getByRole("link", { name: "Read the chat" })).toHaveAttribute("href", "/cases/c1/phones/p1/records/conversations?record=r1")
+  })
+
+  it("says why a record with no time of its own cannot go on the case Timeline, and offers removal once added", async () => {
+    m.fetch.mockResolvedValue({ parts: [] })
+    m.getRecord.mockResolvedValue({ on_timeline: false, on_case_timeline: null })
+    const v = show()
+    expect(await screen.findByText("This record has no time of its own, so it cannot go on the case Timeline.")).toBeInTheDocument()
+    v.unmount()
+    m.getRecord.mockResolvedValue({ on_timeline: true, on_case_timeline: "phone_record:abc" })
+    show()
+    expect(await screen.findByRole("button", { name: "Remove from case timeline" })).toBeInTheDocument()
+  })
+
   it("shows the words, who, when, the app and the source, and every action", async () => {
     m.fetch.mockResolvedValue({ parts: [] })
     show()
@@ -57,7 +83,7 @@ describe("the Phones page's record panel", () => {
     expect(await within(box).findByText(/A \$1,100 cash withdrawal/)).toBeInTheDocument()
     expect(within(box).getByRole("link", { name: "the withdrawal" })).toHaveAttribute("href", "/cases/c1/financial?view=transactions&payment=t9")
     expect(box).toHaveTextContent("Read by Loupe · not confirmed")
-    expect(m.fetch.mock.calls.map((c) => c[0])).toEqual(["phones", "financial", "documents", "timeline"].map((p) => `/api/cases/c1/elsewhere/record/r1?part=${p}`))
+    expect(m.fetch.mock.calls.map((c) => c[0]).filter((u: string) => u.includes("/elsewhere/"))).toEqual(["phones", "financial", "documents", "timeline"].map((p) => `/api/cases/c1/elsewhere/record/r1?part=${p}`))
   })
 
   it("until the elsewhere service is on the server, it checks the other phones only and says so", async () => {

@@ -10,7 +10,7 @@ const sources = import.meta.glob(["./**/*.ts", "./**/*.tsx", "!./**/*.test.ts", 
 
 // The phone lens (03 section 9) and phone records on the Timeline (lx-phonechrono) are phone data: their folder,
 // the names that load them and the words for a record's phone are allowed.
-const PHONE_DATA = /phone lens|phone entr(y|ies)|phone data|phones' own|getPhones|PhoneLens\w*|features\/phones\/\S*|phone list|a phone|phone \(\w+\)|record's phone|the phone's \w+|data-phone-source/gi
+const PHONE_DATA = /phone lens|phone entr(y|ies)|phone records?|phone data|phones' own|getPhones|PhoneLens\w*|features\/phones\/\S*|phone list|a phone|phone \(\w+\)|record's phone|the phone's \w+|data-phone-source/gi
 
 it("says narrow screen, not phone, for a narrow layout", () => {
   const found = Object.entries(sources).flatMap(([path, text]) =>

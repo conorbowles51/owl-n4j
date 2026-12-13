@@ -196,7 +196,7 @@ describe("phone page header (pd-found E)", () => {
     const where = within(bar).getByRole("navigation", { name: "Where you are" })
     expect(within(where).getByRole("link", { name: "Phones" })).toHaveAttribute("href", "/cases/c1/phones")
     const sw = within(where).getByRole("combobox", { name: "Phone" }) as HTMLSelectElement
-    expect([...sw.options].map((o) => o.textContent)).toEqual(["PH1 · Priya Halloran’s iPhone 13", "PH2 · iPhone 13, owner not known", "Several phones together…"])
+    expect([...sw.options].map((o) => o.textContent)).toEqual(["PH1 · Priya Halloran’s iPhone 13", "PH2 · iPhone 13, owner not known", "Timeline of the phones…"])
     expect(within(where).getByText("Conversations")).toHaveAttribute("aria-current", "page")
     fireEvent.change(sw, { target: { value: "p2" } })
     expect(screen.getByTestId("where").textContent).toBe("/cases/c1/phones/p2/records/conversations")

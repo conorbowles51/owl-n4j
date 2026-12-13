@@ -23,7 +23,7 @@ import { partlyReadWords } from "./together-api"
 import { hasRoute } from "../search/step-path"
 import { READING_NOTE, streamReadingMarked } from "../lib/chat-side"
 import { undatedSentence } from "../lib/stream-words"
-import { countsByPhone, formatApps, goToDay, parseApps, timeBounds, toggleApp, validTime } from "./timeline-tools"
+import { countsByPhone, formatApps, parseApps, timeBounds, toggleApp, validTime } from "./timeline-tools"
 import { ALL_GROUP, DEFAULT_WHAT, groupCount, homeFacets, WHAT_GROUPS, whatGroup, type CopiesOn, type FacetPart, type HomeFacets, type StateKey } from "./home-api"
 
 const ExportDialog = lazy(() => import("@/features/conversations/ExportDialog").then((m) => ({ default: m.ExportDialog })))

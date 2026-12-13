@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { rowText } from "@/features/phones/lib/copy-rows"
@@ -55,7 +55,6 @@ vi.mock("@/features/phones/components/StreamList", () => ({
   },
 }))
 import { PhoneLens } from "./PhoneLens"
-import { usePhoneLens } from "./usePhoneLens"
 
 const wrap = (ui: React.ReactNode, at = "/cases/c/timeline") =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter></QueryClientProvider>)
@@ -194,30 +193,3 @@ describe("Timeline phone lens (03 section 9)", () => {
   })
 })
 
-describe("the Phones switch (03 9.5, 07 4.12)", () => {
-  it("is on at first use when the case has no other events, off otherwise, stored and never recomputed", async () => {
-    const empty = renderHook(({ other }) => usePhoneLens("c1", other, true), { initialProps: { other: false } })
-    expect(empty.result.current.on).toBe(true)
-    await act(async () => {})
-    empty.rerender({ other: true })
-    expect(empty.result.current.on).toBe(true)
-    expect(empty.result.current.note).toBe("Phone entries are shown. This case now also has documents.")
-    const busy = renderHook(() => usePhoneLens("c2", true, true))
-    expect(busy.result.current.on).toBe(false)
-    await act(async () => busy.result.current.setOn(true))
-    expect(busy.result.current.on).toBe(true)
-    expect(JSON.parse(localStorage.getItem("loupe.timeline.phones.c2")!)).toEqual({ on: true, emptyAtFirstUse: false })
-    expect(renderHook(() => usePhoneLens("c3", false, false)).result.current.on).toBe(false) // no phones, no lens
-  })
-})
-
-describe("the Phones switch is not stored from an incomplete load", () => {
-  it("stores nothing until the case has loaded, then stores the first-use choice", async () => {
-    const h = renderHook(({ ready }) => usePhoneLens("c9", false, true, ready), { initialProps: { ready: false } })
-    await act(async () => {})
-    expect(localStorage.getItem("loupe.timeline.phones.c9")).toBeNull()
-    h.rerender({ ready: true })
-    await act(async () => {})
-    expect(JSON.parse(localStorage.getItem("loupe.timeline.phones.c9")!)).toEqual({ on: true, emptyAtFirstUse: true })
-  })
-})

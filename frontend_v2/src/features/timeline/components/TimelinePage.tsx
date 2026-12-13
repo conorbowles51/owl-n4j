@@ -2,10 +2,10 @@ import { lazy, Suspense, useEffect, useMemo, useCallback, useRef, useState } fro
 import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { CaseZoneContext, useCaseZoneName } from "@/features/phones/ui/case-zone"
 import { TimesIn } from "@/features/phones/common/TimesIn"
-import { PHONE_LIST_COLUMN } from "@/features/phones/lib/phone-list-size"
 import { TimelineWindowBar } from "@/features/pattern/components/WindowPanel"
 import { toWindowEvent } from "../lib/timeline-utils"
-import { useParams, useLocation, useNavigate } from "react-router-dom"
+import { Link, useParams, useLocation, useNavigate } from "react-router-dom"
+import { recordPath } from "@/lib/record-links"
 import { Button } from "@/components/ui/button"
 import { FinancialAccessProvider } from "@/features/financial/components/FinancialAccessProvider"
 import { LedgerSourceDialog } from "@/features/financial/components/LedgerSourceDialog"
@@ -44,9 +44,9 @@ import { useCaseLayer } from "@/features/significant/stores/case-layer.store"
 import { useQuery } from "@tanstack/react-query"
 import { getPhones } from "@/features/phones/api"
 import { useCase } from "@/features/cases/hooks/use-cases"
-import { PhoneLens, PhoneLensToggle } from "../lens/PhoneLens"
+import { PhonesTimelineLink } from "../lens/PhonesTimelineLink"
+import { phonesTimelineHref } from "../lens/phones-timeline-href"
 import { SCOPE_PARAMS } from "@/features/phones/ui/scope"
-import { usePhoneLens } from "../lens/usePhoneLens"
 import { PeriodPhones } from "../lens/PeriodPhones"
 import { UndatedEvents } from "./UndatedEvents"
 import { SignificantEmptyState } from "@/features/significant/components/SignificantEmptyState"
@@ -66,7 +66,8 @@ export function TimelinePage() {
     id: string
   } | null>(null)
   const requestedKey = new URLSearchParams(location.search).get("event")
-  // Show on Timeline from a phone record (03 section 3.6): the lens opens on that record for this visit
+  // An older Show on Timeline link from a phone record: phone records are no longer streamed here (cf-phonetime), so
+  // the link opens the record itself
   const phoneRecord = new URLSearchParams(location.search).get("phone_record")
   const returnTo =
     typeof location.state?.financialReturnTo === "string" &&
@@ -82,27 +83,24 @@ export function TimelinePage() {
   }, [eventFiles])
   const { events, undatedEvents, eventTypes, entities, isLoading, dataKey, error, retry } =
     useTimelineData({ caseId })
-  // The phone lens (03 section 9): shown only on a case with phones; off, the page is the existing Timeline (T-5).
+  // Phone records join the case Timeline only when a person adds one (cf-phonetime, 13 Dec 2026: the Phones switch
+  // streamed all the phones' records in here, and turned itself on for a case with no other dated events). The
+  // phones' records in time order are on the phones timeline, one click away.
   const phonesQ = useQuery({ queryKey: ["phones", caseId], queryFn: () => getPhones(caseId!), enabled: !!caseId })
   const phoneCount = phonesQ.data?.total ?? 0
   const caseName = useCase(caseId ?? "").data?.title ?? "This case"
   const caseZone = useCaseZoneName(caseId)
-  // the first-use choice is stored only from a complete load of the whole case, never from a failed read or a layer
-  const lens = usePhoneLens(caseId ?? "", events.length > 0, phoneCount > 0, !isLoading && !error && caseLayer !== "significant")
-  // a phone scope carried here (07 4.5) opens the lens too: it is what the scope filters
+  // a phone scope carried here (07 4.5) is what the phones timeline filters: it opens there
   const carriedScope = SCOPE_PARAMS.some((k) => new URLSearchParams(location.search).has(k))
-  const lensOn = lens.on || ((!!phoneRecord || carriedScope) && phoneCount > 0)
-  // turning the lens off also leaves the record a Show on Timeline link opened, or the link would keep it on
-  const setLens = (v: boolean) => {
-    lens.setOn(v)
-    if (!v && (phoneRecord || carriedScope)) {
-      const q = new URLSearchParams(location.search)
-      q.delete("phone_record")
-      for (const k of SCOPE_PARAMS) q.delete(k)
-      navigate({ pathname: location.pathname, search: q.toString() }, { replace: true })
+  useEffect(() => {
+    if (!caseId) return
+    if (phoneRecord) navigate(recordPath(caseId, phoneRecord), { replace: true })
+    else if (carriedScope) {
+      const q = new URLSearchParams()
+      for (const k of SCOPE_PARAMS) { const v = new URLSearchParams(location.search).get(k); if (v) q.set(k, v) }
+      navigate(`/cases/${encodeURIComponent(caseId)}/phones?all=1&${q.toString()}`, { replace: true })
     }
-  }
-  const lensToggle = phoneCount > 0 ? <PhoneLensToggle on={lensOn} onChange={setLens} phones={phoneCount} /> : undefined
+  }, [caseId, phoneRecord, carriedScope]) // eslint-disable-line react-hooks/exhaustive-deps -- once per address
 
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [exportOpen, setExportOpen] = useState(false)
@@ -122,6 +120,7 @@ export function TimelinePage() {
   const selectedTypes = useTimelineStore((s) => s.selectedTypes)
   const selectedEntityKeys = useTimelineStore((s) => s.selectedEntityKeys)
   const dateRange = useTimelineStore((s) => s.dateRange)
+  const lensToggle = caseId && phoneCount > 0 ? <PhonesTimelineLink caseId={caseId} from={dateRange.start} to={dateRange.end} /> : undefined
   const searchTerm = useTimelineStore((s) => s.searchTerm)
   const selectedEventKey = useTimelineStore((s) => s.selectedEventKey)
   const multiSelectedKeys = useTimelineStore((s) => s.multiSelectedKeys)
@@ -371,12 +370,9 @@ export function TimelinePage() {
       return (
         <div className="flex h-full flex-col">
           {windowBar}
-          <div className="flex items-center justify-end gap-2 border-b px-4 py-1.5">{lensToggle}</div>
-          {lensOn ? (
-            <PhoneLens caseId={caseId} caseName={caseName} note={lens.note} focusRecord={phoneRecord} />
-          ) : (
-            <EmptyState icon={Clock} title="No timeline events" description="This case's phone entries are hidden. Turn on Phones to show them." />
-          )}
+          <EmptyState icon={Clock} title="No timeline events"
+            description="Phone records join the case Timeline only when someone adds one. Open the timeline of the phones, choose a record and press Add to case timeline."
+            action={<Button asChild size="sm"><Link to={phonesTimelineHref(caseId, dateRange.start, dateRange.end)}>Timeline of the phones</Link></Button>} />
           {undatedEvents.length > 0 && <UndatedEvents events={undatedEvents} />}
         </div>
       )
@@ -548,15 +544,10 @@ export function TimelinePage() {
 
         {/* Center: event stream */}
         <ResizablePanel defaultSize="80" minSize="30">
-          {lensOn || undatedEvents.length > 0 ? (
+          {undatedEvents.length > 0 ? (
             <div className="flex h-full min-h-0 flex-col">
               <div className="min-h-0 flex-1 overflow-hidden">{eventStream}</div>
-              {undatedEvents.length > 0 && <UndatedEvents events={undatedEvents} />}
-              {lensOn && caseId && (
-                <div className={`flex min-h-0 flex-1 flex-col border-t ${PHONE_LIST_COLUMN}`}>
-                  <PhoneLens caseId={caseId} caseName={caseName} note={lens.note} focusRecord={phoneRecord} />
-                </div>
-              )}
+              <UndatedEvents events={undatedEvents} />
             </div>
           ) : (
             eventStream

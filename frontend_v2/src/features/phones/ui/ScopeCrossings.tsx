@@ -10,7 +10,9 @@ export function ScopeCrossings({ caseId, scope, here }: { caseId: string; scope:
   const base = `/cases/${encodeURIComponent(caseId)}`
   const links: { to: Screen; words: string; href: string }[] = [
     { to: "conversations", words: "Conversations", href: scopeHref(`${base}/conversations`, scope) },
-    { to: "timeline", words: "Case timeline", href: scopeHref(`${base}/timeline`, scope) },
+    // the phone scope's records in time order are on the phones timeline; the case Timeline holds only phone records
+    // a person added (cf-phonetime)
+    { to: "timeline", words: "Timeline of the phones", href: scopeHref(`${base}/phones`, scope, { all: "1" }) },
     { to: "map", words: "Show on Map", href: scopeHref(`${base}/map`, scope) },
     { to: "graph", words: "Open in Graph", href: scopeHref(`${base}/graph`, scope, { scope: "phones" }) },
   ]

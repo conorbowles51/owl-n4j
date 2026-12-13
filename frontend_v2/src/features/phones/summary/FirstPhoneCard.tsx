@@ -51,7 +51,8 @@ export function FirstPhoneCard({ caseId }: { caseId: string }) {
       </dl>
       <h3 className="mt-3 font-semibold">Where phone data appears elsewhere</h3>
       <p>
-        The <Link className="underline" to={`/cases/${caseId}/timeline`}>Timeline</Link> and <Link className="underline" to={`/cases/${caseId}/map`}>Map</Link> can
+        The <Link className="underline" to={`/cases/${caseId}/phones?all=1`}>timeline of the phones</Link> lists every phone's records in time order; a record
+        joins the case <Link className="underline" to={`/cases/${caseId}/timeline`}>Timeline</Link> when you add it. The <Link className="underline" to={`/cases/${caseId}/map`}>Map</Link> can
         show phone entries as a layer, the <Link className="underline" to={`/cases/${caseId}/graph`}>Graph</Link> shows who was in contact with whom, Ctrl+K searches
         all of it, and anything can be added to a dossier or finding with Add to…
       </p>

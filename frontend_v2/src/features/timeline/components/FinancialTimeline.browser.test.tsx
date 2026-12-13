@@ -520,11 +520,12 @@ it("on a desktop the Timeline filters stay a column beside the events, with no s
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 })
 
-it("turning the phone lens off restores the existing Timeline page exactly (03 T-5)", async () => {
+it("phone records never stream into the case Timeline; the phones timeline is one link away (cf-phonetime)", async () => {
   await page.viewport(1440, 1000)
   phoneFixture.total = 1
   saved = [fixtureEvent({ source_kind: "transaction", source_ids: ["payment"] })]
-  const { container } = render(
+  localStorage.setItem("loupe.timeline.phones.case", JSON.stringify({ on: true, emptyAtFirstUse: true })) // an old stored "on"
+  render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={["/cases/case/timeline"]}>
         <div className="h-screen bg-background text-foreground">
@@ -536,16 +537,11 @@ it("turning the phone lens off restores the existing Timeline page exactly (03 T
     </QueryClientProvider>
   )
   expect(await screen.findByText("Supplier transfer")).toBeVisible()
-  // the case has other events, so the lens is off at first use
-  const toggle = await screen.findByRole("button", { name: "Phones (1)" })
-  expect(toggle).toHaveAttribute("aria-pressed", "false")
+  const link = await screen.findByRole("link", { name: "Timeline of the phones" })
+  expect(link).toHaveAttribute("href", "/cases/case/phones?all=1")
+  expect(screen.queryByRole("button", { name: "Phones (1)" })).toBeNull()
   await new Promise((r) => setTimeout(r, 300))
-  const before = container.innerHTML
   expect(screen.queryByRole("region", { name: "Phone entries" })).toBeNull()
-  fireEvent.click(toggle)
-  expect(await screen.findByRole("region", { name: "Phone entries" })).toBeVisible()
-  fireEvent.click(screen.getByRole("button", { name: "Phones (1)" }))
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Phone entries" })).toBeNull())
-  expect(container.innerHTML).toBe(before)
+  localStorage.removeItem("loupe.timeline.phones.case")
 })
 
