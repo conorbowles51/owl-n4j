@@ -155,6 +155,10 @@ const SUBJECT_COPY: Record<AdjudicationSubject, TermCopy> = {
     label: "Routine place",
     description: "A place someone keeps returning to, found from a phone's locations. Not part of the financial ledger.",
   },
+  matter: {
+    label: "Whose money",
+    description: "Whose money the case is about, who was trusted with it, which accounts, and the relationship. Not part of the financial ledger.",
+  },
 }
 
 export function readDecisionSubject(
@@ -392,6 +396,11 @@ const DECISION_COPY: Record<AdjudicationDecision, TermCopy> = {
     description:
       "A person named a routine place or cleared its name. The earlier name stays in the history.",
   },
+  set_matter: {
+    label: "Whose money set",
+    description:
+      "A person set part of whose money the case is about: the relationship, a role, an account, an authority item or a connection. The earlier version stays in the history.",
+  },
   dispute_check_item: {
     label: "Statement check item marked wrong",
     description:
@@ -478,6 +487,7 @@ const DECISION_VARIANT: Record<AdjudicationDecision, BadgeVariant> = {
   place_text_place: "info",
   remove_text_place: "slate",
   label_place: "info",
+  set_matter: "info",
   dispute_check_item: "amber",
   withdraw_check_item_dispute: "slate",
   correct_machine_text: "info",
@@ -546,6 +556,7 @@ const CHANGED_STORED_STATE: Record<AdjudicationDecision, boolean> = {
   place_text_place: true,
   remove_text_place: true,
   label_place: true,
+  set_matter: true,
   dispute_check_item: false,
   withdraw_check_item_dispute: false,
   correct_machine_text: true,

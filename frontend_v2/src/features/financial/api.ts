@@ -921,6 +921,7 @@ export const ADJUDICATION_SUBJECTS = [
   "phone_translation",
   "security_row",
   "place_cluster",
+  "matter",
 ] as const
 export type AdjudicationSubject = (typeof ADJUDICATION_SUBJECTS)[number]
 
@@ -976,6 +977,7 @@ export const ADJUDICATION_DECISIONS = [
   "place_text_place",
   "remove_text_place",
   "label_place",
+  "set_matter",
   "dispute_check_item",
   "withdraw_check_item_dispute",
   "correct_machine_text",

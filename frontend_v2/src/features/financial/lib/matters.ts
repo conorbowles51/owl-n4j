@@ -3,20 +3,23 @@ import { lazySchema } from "@/lib/lazy-schema"
 
 /** Whose money a case is about: matters a person builds and Loupe's suggestions (backend services/financial/matters.py). */
 
-const stamp = {
+const stamp = () => ({
   set_by: z.string().optional(),
   set_by_email: z.string().optional(),
   set_at: z.string().optional(),
   suggestion_id: z.string().nullable().optional(),
-}
-const source = z.object({
+})
+const source = lazySchema(() =>
+  z.object({
   evidence_file_id: z.string(),
   page: z.number(),
   file: z.string(),
   note: z.string().nullable().optional(),
 })
+)
 export type MatterSource = z.infer<typeof source>
-const role = z.object({
+const role = lazySchema(() =>
+  z.object({
   id: z.string(),
   role: z.enum(["owner", "trusted", "beneficiary"]),
   party: z.object({ id: z.string().nullable().optional(), name: z.string() }),
@@ -25,15 +28,19 @@ const role = z.object({
   effective_to: z.string().nullable().optional(),
   sources: z.array(source).default([]),
   basis: z.string(),
-  ...stamp,
+  ...stamp(),
 })
+)
 export type MatterRole = z.infer<typeof role>
-const accountKind = z.object({
+const accountKind = lazySchema(() =>
+  z.object({
   account_id: z.string(),
   kind: z.enum(["owner", "trusted_own", "trusted_control", "pooled"]),
-  ...stamp,
+  ...stamp(),
 })
-const authority = z.object({
+)
+const authority = lazySchema(() =>
+  z.object({
   id: z.string(),
   kind: z.enum(["dates", "allowed_pay", "allowed_gifts", "approval_limit", "life_event"]),
   source: source.nullable().optional(),
@@ -47,10 +54,12 @@ const authority = z.object({
   cadence: z.string().nullable().optional(),
   habit_before_date: z.boolean().optional(),
   event: z.string().nullable().optional(),
-  ...stamp,
+  ...stamp(),
 })
+)
 export type MatterAuthority = z.infer<typeof authority>
-const test = z.object({
+const test = lazySchema(() =>
+  z.object({
   key: z.string(),
   label: z.string(),
   group: z.enum(["every", "relationship"]),
@@ -58,17 +67,19 @@ const test = z.object({
   missing: z.array(z.string()),
   ready: z.boolean(),
 })
-const matter = z.object({
+)
+const matter = lazySchema(() =>
+  z.object({
   id: z.string(),
   revision: z.number(),
   title: z.string(),
   created_by: z.string().nullable().optional(),
-  relationship: z.object({ kind: z.string(), ...stamp }).nullable(),
+  relationship: z.object({ kind: z.string(), ...stamp() }).nullable(),
   relationship_label: z.string().nullable().optional(),
   roles: z.array(role),
   accounts: z.array(accountKind),
   authority: z.array(authority),
-  connections: z.array(z.object({ id: z.string(), rule_id: z.string(), summary: z.string(), ...stamp })),
+  connections: z.array(z.object({ id: z.string(), rule_id: z.string(), summary: z.string(), ...stamp() })),
   tests: z.object({ relationship: z.string().nullable(), tests: z.array(test), note: z.string() }),
   history: z.array(
     z.object({
@@ -81,12 +92,15 @@ const matter = z.object({
     })
   ),
 })
+)
 export type Matter = z.infer<typeof matter>
-const caseAccounts = z.object({
+const caseAccounts = lazySchema(() =>
+  z.object({
   accounts: z.array(z.object({ id: z.string(), label: z.string() })),
   total: z.number(),
   shown: z.number(),
 })
+)
 export const mattersResponse = lazySchema(() =>
   z.object({
     case_id: z.string(),
@@ -113,7 +127,8 @@ export const partiesResponse = lazySchema(() =>
 )
 export const matterResponse = lazySchema(() => matter)
 
-const line = z.object({
+const line = lazySchema(() =>
+  z.object({
   id: z.string(),
   date: z.string().nullable(),
   amount_minor: z.number(),
@@ -124,8 +139,10 @@ const line = z.object({
   page: z.number().nullable().optional(),
   proof_class: z.string().nullable().optional(),
 })
+)
 export type SuggestionLine = z.infer<typeof line>
-const page = z.object({
+const page = lazySchema(() =>
+  z.object({
   source_document_id: z.string(),
   evidence_file_id: z.string().nullable().optional(),
   page: z.number(),
@@ -133,8 +150,10 @@ const page = z.object({
   account_label: z.string(),
   period: z.string().optional(),
 })
+)
 export type SuggestionPage = z.infer<typeof page>
-const suggestion = z.object({
+const suggestion = lazySchema(() =>
+  z.object({
   id: z.string(),
   rule_id: z.string(),
   rule: z.string(),
@@ -162,6 +181,7 @@ const suggestion = z.object({
   resolution_reason: z.string().nullable().optional(),
   matter_id: z.string().nullable().optional(),
 })
+)
 export type Suggestion = z.infer<typeof suggestion>
 export const suggestionsResponse = lazySchema(() =>
   z.object({
