@@ -232,6 +232,7 @@
  "report_generators": [
   "backend/services/case_cost_report.py",
   "backend/services/casework_report.py",
+  "backend/services/client_report.py",
   "backend/services/relations/report.py",
   "backend/services/relations/rules.py",
   "backend/services/relations/hypotheses.py",

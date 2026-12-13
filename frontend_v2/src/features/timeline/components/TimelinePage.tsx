@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useCallback, useRef, useState } from "react"
+import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { CaseZoneContext, useCaseZoneName } from "@/features/phones/ui/case-zone"
 import { TimesIn } from "@/features/phones/common/TimesIn"
 import { PHONE_LIST_COLUMN } from "@/features/phones/lib/phone-list-size"
@@ -517,6 +518,10 @@ export function TimelinePage() {
                     words,
                   }}
                 />
+                {multiSelectedKeys.size > 0 && (
+                  <AddToReport caseId={caseId} label={`Add ${chosen.length} to report`}
+                    items={chosen.map((e) => ({ type: "timeline_event" as const, id: e.key }))} />
+                )}
                 </>
               )
             })()}

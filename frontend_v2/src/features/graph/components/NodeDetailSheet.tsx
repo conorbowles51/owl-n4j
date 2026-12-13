@@ -42,6 +42,7 @@ import {
   CONFIDENCE_TIER_BADGE_VARIANTS,
 } from "@/lib/location-confidence"
 import type { GraphData } from "@/types/graph.types"
+import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { SignificantEntityButton } from "@/features/significant/components/SignificantEntityButton"
 import {
   useAddSignificantEntities,
@@ -386,6 +387,7 @@ export function NodeDetailSheet({
             label="Theory…"
             items={[{ target_type: "graph_entity", target_id: detail.key, target_label: detail.label }]}
           />
+          {canEdit ? <AddToReport caseId={caseId} items={[{ type: "graph_entity", id: detail.key }]} label="Report" /> : null}
           {canEdit ? (
             <Button
               variant="ghost"

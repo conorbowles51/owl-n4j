@@ -94,6 +94,7 @@ import { DossierEvidencePicker } from "./DossierEvidencePicker"
 import { EvidenceImage } from "./EvidenceImage"
 import { WorkspaceAIPanel } from "@/features/workspace-ai/components/WorkspaceAIPanel"
 import { AddToTheory } from "@/features/theory/AddToTheory"
+import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { CorroborateAction } from "@/features/leads/CorroborateAction"
 
 const CaseworkDetailSheet = lazy(() =>
@@ -835,6 +836,7 @@ export function DossierDetailSheet({
                   <div className="mt-2">
                     <CorroborateAction caseId={caseId} screen="Dossiers" label={dossier.display_name}
                       members={[{ type: "person", id: dossier.id, label: dossier.display_name }]} people={[`person:${dossier.id}`]} />
+                    {canEdit && <AddToReport caseId={caseId} className="ml-2" items={[{ type: "dossier", id: dossier.id }]} />}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-1.5">
                     {dossier.roles.map((role) => (

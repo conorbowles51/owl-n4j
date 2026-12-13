@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react"
+import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { isPhoneReport, PHONE_NOT_READ_FOR_ENTITIES } from "../phone-entities"
 import { usePhoneReportRow } from "../hooks/use-phone-report-row"
 import { PHONE_ROW_WORDS } from "../phone-report-row"
@@ -636,6 +637,7 @@ function DetailsPanelContent({
           {!fileMissing && canEdit && (
             <div className="flex flex-wrap gap-2">
               <FileAddActions caseId={caseId} files={[{ id: file.id, name: file.original_filename }]} />
+              <AddToReport caseId={caseId} label="Add its summary to report" items={[{ type: "evidence", id: file.id }]} />
             </div>
           )}
           {mediaType === "image" && !fileMissing && (

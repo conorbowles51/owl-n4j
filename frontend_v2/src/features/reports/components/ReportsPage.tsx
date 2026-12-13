@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { FileBarChart, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { CaseworkReportCard } from "./CaseworkReportCard"
+import { ClientReportBuilder } from "../client/ClientReportBuilder"
 
 export function ReportsPage() {
   const { id: caseId } = useParams()
@@ -26,6 +27,7 @@ export function ReportsPage() {
       <div className="flex-1 overflow-auto">
         {caseId && (
           <div className="space-y-4 p-4">
+            <ClientReportBuilder key={`client-${caseId}`} caseId={caseId} />
             <FinancialReportsList key={caseId} caseId={caseId} />
             <CaseworkReportCard key={`casework-${caseId}`} caseId={caseId} />
           </div>

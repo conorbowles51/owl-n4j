@@ -1,4 +1,5 @@
 import { LearnMore } from "@/components/ui/learn-more"
+import { AddToReport } from "@/features/reports/client/AddToReportLazy"
 import { CaseworkHistory } from "./CaseworkHistory"
 import { TheoryKeywordLists } from "@/features/search/components/KeywordListsPage"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -596,6 +597,9 @@ export function CaseworkDetailSheet({
                     <Button className="h-10" onClick={() => setEditing(true)}>
                       <Edit3 className="size-3.5" /> Edit
                     </Button>
+                  )}
+                  {canEdit && !entry.deleted_at && (
+                    <AddToReport caseId={caseId} className="h-10" items={[{ type: "entry", id: entry.id }]} />
                   )}
                   {canEdit && entry.lifecycle_state && !entry.deleted_at && (
                     <Button
