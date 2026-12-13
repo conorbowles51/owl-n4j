@@ -652,7 +652,7 @@ def _resolve_dossiers(db, case_id, items, sources: _Sources) -> list[dict[str, A
         if d.get("display_name") != d.get("display_name_snapshot"):
             meta += f" · also recorded as {d.get('display_name_snapshot')}"
         out.append(_item(item, heading=d.get("display_name") or item.get("label"), meta=meta,
-                         html="".join(parts) + (_sources_html(found) if found else ""), sources=found,
+                         html="".join(parts) + _sources_html(found), sources=found,
                          model_written=any(a.get("read_by") for a in d.get("assessments") or [])))
     return out
 
@@ -685,7 +685,7 @@ def _resolve_evidence(db, case_id, items, sources: _Sources) -> list[dict[str, A
     return out
 
 
-def _resolve_entries(db, case_id, items, kind: str) -> list[dict[str, Any]]:
+def _resolve_entries(db, case_id, items, kind: str, sources_reader: "_Sources") -> list[dict[str, Any]]:
     """Notes, findings and theories print as the casework report prints them: author, state, text with its cited
     file and page, every linked item with its file, page and production numbers, and model readings marked."""
     from services import casework_report as cr, casework_report_facts as facts
@@ -727,6 +727,13 @@ def _resolve_entries(db, case_id, items, kind: str) -> list[dict[str, Any]]:
             if href:
                 sources.append({"href": href, "words": link.get("target_label") or "", "link": True})
         del hrefs
+        cited = sources_reader.resolve([x["href"] for x in sources if x.get("link")])
+        for x in sources:
+            if x.get("link") and x["href"].startswith("rec://"):
+                x["words"] = _phone_words(db, case_id, x["href"][len("rec://"):])
+            elif x.get("link") and cited.get(x["href"], {}).get("words"):
+                label = x["words"]
+                x["words"] = cited[x["href"]]["words"] + (f" ({label})" if label else "")
         html_text = cr._entry_html(entry).replace("<article class=\"entry\">", "<div class=\"entry\">").replace(
             "</article>", "</div>")
         # The casework heading is replaced by the report's own item heading.
@@ -756,7 +763,7 @@ def resolve(db, case_id, report: dict[str, Any]) -> list[dict[str, Any]]:
         elif kind == "evidence":
             resolved = _resolve_evidence(db, case_id, items, sources)
         else:
-            resolved = _resolve_entries(db, case_id, items, kind)
+            resolved = _resolve_entries(db, case_id, items, kind, sources)
         out.append({"kind": kind, "title": SECTION_TITLES[kind], "items": resolved})
     return out
 

@@ -171,6 +171,20 @@ class ClientReportTests(DuplicateTestCase):
         self.assertIn("Author: Investigator", items["findings"][0]["html"])
         self.assertEqual(items["evidence"][0]["missing"], "This file is no longer in the case.")
 
+    def test_a_findings_linked_file_names_its_file_and_page(self):
+        """On the screen a linked file shows its file name and page, not only the label a person gave the link."""
+        from services.workspace_entry_service import add_entry_links, get_entry
+        entry = get_entry(self.db, case_id=self.case.id, entry_id=uuid.UUID(self.finding["id"]))
+        add_entry_links(self.db, case_id=self.case.id, entry_id=uuid.UUID(self.finding["id"]), current_user=self.user,
+                        expected_version=entry["version"], rationale="cited", links=[{
+                            "target_type": "evidence", "target_id": str(self.lease.id), "target_label": "The lease",
+                            "relationship": "supports", "source_anchor": {"page": 2}}])
+        report = self.add("entry", self.finding["id"])["report"]
+        item = self.resolved(report)["findings"][0]
+        self.assertEqual(item["sources"][0]["href"], f"doc://{self.lease.id}/2")
+        self.assertTrue(item["sources"][0]["words"].startswith("bay4-lease.pdf, page 2 · Production numbers: DEMO-"))
+        self.assertTrue(item["sources"][0]["words"].endswith("(The lease)"))
+
     # --- the document --------------------------------------------------------------------------------------------------
 
     def test_the_document_has_a_cover_contents_and_sections_in_the_chosen_order_with_no_words_of_its_own(self):
@@ -221,3 +235,4 @@ class ClientReportTests(DuplicateTestCase):
 def test_model_markdown_reads_as_text_and_keeps_its_citations():
     text = "## Overview\n\nSigned **28 Sept** [lease.pdf, p.1](doc://f/1).\n\n## Source References\n\n- [lease.pdf](evidence://lease.pdf)\n"
     assert CR.plain_model_text(text) == "Overview\n\nSigned 28 Sept [lease.pdf, p.1](doc://f/1)."
+
