@@ -60,7 +60,20 @@ def sections(payload):
                 continue
             yield {**item, "level": item.get("level", depth)}
             yield from visit(item.get("sections") or item.get("children"), min(depth+1, 6))
-    return list(visit(payload.get("sections")))
+    out = []
+    for section in visit(payload.get("sections")):
+        if str(section.get("heading") or "").strip():
+            out.append(section)
+            continue
+        embeds = _dict_rows(section.get("embeds"))
+        if out and embeds and not str(section.get("content") or "").strip() and not section.get("page_break_before"):
+            # An exhibit added on its own (no heading, no text) belongs to the section before it, not to a
+            # contents line of its own called 'Section'.
+            out[-1] = {**out[-1], "embeds": _dict_rows(out[-1].get("embeds")) + embeds}
+            continue
+        title = next((str(e.get("title")).strip() for e in embeds if str(e.get("title") or "").strip()), "")
+        out.append({**section, "heading": title} if title else section)
+    return out
 
 
 def metadata(payload):
