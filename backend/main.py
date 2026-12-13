@@ -45,6 +45,7 @@ from routers import (
     work_router,
     workspace_overview_router,
     workspace_entries_router,
+    client_reports_router,
     theory_additions_router,
     relation_queries_router,
     corroborate_router,
@@ -367,6 +368,7 @@ app.include_router(work_router)
 app.include_router(workspace_overview_router)
 app.include_router(workspace_router)
 app.include_router(workspace_entries_router)
+app.include_router(client_reports_router)
 app.include_router(theory_additions_router)
 app.include_router(relation_queries_router)
 app.include_router(corroborate_router)

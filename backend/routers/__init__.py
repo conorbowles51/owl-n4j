@@ -30,6 +30,7 @@ from routers.workspace import router as workspace_router
 from routers.work import router as work_router
 from routers.workspace_overview import router as workspace_overview_router
 from routers.workspace_entries import router as workspace_entries_router
+from routers.client_reports import router as client_reports_router
 from routers.theory_additions import router as theory_additions_router
 from routers.relation_queries import router as relation_queries_router
 from routers.corroborate import router as corroborate_router
@@ -90,6 +91,7 @@ __all__ = [
     "work_router",
     "workspace_overview_router",
     "workspace_entries_router",
+    "client_reports_router",
     "theory_additions_router",
     "relation_queries_router",
     "corroborate_router",

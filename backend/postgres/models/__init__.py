@@ -209,6 +209,8 @@ from postgres.models.two_step import AccountResetCode, LoginPolicy, UserRecovery
 __all__ += ["AccountResetCode", "LoginPolicy", "UserRecoveryCode", "UserTwoStep"]
 from postgres.models.api_token import UserApiToken
 __all__ += ["UserApiToken"]
+from postgres.models.client_report import ClientReport
+__all__ += ["ClientReport"]
 
 # Deleted cases and evidence files are hidden from every ORM read (postgres/soft_delete.py).
 from postgres.soft_delete import install as _install_soft_delete
