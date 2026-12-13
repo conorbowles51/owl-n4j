@@ -68,6 +68,7 @@ from routers import (
     financial_statement_import_router,
     financial_ingest_router,
     financial_adjudication_router,
+    financial_matters_router,
     financial_reconciliation_router,
     financial_judgements_router,
     maintenance_router,
@@ -393,6 +394,7 @@ from routers.financial_source_audit import router as financial_source_audit_rout
 app.include_router(financial_source_audit_router)
 app.include_router(financial_ingest_router)
 app.include_router(financial_adjudication_router)
+app.include_router(financial_matters_router)
 app.include_router(financial_reconciliation_router)
 app.include_router(financial_judgements_router)
 app.include_router(maintenance_router)

@@ -389,7 +389,13 @@ class TheSubject(DecisionTestCase):
                                 lon=-0.1, radius_m=120.0, stay_count=4, day_count=3)
         self.db.add(place)
         self.db.flush()
+        from postgres.models.financial_matters import FinancialMatter
+        Base.metadata.create_all(self.db.connection(), tables=[FinancialMatter.__table__])
+        matter = FinancialMatter(id=uuid.uuid4(), case_id=self.case.id, title="Matter 1")
+        self.db.add(matter)
+        self.db.flush()
         subjects = {
+            AdjudicationSubject.matter: matter,
             AdjudicationSubject.security_row: security,
             AdjudicationSubject.place_cluster: place,
             AdjudicationSubject.phone_derived_text: derived,

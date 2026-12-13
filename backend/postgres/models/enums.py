@@ -144,6 +144,8 @@ class AdjudicationSubject(str, Enum):
     security_row = "security_row"
     # 04 sections 7.7 and 8.3: a routine place a person names (pol_place_cluster); clusters are unnamed until then.
     place_cluster = "place_cluster"
+    # fraud plan U1: a matter of a case (financial_matters): whose money, who was trusted, which accounts, the relationship.
+    matter = "matter"
 
 
 class AdjudicationReasonKind(str, Enum):
@@ -302,6 +304,9 @@ class AdjudicationDecision(str, Enum):
     # 04 section 8.3: a person names a place (or clears its name); reversed by another label_place, the old name in
     # before.
     label_place = "label_place"
+    # fraud plan U1: a person sets part of a matter (relationship, roles, account kinds, authority, connections);
+    # before and after hold that part, and the next set_matter on the same part is its reversal.
+    set_matter = "set_matter"
     # 04 section 9.5: "This item is wrong" on a statement check item, with a typed reason. It marks the item and
     # changes no computed outcome (decision 11); withdrawing the mark is its reversal.
     dispute_check_item = "dispute_check_item"

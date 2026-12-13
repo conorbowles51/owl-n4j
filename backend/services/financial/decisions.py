@@ -69,6 +69,7 @@ from postgres.models.phone_identity import PhoneIdentity, PhoneRecordSubject
 from postgres.models.phone_analysis import PhoneAnalysisResultSubject
 from postgres.models.phone_derived import PhoneDerivedText, PhoneTranslation
 from postgres.models.pattern_places import PolPlaceCluster
+from postgres.models.financial_matters import FinancialMatter
 from postgres.models.financial_securities import FinancialSecurityRow
 from postgres.models.financial import (
     FinancialAccount,
@@ -118,6 +119,7 @@ _SUBJECT_MODELS: dict[AdjudicationSubject, type] = {
     AdjudicationSubject.phone_translation: PhoneTranslation,
     AdjudicationSubject.security_row: FinancialSecurityRow,
     AdjudicationSubject.place_cluster: PolPlaceCluster,
+    AdjudicationSubject.matter: FinancialMatter,
 }
 
 # Every member of the vocabulary must be reachable, or a decision that the
