@@ -164,6 +164,17 @@ def test_the_owner_from_the_header_with_every_candidate_kept(hooks):
             assert [x["name"] for x in o["candidates"] if x["candidate_kind"] == "name"] == ["Synthetic Owner"]
             # OW-6: the owner's other identities are listed, never merged into the owner
             assert all(x["identity_key"] != OWNER for x in o["candidates"] if x["candidate_kind"] == "account")
+            # cf-phonetime: several phones' owners read in one candidate query give the same owner per phone
+            assert identities.owners(c, [a])[str(a)] == o
+            statements = []
+            from sqlalchemy import event
+            listen = lambda *args: statements.append(args[2])
+            event.listen(c, "before_cursor_execute", listen)
+            try:
+                identities.owners(c, [a, a])
+            finally:
+                event.remove(c, "before_cursor_execute", listen)
+            assert sum("pv_owner_candidate" in q for q in statements) == 1
 
 
 @needs_template

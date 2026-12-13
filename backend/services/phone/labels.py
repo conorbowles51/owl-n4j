@@ -48,8 +48,8 @@ class LabelContext:
         self.conn, self.case_id, self.mode = conn, str(case_id), names_mode
         self.phone_labels = readings.phone_labels(conn, case_id)
         self.owners = {}
-        for (ext,) in conn.execute(text("SELECT id FROM phone_extractions WHERE case_id = :c"), {"c": case_id}):
-            o = identities.owner(conn, ext)
+        exts = [ext for (ext,) in conn.execute(text("SELECT id FROM phone_extractions WHERE case_id = :c"), {"c": case_id})]
+        for ext, o in identities.owners(conn, exts).items():
             name_cands = [c for c in o.get("candidates", []) if c["candidate_kind"] == "name" and c.get("name")]
             self.owners[str(ext)] = {"keys": list(o.get("owner_identity_keys") or []),
                                      "basis": o.get("owner_basis"),

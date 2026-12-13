@@ -411,6 +411,24 @@ def owner(conn, extraction_id) -> dict:
         "SELECT candidate_kind, identity_id, identity_key, name, tier, occurrences, basis, basis_detail FROM "
         "pv_owner_candidate WHERE extraction_id = :e ORDER BY candidate_kind, tier NULLS LAST, occurrences DESC, "
         "identity_key, name"), {"e": extraction_id})]
+    return _owner_from(conn, extraction_id, cands)
+
+
+def owners(conn, extraction_ids) -> dict:
+    """``{extraction_id: owner(conn, extraction_id)}`` for several phones, their candidates read in one query
+    (cf-phonetime: a case's screens read every phone's owner on each request)."""
+    ids = [str(e) for e in extraction_ids]
+    cands = {e: [] for e in ids}
+    for r in conn.execute(text(
+            "SELECT extraction_id, candidate_kind, identity_id, identity_key, name, tier, occurrences, basis, basis_detail "
+            "FROM pv_owner_candidate WHERE extraction_id = ANY(CAST(:e AS uuid[])) ORDER BY extraction_id, "
+            "candidate_kind, tier NULLS LAST, occurrences DESC, identity_key, name"), {"e": ids}):
+        row = dict(r._mapping)
+        cands[str(row.pop("extraction_id"))].append(row)
+    return {e: _owner_from(conn, e, cands[e]) for e in ids}
+
+
+def _owner_from(conn, extraction_id, cands) -> dict:
     numbers = [c for c in cands if c["candidate_kind"] == "number"]
     top = None
     for tier in (1, 2):
