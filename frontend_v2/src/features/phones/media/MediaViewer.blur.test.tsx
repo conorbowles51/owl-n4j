@@ -35,6 +35,9 @@ describe("the large view blurs again (the call notes of 13 Dec)", () => {
     const { onBlur } = show(false)
     const again = await screen.findByRole("button", { name: "Blur IMG_1.jpg again" })
     expect(again.className).toContain("min-h-11")
+    // the picture's frame keeps its full height in the scrolling column, so neither the picture nor the button is cut
+    expect(screen.getByTestId("media-frame")).toContainElement(again)
+    expect(screen.getByTestId("media-frame")).toHaveClass("shrink-0")
     fireEvent.click(again)
     expect(onBlur).toHaveBeenCalledOnce()
   })

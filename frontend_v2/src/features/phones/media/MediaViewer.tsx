@@ -128,7 +128,9 @@ export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onC
       {d.isError && <p role="alert">This file could not be loaded. Try again, or open it from its message.</p>}
       {x && (
         <>
-          <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-lg bg-muted">
+          {/* shrink-0: in the scrolling column the frame shrank to 160 px and cut a taller picture top and bottom (390 px
+              screen: 85 of 245 px), with Blur again above the cut, under Close */}
+          <div className="flex min-h-40 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted" data-testid="media-frame">
             {x.missing ? (
               <p role="note" className="p-4 text-center text-xs">{x.missing_words}</p>
             ) : shown ? (
