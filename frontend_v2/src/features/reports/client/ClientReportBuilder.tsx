@@ -128,16 +128,16 @@ function ReportEditor({ caseId, reportId, onClose }: { caseId: string; reportId:
   const setSections = (next: ReportSection[]) => save({ sections: next })
 
   return (
-    <div className="mt-3 space-y-3 rounded border p-3" aria-label="Client report editor">
+    <div className="mt-3 space-y-3 rounded border p-2 sm:p-3" aria-label="Client report editor">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
+        <label className="flex w-full items-center gap-2 sm:w-auto">
           Title
-          <input className="w-72 rounded border bg-background px-2 py-1" value={title} onChange={(e) => setTitle(e.target.value)}
+          <input className="w-full min-w-0 rounded border bg-background px-2 py-1 sm:w-72" value={title} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title !== report.title && save({ title })} aria-label="Report title" />
         </label>
-        <label className="flex items-center gap-2">
+        <label className="flex w-full items-center gap-2 sm:w-auto">
           Client
-          <input className="w-60 rounded border bg-background px-2 py-1" value={client} placeholder="Who the report is for"
+          <input className="w-full min-w-0 rounded border bg-background px-2 py-1 sm:w-60" value={client} placeholder="Who the report is for"
             onChange={(e) => setClient(e.target.value)} onBlur={() => client !== report.client_name && save({ client_name: client })}
             aria-label="Client name" />
         </label>
@@ -200,7 +200,7 @@ function SectionEditor({ caseId, reportId, number, section, resolved, first, las
   return (
     <li className="rounded border p-2" aria-label={`Section ${title}`}>
       <div className="flex items-center gap-1 text-sm">
-        <span className="flex-1 font-medium">{number}. {title} ({section.items.length})</span>
+        <span className="min-w-0 flex-1 font-medium">{number}. {title} ({section.items.length})</span>
         <Button variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={first} onClick={() => onMove(-1)}><ArrowUp className="size-3.5" /></Button>
         <Button variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} disabled={last} onClick={() => onMove(1)}><ArrowDown className="size-3.5" /></Button>
         <Button variant="outline" size="sm" onClick={() => setAdding(!adding)}>
@@ -214,7 +214,7 @@ function SectionEditor({ caseId, reportId, number, section, resolved, first, las
           {section.items.map((item, i) => {
             const r = byId[`${item.type}:${item.id}`]
             return (
-              <li key={`${item.type}:${item.id}`} className="flex gap-2 py-1.5 text-sm">
+              <li key={`${item.type}:${item.id}`} className="flex flex-col gap-1 py-1.5 text-sm sm:flex-row sm:gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">
                     {r?.heading ?? item.label}
@@ -245,9 +245,11 @@ function SectionEditor({ caseId, reportId, number, section, resolved, first, las
                   )}
                   {item.added_by && <div className="text-[11px] text-muted-foreground">Added by {item.added_by}</div>}
                 </div>
+                <div className="flex shrink-0 self-end sm:self-start">
                 <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={i === 0} onClick={() => onItems(move(section.items, i, -1))}><ArrowUp className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={i === section.items.length - 1} onClick={() => onItems(move(section.items, i, 1))}><ArrowDown className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.label} from the report`} onClick={() => onItems(section.items.filter((_, k) => k !== i))}><X className="size-3.5" /></Button>
+                </div>
               </li>
             )
           })}
