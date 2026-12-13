@@ -235,6 +235,7 @@ class Interpreter:
         container, Role value or ``*``), ``record`` by type."""
         marks = marks or {}
         self.m_time, self.m_text = marks.get("time", {}), marks.get("text", {})
+        self.m_time_fallback = marks.get("time_fallback", {})  # type -> (version, rule, level, [fields])
         self.m_party, self.m_record = marks.get("party", {}), marks.get("record", {})
         self.region = marks.get("region") or ("US", "assumed_default")  # 8.3: (region, basis)
         self.m_meaning = marks.get("meaning", {})  # (type, field) -> candidates (6.5b rows), see _meaning
@@ -335,6 +336,7 @@ class Interpreter:
         c.affiliation = _first_text(fmap, "DeviceLocationAffiliation") or _first_text(fmap, "AccountLocationAffiliation")
         c.direction = None
         title_text, first_instant, has_time, duration, user_mapping = None, None, False, None, None
+        time_rows = []  # written after the record's fields: an event-time fallback may mark one of them
         title_field, name_text = None, None
         for f in fields:
             if f.kind in B.MODEL_FIELD_KINDS:
@@ -380,7 +382,7 @@ class Interpreter:
                     cand = self.m_meaning.get((model_type, f.name))
                     if cand:
                         self._meaning(row, cand, fmap, model_type, ds, dc, st["offset_state"])
-                    self.w.add("phone_time_values", row)
+                    time_rows.append(row)
                     self.stats["time_values"] += 1
                     has_time = True
                     if c.first_time is None:
@@ -417,6 +419,19 @@ class Interpreter:
                     duration = V.parse_timespan(v.text)[0]
                 elif v.type == "DecodingSourceOptions" and user_mapping is None:
                     user_mapping = v.text
+        fallback = self.m_time_fallback.get(model_type)
+        if fallback and time_rows and not any(r["is_event_time"] for r in time_rows):
+            # The type's event-time field is absent from this record: its first fallback field present (in the
+            # mapping's order) is when it happened, under the fallback rule a person confirms (cf-phoneapps).
+            for name in fallback[3]:
+                hit = next((r for r in time_rows if r["field_name"] == name and r["field_path"] == prefix + name), None)
+                if hit is not None:
+                    hit.update(mapping_version_id=fallback[0], mapping_row_id=fallback[1],
+                               interpretation_level=fallback[2], is_event_time=True)
+                    self.stats["event_time_fallback"] += 1
+                    break
+        for row in time_rows:
+            self.w.add("phone_time_values", row)
         if model_type == "Coordinate":
             self._coordinate(doc, ordinal, uid, root_uid, ds, dc, fmap, pctx)
         elif model_type == "Party" and pctx is not None:

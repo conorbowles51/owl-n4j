@@ -382,7 +382,8 @@ def _evidence(conn, call):
 # ---- examples (07 J-8 step 2) ----------------------------------------------------------------------------------
 
 PART_SOURCE = {
-    "event_time": ("phone_time_values", "mapping_row_id"), "end_time": ("phone_comm_events", "mapping_row_id"),
+    "event_time": ("phone_time_values", "mapping_row_id"),
+    "event_time_fallback": ("phone_time_values", "mapping_row_id"), "end_time": ("phone_comm_events", "mapping_row_id"),
     "role": ("phone_participations", "mapping_row_id"), "owner_implicit": ("phone_participations", "mapping_row_id"),
     "text": ("phone_texts", "mapping_row_id"), "record": ("phone_record_summaries", "mapping_row_id"),
     "thread": ("phone_comm_events", "mapping_row_id"), "meaning": ("phone_time_values", "meaning_mapping_row_id"),

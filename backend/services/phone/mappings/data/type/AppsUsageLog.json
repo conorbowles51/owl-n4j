@@ -1,7 +1,7 @@
 {
   "kind": "type",
   "name": "AppsUsageLog",
-  "version": 1,
+  "version": 2,
   "status": "applied_unconfirmed",
   "origin": "ai_draft",
   "review": {
@@ -27,7 +27,10 @@
     "applies_to": "AppsUsageLog",
     "comm_kind": null,
     "event_time": {
-      "field": "StartTime"
+      "field": "StartTime",
+      "fallback_fields": [
+        "EndTime"
+      ]
     },
     "end_time": {
       "field": "EndTime",

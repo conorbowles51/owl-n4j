@@ -108,6 +108,8 @@ FLAG = {"synced_from_account": "it may have come from the account on another dev
 IF_WRONG = {
     "event_time": "If this is wrong, these records sit at the wrong time on the timeline and in every check of when "
                   "the phone was in use.",
+    "event_time_fallback": "If this is wrong, records with no time of their own sit at the wrong time on the "
+                           "timeline and in every check of when the phone was in use.",
     "meaning": "If this is wrong, these records sit at the wrong time on the timeline and in every check of when "
                "the phone was in use.",
     "end_time": "If this is wrong, how long each one lasted is wrong, and so is every check of what overlapped it.",
@@ -220,6 +222,11 @@ def plain(label, part, type_name, rule_id, evidence, meaning_of=None) -> dict:
         m = (meaning_of or {}).get(choice) if isinstance(choice, str) else None
         what = _low(m) if m else "its %s as the report gives it" % field_words(choice)
         s = "%s, the time Loupe puts on the timeline is %s." % (_lead(label, type_name, None), what)
+    elif part == "event_time_fallback":
+        cs = [c for c in (choice if isinstance(choice, list) else []) if isinstance(c, str)]
+        src = ", else its ".join(field_words(c) for c in cs) or "another of its times"
+        s = ("When one of %s’s %s gives no time of its own for when it happened, the time Loupe puts on the timeline "
+             "is its %s as the report gives it." % (label, many, src))
     elif part == "meaning":
         o = row.get("outputs") or {}
         f = fields[0] if fields else None

@@ -191,6 +191,13 @@ def rules_of(m):
         out.append({"rule_id": "%s.event_time" % m.name, "part": "event_time", "choice": b.event_time.field,
                     "summary": "The time shown as when each %s happened is its %s." % (tw, words(b.event_time.field)),
                     "fields": [b.event_time.field]})
+        if b.event_time.fallback_fields:
+            out.append({"rule_id": "%s.event_time_fallback" % m.name, "part": "event_time_fallback",
+                        "choice": list(b.event_time.fallback_fields),
+                        "summary": "When a %s has no %s, the time shown as when it happened is its %s." % (
+                            tw, words(b.event_time.field),
+                            ", else its ".join(words(f) for f in b.event_time.fallback_fields)),
+                        "fields": list(b.event_time.fallback_fields)})
     if b.end_time.field or b.end_time.duration_field:
         f = b.end_time.field or b.end_time.duration_field
         out.append({"rule_id": "%s.end_time" % m.name, "part": "end_time",
@@ -238,7 +245,8 @@ def rules_of(m):
     return t, b, out
 
 
-TABLE_OF_PART = {"event_time": "phone_time_values", "end_time": "phone_time_values", "role": "phone_participations",
+TABLE_OF_PART = {"event_time": "phone_time_values", "event_time_fallback": "phone_time_values",
+                 "end_time": "phone_time_values", "role": "phone_participations",
                  "text": "phone_texts", "record": "phone_record_summaries", "thread": "phone_comm_events",
                  "owner_implicit": "phone_participations", "direction": "phone_comm_events"}
 
@@ -329,7 +337,7 @@ def plan(conn, extraction_id, mappings=None) -> dict:
     present = _present_types(conn, extraction_id)
     decisions = reading_decisions(conn, extraction_id, ms)
     out = {"present": present, "applied": [], "suspended": [], "levels": {}, "row_mappings": [],
-           "marks": {"time": {}, "text": {}, "party": {}, "record": {}, "region": default_region(conn, extraction_id)}}
+           "marks": {"time": {}, "time_fallback": {}, "text": {}, "party": {}, "record": {}, "region": default_region(conn, extraction_id)}}
     marks = out["marks"]
     for m in ms:
         if m.kind != "type":
@@ -351,6 +359,8 @@ def plan(conn, extraction_id, mappings=None) -> dict:
             part, choice = rule["part"], rule["choice"]
             if part == "event_time":
                 marks["time"][(t, choice)] = mk + (True,)
+            elif part == "event_time_fallback":
+                marks["time_fallback"][t] = mk + (list(choice),)
             elif part == "end_time" and choice.get("field"):
                 marks["time"].setdefault((t, choice["field"]), mk + (False,))
             elif part == "role":

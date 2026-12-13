@@ -1,7 +1,7 @@
 {
   "kind": "type",
   "name": "ApplicationUsage",
-  "version": 1,
+  "version": 2,
   "status": "applied_unconfirmed",
   "origin": "ai_draft",
   "review": {
@@ -27,7 +27,12 @@
     "applies_to": "ApplicationUsage",
     "comm_kind": null,
     "event_time": {
-      "field": "StartTime"
+      "field": "StartTime",
+      "fallback_fields": [
+        "Date",
+        "LastLaunch",
+        "EndTime"
+      ]
     },
     "end_time": {
       "field": "EndTime",

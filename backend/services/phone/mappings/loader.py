@@ -57,6 +57,10 @@ class TimeRef(BaseModel):
     model_config = ConfigDict(extra="forbid")
     field: Optional[str] = None
     duration_field: Optional[str] = None
+    # event_time only: fields read, in order, as when a record happened when it has no ``field`` value
+    # (cf-phoneapps: 411 of 2,940 app use records hold only Date, LastLaunch or EndTime). Not registry
+    # requirements: a phone whose records never hold one simply has nothing to fall back to.
+    fallback_fields: list[str] = []
 
 
 class Participants(BaseModel):
@@ -101,6 +105,15 @@ class TypeBody(BaseModel):
     def _no_duration_on_event(cls, v):
         if v.duration_field:
             raise ValueError("event_time takes a field, not a duration")
+        if v.fallback_fields and not v.field:
+            raise ValueError("event_time fallback_fields need a field to fall back from")
+        return v
+
+    @field_validator("end_time")
+    @classmethod
+    def _no_fallback_on_end(cls, v):
+        if v.fallback_fields:
+            raise ValueError("fallback_fields are for event_time only")
         return v
 
 

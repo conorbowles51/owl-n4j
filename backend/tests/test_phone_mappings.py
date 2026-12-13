@@ -581,3 +581,57 @@ def test_a_trip_is_placed_in_time_by_its_start(hooks):
             on_line = c.execute(text("SELECT count(*) FROM pv_timeline_entry WHERE extraction_id = :e AND "
                                      "model_type = 'Journey' AND is_event_time"), {"e": ext}).scalar()
             assert on_line == 1
+
+
+APP_USE = {
+    "kind": "type", "name": "ApplicationUsage", "version": 1, "status": "applied_unconfirmed", "origin": "ai_draft",
+    "review": {"reviewed_by": None, "reviewed_on": None, "basis": "synthetic test mapping", "registry_requirements": []},
+    "body": {"applies_to": "ApplicationUsage", "comm_kind": None,
+             "event_time": {"field": "StartTime", "fallback_fields": ["Date", "LastLaunch", "EndTime"]},
+             "end_time": {"field": "EndTime", "duration_field": None}, "text_fields": ["Name"]},
+}
+
+
+@needs_template
+def test_app_use_without_its_start_time_takes_the_first_fallback_time_under_its_own_rule(hooks):
+    """cf-phoneapps 13 Dec: app use records holding only Date, LastLaunch or EndTime were missing from Day by day and
+    the case timeline (no event time). The fallback field is their event time, under the fallback rule."""
+    write(str(hooks), APP_USE)
+    when = "2023-03-14T15:07:12-04:00"
+    shapes = [("StartTime", "EndTime"), ("Date", "EndTime"), ("LastLaunch",), ("EndTime",), ("Date", "LastLaunch")]
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            registry.apply_seed(c)
+            case = make_case(c)
+            records, stamps = [], []
+            for o, fields in enumerate(shapes):
+                records.append((o, None, o, model("ApplicationUsage", [fld(f, ("TimeStamp", when)) for f in fields]
+                                                  + [fld("Name", ("String", "App %d" % o))])))
+                stamps += [stamp(o, "%d.0" % i, f, "ApplicationUsage") for i, f in enumerate(fields)]
+            ext = make_extraction(c, case, records, timestamps=stamps, label="AU1")
+        out = sweep.interpret_one(engine, ext)
+        assert out["status"] == "done"
+        with engine.connect() as c:
+            rows = c.execute(text(
+                "SELECT s.ordinal, t.field_name, t.mapping_row_id FROM phone_time_values t JOIN phone_record_summaries s "
+                "ON s.record_uid = t.record_uid AND s.extraction_id = t.extraction_id AND s.generation = t.generation "
+                "WHERE t.extraction_id = :e AND t.is_event_time ORDER BY 1"), {"e": ext}).fetchall()
+            assert [tuple(r) for r in rows] == [
+                (0, "StartTime", "ApplicationUsage.event_time"),
+                (1, "Date", "ApplicationUsage.event_time_fallback"),
+                (2, "LastLaunch", "ApplicationUsage.event_time_fallback"),
+                (3, "EndTime", "ApplicationUsage.event_time_fallback"),
+                (4, "Date", "ApplicationUsage.event_time_fallback")]
+            # the end time keeps its own rule where the record has its start time or an earlier fallback
+            assert c.execute(text("SELECT count(*) FROM phone_time_values WHERE extraction_id = :e AND field_name = "
+                                  "'EndTime' AND NOT is_event_time"), {"e": ext}).scalar() == 2
+            rules = {r[0] for r in c.execute(text("SELECT rule_id FROM phone_mapping_judgements WHERE extraction_id = :e"),
+                                             {"e": ext})}
+            assert "ApplicationUsage.event_time_fallback" in rules
+
+
+def test_fallback_fields_belong_to_event_time_only():
+    with pytest.raises(Exception):
+        loader.TypeBody.model_validate(dict(APP_USE["body"], end_time={"field": "EndTime", "fallback_fields": ["Date"]}))
+    with pytest.raises(Exception):
+        loader.TypeBody.model_validate(dict(APP_USE["body"], event_time={"field": None, "fallback_fields": ["Date"]}))
