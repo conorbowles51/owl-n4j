@@ -11,7 +11,7 @@ import { AccountConsolidation } from "./AccountConsolidation"
 import { useInvestigatorPayments } from "../hooks/use-investigator-payments"
 import { ledgerTransactionsQuery } from "../hooks/use-ledger-transactions"
 import { useInvestigationScope } from "../stores/investigation-scope"
-import { useEffect, useMemo, useState } from "react"
+import { Suspense, lazy, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { downloadProtectedFile } from "@/lib/protected-file"
 import { useFinancialDraft } from "../stores/financial-drafts"
@@ -665,6 +665,18 @@ export function InvestigatorPeople({ caseId }: { caseId: string }) {
         description="Follow a recorded name from its payments to the accounts, statements and findings behind it."
       />
       <WorkspaceScope caseId={caseId} />
+      {!view.selected && (
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Loading whose money…</p>}>
+          <WhoseMoney
+            caseId={caseId}
+            accounts={(directory.data?.accounts ?? []).map((a) => ({
+              id: a.id,
+              label: [a.holder_as_recorded, a.institution, a.identifier_as_printed].filter(Boolean).join(" · ") || "Account",
+            }))}
+            parties={directory.data?.parties ?? []}
+          />
+        </Suspense>
+      )}
       <AccountConsolidation caseId={caseId} />
       {serverView && serverCards && !view.selected ? (
         <>
@@ -1118,3 +1130,5 @@ export function InvestigatorPeople({ caseId }: { caseId: string }) {
   )
 }
 import { AccountOwnershipReview } from "./AccountOwnershipReview"
+// Whose money (fraud plan U1) loads with its own script: it is only drawn on this page.
+const WhoseMoney = lazy(() => import("./WhoseMoney").then((m) => ({ default: m.WhoseMoney })))
