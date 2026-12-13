@@ -106,4 +106,30 @@ describe("Is the phone complete?", () => {
     expect(res).toHaveTextContent("Telegram message · Fri, Jun 14, 2024")
     expect(within(res).getByRole("link", { name: "Open it in the chat" })).toBeInTheDocument()
   })
+
+  it("never says Complete while Loupe has not read a file the report includes, and counts each kind of missing file (the call notes)", async () => {
+    const whole = { ...PARTLY, whole: true, stop: null, answer: { state: "complete", headline: "Complete. Every record (2,441) and every file (21) the report lists is in Loupe.", detail: null, means: null }, again: null }
+    const files = { extraction_id: "p1", state: "ingested", shown: 40, deleted_on_phone: 3, not_in_report: 2, not_read: 5,
+      words: "Of the files messages refer to, 10 have no copy here: Loupe did not read 5 files the report includes; this is a fault in Loupe; 3 were deleted on the phone, with no copy in the report; 2 are not in the report.",
+      labels: { deleted_on_phone: "Deleted on the phone", not_in_report: "Not in the report", not_read: "Loupe did not read this file" }, complete: false }
+    fetchAPI.mockImplementation(async (url: string) => (url.includes("/facts/completeness") ? whole : url.includes("/facts/attachments") ? files : {}))
+    show()
+    const section = await screen.findByTestId("message-files")
+    const answer = screen.getByTestId("complete-answer")
+    expect(answer).toHaveTextContent("Not complete. Every record is in Loupe, but Loupe did not read 5 files the report includes")
+    expect(answer).not.toHaveTextContent(/^Complete/)
+    expect(section).toHaveTextContent("Files messages refer to: 50")
+    for (const [label, count] of [["Shown in Loupe", "40"], ["Deleted on the phone", "3"], ["Not in the report", "2"], ["Loupe did not read this file", "5"]])
+      expect(section.querySelector(`[data-row="${label}"]`)).toHaveTextContent(`${count}${label}`)
+  })
+
+  it("keeps Complete when every file messages refer to is shown", async () => {
+    const whole = { ...PARTLY, whole: true, stop: null, answer: { state: "complete", headline: "Complete. Every record (2,441) and every file (21) the report lists is in Loupe.", detail: null, means: null }, again: null }
+    const files = { extraction_id: "p1", state: "ingested", shown: 40, deleted_on_phone: 0, not_in_report: 0, not_read: 0, words: null,
+      labels: { deleted_on_phone: "Deleted on the phone", not_in_report: "Not in the report", not_read: "Loupe did not read this file" }, complete: true }
+    fetchAPI.mockImplementation(async (url: string) => (url.includes("/facts/completeness") ? whole : url.includes("/facts/attachments") ? files : {}))
+    show()
+    await screen.findByTestId("message-files")
+    expect(screen.getByTestId("complete-answer")).toHaveTextContent(/^Complete\. Every record/)
+  })
 })

@@ -1165,6 +1165,8 @@ export interface ThreadFile {
   from: StreamRow["from"]
   direction: string | null
   file_uid: string | null
+  /** Why it shows no file (the stream attachment's absence); null when the file shows. */
+  absence?: { kind: "deleted_on_phone" | "not_in_report" | "not_read"; label: string; words: string } | null
   filename: string | null
   category: string | null
   verification: string | null

@@ -7,6 +7,7 @@ import { hitPath } from "@/features/search/lib/open-hit"
 import { failureText } from "../api"
 import { formatWhen, PhonePageHeader, phoneFactsQuery, useCasePhoneTags, useKeptScroll, useViewZone, type PhoneFactsCheckRow, type PhoneFactsCompleteness } from "../common"
 import { readAgain, recordCheck, recordName, systemOwnerPath, type RecordCheck } from "./record-check"
+import type { PhoneFactsAttachments } from "../common/facts"
 
 /**
  * Is the phone complete? (pd-trust A to C; design Compare.dc.html). The answer first, in one sentence with numbers;
@@ -30,9 +31,47 @@ const ANSWER_EDGE: Record<string, string> = {
   partly: "border-l-status-error",
 }
 
-function Answer({ caseId, extraction, d }: { caseId: string; extraction: string; d: PhoneFactsCompleteness }) {
+/** The answer, never "Complete" while Loupe has not read a file the report includes (the call notes of 13 Dec). */
+function answerWithFiles(a: NonNullable<PhoneFactsCompleteness["answer"]>, files: PhoneFactsAttachments | undefined) {
+  if (a.state !== "complete" || !files?.not_read) return a
+  return {
+    ...a, state: "differs" as const,
+    headline: `Not complete. Every record is in Loupe, but Loupe did not read ${n(files.not_read)} ${files.not_read === 1 ? "file" : "files"} the report includes and messages refer to.`,
+    detail: "This is a fault in Loupe, not in the report. Those messages say “Loupe did not read this file” where the file belongs.",
+  }
+}
+
+/** The files messages refer to: shown, deleted on the phone, not in the report, or not read by Loupe. */
+function MessageFiles({ files }: { files: PhoneFactsAttachments | undefined }) {
+  if (!files) return <p role="status" className="text-sm text-muted-foreground">Counting the files messages refer to. A large phone takes up to a minute the first time.</p>
+  const total = (files.shown ?? 0) + (files.deleted_on_phone ?? 0) + (files.not_in_report ?? 0) + (files.not_read ?? 0)
+  if (!total || !files.labels) return null
+  const rows: [string, number, string][] = [
+    ["Shown in Loupe", files.shown, ""],
+    [files.labels.deleted_on_phone, files.deleted_on_phone, "The report marks the message or the file as deleted and holds no copy."],
+    [files.labels.not_in_report, files.not_in_report, "The report refers to the file but does not include a copy."],
+    [files.labels.not_read, files.not_read, "The report includes the file, but Loupe did not keep or show it. A fault in Loupe."],
+  ]
+  return (
+    <section aria-label="Files messages refer to" data-testid="message-files"
+      className={cn("rounded-xl border border-l-4 bg-card p-4", files.not_read ? "border-l-status-error" : "border-l-status-success")}>
+      <h2 className="text-base font-semibold">Files messages refer to: {n(total)}</h2>
+      {files.words && <p className="mt-1 text-sm leading-relaxed">{files.words}</p>}
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        {rows.map(([label, count, why]) => (
+          <div key={label} className="contents" data-row={label}>
+            <dt className={cn("font-mono tabular-nums", label === files.labels.not_read && count ? "font-semibold text-status-error" : "")}>{n(count)}</dt>
+            <dd><span className="font-medium">{label}</span>{why ? <span className="text-muted-foreground">. {why}</span> : null}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function Answer({ caseId, extraction, d, files }: { caseId: string; extraction: string; d: PhoneFactsCompleteness; files?: PhoneFactsAttachments }) {
   const again = useMutation({ mutationFn: () => readAgain(extraction) })
-  const a = d.answer
+  const a = d.answer ? answerWithFiles(d.answer, files) : d.answer
   if (!a) return <p className="text-sm" data-testid="complete-answer">{d.line}</p>
   return (
     <section aria-label="The answer" data-testid="complete-answer"
@@ -205,6 +244,8 @@ export default function CompletePage() {
   const keptScroll = useKeptScroll("complete")
   const tag = tags.byId.get(extraction)?.tag ?? "this phone"
   const q = useQuery({ ...phoneFactsQuery(caseId, extraction, "completeness"), enabled: !!caseId && !!extraction })
+  // its own section: on the largest phones it takes up to about 45 s the first time, so the answer does not wait
+  const files = useQuery({ ...phoneFactsQuery(caseId, extraction, "attachments"), enabled: !!caseId && !!extraction })
   useEffect(() => { document.title = `Is ${tag} complete? · Loupe` }, [tag])
   return (
     <div ref={keptScroll} className="flex h-full flex-col overflow-auto text-foreground">
@@ -217,7 +258,8 @@ export default function CompletePage() {
         {q.isLoading && <p role="status" className="text-sm text-muted-foreground">Counting this phone against its report. A large phone takes up to half a minute the first time.</p>}
         {q.data && (
           <>
-            <Answer caseId={caseId} extraction={extraction} d={q.data} />
+            <Answer caseId={caseId} extraction={extraction} d={q.data} files={files.data} />
+            {files.isError ? <p role="alert" className="text-sm">The files messages refer to could not be counted. {failureText(files.error, "")}</p> : <MessageFiles files={files.data} />}
             <ReaderTable d={q.data} />
             <CheckRecord caseId={caseId} extraction={extraction} rows={q.data.rows ?? []} />
           </>

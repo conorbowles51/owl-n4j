@@ -29,6 +29,8 @@ from datetime import date
 
 from sqlalchemy import text
 
+from services.phone import attachment_absence as AB
+
 from services.phone import fold as F
 from services.phone import labels as L
 from services.phone import replies as R
@@ -770,7 +772,7 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
     # see how few they are and joins every file reference to every record of every phone: 222 ms for any window, of
     # about 270 ms of database time (lx-convspeed, 5 Nov); by id it is 4 ms.
     children = {c.record_uid: c for c in conn.execute(text(
-        "SELECT s.record_uid, s.parent_record_uid, s.document_index, s.ordinal, s.model_type FROM phone_record_summaries s JOIN "
+        "SELECT s.record_uid, s.parent_record_uid, s.document_index, s.ordinal, s.model_type, s.deleted_state FROM phone_record_summaries s JOIN "
         "phone_interpretation_state st ON st.extraction_id = s.extraction_id AND st.generation = s.generation WHERE "
         "s.parent_record_uid = ANY(:u)"), {"u": uids})}
 
@@ -797,7 +799,8 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
                                   "category": a.category, "verification": a.verification if a.file_uid else
                                   ("missing" if not a.resolved else
                                    "in_folders" if a.resolution == "container_entry" else None),
-                                  "mechanism": a.mechanism, "_path": _norm_path(path)})
+                                  "mechanism": a.mechanism, "_path": _norm_path(path),
+                                  "_rec": a.record_uid, "_npath": AB.norm(a.local_path or a.reference_text)})
     # An attachment the report records with no file reference at all (a picture known only by its name and its web
     # address, a sticker): listed from the attachment record itself, after the message's files. Without it the
     # message looked empty (lx-walkfix B: 1,683 Guillen messages on 3 phones hid such an attachment, 1,527 of them
@@ -819,9 +822,11 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
             atts[c.parent_record_uid].append({
                 "file_uid": None, "filename": (fl.get("Filename") or fl.get("Title") or "").strip() or None,
                 "category": fl.get("ContentType"), "verification": "record_only", "mechanism": "attachment_record",
-                "url": fl.get("URL"), "_path": ""})
+                "url": fl.get("URL"), "_path": "", "_rec": c.record_uid, "_npath": ""})
     for k in list(atts):
         atts[k] = distinct_attachments(atts[k])
+    # why an attachment shows no file: deleted on the phone, not in the report, or not read by Loupe (the call notes)
+    AB.mark_stream_attachments(conn, rows, atts, children)
     copies = defaultdict(list)
     groups = sorted({(str(r.extraction_id), r.dup_group_uid) for r in rows if r.dup_group_uid})
     if groups:

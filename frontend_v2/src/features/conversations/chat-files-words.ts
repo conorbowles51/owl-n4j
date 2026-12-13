@@ -21,9 +21,11 @@ export function sizeWords(n: number | null) {
 }
 
 /** One line for a file the message names but the report does not hold: listed once, plainly (UXP-01). */
-export function missingWords(f: Pick<ThreadFile, "filename" | "verification" | "category">): string {
+export function missingWords(f: Pick<ThreadFile, "filename" | "verification" | "category" | "absence">): string {
   const what = { pictures: "A picture", audio: "A voice note or sound", documents: "A file" }[fileTab(f)]
   const name = f.filename ? ` (${f.filename})` : ""
+  // why it shows no file, from the report's own fields: deleted on the phone, not in the report, or not read by Loupe
+  if (f.absence) return `${f.absence.label}: ${what.toLowerCase()}${name}. ${f.absence.words}`
   if (f.verification === "in_folders") return `${what}${name}. The production's folders hold a file at that path, but the report's list of files does not include it.`
   if (f.verification === "missing") return `${what}${name}. The report names it, but the production does not hold it.`
   if (f.verification === "record_only") return `${what}${name}. The report records it but holds no copy of the file.`

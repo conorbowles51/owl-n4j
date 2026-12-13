@@ -27,7 +27,7 @@ from services.phone import streams
 from services.phone import time_display as T
 from services.phone.filters import StreamFilter
 
-SECTIONS = ("counts", "shape", "people", "completeness", "owner")
+SECTIONS = ("counts", "shape", "people", "completeness", "owner", "attachments")
 
 
 class NotFound(LookupError):
@@ -753,7 +753,22 @@ def owner(conn, case_id, extraction_id) -> dict:
             "set_link": "/cases/%s/phones/%s#set-owner" % (case_id, ext), "state": x.state}
 
 
-BUILDERS = {"counts": counts, "shape": shape, "people": people, "completeness": completeness, "owner": owner}
+def attachments(conn, case_id, extraction_id) -> dict:
+    """The files this phone's messages refer to, by whether Loupe shows each and, when not, why (the call notes of
+    13 Dec): deleted on the phone, not in the report, or a file the report includes that Loupe did not read. The last
+    is Loupe's fault and part of the completeness check. Its own section: on the largest live phones it took 8 to 43 s
+    cold (13 Dec, load 30), and the completeness answer does not wait for it."""
+    from services.phone import attachment_absence as AB
+    ext = str(extraction_id)
+    x = _phone(conn, case_id, ext)
+    c = AB.phone_counts(conn, case_id, ext)
+    return {"case_id": str(case_id), "extraction_id": ext, "state": x.state, **c,
+            "words": AB.completeness_words(c), "labels": AB.LABELS,
+            "complete": c["not_read"] == 0}
+
+
+BUILDERS = {"counts": counts, "shape": shape, "people": people, "completeness": completeness, "owner": owner,
+            "attachments": attachments}
 
 
 def section(conn, case_id, extraction_id, name) -> dict:

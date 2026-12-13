@@ -71,7 +71,7 @@ def thread_files(conn, f: StreamFilter, thread_key: str, limit: int = FILES_MAX)
             items.append({"event_uid": r["event_uid"], "record_uid": r["record_uid"], "time": r["time"],
                           "from": r["from"], "direction": r["direction"], "file_uid": a["file_uid"],
                           "filename": a["filename"], "category": a["category"], "verification": a["verification"],
-                          "url": a.get("url"), "size": sizes.get(a["file_uid"]) if a["file_uid"] else None,
+                          "url": a.get("url"), "absence": a.get("absence"), "size": sizes.get(a["file_uid"]) if a["file_uid"] else None,
                           "taken": taken.get(a["file_uid"]) if a["file_uid"] else None})
     return {"thread_key": thread_key, "items": items, "complete": complete, "messages_shown": min(len(rows), limit),
             "zone": zone}

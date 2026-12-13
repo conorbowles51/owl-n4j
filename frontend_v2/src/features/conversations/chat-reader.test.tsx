@@ -149,6 +149,9 @@ describe("files in a chat", () => {
     const words = missingWords({ filename: "PTT-20240209.opus", verification: "missing", category: null })
     expect(words).toBe("A voice note or sound (PTT-20240209.opus). The report names it, but the production does not hold it.")
     expect(words).not.toContain("cannot be shown")
+    // the call notes: the reason from the report's own fields comes first
+    expect(missingWords({ filename: "IMG_1.jpg", verification: "missing", category: "Image", absence: { kind: "deleted_on_phone", label: "Deleted on the phone", words: "The report marks it as deleted, and it holds no copy of the file." } }))
+      .toBe("Deleted on the phone: a picture (IMG_1.jpg). The report marks it as deleted, and it holds no copy of the file.")
   })
 })
 

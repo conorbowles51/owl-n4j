@@ -6,7 +6,7 @@ import { fetchAPI } from "@/lib/api-client"
  * Only the fields screens use are typed; the server sends more.
  */
 
-export type FactsSection = "counts" | "shape" | "people" | "completeness" | "owner"
+export type FactsSection = "counts" | "shape" | "people" | "completeness" | "owner" | "attachments"
 
 export interface FactsList { screen: "conversations" | "records" | "media"; [key: string]: unknown }
 
@@ -168,7 +168,21 @@ export interface PhoneFactsCompleteness {
   counted_words?: string
 }
 
-type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: PhoneFactsPeople }
+/** The files this phone's messages refer to, by whether Loupe shows each and, when not, why (the call notes of 13 Dec).
+ * ``not_read``: files the report includes that Loupe did not read, Loupe's fault; ``complete`` is false while any. */
+export interface PhoneFactsAttachments {
+  extraction_id: string
+  state: string
+  shown: number
+  deleted_on_phone: number
+  not_in_report: number
+  not_read: number
+  words: string | null
+  labels: Record<"deleted_on_phone" | "not_in_report" | "not_read", string>
+  complete: boolean
+}
+
+type SectionBody = { counts: PhoneFactsCounts; shape: PhoneFactsShape; owner: PhoneFactsOwner; completeness: PhoneFactsCompleteness; people: PhoneFactsPeople; attachments: PhoneFactsAttachments }
 
 /** One section of one phone's facts, as a react-query options object. The server keeps each answer until the phone
  * changes, so a long staleTime costs nothing in freshness that matters on screen. */
