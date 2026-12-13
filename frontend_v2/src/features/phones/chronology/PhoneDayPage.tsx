@@ -28,7 +28,8 @@ const KIND_TOGGLES: { key: ChronoKind; label: string; always: boolean }[] = [
   { key: "navigation", label: "Maps and directions", always: true },
   { key: "web", label: "Web and searches", always: true },
   { key: "device", label: "Phone events", always: true },
-  { key: "apps", label: "Apps", always: false },
+  { key: "app_use", label: "App use", always: true },
+  { key: "apps", label: "Installed apps and notifications", always: false },
   { key: "emails", label: "Emails", always: false },
   { key: "media", label: "Photos and media", always: false },
   { key: "accounts", label: "Accounts and contacts", always: false },
@@ -37,7 +38,7 @@ const KIND_TOGGLES: { key: ChronoKind; label: string; always: boolean }[] = [
 ]
 const KIND_SHORT: Record<ChronoKind, string> = {
   messages: "Message", calls: "Call", navigation: "Directions", locations: "Place", emails: "Email", media: "Media",
-  web: "Web", apps: "App", accounts: "Account", device: "Phone event", sensor: "Sensor", other: "Other",
+  web: "Web", app_use: "App use", apps: "App", accounts: "Account", device: "Phone event", sensor: "Sensor", other: "Other",
 }
 const KIND_TONE: Partial<Record<ChronoKind, string>> = {
   messages: "text-sky-700 dark:text-sky-300", calls: "text-indigo-700 dark:text-indigo-300",

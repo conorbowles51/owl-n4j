@@ -19,6 +19,7 @@ import { folderWords, getOverview, readWords, setPhoneOwner, zoneWaitWords, type
 import { nextSteps } from "./next-steps"
 import { bothReadings, CLUES_SHOWN, dayWords, rankClues } from "./page-words"
 import { cn } from "@/lib/cn"
+import { activityCountsQuery, APP_LISTS, LIST_PATH, LIST_WORDS } from "../apps/apps-api"
 
 /**
  * A phone's own page (pd-phone; headless/phones-design/designs/Phone.dc.html). Left: what the phone holds, week by
@@ -29,6 +30,21 @@ import { cn } from "@/lib/cn"
 
 const n = (x: number) => x.toLocaleString("en-US")
 
+
+/** One click to each of the phone's App use, Navigation, Accounts and Saved passwords lists, with its count. */
+function AppLists({ caseId, phone, extraction }: { caseId: string; phone: string; extraction: string }) {
+  const q = useQuery(activityCountsQuery(caseId, extraction))
+  return (
+    <nav aria-label="Apps, navigation and accounts" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="phone-app-lists">
+      {APP_LISTS.map((k) => (
+        <Link key={k} to={`${phone}/apps/${LIST_PATH[k]}`} className="underline underline-offset-2">
+          {LIST_WORDS[k]}
+          {q.data && <span className="ml-1 tabular-nums text-muted-foreground no-underline">({n(q.data.counts[k])})</span>}
+        </Link>
+      ))}
+    </nav>
+  )
+}
 
 function Card({ label, children, className, id }: { label: string; children: ReactNode; className?: string; id?: string }) {
   return (
@@ -539,6 +555,7 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
         <Button asChild variant="outline"><Link to={`${phone}/records/media`}>Pictures, video and audio</Link></Button>
         <Button asChild variant="outline"><Link to={`/cases/${encodeURIComponent(caseId)}/map?phones=${encodeURIComponent(extraction)}`}>Places on a map</Link></Button>
       </div>
+      <AppLists caseId={caseId} phone={phone} extraction={extraction} />
       <div className="flex flex-wrap items-start gap-4">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
           <HoldsCard caseId={caseId} extraction={extraction} />

@@ -6,7 +6,7 @@ import type { StreamSource } from "@/features/phones/hooks/use-stream"
 import { lazySchema } from "@/lib/lazy-schema"
 
 /** The Case Timeline phone lens (03 section 9.3). */
-export const LENS_KINDS = ["messages", "calls", "emails", "media", "locations", "web", "apps", "accounts", "device", "sensor", "other"] as const
+export const LENS_KINDS = ["messages", "calls", "emails", "media", "locations", "navigation", "web", "app_use", "apps", "accounts", "device", "sensor", "other"] as const
 export type LensKind = (typeof LENS_KINDS)[number]
 export const DEFAULT_LENS_KINDS: LensKind[] = ["messages", "calls", "emails", "media", "locations"]
 export type LaneBy = "phone" | "person" | "activity_class" | "kind"

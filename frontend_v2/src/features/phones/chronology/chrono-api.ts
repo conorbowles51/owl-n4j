@@ -1,7 +1,7 @@
 import { ApiError, fetchAPI } from "@/lib/api-client"
 
 /** A phone's chronology (backend services/phone/chronology.py): days in the case time zone, one day's records. */
-export const CHRONO_KINDS = ["messages", "calls", "navigation", "locations", "emails", "media", "web", "apps", "accounts", "device", "sensor", "other"] as const
+export const CHRONO_KINDS = ["messages", "calls", "navigation", "locations", "emails", "media", "web", "app_use", "apps", "accounts", "device", "sensor", "other"] as const
 export type ChronoKind = (typeof CHRONO_KINDS)[number]
 export const DEFAULT_CHRONO_KINDS: ChronoKind[] = ["messages", "calls", "navigation", "locations"]
 

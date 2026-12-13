@@ -29,7 +29,7 @@ import { useUrlScope } from "@/features/phones/ui/use-phone-scope"
 const n = (x: number) => x.toLocaleString("en-US")
 const KIND_LABELS: Record<LensKind, string> = {
   messages: "Messages", calls: "Calls", emails: "Emails", media: "Photos and media", locations: "Locations",
-  web: "Web and searches", apps: "Apps", accounts: "Accounts", device: "Device activity", sensor: "Sensor readings", other: "Other records",
+  navigation: "Navigation", web: "Web and searches", app_use: "App use", apps: "Installed apps and notifications", accounts: "Accounts", device: "Device activity", sensor: "Sensor readings", other: "Other records",
 }
 const LANE_BY: { id: LaneBy; label: string }[] = [
   { id: "phone", label: "Phone" },
