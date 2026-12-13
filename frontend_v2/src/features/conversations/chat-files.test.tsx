@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ThreadFile } from "@/features/phones/api"
 import { InlineAttachment } from "@/features/phones/components/InlineAttachment"
+import { resetShownPictures } from "@/features/phones/media/shown-pictures"
 import { ChatFiles } from "./ChatFiles"
+
+beforeEach(() => resetShownPictures())
 
 // pd-chat C (4 Dec 2026), synthetic files only: a chat's files beside the conversation.
 const files = vi.hoisted(() => ({ items: [] as unknown[] }))
@@ -16,9 +19,11 @@ vi.mock("@/features/phones/api", async (orig) => ({
 const blur = vi.hoisted(() => ({ on: true }))
 vi.mock("@/features/phones/media/use-media-blur", () => ({ useMediaBlur: () => ({ on: blur.on }) }))
 vi.mock("@/features/phones/media/MediaViewer", () => ({
-  MediaViewer: ({ fileUid, blurred, onShowInChat }: { fileUid: string; blurred: boolean; onShowInChat: () => void }) => (
+  MediaViewer: ({ fileUid, blurred, onShowInChat, onReveal, onBlur }: { fileUid: string; blurred: boolean; onShowInChat: () => void; onReveal?: () => void; onBlur?: () => void }) => (
     <div data-testid="viewer" data-file={fileUid} data-blurred={String(blurred)}>
       <button type="button" onClick={onShowInChat}>Show it in the chat</button>
+      {blurred && <button type="button" onClick={onReveal}>Show</button>}
+      {!blurred && onBlur && <button type="button" onClick={onBlur}>Blur again</button>}
     </div>
   ),
 }))
@@ -60,6 +65,26 @@ describe("files in a chat", () => {
     expect(document.body.textContent).not.toMatch(/cannot be shown here/i)
   })
 
+  it("blurs a shown picture again with one press, and it stays blurred when opened again until Show (the call notes)", async () => {
+    blur.on = true
+    files.items = [file(1), file(2)]
+    show()
+    const thumbs = await screen.findAllByRole("button", { name: /^Picture sent/ })
+    const viewer = () => screen.getByTestId("viewer")
+    fireEvent.click(within(viewer()).getByRole("button", { name: "Show" }))
+    expect(viewer()).toHaveAttribute("data-blurred", "false")
+    expect(thumbs[0].querySelector("img")!.className).not.toContain("blur-md")
+    fireEvent.click(within(viewer()).getByRole("button", { name: "Blur again" }))
+    expect(viewer()).toHaveAttribute("data-blurred", "true")
+    expect(thumbs[0].querySelector("img")!.className).toContain("blur-md")
+    // opening it again is not a Show: the choice holds
+    fireEvent.click(thumbs[0])
+    expect(viewer()).toHaveAttribute("data-blurred", "true")
+    expect(thumbs[0].querySelector("img")!.className).toContain("blur-md")
+    fireEvent.click(within(viewer()).getByRole("button", { name: "Show" }))
+    expect(viewer()).toHaveAttribute("data-blurred", "false")
+  })
+
   it("shows pictures unblurred where the person's blur setting is off", async () => {
     blur.on = false
     files.items = [file(1)]
@@ -85,5 +110,43 @@ describe("a picture in a message", () => {
     expect(onOpen).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Show the picture IMG_9.jpg beside the chat" }))
     expect(onOpen).toHaveBeenCalledWith("f9")
+  })
+  it("blurs again with one press, a 44 px target, and stays blurred until pressed again (the call notes)", () => {
+    blur.on = true
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InlineAttachment caseId="c" attachment={{ file_uid: "f8", filename: "IMG_8.jpg", category: "Image", verification: null, mechanism: "" }} onOpenPicture={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole("button", { name: "Blur IMG_8.jpg again" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Show the blurred picture IMG_8.jpg" }))
+    const again = screen.getByRole("button", { name: "Blur IMG_8.jpg again" })
+    expect(again.className).toContain("min-h-11")
+    fireEvent.click(again)
+    const thumb = screen.getByRole("button", { name: "Show the blurred picture IMG_8.jpg" })
+    expect(thumb.querySelector("img")!.className).toContain("blur-md")
+    expect(screen.queryByRole("button", { name: "Blur IMG_8.jpg again" })).toBeNull()
+  })
+
+  it("says why a file is not shown: deleted on the phone, not in the report, or not read by Loupe (the call notes)", () => {
+    const att = (kind: "deleted_on_phone" | "not_in_report" | "not_read", label: string, words: string) => ({
+      file_uid: kind === "not_in_report" ? "f7" : null, filename: "IMG_7.jpg", category: "Image", verification: "missing", mechanism: "", absence: { kind, label, words } })
+    const cases = [
+      att("deleted_on_phone", "Deleted on the phone", "The report marks it as deleted, and it holds no copy of the file."),
+      att("not_in_report", "Not in the report", "The report refers to this file but does not include a copy of it."),
+      att("not_read", "Loupe did not read this file", "The report includes this file, but Loupe did not keep or show it."),
+    ]
+    for (const a of cases) {
+      const { unmount } = render(
+        <QueryClientProvider client={new QueryClient()}><InlineAttachment caseId="c" attachment={a} /></QueryClientProvider>,
+      )
+      const box = screen.getByTestId("attachment-missing")
+      expect(box).toHaveAttribute("data-absence", a.absence.kind)
+      expect(box).toHaveTextContent(`${a.absence.label}. IMG_7.jpg. ${a.absence.words}`)
+      // a listed file the production lacks is not offered as a picture to open
+      expect(screen.queryByRole("button", { name: /picture/ })).toBeNull()
+      expect(box.textContent).not.toMatch(/extraction|import/i)
+      unmount()
+    }
   })
 })

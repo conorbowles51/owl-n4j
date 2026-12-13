@@ -1,3 +1,4 @@
+import { useShownPictures } from "./shown-pictures"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -10,10 +11,11 @@ const n = (v: number) => v.toLocaleString("en-US")
 const PAGE = 24
 
 function ResultThumb({ caseId, fileUid, name, blur }: { caseId: string; fileUid: string; name: string; blur: boolean }) {
+  const pictures = useShownPictures(caseId)
   const shown = useObjectUrl(caseId, fileUid, true, "thumbnail")
   return (
     <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-center text-[11px]">
-      {shown && "url" in shown ? <img src={shown.url} alt={name} className={`h-full w-full object-cover ${blur ? "blur-md" : ""}`} />
+      {shown && "url" in shown ? <img src={shown.url} alt={name} className={`h-full w-full object-cover ${blur && !pictures.isShown(fileUid) ? "blur-md" : ""}`} />
         : shown && "error" in shown ? <span className="px-2">{shown.error}</span>
         : <span className="px-2 text-muted-foreground">Image</span>}
     </div>

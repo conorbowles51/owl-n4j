@@ -14,6 +14,7 @@ import { MediaViewer } from "./MediaViewer"
 import { KIND_CATEGORIES, SOURCE_KEYS, CATEGORY_WORDS, badgesOf, gridRows, isAudio, isVideo, isVoiceNote, kindOf } from "./media-words"
 import { mediaWindowQuery } from "./media-queries"
 import { useMediaBlur } from "./use-media-blur"
+import { useShownPictures } from "./shown-pictures"
 import { useObjectUrl } from "./use-object-url"
 
 export { DerivedTexts } from "./MediaReadings"
@@ -146,10 +147,12 @@ export default function MediaPage() {
   const months = useMemo(() => new Map((idx.data?.months ?? []).map((m) => [m.month, m.count])), [idx.data])
 
   const blur = useMediaBlur(caseId)
-  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
+  // opening a picture shows it (03 section 8.3), except one the person blurred again: that stays blurred until Show
+  const pictures = useShownPictures(caseId)
+  const { show: showOpened } = pictures
   useEffect(() => {
-    if (open) setRevealed((r) => (r.has(open) ? r : new Set(r).add(open)))
-  }, [open])
+    if (open) showOpened(open, true)
+  }, [open, showOpened])
 
   const scroller = useRef<HTMLDivElement>(null)
   const keptScroll = useKeptScroll("media")
@@ -268,7 +271,7 @@ export default function MediaPage() {
                       {row.items.map((it) => (
                         <li key={it.file_uid}>
                           <Tile caseId={caseId} item={it} chosen={it.file_uid === open} onChoose={() => choose(it.file_uid)}
-                            blurred={blur.on && !revealed.has(it.file_uid)}
+                            blurred={blur.on && !pictures.isShown(it.file_uid)}
                             label={tileLabel(it, it.when?.instant ? `${it.when.basis === "file_time" ? "saved on the phone" : "sent"} ${dayOf(it.when.instant, zone) ?? ""}` : null)} />
                         </li>
                       ))}
@@ -282,7 +285,8 @@ export default function MediaPage() {
         {open ? (
           <div className="flex min-h-0 w-full shrink-0 flex-col overflow-auto border-l bg-muted/20 md:w-[380px]">
             <MediaViewer caseId={caseId} fileUid={open} onClose={() => choose(null)} onPrev={onPrev} onNext={onNext}
-              blurred={blur.on && !revealed.has(open)} onReveal={() => setRevealed((r) => new Set(r).add(open))} />
+              blurred={blur.on && !pictures.isShown(open)} onReveal={() => pictures.show(open)}
+              onBlur={blur.on ? () => pictures.blur(open) : undefined} />
           </div>
         ) : (
           <aside aria-label="Chosen file" className="hidden w-[380px] shrink-0 border-l bg-muted/20 p-4 text-sm text-muted-foreground lg:block">

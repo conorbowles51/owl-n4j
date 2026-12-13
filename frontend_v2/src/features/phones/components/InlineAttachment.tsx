@@ -4,6 +4,8 @@ import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
 import { MediaPlayer } from "../media/MediaPlayer"
 import { useMediaBlur } from "../media/use-media-blur"
+import { useShownPictures } from "../media/shown-pictures"
+import { Button } from "@/components/ui/button"
 import type { StreamRow } from "../schemas"
 import { VoiceTranscript } from "./VoiceTranscript"
 
@@ -26,6 +28,7 @@ export function InlineAttachment({ caseId, attachment, onOpenPicture, withTransc
 }) {
   const name = attachment.filename ?? "File not named in the report"
   const outcome = attachment.verification ? FILE_OUTCOME_BADGE[attachment.verification] ?? null : null
+  if (attachment.absence) return <Absent attachment={attachment} name={name} />
   if (!attachment.file_uid && attachment.verification === "record_only") return <RecordOnly attachment={attachment} />
   if (!attachment.file_uid) {
     return (
@@ -61,6 +64,18 @@ export function InlineAttachment({ caseId, attachment, onOpenPicture, withTransc
   )
 }
 
+/** An attachment with no file to show, said plainly from the report's own fields (the call notes of 13 Dec): deleted
+ * on the phone, not in the report, or a file the report includes that Loupe did not read, which is Loupe's fault. */
+function Absent({ attachment, name }: { attachment: Attachment; name: string }) {
+  const a = attachment.absence!
+  return (
+    <p className={`rounded border border-dashed px-2 py-1 text-xs ${a.kind === "not_read" ? "border-status-error text-status-error" : ""}`}
+      data-testid="attachment-missing" data-absence={a.kind}>
+      <span className="font-semibold">{a.label}.</span> {attachment.filename || attachment.category ? `${name}. ` : ""}{a.words}
+    </p>
+  )
+}
+
 function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileUid: string; name: string; onOpen?: (fileUid: string) => void }) {
   // The browser loads the small preview itself (lazily, decoded off the main thread, kept in its cache for five
   // minutes by the server), so scrolling past many pictures stays smooth. Measured live (2 Dec) on a 6,920-message
@@ -70,8 +85,8 @@ function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileU
   const [bigFailed, setBigFailed] = useState(false)
   // Where the person's blur setting for the case is on, the picture stays blurred until they press it (03 section 8.3).
   const blur = useMediaBlur(caseId)
-  const [revealed, setRevealed] = useState(false)
-  const hidden = blur.on && !revealed
+  const pictures = useShownPictures(caseId)
+  const hidden = blur.on && !pictures.isShown(fileUid)
   return (
     <>
       <button
@@ -79,7 +94,7 @@ function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileU
         className="relative flex h-40 w-40 max-w-full items-center justify-center overflow-hidden rounded border bg-muted text-xs"
         onClick={(e) => {
           e.stopPropagation()
-          if (hidden) setRevealed(true)
+          if (hidden) pictures.show(fileUid)
           else if (onOpen) onOpen(fileUid)
           else setOpen(true)
         }}
@@ -93,6 +108,12 @@ function PictureThumb({ caseId, fileUid, name, onOpen }: { caseId: string; fileU
         )}
         {hidden && !failed && <span className="absolute inset-x-0 bottom-0 bg-background/80 px-1 py-0.5 text-center">Blurred. Press to show it.</span>}
       </button>
+      {blur.on && !hidden && (
+        <Button type="button" size="sm" variant="outline" className="mt-1 min-h-11 px-3" aria-label={`Blur ${name} again`}
+          onClick={(e) => { e.stopPropagation(); pictures.blur(fileUid) }}>
+          Blur again
+        </Button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-[min(96vw,1200px)]">
           <DialogHeader>

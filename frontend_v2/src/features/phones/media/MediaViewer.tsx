@@ -77,7 +77,17 @@ function DownloadOriginal({ caseId, fileUid, name, shown }: { caseId: string; fi
  * from, when and where its own data says it was taken, its record, the words in it with "Read by Loupe", and Show it
  * in the chat, Download and Add to the case.
  */
-export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onClose, onPrev = null, onNext = null, blurred = false, onReveal }: {
+/** "Blur it again": one press, a 44 px target, over the corner of what it blurs. */
+export function BlurAgain({ name, onBlur, className }: { name: string; onBlur: () => void; className?: string }) {
+  return (
+    <Button type="button" size="sm" variant="secondary" onClick={onBlur} aria-label={`Blur ${name} again`}
+      className={className ?? "absolute right-2 top-2 min-h-11 min-w-11 px-3 shadow"}>
+      Blur again
+    </Button>
+  )
+}
+
+export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onClose, onPrev = null, onNext = null, blurred = false, onReveal, onBlur }: {
   caseId: string
   fileUid: string
   /** Inside the conversation with no way to point at the message: no Show it in the chat. */
@@ -90,6 +100,8 @@ export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onC
   /** The case blurs pictures until opened: the large view stays blurred until the person reveals it. */
   blurred?: boolean
   onReveal?: () => void
+  /** Blurs the shown picture or video again; offered while it shows and the person's blur setting is on. */
+  onBlur?: () => void
 }) {
   const { zone } = useViewZone(caseId)
   useArrowKeys(!!(onPrev || onNext), onPrev, onNext)
@@ -121,11 +133,29 @@ export function MediaViewer({ caseId, fileUid, inChat = false, onShowInChat, onC
               <p role="note" className="p-4 text-center text-xs">{x.missing_words}</p>
             ) : shown ? (
               shown.type.startsWith("image/") ? (
-                <button type="button" className="relative w-full" onClick={blurred ? onReveal : undefined} aria-label={blurred ? `Show ${name}` : undefined} disabled={!blurred}>
-                  <img src={shown.url} alt={`${name}, shown large`} className={`max-h-80 min-h-24 w-full object-contain ${blurred ? "blur-xl" : ""}`} />
-                  {blurred && <span className="absolute inset-0 flex items-center justify-center text-xs font-medium">Blurred for this case. Press to show it.</span>}
-                </button>
-              ) : shown.type.startsWith("video/") || shown.type.startsWith("audio/") ? (
+                <div className="relative w-full">
+                  <button type="button" className="relative w-full" onClick={blurred ? onReveal : undefined} aria-label={blurred ? `Show ${name}` : undefined} disabled={!blurred}>
+                    <img src={shown.url} alt={`${name}, shown large`} className={`max-h-80 min-h-24 w-full object-contain ${blurred ? "blur-xl" : ""}`} />
+                    {blurred && <span className="absolute inset-0 flex items-center justify-center text-xs font-medium">Blurred for this case. Press to show it.</span>}
+                  </button>
+                  {!blurred && onBlur && <BlurAgain name={name} onBlur={onBlur} />}
+                </div>
+              ) : shown.type.startsWith("video/") ? (
+                <div className="relative w-full p-2">
+                  {blurred ? (
+                    // a blurred video does not play: its first frame could show what the blur hides
+                    <button type="button" onClick={onReveal} aria-label={`Show ${name}`}
+                      className="flex min-h-40 w-full items-center justify-center rounded bg-muted text-xs font-medium">
+                      Video blurred for this case. Press to show it.
+                    </button>
+                  ) : (
+                    <>
+                      <MediaPlayer caseId={caseId} fileUid={fileUid} original={shown} label={`Play ${name}`} />
+                      {onBlur && <BlurAgain name={name} onBlur={onBlur} />}
+                    </>
+                  )}
+                </div>
+              ) : shown.type.startsWith("audio/") ? (
                 <div className="w-full p-2"><MediaPlayer caseId={caseId} fileUid={fileUid} original={shown} label={`Play ${name}`} /></div>
               ) : (
                 <p className="p-4 text-center text-xs">This kind of file cannot be shown here. Download it to open it on this computer.</p>

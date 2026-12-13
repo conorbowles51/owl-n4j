@@ -8,6 +8,7 @@ import { InlineAttachment } from "@/features/phones/components/InlineAttachment"
 import { thumbnailHref } from "@/features/phones/lib/chat-side"
 import { MediaViewer } from "@/features/phones/media/MediaViewer"
 import { useMediaBlur } from "@/features/phones/media/use-media-blur"
+import { useShownPictures } from "@/features/phones/media/shown-pictures"
 import { labelText } from "@/features/phones/lib/labels"
 import { fmt } from "@/features/phones/ui/count-sentence"
 import { fileTab, missingWords, TAB_WORDS, type FileTab } from "./chat-files-words"
@@ -40,11 +41,12 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
   const [tab, setTab] = useState<FileTab | null>(null)
   const shownTab: FileTab = tab ?? (chosenItem ? fileTab(chosenItem) : byTab.pictures.length || !items.length ? "pictures" : byTab.audio.length ? "audio" : "documents")
   const list = byTab[shownTab]
-  const picture = shownTab === "pictures" ? (chosenItem && fileTab(chosenItem) === "pictures" ? chosenItem : list.find((f) => f.file_uid) ?? null) : null
+  const picture = shownTab === "pictures" ? (chosenItem && fileTab(chosenItem) === "pictures" ? chosenItem : list.find((f) => f.file_uid && !f.absence) ?? null) : null
   // Pictures start blurred where this person's blur setting is on (03 section 8.3): opening one shows it.
   const blur = useMediaBlur(caseId)
-  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set())
-  const reveal = (uid: string | null) => uid && setRevealed((r) => new Set(r).add(uid))
+  // a picture blurred again stays blurred when opened again, until the person presses Show (shown-pictures)
+  const pictures = useShownPictures(caseId)
+  const reveal = (uid: string | null) => pictures.show(uid, true)
   return (
     <aside aria-label="Files in this chat" className="flex w-[420px] max-w-full shrink-0 flex-col border-l bg-card max-md:fixed max-md:inset-0 max-md:z-40 max-md:w-full" data-testid="chat-files">
       <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
@@ -76,16 +78,17 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
         {picture && picture.file_uid && (
           <div className="-mx-4 -mt-4 mb-2 border-b" data-testid="chosen-picture">
             <MediaViewer caseId={caseId} fileUid={picture.file_uid} inChat onShowInChat={() => onChoose(picture, true)}
-              blurred={blur.on && !revealed.has(picture.file_uid)} onReveal={() => reveal(picture.file_uid)} />
+              blurred={blur.on && !pictures.isShown(picture.file_uid)} onReveal={() => pictures.show(picture.file_uid)}
+              onBlur={blur.on ? () => pictures.blur(picture.file_uid) : undefined} />
           </div>
         )}
         {shownTab === "pictures" ? (
           <div className="grid grid-cols-3 gap-2">
-            {list.map((f, i) => f.file_uid ? (
+            {list.map((f, i) => f.file_uid && !f.absence ? (
               <button key={`${f.event_uid}:${f.file_uid}`} type="button" onClick={() => (reveal(f.file_uid), onChoose(f, false))} aria-pressed={picture?.file_uid === f.file_uid}
                 aria-label={`Picture sent ${formatWhen(f.time.instant, zone)}. Show it and its message`}
                 className="flex aspect-square flex-col overflow-hidden rounded-md border bg-muted text-xs aria-pressed:ring-2 aria-pressed:ring-primary">
-                <img src={thumbnailHref(caseId, f.file_uid)} alt="" loading="lazy" decoding="async" className={`min-h-0 flex-1 object-cover ${blur.on && !revealed.has(f.file_uid) ? "blur-md" : ""}`} />
+                <img src={thumbnailHref(caseId, f.file_uid)} alt="" loading="lazy" decoding="async" className={`min-h-0 flex-1 object-cover ${blur.on && !pictures.isShown(f.file_uid) ? "blur-md" : ""}`} />
                 <span className="px-1 py-0.5 text-muted-foreground">{f.time.instant ? formatWhen(f.time.instant, zone).split(",")[0].slice(4) : "No date"}</span>
               </button>
             ) : (
@@ -96,7 +99,7 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
           <ul className="flex flex-col gap-3">
             {list.map((f, i) => (
               <li key={`${f.event_uid}:${f.file_uid ?? `m${i}`}`} className="rounded-md border p-2">
-                {f.file_uid ? (
+                {f.file_uid && !f.absence ? (
                   <>
                     <InlineAttachment caseId={caseId} attachment={{ ...f, mechanism: "" }} withTranscript />
                     <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => onChoose(f, true)}>
@@ -117,7 +120,7 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
 
 function MissingItem({ f, onChoose, className }: { f: ThreadFile; onChoose: (f: ThreadFile, leave: boolean) => void; className?: string }) {
   return (
-    <div className={`rounded-md border border-dashed p-2 text-xs ${className ?? ""}`} data-testid="file-missing">
+    <div className={`rounded-md border border-dashed p-2 text-xs ${f.absence?.kind === "not_read" ? "border-status-error" : ""} ${className ?? ""}`} data-testid="file-missing" data-absence={f.absence?.kind}>
       <p>{missingWords(f)}</p>
       <button type="button" className="mt-1 text-primary underline-offset-2 hover:underline" onClick={() => onChoose(f, true)}>Show its message</button>
     </div>
