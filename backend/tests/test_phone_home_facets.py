@@ -109,7 +109,24 @@ def test_each_group_is_counted_without_its_own_choice(world):
 
 def test_one_part_is_answered_alone():
     from services.phone import phone_home as H
-    assert H.PARTS == ("kinds", "people", "states", "phones")
+    assert H.PARTS == ("kinds", "people", "states", "phones", "apps")
+
+
+def test_each_app_count_equals_the_list_it_opens_with_copies_counted_as_the_list_shows_them(world):
+    """cf-phonetime (13 Dec 2026): the phones timeline narrows by app. Fails on the code before: no Apps part."""
+    from services.phone import phone_home as H, timeline_lens as TL
+    with world["engine"].connect() as c:
+        for once in (None, "once"):
+            f = _f(world, lens_kinds=["messages", "calls", "locations"], copies_across=once, apps=["Signal"])
+            out = H.facets(c, f, "apps")
+            assert out["apps_applies"] is True
+            assert [(a["key"], a["on"]) for a in out["apps"]] == [("WhatsApp", False)]
+            listed = TL.index(c, _f(world, lens_kinds=["messages", "calls", "locations"], copies_across=once,
+                                    apps=["WhatsApp"]))["total"]
+            assert out["apps"][0]["count"] == listed == (8 if once is None else 6)
+        # only messages and calls carry an app
+        assert H.facets(c, _f(world, lens_kinds=["locations"]), "apps") == {"case_id": world["case"], "apps": [],
+                                                                           "apps_applies": False}
 
 
 def test_each_phone_card_has_its_first_and_last_day(world):

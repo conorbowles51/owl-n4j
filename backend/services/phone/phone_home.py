@@ -9,6 +9,7 @@ not hold.
 - Who: the people taking part in the messages and calls in scope, most first, without the owners of the phones in
   scope (each owner is on their phone's card). ``people_total`` is the whole number; ``people`` holds the first
   ``PEOPLE_SHOWN`` and the screen says how many more there are.
+- Apps (``app_counts``): the messages and calls by the app the report names.
 - State: deleted or in the trash (every kind), and for messages and calls whether a copy is on another phone in scope
   (``timeline_lens.COPY_ON_OTHER_PHONE_SQL``: same kind, same minute, same text; a call the same length).
 """
@@ -96,6 +97,25 @@ def people_counts(conn, f: TL.TimelineLensFilter) -> dict:
     return {"people": out, "people_total": len(items), "applies": True}
 
 
+def app_counts(conn, f: TL.TimelineLensFilter) -> dict:
+    """Apps: the messages and calls in scope by the app the report names, each count the length of the list the app
+    opens (copies on several phones counted once when the list shows them once). Only messages and calls carry an
+    app, so choosing one leaves the other kinds out; the screen says so."""
+    comm = [k for k in f.lens_kinds if k in TL.COMM_GROUPS]
+    g = f.model_copy(update={"apps": [], "lane_by": "app", "lens_kinds": comm})
+    if not comm or TL._stream_filter(g) is None:
+        return {"apps": [], "applies": False}
+    zone = streams.resolve_zone(conn, g)
+    sql, p = TL._union(conn, g, zone)
+    rows = conn.execute(text("WITH u AS (%s) SELECT lane, count(*) AS n FROM u WHERE src = 'comm' GROUP BY 1" % sql),
+                        p).fetchall()
+    chosen = set(f.apps)
+    out = [{"key": r.lane, "label": r.lane or TL.APP_NOT_NAMED, "count": int(r.n), "on": r.lane in chosen}
+           for r in rows]
+    out.sort(key=lambda x: (-x["count"], x["label"].lower()))
+    return {"apps": out, "applies": True}
+
+
 def state_counts(conn, f: TL.TimelineLensFilter) -> list:
     base = f.model_copy(update={"copies_on": None, "deleted_states": []})
     deleted = _total(conn, base.model_copy(update={"deleted_states": list(DELETED_STATES)}))
@@ -124,7 +144,7 @@ def phone_spans(conn, f: TL.TimelineLensFilter) -> list:
     return [{"extraction_id": r.e, "first_day": r.a.isoformat(), "last_day": r.b.isoformat()} for r in rows]
 
 
-PARTS = ("kinds", "people", "states", "phones")
+PARTS = ("kinds", "people", "states", "phones", "apps")
 STATES_NOTE = ("Copies on other phones are judged for messages and calls only: same kind, same minute and same text "
                "(a call, the same length).")
 
@@ -145,7 +165,7 @@ _NAME_READS = ("SELECT count(*), max(updated_at) FROM case_profiles WHERE case_i
 
 def answer_key(conn, f: TL.TimelineLensFilter, part: str | None) -> str:
     from services.phone import filters
-    names = "" if part in ("kinds", "states", "phones") else repr(
+    names = "" if part in ("kinds", "states", "phones", "apps") else repr(
         [tuple(conn.execute(text(q), {"c": f.case_id}).one()) for q in _NAME_READS])
     return filters.snapshot(conn, f, extra="facets|%s|%s" % (part, names))
 
@@ -178,4 +198,7 @@ def _facets(conn, f: TL.TimelineLensFilter, part: str | None = None) -> dict:
         out.update(states=state_counts(conn, f), states_note=STATES_NOTE)
     if part in (None, "phones"):
         out["phones"] = phone_spans(conn, f)
+    if part in (None, "apps"):
+        apps = app_counts(conn, f)
+        out.update(apps=apps["apps"], apps_applies=apps["applies"])
     return out

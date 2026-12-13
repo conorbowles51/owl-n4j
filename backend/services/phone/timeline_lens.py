@@ -54,6 +54,7 @@ ACTIVITY_CLASSES = ("interaction", "device_state", "passive", "unknown")
 CLASS_WORDS = {"interaction": "Someone using the phone", "device_state": "Device state", "passive": "Passive records",
                "unknown": "Class not known"}
 WINDOW_MAX = 1000
+APP_NOT_NAMED = "App not named in the report"
 DAY_BUCKET_MAX_DAYS = 3700    # the screen asks for weeks beyond this (an "All" span over ten years)
 WEEK_BUCKET_MAX_DAYS = 36600
 CASE_EVENTS_LANE = {"key": "case_events", "label": "Case events"}
@@ -70,7 +71,8 @@ class TimelineLensFilter(StreamFilter):
     lens_kinds: List[LensKind] = Field(default_factory=lambda: list(DEFAULT_KINDS))
     model_types: List[str] = Field(default_factory=list)
     activity_classes: List[Literal["interaction", "device_state", "passive", "unknown"]] = Field(default_factory=list)
-    lane_by: Literal["phone", "person", "activity_class", "kind"] = "phone"
+    # "app": the communication's app as the report names it (null when it names none); the Phones page's Apps counts.
+    lane_by: Literal["phone", "person", "activity_class", "kind", "app"] = "phone"
     # "many": a communication whose copy is on another phone in scope (same kind, same minute, same text; a call also
     # the same length); "one": a communication on no other phone in scope. Only communications are judged, so the
     # other entries are left out while it is set (the screen says so).
@@ -242,6 +244,8 @@ def _parts(conn, f: TimelineLensFilter):
 def _lane_key_comm(f, q):
     if f.lane_by == "phone":
         return "ev.extraction_id::text"
+    if f.lane_by == "app":
+        return "ev.app"
     if f.lane_by == "activity_class":
         return "'interaction'"
     if f.lane_by == "kind":
@@ -259,6 +263,8 @@ def _lane_key_comm(f, q):
 def _lane_key_other(f, other):
     if f.lane_by == "phone":
         return "t.extraction_id::text"
+    if f.lane_by == "app":
+        return "NULL::text"
     if f.lane_by == "activity_class":
         return "coalesce(t.activity_class, 'unknown')"
     if f.lane_by == "kind":
@@ -324,6 +330,8 @@ def _lane_labels(conn, f, keys) -> dict:
         return {k: CLASS_WORDS.get(k, k) for k in keys}
     if f.lane_by == "kind":
         return {k: KIND_WORDS.get(k, k) for k in keys}
+    if f.lane_by == "app":
+        return {k: k or APP_NOT_NAMED for k in keys}
     from services.phone import labels as L
     ctx = L.LabelContext(conn, f.case_id, f.names.mode)
     ctx.load([k for k in keys if k not in ("others", "everyone")])
