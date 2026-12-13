@@ -39,8 +39,8 @@ export function useGlobalShortcuts(caseIdOverride?: string | null) {
         "table",
         "financial",
         "phones",
-        "dossiers",
         "evidence",
+        "dossiers",
       ]
 
       views.forEach((view, i) => {

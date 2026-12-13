@@ -87,7 +87,7 @@ describe("AppSidebar case navigation", () => {
     sidebar()
 
     const workspace = screen.getByRole("region", { name: "Workspace" })
-    expect(within(workspace).getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(within(workspace).getAllByRole("link").map((link) => link.textContent?.replace(/Ctrl\+\d/, ""))).toEqual([
       "Workspace",
       "Dossiers",
       "Reports",
@@ -109,25 +109,26 @@ describe("AppSidebar case navigation", () => {
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
-  it("shows Phones in every case: one add entry with no phone, the full group once there is one (03 D-18)", async () => {
+  it("shows Phones in every case, between Financial and Evidence: one add entry with no phone, Phones once there is one", async () => {
     phones.list = []
     const { unmount } = sidebar()
     await screen.findByText("Add a phone report", undefined, { timeout: 15_000 })
-    const empty = screen.getByRole("region", { name: "Phones" })
-    const add = within(empty).getAllByRole("link")
-    expect(add.map((l) => l.textContent)).toEqual(["Add a phone report"])
-    expect(add[0]).toHaveAttribute("href", "/cases/case-1/phones")
+    const empty = screen.getByRole("region", { name: "Full case data" })
+    const add = screen.getByRole("link", { name: /Add a phone report/ })
+    expect(within(empty).getAllByRole("link").map((l) => l.textContent?.replace(/Ctrl\+\d/, ""))).toEqual(["Financial", "Add a phone report", "Evidence"])
+    expect(add).toHaveAttribute("href", "/cases/case-1/phones")
     unmount()
     phones.list = [{ extraction_id: "e1", label: "C1" }]
     sidebar()
-    // The phones query loads its API module on first use (lx-shell), so the group arrives after a module load: wait
+    // The phones query loads its API module on first use (lx-shell), so the entry arrives after a module load: wait
     // for it with a cheap text query (a role query over the whole sidebar takes seconds on a loaded machine), then
     // check the group once.
     await screen.findByText("Phones", { selector: "span" }, { timeout: 15_000 })
-    const group = screen.getByRole("region", { name: "Phones" })
-    // one entry for every phone screen (phones redesign, screen 1): the six old entries and Help are gone
-    expect(within(group).getAllByRole("link").map((l) => l.textContent?.replace(/Ctrl\+\d/, ""))).toEqual(["Phones"])
+    const group = screen.getByRole("region", { name: "Full case data" })
+    // one entry for every phone screen (phones redesign, screen 1)
+    expect(within(group).getAllByRole("link").map((l) => l.textContent?.replace(/Ctrl\+\d/, ""))).toEqual(["Financial", "Phones", "Evidence"])
     expect(within(group).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
+    expect(screen.queryByRole("region", { name: "Phones" })).toBeNull()
     expect(screen.queryByText("Phones (prototype)")).not.toBeInTheDocument()
   })
 
@@ -137,21 +138,23 @@ describe("AppSidebar case navigation", () => {
       sidebar()
       await screen.findByText("Phones", { selector: "span" }, { timeout: 15_000 })
       expect(screen.queryByText("Add a phone report")).not.toBeInTheDocument()
-      expect(within(screen.getByRole("region", { name: "Phones" })).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
+      expect(within(screen.getByRole("region", { name: "Full case data" })).getByRole("link", { name: /Phones/ })).toHaveAttribute("href", "/cases/case-1/phones")
     } finally {
       phones.hold = false
     }
   })
 
-  it("puts Phones right under the case search, above every other case group, so it shows without scrolling (pd-found F)", async () => {
+  it("numbers the shortcuts it shows 1 to 8 with no gap, each once, Phones 6 between Financial 5 and Evidence 7", async () => {
     phones.list = [{ extraction_id: "e1", label: "C1" }]
     sidebar()
     await screen.findByText("Phones", { selector: "span" }, { timeout: 15_000 })
-    const groups = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))
-    // at 1440 by 900 the side menu shows about 755 px before it scrolls; under Workspace, Case views and Full case data
-    // the Phones link started at 836 px (measured live, 3 Dec)
-    expect(groups.indexOf("Phones")).toBeGreaterThan(-1)
-    for (const later of ["Workspace", "Case views", "Full case data"]) expect(groups.indexOf("Phones")).toBeLessThan(groups.indexOf(later))
+    const keyed = screen.getAllByRole("link").flatMap((l) => {
+      const m = /^(.*)Ctrl\+(\d)$/.exec(l.textContent ?? "")
+      return m ? [[m[2], m[1]]] : []
+    })
+    expect(keyed.map(([k]) => k).sort()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8"])
+    const byKey = Object.fromEntries(keyed)
+    expect([byKey["5"], byKey["6"], byKey["7"], byKey["8"]]).toEqual(["Financial", "Phones", "Evidence", "Dossiers"])
   })
 })
 

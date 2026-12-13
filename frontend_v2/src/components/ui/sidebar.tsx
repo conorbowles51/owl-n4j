@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, type ReactNode } from "react"
+import { Fragment, useEffect, type ReactNode } from "react"
 import { Link, useLocation, useParams } from "react-router-dom"
 import { preloadRouteIntent } from "@/lib/route-preload"
 import { phonesQuery } from "@/features/phones/phones-query"
@@ -79,7 +79,7 @@ function getLayerAwareCaseNav(caseId: string): NavItem[] {
 function getFullDataCaseNav(caseId: string): NavItem[] {
   return [
     { label: "Financial", icon: DollarSign, to: `/cases/${caseId}/financial`, shortcut: "5" },
-    { label: "Evidence", icon: FileText, to: `/cases/${caseId}/evidence`, shortcut: "8" },
+    { label: "Evidence", icon: FileText, to: `/cases/${caseId}/evidence`, shortcut: "7" },
   ]
 }
 
@@ -99,7 +99,7 @@ function getCaseAiNav(caseId: string): NavItem[] {
 function getCaseWorkspaceNav(caseId: string): NavItem[] {
   return [
     { label: "Workspace", icon: Briefcase, to: `/cases/${caseId}/workspace` },
-    { label: "Dossiers", icon: ContactRound, to: `/cases/${caseId}/dossiers` },
+    { label: "Dossiers", icon: ContactRound, to: `/cases/${caseId}/dossiers`, shortcut: "8" },
     { label: "Reports", icon: ClipboardList, to: `/cases/${caseId}/reports` },
   ]
 }
@@ -403,24 +403,6 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
           </Tooltip>
         )}
 
-        {/* Phones sits high, under the case search, so it shows without scrolling at 1440 by 900 (pd-found F, UXP-13). */}
-        {caseId && noPhones && (
-          // A case with no phone still shows where phones go: one entry to the page that adds a phone report.
-          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
-            <SidebarLink
-              item={{ label: "Add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true }}
-              expanded={sidebarExpanded}
-              active={pathname === `/cases/${caseId}/phones`}
-            />
-          </SidebarSection>
-        )}
-
-        {caseId && !noPhones && (
-          <SidebarSection label="Phones" expanded={sidebarExpanded} separated>
-            <SidebarLink item={getPhonesNav(caseId)} expanded={sidebarExpanded} active={phonesEntryActive(pathname, caseId)} />
-          </SidebarSection>
-        )}
-
         {caseId && (
           <SidebarSection label="Workspace" expanded={sidebarExpanded} separated>
             {getCaseWorkspaceNav(caseId).map((item) => (
@@ -450,13 +432,21 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
 
         {caseId && (
           <SidebarSection label="Full case data" expanded={sidebarExpanded} separated>
-            {getFullDataCaseNav(caseId).map((item) => (
-              <SidebarLink
-                key={item.to}
-                item={item}
-                expanded={sidebarExpanded}
-                active={isItemActive(pathname, item)}
-              />
+            {/* Financial, Phones, Evidence: Ctrl+5, 6 and 7 in the order they show. A case with no phone still shows where
+                phones go, as one entry to the page that adds a phone report; while the list loads the entry is Phones. */}
+            {getFullDataCaseNav(caseId).map((item, i) => (
+              <Fragment key={item.to}>
+                {i === 1 && (noPhones ? (
+                  <SidebarLink
+                    item={{ label: "Add a phone report", icon: Smartphone, to: `/cases/${caseId}/phones`, end: true, shortcut: "6" }}
+                    expanded={sidebarExpanded}
+                    active={pathname === `/cases/${caseId}/phones`}
+                  />
+                ) : (
+                  <SidebarLink item={getPhonesNav(caseId)} expanded={sidebarExpanded} active={phonesEntryActive(pathname, caseId)} />
+                ))}
+                <SidebarLink item={item} expanded={sidebarExpanded} active={isItemActive(pathname, item)} />
+              </Fragment>
             ))}
             {phonePrototype && (
               <SidebarLink

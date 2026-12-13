@@ -29,19 +29,18 @@ describe("use-global-shortcuts", () => {
     document.removeEventListener("keydown", handler)
   })
 
-  it("opens Dossiers rather than the retired Profiles route with Ctrl+7", () => {
-    render(
-      createElement(
-        MemoryRouter,
-        { initialEntries: ["/cases/case-1/workspace"] },
-        createElement(ShortcutHarness),
-      ),
-    )
-
-    fireEvent.keyDown(document, { key: "7", ctrlKey: true })
-
-    expect(screen.getByLabelText("location")).toHaveTextContent(
-      "/cases/case-1/dossiers",
-    )
+  it("opens Phones with Ctrl+6, Evidence with Ctrl+7 and Dossiers with Ctrl+8, the order the side menu shows", () => {
+    for (const [key, page] of [["5", "financial"], ["6", "phones"], ["7", "evidence"], ["8", "dossiers"]]) {
+      const { unmount } = render(
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/cases/case-1/workspace"] },
+          createElement(ShortcutHarness),
+        ),
+      )
+      fireEvent.keyDown(document, { key, ctrlKey: true })
+      expect(screen.getByLabelText("location")).toHaveTextContent(`/cases/case-1/${page}`)
+      unmount()
+    }
   })
 })
