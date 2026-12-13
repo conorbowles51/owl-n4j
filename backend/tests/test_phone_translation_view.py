@@ -198,9 +198,58 @@ def test_the_pdf_prints_the_corrected_english_beside_the_original_with_who_and_t
     assert "Synthetic corrected English." in words
     assert "Corrected by " in words and "Synthetic reason" in words
     assert "Machine translation from Spanish, as made: " + " ".join(ES_EN) in words
-    assert ("1 English translation is printed beside its original: 1 corrected by a person. Each says who made it; "
-            "a corrected one also shows the machine translation as it was made.") in words
+    assert ("1 English translation is printed beside its original: 1 corrected by a person. Each says who made it. "
+            "A corrected line is marked \u270e and listed at the end with who corrected it, when, and the machine "
+            "translation as it was made.") in words
     assert words.index(ES.split()[0]) < words.index("Synthetic corrected English.")
+    # the line carries the pencil and its number; the list at the end keeps who, why and the machine's English
+    assert "\u270e Corrected by %s; correction 1 at the end." % _user(w).name in words
+    assert words.index("Corrections to the English") < words.index("Machine translation from Spanish, as made:")
+
+
+def test_each_export_language_prints_what_it_says_with_the_same_counts(world, monkeypatch):
+    """cf-trans D: the original only, the English only, both side by side, or both in two sections. Every one
+    covers the same rows and states the same counts; a correction prints as the corrected English with its pencil,
+    and the original only says the English it leaves out."""
+    pytest.importorskip("weasyprint")
+    from services.phone import translate
+    from services.phone.exports import jobs
+    from tests.test_phone_exports import _export
+    w = world
+    _translated(w, monkeypatch)
+    ev = w["evs"][0]["event_uid"]
+    with w["engine"].connect() as c:
+        t = translate.latest_for(c, w["case"], "message", [ev])[str(ev)]
+    with Session(w["engine"]) as db:
+        translate.correct(db, case_id=w["case"], translation_id=t["id"], text="Synthetic corrected English.",
+                          reason="Synthetic reason", user=_user(w))
+        db.commit()
+    got = {}
+    for lang in ("original", "english", "both", "sections"):
+        state, _, txt = _export(w, language=lang)
+        got[lang] = (state["counts"], " ".join(txt.split()))
+    totals = {lang: (c["total"], c["messages"], c["machine_translations"]) for lang, (c, _) in got.items()}
+    assert len(set(totals.values())) == 1, totals
+    assert {lang: c["language"] for lang, (c, _) in got.items()} == {l: l for l in got}
+    first = ES.split()[0]
+    orig = got["original"][1]
+    assert first in orig and "Synthetic corrected English." not in orig and "\u270e" not in orig
+    assert "English translations kept in Loupe for these messages are not printed" in orig or \
+        "English translation kept in Loupe for these messages is not printed" in orig
+    eng = got["english"][1]
+    assert "Synthetic corrected English." in eng and "printed in place of" in eng
+    assert ES not in eng  # the corrected message prints its English in place of the original
+    assert "Corrections to the English" in eng
+    both = got["both"][1]
+    assert both.index(first) < both.index("Synthetic corrected English.") and "ORIGINAL" in both.upper()
+    sec = got["sections"][1]
+    assert sec.count("Synthetic corrected English.") >= 1
+    assert sec.index("Original") < sec.index("English translation", sec.index("Original"))
+    # the original section comes first: the Spanish of the corrected message before its English
+    assert sec.index(first, sec.index("Original")) < sec.index("Synthetic corrected English.")
+    with w["engine"].begin() as c, pytest.raises(jobs.ExportError):
+        jobs.create(c, case_id=w["case"], user_id=w["user"], fmt="pdf", source="stream",
+                    filter_body={"zone": {"mode": "case"}}, options={"language": "klingon"})
 
 
 def test_the_pdf_page_style_formats_so_an_export_is_drawn_at_all():

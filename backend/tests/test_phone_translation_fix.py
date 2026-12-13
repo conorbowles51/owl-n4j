@@ -250,7 +250,8 @@ def test_the_export_for_counsel_labels_every_english_line_says_where_each_messag
         db.commit()
     _, _, txt = _export(w, {"zone": {"mode": "case"}, "threads": [w["thread"]]}, counsel=True)
     words = " ".join(txt.split())
-    assert "Rule: “paquete” as “parcel”, set by %s" % _user(w).name in words
+    assert "\u270e Changed by a word rule set by %s; correction 1 at the end." % _user(w).name in words
+    assert "with a word rule (Rule: “paquete” as “parcel”)" in words
     assert "Machine translation from Spanish, as made: " + " ".join(ES_EN) in words
     assert "Bring the blue parcel." in words
     assert "Warning:" not in words

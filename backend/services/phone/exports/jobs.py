@@ -168,7 +168,14 @@ def machine_texts(conn, case_id, file_uids) -> dict:
     return out
 
 
-def english_words(n: int, corrected: int, confirmed: int) -> str:
+WHERE_ENGLISH = {
+    "both": ("%s English %s %s printed beside %s original"),
+    "english": ("%s English %s %s printed in place of %s original"),
+    "sections": ("%s English %s %s printed after the originals, in the same order as %s original"),
+}
+
+
+def english_words(n: int, corrected: int, confirmed: int, language: str = "both") -> str:
     """The cover's sentence on translations: where the English is printed, and how many a person corrected or
     checked; the rest are machine translations nobody has checked."""
     machine = n - corrected - confirmed
@@ -180,10 +187,12 @@ def english_words(n: int, corrected: int, confirmed: int) -> str:
     if machine:
         parts.append("%s machine %s made on this server and not checked by a person" % (
             "{:,}".format(machine), "translation" if machine == 1 else "translations"))
-    return ("%s English %s %s printed beside %s original: %s. Each says who made it; a corrected one also shows the "
-            "machine translation as it was made." % (
-                "{:,}".format(n), "translation" if n == 1 else "translations", "is" if n == 1 else "are",
-                "its" if n == 1 else "their", ", ".join(parts)))
+    where = WHERE_ENGLISH.get(language, WHERE_ENGLISH["both"]) % (
+        "{:,}".format(n), "translation" if n == 1 else "translations", "is" if n == 1 else "are",
+        "its" if n == 1 else "their")
+    fixed = (" A corrected line is marked %s and listed at the end with who corrected it, when, and the machine "
+             "translation as it was made." % "\u270e") if corrected else ""
+    return "%s: %s. Each says who made it.%s" % (where, ", ".join(parts), fixed)
 
 
 def unchecked_words(unchecked: int, unsure: int) -> str:
@@ -279,6 +288,8 @@ def create(conn, *, case_id, user_id, fmt, source, filter_body, options) -> dict
         raise ExportError("An export is a PDF or an RSMF file.")
     if source not in BUILT_SOURCES:
         raise ExportError("Exporting a %s is not built yet." % source.replace("_", " "))
+    if (options or {}).get("language") not in (None,) + LANGUAGES:
+        raise ExportError("Choose the original, English, or both.")
     f = _lens_filter(case_id, filter_body) if source == "timeline_lens" else _filter(case_id, filter_body)
     if source == "phone_profile":
         if fmt != "pdf" or len(f.phones) != 1:
@@ -468,7 +479,8 @@ def draw(engine, export_id, claimed=None) -> dict:
         doc, missing = pdf.build_html(
             title=options.get("title") or "Phone messages", case_name=e.case_title or "", generated=_generated(e),
             export_id=str(export_id), contains=contains, days=g.out_days, participants=g.participants,
-            page=options.get("page_size") or "letter", review=g.review, review_threads=g.review_cov)
+            page=options.get("page_size") or "letter", review=g.review, review_threads=g.review_cov,
+            language=language_of(options))
         data = pdf.render_isolated(doc)
         extra = {"missing_characters": sum(missing.values())}
     counts = {"total": g.total, "messages": g.facts["messages"], "calls": g.facts["calls"],
@@ -476,8 +488,18 @@ def draw(engine, export_id, claimed=None) -> dict:
               "machine_texts": g.machine["total"], "machine_texts_unconfirmed": g.machine["unconfirmed"],
               "machine_translations": g.translations["total"], "machine_translations_stale": g.translations["stale"],
               "review": g.review_cov["counts"], "sensitive_values": g.sensitive_total,
-              "sensitive_included": g.include_sensitive, "link_state_rows": g.noted_rows, **extra}
+              "sensitive_included": g.include_sensitive, "link_state_rows": g.noted_rows,
+              "language": language_of(options) if fmt != "rsmf" else "original", **extra}
     return _store(engine, e, export_id, data, fmt, options, counts, g.snap, claimed, "phone-messages")
+
+
+LANGUAGES = ("original", "english", "both", "sections")
+
+
+def language_of(options) -> str:
+    """Which language a PDF prints (cf-trans D): "original", "english", "both" side by side (the default, as every
+    export printed before the choice) or "sections" (the original, then the English)."""
+    return (options or {}).get("language") or "both"
 
 
 def _generated(e) -> str:
@@ -513,7 +535,7 @@ def preview(engine, case_id, user_id, source, filter_body, options) -> dict:
         title=(options or {}).get("title") or "Phone messages", case_name=e.case_title or "", generated=_generated(e),
         export_id="(preview)", contains=_contains(e, options or {}, g, "pdf"), days=g.out_days,
         participants=g.participants, page=(options or {}).get("page_size") or "letter", review=g.review,
-        review_threads=g.review_cov, layout_rows=PREVIEW_ROWS)
+        review_threads=g.review_cov, layout_rows=PREVIEW_ROWS, language=language_of(options or {}))
     data = pdf.render_isolated(doc)
     with fitz.open(stream=data, filetype="pdf") as pages:
         first = pages[0]
@@ -566,6 +588,7 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
     for _, rows in out_days:
         for r in rows:
             # a message's machine translation prints under the original with its label (05 17.5)
+            r["translation_outcome"] = (r.get("translation") or {}).get("outcome")
             r["translation"] = printable_translation(r.get("translation"))
             for t in [r["translation"]] + [m.get("translation") for a in r.get("attachments") or []
                                            for m in texts.get(a.get("file_uid") or "", [])]:
@@ -674,13 +697,27 @@ def _contains(e, options, g, fmt) -> list:
                             "carries the originals only, so %s not in this file." % (
                                 "{:,}".format(n), "translation" if n == 1 else "translations",
                                 "is" if n == 1 else "are", "it is" if n == 1 else "they are"))
+    elif translations["total"] and language_of(options) == "original":
+        # the original only (cf-trans D): the English kept in Loupe is named, so leaving it out is never silent
+        n = translations["total"]
+        contains.insert(-1, "The original text only. %s English %s kept in Loupe for these messages %s not printed; "
+                            "export English or both to print %s." % (
+                                "{:,}".format(n), "translation" if n == 1 else "translations",
+                                "is" if n == 1 else "are", "it" if n == 1 else "them"))
     elif translations["total"]:
         n = translations["total"]
-        contains.insert(-1, english_words(n, translations["corrected"], translations["confirmed"])
+        contains.insert(-1, english_words(n, translations["corrected"], translations["confirmed"],
+                                          language_of(options))
                         + _stale_words(translations["stale_message"], translations["stale_derived_text"]))
         unchecked = n - translations["corrected"] - translations["confirmed"]
         if unchecked:
             contains.insert(-1, unchecked_words(unchecked, translations.get("unsure", 0)))
+    if fmt != "rsmf" and language_of(options) in ("english", "sections"):
+        untranslated = sum(1 for _, rows in out_days for r in rows if r.get("body") and not r.get("translation"))
+        if untranslated:
+            contains.insert(-1, "%s %s no English translation and %s as written, marked so." % (
+                "{:,}".format(untranslated), "message has" if untranslated == 1 else "messages have",
+                "prints" if untranslated == 1 else "print"))
     if lens:
         # the lens's kinds of entry, and the device events and sensor readings it is not showing (T-7)
         from services.phone import timeline_lens as TL
