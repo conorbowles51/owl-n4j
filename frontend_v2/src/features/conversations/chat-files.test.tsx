@@ -85,6 +85,17 @@ describe("files in a chat", () => {
     expect(viewer()).toHaveAttribute("data-blurred", "false")
   })
 
+  it("shows a voice note only the production's folders hold, from there, with where it came from (cf-phonefix 13 Dec)", async () => {
+    files.items = [file(4, { file_uid: null, filename: "PTT-4.opus", category: null, verification: "in_folders", entry: { extraction_id: "e1", relpath: "files/Audio/PTT-4.opus" } })]
+    const onChoose = show()
+    fireEvent.click(await screen.findByRole("tab", { name: /^Audio and voice notes/ }))
+    expect(screen.queryByTestId("file-missing")).toBeNull()
+    expect(screen.getByLabelText("Listen to PTT-4.opus")).toHaveAttribute("src", "/api/phones/media-entry/content?case_id=c&extraction_id=e1&relpath=files%2FAudio%2FPTT-4.opus")
+    expect(screen.getByText("From the production's folders. The report's list of files does not include it.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Show its message" }))
+    expect(onChoose).toHaveBeenLastCalledWith(expect.objectContaining({ event_uid: "ev4" }), true)
+  })
+
   it("shows pictures unblurred where the person's blur setting is off", async () => {
     blur.on = false
     files.items = [file(1)]

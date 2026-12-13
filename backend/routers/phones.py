@@ -839,17 +839,59 @@ def phone_media_content(file_uid: UUID, case_id: UUID = Query(...), db: Session 
         name, size, opener = media.content(db.connection(), case_id, file_uid)
     except media.ContentRefused as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    # evidence never runs in the app's origin: only passive types are shown inline, and nothing may script
+    return ranged_response(range_header, opener, size, *_passive(name))
+
+
+@router.get("/media-entry/content")
+def phone_media_entry_content(case_id: UUID = Query(...), extraction_id: UUID = Query(...), relpath: str = Query(
+                                  ..., max_length=4096), db: Session = Depends(get_db),
+                              user: User = Depends(get_current_db_user), range_header: Optional[str] = Header(
+                                  None, alias="Range")):
+    """A file a message names that is in the production's folders but not in the report's list of files, read in
+    place from its container like any phone file (the same headers: only passive types inline, nothing may script)."""
+    from services.phone import media
+    from services.ranged_stream import ranged_response
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        name, size, opener = media.entry_content(db.connection(), case_id, extraction_id, relpath)
+    except media.ContentRefused as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return ranged_response(range_header, opener, size, *_passive(name))
+
+
+@router.get("/media-entry/thumbnail")
+def phone_media_entry_thumbnail(case_id: UUID = Query(...), extraction_id: UUID = Query(...), relpath: str = Query(
+                                    ..., max_length=4096), db: Session = Depends(get_db),
+                                user: User = Depends(get_current_db_user)):
+    """A small JPEG preview of such a file; a small file, or one no preview can be made of, is sent whole."""
+    from fastapi.responses import Response
+    from services.phone import media
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        made = media.entry_thumbnail(db.connection(), case_id, extraction_id, relpath)
+    except media.ContentRefused as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    if made is None:
+        return phone_media_entry_content(case_id, extraction_id, relpath, db, user, None)
+    body, kind = made
+    return Response(body, media_type=kind, headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox"})
+
+
+def _passive(name):
+    """(media type, headers) for sending a phone file: only passive types inline, nothing may script."""
     from urllib.parse import quote
     kind = media_type_of(name)
-    # evidence never runs in the app's origin: only passive types are shown inline, and nothing may script
     inline = (kind.startswith(("image/", "audio/", "video/")) and kind != "image/svg+xml") or kind in (
         "application/pdf", "text/plain")
     if not inline:
         kind = "application/octet-stream"
-    return ranged_response(range_header, opener, size, kind, {
+    return kind, {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; sandbox",
-        "Content-Disposition": "%s; filename*=UTF-8''%s" % ("inline" if inline else "attachment", quote(name))})
+        "Content-Disposition": "%s; filename*=UTF-8''%s" % ("inline" if inline else "attachment", quote(name))}
 
 
 @router.get("/media/{file_uid}/converted")

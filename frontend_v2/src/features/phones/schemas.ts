@@ -48,6 +48,8 @@ export const AttachmentSchema = lazySchema(() => z.object({
   /** Why the attachment shows no file, from the report's own fields: deleted on the phone, not in the report, or a
    * file the report includes that Loupe did not read (Loupe's fault). Null when the file shows. */
   absence: z.object({ kind: z.enum(["deleted_on_phone", "not_in_report", "not_read"]), label: z.string(), words: z.string() }).nullable().optional(),
+  /** A file found only in the production's folders (verification "in_folders"): where it is, so it can be shown. */
+  entry: z.object({ extraction_id: z.string(), relpath: z.string() }).nullable().optional(),
 }))
 
 /** A machine translation of a message or a machine text (05 17.5): made on the server, beside the original, never

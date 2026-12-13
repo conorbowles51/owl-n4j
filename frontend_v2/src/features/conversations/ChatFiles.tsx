@@ -92,7 +92,7 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
                 <span className="px-1 py-0.5 text-muted-foreground">{f.time.instant ? formatWhen(f.time.instant, zone).split(",")[0].slice(4) : "No date"}</span>
               </button>
             ) : (
-              <MissingItem key={`${f.event_uid}:m${i}`} f={f} onChoose={onChoose} className="col-span-3" />
+              <MissingItem key={`${f.event_uid}:m${i}`} caseId={caseId} f={f} onChoose={onChoose} className="col-span-3" />
             ))}
           </div>
         ) : (
@@ -107,7 +107,7 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
                     </button>
                   </>
                 ) : (
-                  <MissingItem f={f} onChoose={onChoose} />
+                  <MissingItem caseId={caseId} f={f} onChoose={onChoose} />
                 )}
               </li>
             ))}
@@ -118,7 +118,15 @@ export function ChatFiles({ caseId, filter, threadKey, zone, chosen, onChoose, o
   )
 }
 
-function MissingItem({ f, onChoose, className }: { f: ThreadFile; onChoose: (f: ThreadFile, leave: boolean) => void; className?: string }) {
+function MissingItem({ caseId, f, onChoose, className }: { caseId: string; f: ThreadFile; onChoose: (f: ThreadFile, leave: boolean) => void; className?: string }) {
+  // a file only the production's folders hold is shown from there, saying so (cf-phonefix 13 Dec)
+  if (!f.file_uid && f.entry)
+    return (
+      <div className={className}>
+        <InlineAttachment caseId={caseId} attachment={{ ...f, mechanism: "" }} />
+        <button type="button" className="mt-1 text-xs text-primary underline-offset-2 hover:underline" onClick={() => onChoose(f, true)}>Show its message</button>
+      </div>
+    )
   return (
     <div className={`rounded-md border border-dashed p-2 text-xs ${f.absence?.kind === "not_read" ? "border-status-error" : ""} ${className ?? ""}`} data-testid="file-missing" data-absence={f.absence?.kind}>
       <p>{missingWords(f)}</p>

@@ -82,18 +82,21 @@ def test_each_message_says_why_its_file_is_not_shown_and_the_phone_counts_each_k
     _, rows = _all_rows(db, F(case))
     by_body = {r["body"]: r["attachments"] for r in rows}
     kinds = {b: [(a["absence"] or {}).get("kind") for a in atts] for b, atts in by_body.items()}
-    assert kinds == {"shown": [None], "in the folders only": ["not_read"], "deleted": ["deleted_on_phone"],
+    # a path found exactly in the production's folders shows from its folder entry (cf-phonefix 13 Dec), so it is
+    # not absent; a path that differs in capital letters is still Loupe's fault
+    assert kinds == {"shown": [None], "in the folders only": [None], "deleted": ["deleted_on_phone"],
                      "listed, not produced": ["not_in_report"], "listed, path differs in case": ["not_read"]}
     assert by_body["deleted"][0]["absence"]["label"] == "Deleted on the phone"
     assert all("_rec" not in a and "_npath" not in a for atts in by_body.values() for a in atts)
     # the chat's files panel carries the same answer
     files = TF.thread_files(db, F(case), evs[0]["thread_key"])["items"]
-    assert [(i["absence"] or {}).get("kind") for i in files] == [None, "not_read", "deleted_on_phone", "not_in_report",
+    assert [(i["absence"] or {}).get("kind") for i in files] == [None, None, "deleted_on_phone", "not_in_report",
                                                                  "not_read"]
-    assert AB.phone_counts(db, case, ext) == {"shown": 1, "deleted_on_phone": 1, "not_in_report": 1, "not_read": 2}
+    assert files[1]["entry"] == {"extraction_id": str(ext), "relpath": "Media/Sent/b.jpg"}
+    assert AB.phone_counts(db, case, ext) == {"shown": 2, "deleted_on_phone": 1, "not_in_report": 1, "not_read": 1}
     got = facts.section(db, case, ext, "attachments")
-    assert (got["not_read"], got["complete"]) == (2, False)
-    assert got["words"].startswith("Of the files messages refer to, 4 have no copy here: Loupe did not read 2 files")
+    assert (got["not_read"], got["complete"]) == (1, False)
+    assert got["words"].startswith("Of the files messages refer to, 3 have no copy here: Loupe did not read 1 file")
 
 
 @needs_template

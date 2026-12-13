@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { FILE_OUTCOME_BADGE } from "../lib/badges"
-import { attachmentKind, contentHref, thumbnailHref } from "../lib/chat-side"
+import { attachmentKind, contentHref, entryHref, thumbnailHref } from "../lib/chat-side"
 import { MediaPlayer } from "../media/MediaPlayer"
 import { useMediaBlur } from "../media/use-media-blur"
 import { useShownPictures } from "../media/shown-pictures"
@@ -28,6 +28,8 @@ export function InlineAttachment({ caseId, attachment, onOpenPicture, withTransc
 }) {
   const name = attachment.filename ?? "File not named in the report"
   const outcome = attachment.verification ? FILE_OUTCOME_BADGE[attachment.verification] ?? null : null
+  if (!attachment.file_uid && attachment.verification === "in_folders" && attachment.entry)
+    return <FolderEntry caseId={caseId} attachment={attachment} entry={attachment.entry} name={name} />
   if (attachment.absence) return <Absent attachment={attachment} name={name} />
   if (!attachment.file_uid && attachment.verification === "record_only") return <RecordOnly attachment={attachment} />
   if (!attachment.file_uid) {
@@ -176,6 +178,51 @@ function RecordOnly({ attachment }: { attachment: Attachment }) {
         {attachment.url ? " It gives only where the file was online:" : ""}
       </p>
       {attachment.url && <p className="select-all break-all font-mono text-muted-foreground">{attachment.url}</p>}
+    </div>
+  )
+}
+
+/** A file the message names that the production's folders hold but the report's list of files does not: shown from
+ * the folders, with that said under it, since the report does not vouch for it. */
+function FolderEntry({ caseId, attachment, entry, name }: {
+  caseId: string
+  attachment: Attachment
+  entry: { extraction_id: string; relpath: string }
+  name: string
+}) {
+  const kind = attachmentKind(attachment)
+  const href = entryHref(caseId, entry)
+  const [failed, setFailed] = useState(false)
+  const blur = useMediaBlur(caseId)
+  const [revealed, setRevealed] = useState(false)
+  const hidden = blur.on && !revealed
+  return (
+    <div className="flex flex-col gap-1 text-xs" data-testid={`attachment-folder-${kind}`} onClick={(e) => e.stopPropagation()}>
+      {kind === "image" && !failed ? (
+        <button
+          type="button"
+          className="relative flex h-40 w-40 max-w-full items-center justify-center overflow-hidden rounded border bg-muted"
+          aria-label={hidden ? `Show the blurred picture ${name}` : `Open the picture ${name}`}
+          onClick={() => (hidden ? setRevealed(true) : window.open(href, "_blank", "noopener"))}
+        >
+          <img src={entryHref(caseId, entry, true)} alt={name} loading="lazy" decoding="async" className={`h-full w-full object-contain ${hidden ? "blur-md" : ""}`} onError={() => setFailed(true)} />
+          {hidden && <span className="absolute inset-x-0 bottom-0 bg-background/80 px-1 py-0.5 text-center">Blurred. Press to show it.</span>}
+        </button>
+      ) : kind === "audio" ? (
+        <audio controls preload="none" src={href} aria-label={`Listen to ${name}`} className="max-w-full" />
+      ) : kind === "video" ? (
+        <video controls preload="none" src={href} aria-label={`Watch ${name}`} className="max-h-60 max-w-full" />
+      ) : null}
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="break-all">{name}</span>
+        <a className="underline underline-offset-2" href={href} target="_blank" rel="noopener">
+          Open
+        </a>
+        <a className="underline underline-offset-2" href={href} download={name}>
+          Download
+        </a>
+      </span>
+      <span className="text-muted-foreground">From the production's folders. The report's list of files does not include it.</span>
     </div>
   )
 }

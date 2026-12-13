@@ -107,6 +107,41 @@ def test_a_folder_file_is_read_in_place_and_a_missing_one_is_refused_in_words(wo
             media.content(c, case, MISSING)
 
 
+def test_a_file_only_in_the_production_folders_is_read_from_its_entry_and_only_for_its_own_case(world, tmp_path, monkeypatch):
+    """cf-phonefix 13 Dec: a message's path found only in the production's folders (resolution container_entry, no
+    report file) said "cannot be shown here" on 3,666 references. Its recorded folder entry is read in place, like a
+    listed file; another case, an unrecorded path or a path out of the folder is refused."""
+    from services.phone import media
+    engine, case, other, ext = world
+    monkeypatch.setattr("config.EVIDENCE_DATA_ROOT", str(tmp_path))
+    (tmp_path / str(case) / "up" / "root" / "files" / "Audio").mkdir(parents=True)
+    (tmp_path / str(case) / "up" / "root" / "files" / "Audio" / "PTT-1.opus").write_bytes(b"synthetic voice")
+    with engine.begin() as c:
+        cid = c.execute(text("SELECT first_container_id FROM phone_extractions WHERE id = :e"), {"e": ext}).scalar()
+        c.execute(text("UPDATE phone_extraction_containers SET container_kind = 'folder', stored_path = 'up' WHERE id = :i"),
+                  {"i": cid})
+        c.execute(text("DELETE FROM phone_extraction_container_links WHERE extraction_id = :e"), {"e": ext})
+        c.execute(text("INSERT INTO phone_extraction_container_links (extraction_id, container_id, root_path) VALUES "
+                       "(:e, :i, 'root')"), {"e": ext, "i": cid})
+        c.execute(text("INSERT INTO phone_container_entries (extraction_id, relpath, size_bytes) VALUES "
+                       "(:e, 'files/Audio/PTT-1.opus', 15), (:e, '../../escape.opus', 3)"), {"e": ext})
+    with engine.connect() as c:
+        name, size, opener = media.entry_content(c, case, ext, "files/Audio/PTT-1.opus")
+        with opener() as fh:
+            assert fh.read() == b"synthetic voice" and name == "PTT-1.opus" and size == 15
+        for args in ((other, ext, "files/Audio/PTT-1.opus"), (case, ext, "files/Audio/PTT-2.opus"),
+                     (case, "not-an-id", "files/Audio/PTT-1.opus"), (case, ext, "../../escape.opus")):
+            with pytest.raises(media.ContentRefused):
+                media.entry_content(c, *args)
+
+
+def test_the_folder_entry_routes_are_registered():
+    from routers import phones
+    paths = {getattr(r, "path", "") for r in phones.router.routes}
+    assert {"/api/phones/media-entry/content", "/api/phones/media-entry/thumbnail"} <= paths or \
+        {"/media-entry/content", "/media-entry/thumbnail"} <= {p.removeprefix(phones.router.prefix) for p in paths}
+
+
 def test_a_file_only_in_a_later_container_of_the_phone_is_read_from_that_container(world, tmp_path, monkeypatch):
     """A phone can arrive in several containers (split sections, or the production uploaded again). The first
     container in link order lacks the file; the second, a zip, holds it under its root: the bytes come from the zip.

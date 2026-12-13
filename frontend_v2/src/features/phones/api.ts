@@ -1183,6 +1183,8 @@ export interface ThreadFile {
   category: string | null
   verification: string | null
   url?: string | null
+  /** A file only the production's folders hold: its folder entry, so it can be shown. */
+  entry?: { extraction_id: string; relpath: string } | null
   size: number | null
   taken: { time: string | null; place: string | null } | null
 }

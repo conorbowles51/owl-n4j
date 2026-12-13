@@ -97,6 +97,12 @@ export function contentHref(caseId: string, fileUid: string) {
   return `/api/phones/media/${encodeURIComponent(fileUid)}/content?case_id=${encodeURIComponent(caseId)}`
 }
 
+/** A file found only in the production's folders (not in the report's file list): its original, or a preview. */
+export function entryHref(caseId: string, entry: { extraction_id: string; relpath: string }, preview = false) {
+  const q = new URLSearchParams({ case_id: caseId, extraction_id: entry.extraction_id, relpath: entry.relpath })
+  return `/api/phones/media-entry/${preview ? "thumbnail" : "content"}?${q}`
+}
+
 /** A small preview of a phone picture, made on the server; a small file is sent whole. */
 export function thumbnailHref(caseId: string, fileUid: string) {
   return `/api/phones/media/${encodeURIComponent(fileUid)}/thumbnail?case_id=${encodeURIComponent(caseId)}`

@@ -9,8 +9,8 @@ Read from the report's own fields only:
 2. ``not_in_report``: the report refers to a file it does not include: the file is listed but not in the production,
    the reference names no file the report lists, or the attachment record carries no file reference at all.
 3. ``not_read``: the report includes the file and Loupe did not store or show it: the production's folders hold a
-   file at the referenced path (exactly, or with other capital letters), or the file was listed and present but
-   Loupe kept no copy. This is Loupe's fault, so it counts on the phone's completeness check.
+   file at the referenced path with other capital letters, or the file was listed and present but Loupe kept no
+   copy. A reference that matched a folder entry exactly (resolution ``container_entry``) is shown from that entry. This is Loupe's fault, so it counts on the phone's completeness check.
 
 The checks run in that order of precedence from the bottom: Loupe's fault first (a deleted flag does not excuse a
 file the report includes), then deleted, then not in the report.
@@ -99,6 +99,10 @@ def mark_stream_attachments(conn, rows, atts: dict, children: dict) -> None:
         ext = str(r.extraction_id) if r is not None else None
         for a in items:
             rec, npath = a.pop("_rec", None), a.pop("_npath", "")
+            if a.get("entry"):
+                # shown from the production's folders (streams: the reference's folder entry), so not absent
+                a["absence"] = None
+                continue
             f = file_rows.get(a.get("file_uid") or "")
             child = children.get(rec)
             k = kind(file_uid=a.get("file_uid"), verification=a.get("verification"),
@@ -117,7 +121,7 @@ COUNT_SQL = """
 WITH links AS (
   -- the base tables of pv_attachment_link, pv_comm_event and pv_file, one phone at a time: through the views a large
   -- phone took 61 to 135 s (694,406 records, 13 Dec, load 30)
-  SELECT s.record_uid, s.model_type, s.parent_record_uid, s.deleted_state AS rec_del, r.resolution,
+  SELECT s.record_uid, s.model_type, s.parent_record_uid, s.deleted_state AS rec_del, r.resolution, r.container_relpath,
          CASE WHEN r.mechanism = 'extracted_path_value' THEN r.reference_text END AS extracted_path, r.reference_text,
          f.file_uid, f.outcome AS verification, f.disk_relpath, f.local_path, (f.body -> 1) ->> 'deleted' AS file_del
   FROM phone_file_references r
@@ -135,7 +139,7 @@ WITH links AS (
   -- the production's folders, lower case, for one hash join (a lookup per reference took minutes on large phones)
   SELECT DISTINCT lower(ce.relpath) AS lp FROM phone_container_entries ce WHERE ce.extraction_id = CAST(:e AS uuid)
 ), keyed AS (
-  SELECT m.record_uid AS msg, m.deleted_state AS msg_del, l.rec_del, l.file_uid, l.resolution, l.verification,
+  SELECT m.record_uid AS msg, m.deleted_state AS msg_del, l.rec_del, l.file_uid, l.resolution, l.container_relpath, l.verification,
          l.disk_relpath, l.file_del,
          lower(ltrim(replace(coalesce(l.local_path, l.extracted_path, l.reference_text, ''), E'\\\\', '/'), '/')) AS npath,
          CASE WHEN l.model_type = 'Attachment' THEN l.record_uid END AS att
@@ -143,8 +147,9 @@ WITH links AS (
                                                   ELSE l.record_uid END
 ), units AS (
   SELECT k.msg, coalesce(nullif(regexp_replace(k.npath, '^.*/', ''), ''), k.att::text, k.msg::text) AS unit,
-         bool_or(k.file_uid IS NOT NULL AND (k.verification IS NULL OR (k.verification NOT IN ('missing',
-                 'no_local_path') AND k.disk_relpath IS NOT NULL))) AS shown,
+         -- a path found in the production's folders shows from its folder entry (streams sets ``entry``)
+         bool_or(k.resolution = 'container_entry' AND k.container_relpath IS NOT NULL OR k.file_uid IS NOT NULL AND (k.verification IS NULL OR
+                 (k.verification NOT IN ('missing', 'no_local_path') AND k.disk_relpath IS NOT NULL))) AS shown,
          bool_or(k.resolution = 'container_entry' OR e.lp IS NOT NULL OR (k.file_uid IS NOT NULL AND
                  coalesce(k.verification, '') NOT IN ('missing', 'no_local_path'))) AS loupe,
          bool_or(lower(coalesce(k.msg_del, '')) IN ('deleted', 'trash') OR lower(coalesce(k.rec_del, '')) IN

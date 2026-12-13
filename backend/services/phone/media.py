@@ -10,6 +10,7 @@ extracted path (M-1), each with the mechanism that found it.
 from __future__ import annotations
 
 import functools
+import uuid
 import zipfile
 
 from sqlalchemy import text
@@ -482,9 +483,6 @@ def content(conn, case_id, file_uid, max_bytes=None):
     upload from disk under the case's data root, a zip by its member. A file absent from the production, or
     larger than ``CONTENT_MAX_BYTES``, is refused with words."""
     import posixpath
-    from pathlib import Path
-
-    from config import EVIDENCE_DATA_ROOT
     uid = file_uid_text(file_uid)
     r = conn.execute(text(
         "SELECT f.extraction_id, f.local_path, f.disk_relpath, f.disk_size, f.verification FROM pv_file f WHERE "
@@ -496,24 +494,55 @@ def content(conn, case_id, file_uid, max_bytes=None):
     if r.disk_size and r.disk_size > (CONTENT_MAX_BYTES if max_bytes is None else max_bytes):
         raise ContentRefused("This file is %s MB, too large to show here. Download the original instead."
                              % "{:,}".format(int(r.disk_size) // (1024 * 1024)))
+    name = posixpath.basename((r.local_path or "").replace("\\", "/")) or "file"
+    return name, *_read(conn, case_id, r.extraction_id, r.disk_relpath)
+
+
+def entry_content(conn, case_id, extraction_id, relpath, max_bytes=None):
+    """(filename, size, opener) for a file in the production's folders that the report's list of files does not
+    name: a message's reference resolved to this folder entry (resolution ``container_entry``). It is read from its
+    container exactly as a listed file is. Only an entry recorded for an active phone of this case is read (cf-phonefix 13 Dec: 3,666 such references on 3 phones were shown as "cannot be
+    shown here")."""
+    import posixpath
+    try:
+        ext = str(uuid.UUID(str(extraction_id)))
+    except ValueError:
+        raise ContentRefused("This file is not in this case.")
+    r = conn.execute(text(
+        "SELECT ce.size_bytes FROM phone_container_entries ce JOIN phone_extractions e ON e.id = ce.extraction_id "
+        "WHERE ce.extraction_id = CAST(:e AS uuid) AND ce.relpath = :r AND e.case_id = :c AND e.standing = 'active'"),
+        {"e": ext, "r": relpath or "", "c": str(case_id)}).first()
+    if r is None:
+        raise ContentRefused("This file is not in this case.")
+    if r.size_bytes and r.size_bytes > (CONTENT_MAX_BYTES if max_bytes is None else max_bytes):
+        raise ContentRefused("This file is %s MB, too large to show here. Download the original instead."
+                             % "{:,}".format(int(r.size_bytes) // (1024 * 1024)))
+    name = posixpath.basename(relpath.replace("\\", "/")) or "file"
+    return name, *_read(conn, case_id, ext, relpath)
+
+
+def _read(conn, case_id, extraction_id, disk_relpath):
+    """(size, opener) of one file of a phone, from the first of its containers that holds it."""
+    from pathlib import Path
+
+    from config import EVIDENCE_DATA_ROOT
     conts = conn.execute(text(
         "SELECT c.id, c.container_kind, c.stored_path, l.root_path FROM phone_extraction_container_links l JOIN "
         "phone_extraction_containers c ON c.id = l.container_id WHERE l.extraction_id = :e AND c.case_id = :c "
-        "ORDER BY l.linked_at, c.id"), {"e": r.extraction_id, "c": str(case_id)}).fetchall()
+        "ORDER BY l.linked_at, c.id"), {"e": extraction_id, "c": str(case_id)}).fetchall()
     if not conts:
         raise ContentRefused("The container holding this file is not recorded.")
     case_root = (Path(EVIDENCE_DATA_ROOT) / str(case_id)).resolve()
-    name = posixpath.basename((r.local_path or "").replace("\\", "/")) or "file"
     # a phone can come in several containers (split sections, or the same production uploaded again): the file is
     # read from the first container, in the order they were linked, that holds it
     refusals = []
     for c in conts:
         try:
-            size, opener = _in_container(conn, c, case_root, r.extraction_id, r.disk_relpath)
+            size, opener = _in_container(conn, c, case_root, extraction_id, disk_relpath)
         except ContentRefused as exc:
             refusals.append(str(exc))
             continue
-        return name, size, opener
+        return size, opener
     raise ContentRefused(MISSING_WORDS if MISSING_WORDS in refusals else refusals[0])
 
 
@@ -530,6 +559,18 @@ def thumbnail(conn, case_id, file_uid, edge=THUMB_EDGE):
     import io
 
     _name, size, opener = content(conn, case_id, file_uid)
+    return _thumbnail(size, opener, edge)
+
+
+def entry_thumbnail(conn, case_id, extraction_id, relpath, edge=THUMB_EDGE):
+    """``thumbnail`` for a file found only in the production's folders (``entry_content``)."""
+    _name, size, opener = entry_content(conn, case_id, extraction_id, relpath)
+    return _thumbnail(size, opener, edge)
+
+
+def _thumbnail(size, opener, edge):
+    import io
+
     if size <= THUMB_PASS_BYTES or size > THUMB_READ_MAX_BYTES:
         return None
     try:

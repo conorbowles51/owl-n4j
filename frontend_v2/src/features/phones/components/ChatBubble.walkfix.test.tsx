@@ -48,4 +48,18 @@ describe("ChatBubble after the 2 Dec walk", () => {
     expect(screen.getByTestId("attachment-missing")).toHaveTextContent("A file at that path is in the production's folders")
     expect(screen.queryByText(/but the report does not include it/)).toBeNull()
   })
+
+  it("shows a file found only in the production's folders from there, and says where it came from", () => {
+    const entry = { extraction_id: "e1", relpath: "files/Audio/PTT-1.opus" }
+    show(row({ attachments: [
+      { file_uid: null, filename: "PTT-1.opus", category: null, verification: "in_folders", mechanism: "tagged_file", entry },
+      { file_uid: null, filename: "IMG-2.jpg", category: null, verification: "in_folders", mechanism: "tagged_file", entry: { extraction_id: "e1", relpath: "files/Image/IMG 2.jpg" } },
+    ] }))
+    expect(screen.queryByTestId("attachment-missing")).toBeNull()
+    expect(screen.queryByText(/cannot be shown here/)).toBeNull()
+    const sound = screen.getByLabelText("Listen to PTT-1.opus")
+    expect(sound.getAttribute("src")).toBe("/api/phones/media-entry/content?case_id=c&extraction_id=e1&relpath=files%2FAudio%2FPTT-1.opus")
+    expect(screen.getByAltText("IMG-2.jpg").getAttribute("src")).toBe("/api/phones/media-entry/thumbnail?case_id=c&extraction_id=e1&relpath=files%2FImage%2FIMG+2.jpg")
+    expect(screen.getAllByText("From the production's folders. The report's list of files does not include it.")).toHaveLength(2)
+  })
 })

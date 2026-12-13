@@ -393,17 +393,20 @@ def test_one_file_reached_by_three_references_is_listed_once_and_never_called_mi
         "(:e, 0, 50, '00000000-0000-0000-0000-0000000000f1', 'files\\Audio\\PTT-1.opus', '[]')"), {"e": ext})
     db.execute(text(
         "INSERT INTO phone_file_references (extraction_id, document_index, record_ordinal, body_path, mechanism, "
-        "reference_text, resolution, file_document_index, file_ordinal) VALUES "
-        "(:e, 0, :o, '17.0', 'jumptarget', 'id-1', 'tagged_file', 0, 50), "
-        "(:e, 0, 900, 'f', 'file_id_attribute', 'id-1', 'tagged_file', 0, 50), "
-        "(:e, 0, 900, '8.0', 'extracted_path_value', 'files\\Audio\\PTT-1.opus', 'container_entry', NULL, NULL), "
-        "(:e, 0, 900, '9.0', 'extracted_path_value', 'files\\Image\\IMG-2.jpg', 'container_entry', NULL, NULL), "
-        "(:e, 0, 900, '10.0', 'extracted_path_value', 'files\\Image\\IMG-3.jpg', 'unresolved', NULL, NULL)"),
+        "reference_text, resolution, file_document_index, file_ordinal, container_relpath) VALUES "
+        "(:e, 0, :o, '17.0', 'jumptarget', 'id-1', 'tagged_file', 0, 50, NULL), "
+        "(:e, 0, 900, 'f', 'file_id_attribute', 'id-1', 'tagged_file', 0, 50, NULL), "
+        "(:e, 0, 900, '8.0', 'extracted_path_value', 'files\\Audio\\PTT-1.opus', 'container_entry', NULL, NULL, 'files/Audio/PTT-1.opus'), "
+        "(:e, 0, 900, '9.0', 'extracted_path_value', 'files\\Image\\IMG-2.jpg', 'container_entry', NULL, NULL, 'files/Image/IMG-2.jpg'), "
+        "(:e, 0, 900, '10.0', 'extracted_path_value', 'files\\Image\\IMG-3.jpg', 'unresolved', NULL, NULL, NULL)"),
         {"e": ext, "o": ordinal})
     _, rows = _all_rows(db, F(case))
     got = [(a["filename"], a["file_uid"], a["verification"]) for a in rows[0]["attachments"]]
     assert got == [("PTT-1.opus", "00000000-0000-0000-0000-0000000000f1", None),
                    ("IMG-3.jpg", None, "missing"), ("IMG-2.jpg", None, "in_folders")]
+    # the file only in the production's folders names its folder entry, so the chat shows it (cf-phonefix 13 Dec)
+    assert rows[0]["attachments"][2]["entry"] == {"extraction_id": str(ext), "relpath": "files/Image/IMG-2.jpg"}
+    assert all("entry" not in a for a in rows[0]["attachments"][:2])
 
 
 def test_an_attachment_the_report_records_without_a_file_reference_is_shown_not_an_empty_bubble(db):

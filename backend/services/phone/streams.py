@@ -784,9 +784,11 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
                 a.body_path or "", a.reference_text or "", str(a.file_uid))
 
     linked = set()
+    in_folders = defaultdict(list)
     for a in sorted(conn.execute(text(
             "SELECT a.record_uid, a.file_uid, a.mechanism, a.body_path, a.reference_text, a.resolution, a.resolved, f.local_path, "
-            "f.category, f.verification FROM pv_attachment_link a LEFT JOIN pv_file f ON f.file_uid = a.file_uid "
+            "f.category, f.verification, a.extraction_id FROM pv_attachment_link a "
+            "LEFT JOIN pv_file f ON f.file_uid = a.file_uid "
             # a jump target to another record is not a file, so it is not listed as an attachment
             "WHERE a.resolution <> 'model' AND a.record_uid = ANY(CAST(:w AS uuid[]))"),
             {"w": sorted({*uids, *children}, key=str)}), key=report_order):
@@ -801,6 +803,21 @@ def build_rows(conn, ctx: L.LabelContext, rows, zone: str, f: StreamFilter) -> l
                                    "in_folders" if a.resolution == "container_entry" else None),
                                   "mechanism": a.mechanism, "_path": _norm_path(path),
                                   "_rec": a.record_uid, "_npath": AB.norm(a.local_path or a.reference_text)})
+        if not a.file_uid and a.resolution == "container_entry":
+            in_folders[(a.record_uid, a.body_path, a.reference_text)].append((a.extraction_id, atts[
+                child.parent_record_uid if child is not None and a.record_uid not in shown else a.record_uid][-1]))
+    if in_folders:
+        # A path found only in the production's folders names its folder entry, so the chat can show the file
+        # (cf-phonefix 13 Dec: 3,666 such references on 3 phones said "cannot be shown here"). Asked by record id,
+        # only when the window has such a path.
+        for e in conn.execute(text(
+                "SELECT s.record_uid, r.body_path, r.reference_text, min(r.container_relpath) AS relpath FROM "
+                "phone_record_summaries s JOIN phone_file_references r ON r.extraction_id = s.extraction_id AND "
+                "r.document_index = s.document_index AND r.record_ordinal = s.ordinal WHERE s.record_uid = "
+                "ANY(CAST(:u AS uuid[])) AND r.resolution = 'container_entry' AND r.container_relpath IS NOT NULL "
+                "GROUP BY 1, 2, 3"), {"u": sorted({str(k[0]) for k in in_folders})}):
+            for extraction_id, item in in_folders.get((e.record_uid, e.body_path, e.reference_text), ()):
+                item["entry"] = {"extraction_id": str(extraction_id), "relpath": e.relpath}
     # An attachment the report records with no file reference at all (a picture known only by its name and its web
     # address, a sticker): listed from the attachment record itself, after the message's files. Without it the
     # message looked empty (lx-walkfix B: 1,683 Guillen messages on 3 phones hid such an attachment, 1,527 of them
