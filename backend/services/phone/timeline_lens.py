@@ -17,8 +17,9 @@ no data marked ``no_data`` (from 04's hour states), distinct from a period with 
 """
 from __future__ import annotations
 
+import threading
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Literal, Optional
+from typing import List, Literal, NamedTuple, Optional
 
 from pydantic import Field
 from sqlalchemy import text
@@ -58,6 +59,13 @@ WEEK_BUCKET_MAX_DAYS = 36600
 CASE_EVENTS_LANE = {"key": "case_events", "label": "Case events"}
 
 
+class _Count(NamedTuple):
+    day: Optional[date]
+    lane: Optional[str]
+    src: Optional[str]
+    n: int
+
+
 class TimelineLensFilter(StreamFilter):
     lens_kinds: List[LensKind] = Field(default_factory=lambda: list(DEFAULT_KINDS))
     model_types: List[str] = Field(default_factory=list)
@@ -71,6 +79,10 @@ class TimelineLensFilter(StreamFilter):
     # copy on the phone earliest in the case's capture order; the row names every phone holding it (``held_on``).
     # The copy rule is copies_on's: same kind, same minute and same text (a call, the same length).
     copies_across: Optional[Literal["once"]] = None
+    # The index's ``hidden`` count of device events and sensor readings (T-7) is for the Timeline lens's note. A screen
+    # that counts every kind itself (the Phones page's What) sends false: the count reads every time value of the
+    # case's phones, 6-8 s on the largest case (cf-phonetime, 13 Dec 2026).
+    count_hidden: bool = True
 
 
 # The rule behind copies_on, on the communication row ``ev``; the phones in scope are :cp_phones (null = every phone).
@@ -137,7 +149,7 @@ def _stream_filter(f: TimelineLensFilter) -> StreamFilter | None:
     if not chosen or (f.activity_classes and "interaction" not in f.activity_classes) or f.model_types:
         return None
     body = f.model_dump(exclude={"lens_kinds", "model_types", "activity_classes", "lane_by", "copies_on",
-                                 "copies_across"})
+                                 "copies_across", "count_hidden"})
     body["kinds"] = chosen
     return StreamFilter.model_validate(body)
 
@@ -330,6 +342,8 @@ def _lane_labels(conn, f, keys) -> dict:
 def hidden_counts(conn, f: TimelineLensFilter) -> dict:
     """The device events and sensor readings of the case's phones (in scope) that the lens is not showing (T-7)."""
     shown = set(f.lens_kinds)
+    if not f.count_hidden or {"device", "sensor"} <= shown:
+        return {"count": 0, "by_kind": {}, "words": None}
     p = {"case": f.case_id, "phones": f.phones or None}
     rows = conn.execute(text(
         "SELECT %s AS k, count(*) FROM pv_timeline_entry t WHERE t.case_id = :case AND (t.is_event_time OR t.instant "
@@ -343,14 +357,37 @@ def hidden_counts(conn, f: TimelineLensFilter) -> dict:
     return {"count": n, "by_kind": counts, "words": words}
 
 
+# The index's counts per day, lane and source, kept per process under the list's snapshot token (the filter, every
+# phone's generation and standing, phone decisions, the case zone), so a second visit reads no phone row again. Phone
+# reference 1 (14 phones, 411,586 messages and calls), 13 Dec 2026 at load 20-40: the count took 10-16 s each visit.
+# Names are not kept: the lane labels are read again on every call, so a renamed phone shows its new name at once.
+_INDEX_CACHE: dict = {}
+_INDEX_CACHE_LIMIT = 64
+_index_lock = threading.Lock()
+
+
+def _index_counts(conn, f: TimelineLensFilter, zone: dict, zn: str) -> list:
+    key = snapshot(conn, f, extra="lens-index|%s" % zn)
+    with _index_lock:
+        hit = _INDEX_CACHE.get(key)
+    if hit is not None:
+        return list(hit)
+    sql, p = _union(conn, f, zone)
+    p["zone"] = zn
+    rows = [_Count(r.day, r.lane, r.src, int(r.n)) for r in conn.execute(text(
+        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS "
+        "day, lane, src, count(*) AS n FROM u GROUP BY 1, 2, 3" % sql), p)]
+    with _index_lock:
+        while len(_INDEX_CACHE) >= _INDEX_CACHE_LIMIT:
+            _INDEX_CACHE.pop(next(iter(_INDEX_CACHE)))
+        _INDEX_CACHE[key] = tuple(rows)
+    return rows
+
+
 def index(conn, f: TimelineLensFilter) -> dict:
     zone = streams.resolve_zone(conn, f)
     zn = "UTC" if T.is_utc(zone["name"]) else zone["name"]
-    sql, p = _union(conn, f, zone)
-    p["zone"] = zn
-    rows = conn.execute(text(
-        "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS "
-        "day, lane, src, count(*) AS n FROM u GROUP BY 1, 2, 3" % sql), p).fetchall()
+    rows = _index_counts(conn, f, zone, zn)
     days, lanes, no_time, comm = {}, {}, 0, 0
     for r in rows:
         n = int(r.n)
@@ -486,16 +523,26 @@ def held_on(conn, f: TimelineLensFilter, rows: list) -> None:
     names = readings.phone_labels(conn, f.case_id)
     tag = (lambda e: (tags.get(e) or {}).get("tag") or "A phone")
     ids = [r["event_uid"] for r in rows]
-    found = conn.execute(text(
-        "SELECT p.event_uid::text AS uid, o.extraction_id::text AS ext, o.record_uid::text AS rec, o.deleted_state "
-        "FROM pv_comm_event p JOIN pv_comm_event o ON o.case_id = p.case_id AND o.extraction_id <> p.extraction_id "
-        "AND o.extraction_id = ANY(CAST(:scope AS uuid[])) AND o.kind = p.kind "
-        "AND o.sort_instant >= date_trunc('minute', p.sort_instant) "
-        "AND o.sort_instant < date_trunc('minute', p.sort_instant) + interval '1 minute' "
-        "AND (CASE WHEN p.kind IN ('call', 'voicemail') THEN o.call_duration_s IS NOT DISTINCT FROM p.call_duration_s "
-        "ELSE coalesce(p.body, '') <> '' AND o.body = p.body END) "
-        "WHERE p.case_id = :c AND p.event_uid = ANY(CAST(:ids AS uuid[])) ORDER BY o.record_uid"),
-        {"c": f.case_id, "scope": scope, "ids": ids}).fetchall()
+    # A copy is in the same minute as its row, so the copies of a page lie between the page's first minute and one
+    # minute after its last. Stating that span lets the case-and-time index find them: matched on the kind alone,
+    # 200 rows of the largest case compared 24 million pairs (9.3 s, cf-phonetime 13 Dec 2026).
+    instants = [datetime.fromisoformat(w.replace("Z", "+00:00")) for w in
+                ((r.get("time") or {}).get("instant") for r in rows) if w]
+    found = []
+    if instants:
+        lo = min(instants).replace(second=0, microsecond=0)
+        hi = max(instants).replace(second=0, microsecond=0) + timedelta(minutes=1)
+        found = conn.execute(text(
+            "SELECT p.event_uid::text AS uid, o.extraction_id::text AS ext, o.record_uid::text AS rec, o.deleted_state "
+            "FROM pv_comm_event p JOIN pv_comm_event o ON o.case_id = p.case_id AND o.extraction_id <> p.extraction_id "
+            "AND o.extraction_id = ANY(CAST(:scope AS uuid[])) AND o.kind = p.kind "
+            "AND o.sort_instant >= CAST(:lo AS timestamptz) AND o.sort_instant < CAST(:hi AS timestamptz) "
+            "AND o.sort_instant >= date_trunc('minute', p.sort_instant) "
+            "AND o.sort_instant < date_trunc('minute', p.sort_instant) + interval '1 minute' "
+            "AND (CASE WHEN p.kind IN ('call', 'voicemail') THEN o.call_duration_s IS NOT DISTINCT FROM p.call_duration_s "
+            "ELSE coalesce(p.body, '') <> '' AND o.body = p.body END) "
+            "WHERE p.case_id = :c AND p.event_uid = ANY(CAST(:ids AS uuid[])) ORDER BY o.record_uid"),
+            {"c": f.case_id, "scope": scope, "ids": ids, "lo": lo, "hi": hi}).fetchall()
     others = {}
     for x in found:
         others.setdefault(x.uid, {}).setdefault(x.ext, x)
