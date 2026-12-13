@@ -52,7 +52,9 @@ export function MediaMore({ caseId, filter, blur, total, onOpen }: {
     <div ref={box} className="relative">
       <Button size="sm" variant="outline" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>More</Button>
       {open && (
-        <div role="dialog" aria-label="More for these files" className="absolute right-0 top-9 z-30 flex w-[26rem] max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg">
+        // phone width: held to the screen's edges, since the button sits away from the right edge and a panel under it
+        // ran off the left of a 390 px screen, taking "Blur pictures until opened" with it; wider: under the button
+        <div role="dialog" aria-label="More for these files" className="fixed inset-x-4 top-24 z-30 flex max-h-[calc(100dvh-11rem)] flex-col gap-3 overflow-y-auto rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg md:absolute md:inset-x-auto md:right-0 md:top-9 md:max-h-none md:w-[26rem] md:overflow-visible">
           <section className="flex flex-col gap-1">
             <label className="flex items-center gap-1.5 text-[13px]">
               <input type="checkbox" checked={blur.on} onChange={(e) => blur.choose(e.target.checked)} />

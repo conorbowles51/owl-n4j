@@ -264,6 +264,8 @@ describe("Pictures, video and audio (pd-media)", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }))
     const more = screen.getByRole("dialog", { name: "More for these files" })
     expect(within(more).getByLabelText("Blur pictures until opened")).not.toBeChecked()
+    // at phone width the panel keeps to the screen (under the button it ran off a 390 px screen's left edge)
+    expect(more).toHaveClass("fixed", "inset-x-4", "md:absolute", "md:right-0")
     fireEvent.click(within(more).getByRole("button", { name: "See the size of 6 files" }))
     expect(await within(more).findByText(/^6 files, .*as a zip with a list of every file's hashes\. 1 the report names are not in it; the list says so\.$/)).toBeInTheDocument()
     fireEvent.click(within(more).getByRole("button", { name: "Make the zip" }))
