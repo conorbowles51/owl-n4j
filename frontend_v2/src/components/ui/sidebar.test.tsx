@@ -156,6 +156,13 @@ describe("AppSidebar case navigation", () => {
     const byKey = Object.fromEntries(keyed)
     expect([byKey["5"], byKey["6"], byKey["7"], byKey["8"]]).toEqual(["Financial", "Phones", "Evidence", "Dossiers"])
   })
+
+  it("keeps each section heading to a 16 px line, so Evidence under Phones shows without scrolling at 1440 by 900", () => {
+    sidebar()
+    for (const label of ["Investigation", "Workspace", "Case views", "Full case data"]) {
+      expect(screen.getByText(label, { selector: "section > p" })).toHaveClass("leading-4")
+    }
+  })
 })
 
 describe("AppSidebar Phones entry (phones redesign, screen 1)", () => {

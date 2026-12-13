@@ -230,7 +230,8 @@ function SidebarSection({
       aria-label={label}
     >
       {expanded ? (
-        <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.11em] text-sidebar-muted">
+        // a 16 px line, not the inherited 22 px: at 1440 by 900 Evidence, under Phones, then fits without scrolling
+        <p className="px-3 py-1 text-[10px] leading-4 font-semibold uppercase tracking-[0.11em] text-sidebar-muted">
           {label}
         </p>
       ) : (
