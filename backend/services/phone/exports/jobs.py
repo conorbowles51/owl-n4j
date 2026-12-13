@@ -607,7 +607,15 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
             for r in rows:
                 r["link_notes"] = link_notes.get(r.get("record_uid") or "", [])
     noted_rows = sum(1 for _, rows in out_days for r in rows if r.get("link_notes"))
-    phones = sorted(set(phone_labels(conn, e.case_id).get(p, "") for p in (f.phones or [])) - {""})
+    labels = phone_labels(conn, e.case_id)
+    phones = sorted(set(labels.get(p, "") for p in (f.phones or [])) - {""})
+    # a renamed phone's report name, for every renamed phone the export names or prints, so the new name can be
+    # matched to the extraction tool's report (the call notes of 13 Dec)
+    from services.phone.readings import report_labels
+    shown = set(str(p) for p in (f.phones or [])) | {str((r.get("phone") or {}).get("extraction_id"))
+                                                      for _, rows in out_days for r in rows if r.get("phone")}
+    report_names = sorted("%s: %s" % (labels[x], name) for x, name in report_labels(conn, e.case_id).items()
+                          if x in shown and labels.get(x) and labels[x] != name)
     # the review coverage of the threads this export prints (07 J-13 step 6, CO-20): the marks' own counts
     from services.phone import review_share
     exported = {(r.get("thread") or {}).get("thread_key") or (streams.NO_THREAD_PREFIX + r["phone"]["extraction_id"])
@@ -617,6 +625,7 @@ def _gather(conn, e, options, progress) -> SimpleNamespace:
     return SimpleNamespace(f=f, facts=facts, snap=snap, total=total, out_days=out_days, machine=machine,
                            translations=translations, sensitive_total=sensitive_total,
                            include_sensitive=include_sensitive, noted_rows=noted_rows, phones=phones,
+                           report_names=report_names,
                            review=review, review_cov=review_cov, lens=lens,
                            participants=sorted((k, sorted(v)) for k, v in people.items()))
 
@@ -683,6 +692,8 @@ def _contains(e, options, g, fmt) -> list:
             contains.insert(2, place_words(f.lens_kinds))
     if phones:
         contains.insert(1, "Phones: %s." % ", ".join(phones))
+    if getattr(g, "report_names", None):
+        contains.insert(2 if phones else 1, "Report name of each renamed phone: %s." % "; ".join(g.report_names))
     contains += [lim["message"] for lim in facts["limits"]]
     return contains
 

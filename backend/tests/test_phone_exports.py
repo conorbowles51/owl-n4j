@@ -318,3 +318,22 @@ def test_a_translated_message_prints_its_translation_once_whatever_its_link_note
     assert html.count(">Hello</div>") == 1 and html.count('class="pair"') == 1  # beside the original, once
     assert html.count("Machine translation from Spanish, not checked by a person.") == 1
     assert all(word in html for word in notes)
+
+
+def test_the_cover_gives_a_renamed_phones_report_name(world):
+    """The call notes of 13 Dec: a phone a person renamed keeps its report's name for reference, on the cover too."""
+    from services.phone import readings
+    with world["engine"].connect() as c:
+        report_name = readings.phone_labels(c, world["case"])[str(world["ext"])]
+    _, _, plain = _export(world)
+    assert "Report name of each renamed phone" not in " ".join(plain.split())
+    with world["engine"].begin() as c:
+        c.execute(text(
+            "INSERT INTO adjudications (id, case_id, subject_type, subject_id, subject_sequence, decision, reason, "
+            "reason_kind, before, after, actor_name, actor_email, created_at) VALUES (gen_random_uuid(), :c, "
+            "'phone_extraction', CAST(:e AS uuid), (SELECT count(*) + 1 FROM adjudications WHERE subject_id = "
+            "CAST(:e AS uuid)), 'set_phone_label', 'synthetic', 'typed', CAST('{\"label\": null}' AS jsonb), "
+            "CAST('{\"label\": \"Work phone\"}' AS jsonb), 'A Person', 'person@x.test', now())"),
+            {"c": world["case"], "e": str(world["ext"])})
+    _, _, txt = _export(world)
+    assert "Report name of each renamed phone: Work phone: %s." % report_name in " ".join(txt.split())

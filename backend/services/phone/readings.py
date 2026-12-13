@@ -126,7 +126,7 @@ def computed_label(items, *names) -> str | None:
     return "%s · %s extraction" % (device, when) if when else device
 
 
-def phone_labels(conn, case_id) -> dict:
+def phone_labels(conn, case_id, people=True) -> dict:
     """``{extraction_id: label}`` (02 section 12.3): the label a person set (``set_phone_label``), else the token in
     the report's file name, else the model and extraction month (``computed_label``), else ``Phone <n>`` in capture
     order. A label two phones share carries ``(report k of n)`` in capture order, or, for two different devices of
@@ -134,7 +134,10 @@ def phone_labels(conn, case_id) -> dict:
 
     Labels belong to the report, not to one reading of it: every reading of the same report (a report read again
     by a newer reader, ``read_again.py``) has the same number and the same label, the latest a person set on any
-    of its readings."""
+    of its readings.
+
+    ``people`` False leaves out the names people set: each phone's name as its report gives it, which a renamed
+    phone shows beside its new name ("Report name: ...") so it can still be matched to the extraction tool."""
     from services.phone import identities
     rows = conn.execute(text(
         "SELECT e.id, d.path, e.report_set_sha256, c.original_name, e.capture_state FROM phone_extractions e LEFT JOIN "
@@ -162,10 +165,10 @@ def phone_labels(conn, case_id) -> dict:
             unnamed += 1
             label = "Phone %d" % unnamed
         by_report[key] = label
-    for subject, after in conn.execute(text(
+    for subject, after in (conn.execute(text(
             "SELECT a.subject_id, a.after FROM adjudications a JOIN phone_extractions e ON e.id = a.subject_id "
             "WHERE a.case_id = :c AND a.subject_type = 'phone_extraction' AND a.decision = 'set_phone_label' "
-            "ORDER BY a.created_at, a.subject_sequence"), {"c": case_id}):
+            "ORDER BY a.created_at, a.subject_sequence"), {"c": case_id}) if people else ()):
         if str(subject) in report_of and (after or {}).get("label"):
             by_report[report_of[str(subject)]] = after["label"]
     shared = defaultdict(list)
@@ -181,6 +184,16 @@ def phone_labels(conn, case_id) -> dict:
             for k, key in enumerate(keys, 1):
                 by_report[key] = "%s (report %d of %d)" % (label, k, len(keys))
     return {e: by_report[key] for e, key in report_of.items()}
+
+
+def report_labels(conn, case_id) -> dict:
+    """``{extraction_id: name}`` for each phone a person renamed: the name its report gives it (``phone_labels``
+    without people's names). Phones nobody renamed are absent, since their name already is the report's."""
+    renamed = [e for e, t in phone_tags(conn, case_id).items() if t["person_label"]]
+    if not renamed:
+        return {}
+    plain = phone_labels(conn, case_id, people=False)
+    return {e: plain[e] for e in renamed if plain.get(e)}
 
 
 def phone_tags(conn, case_id) -> dict:

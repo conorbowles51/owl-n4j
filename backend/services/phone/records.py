@@ -161,6 +161,8 @@ def record_detail(conn, case_id, record_uid, zone="UTC") -> dict:
     return {
         "record_uid": str(record_uid),
         "extraction": {"id": ext, "label": label,
+                       # a renamed phone's name as its report gives it (None when nobody renamed it)
+                       "report_label": readings.report_labels(conn, case_id).get(ext),
                        "report_filename": os.path.basename((doc.path if doc else "").replace("\\", "/")) or None,
                        "report_sha256": doc.sha256 if doc else None,
                        "report_version": meta.report_version if meta else None,
@@ -348,6 +350,9 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
     out = []
     from services.phone.readings import phone_tags
     tags = phone_tags(conn, case_id)
+    from services.phone.readings import report_labels
+    # a renamed phone keeps its report's name beside the new one, to match it to the extraction tool's report
+    from_report = report_labels(conn, case_id) if any(t["person_label"] for t in tags.values()) else {}
     from services.phone import overview as OV
     # Loupe's suggested owner names, so tags name the person the owner card names; the label context has already
     # read every phone's owner candidates, so no second read
@@ -366,6 +371,7 @@ def phones(conn, case_id, extraction_id=None, ctx=None, counts=True) -> list:
                     _progress(conn, ext), "device_zone": r.device_zone, "device_zone_basis": r.device_zone_basis,
                     "examiner_zone": r.examiner_zone, "report_version": r.report_version, "form": r.form,
                     "report_filename": os.path.basename((r.report_path or "").replace("\\", "/")) or None,
+                    "report_label": from_report.get(ext),
                     "ingested_at": T.iso(r.ingested_at),
                     "counts": {"messages": int(r.messages), "calls": int(r.calls), "emails": int(r.emails),
                                "locations": int(r.locations), "files": int(r.files),

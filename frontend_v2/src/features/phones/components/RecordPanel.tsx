@@ -11,6 +11,7 @@ import { FILE_OUTCOME_BADGE } from "../lib/badges"
 import { READING_FLAGS } from "../lib/chat-side"
 import { SourceDatabasePanel } from "./SourceDatabasePanel"
 import { RecordActions } from "./RecordActions"
+import { ReportName } from "../common/RenamePhone"
 
 /**
  * The record behind a line (03 section 3.6): the phone, record type, record id and report with its SHA-256; the
@@ -129,6 +130,7 @@ export function RecordDetailView({
         <p className="font-medium">
           {d.extraction.label} · {d.model_type}
         </p>
+        <ReportName label={d.extraction.label} reportLabel={d.extraction.report_label} />
         <p className="text-xs text-muted-foreground">Record id {d.cellebrite_id ?? "not recorded"}</p>
         <p className="break-all text-xs text-muted-foreground">
           Report {d.extraction.report_filename ?? "not recorded"}

@@ -16,7 +16,7 @@ export const OverviewSchema = lazySchema(() => z.object({
   reconciliation: z.string().nullable(),
   reading_progress: z.number().nullable(),
   times_without_zone: z.number().optional(),
-  name: z.object({ label: z.string().nullable(), set_by_person: z.boolean(), by: z.string().nullable(), at: z.string().nullable() }),
+  name: z.object({ label: z.string().nullable(), set_by_person: z.boolean(), by: z.string().nullable(), at: z.string().nullable(), report_label: z.string().nullable().optional() }),
   owner: z.object({
     set_by_person: z.object({ name: z.string().nullable(), number: z.string().nullable(), by: z.string().nullable(), at: z.string().nullable(), reason: z.string().nullable() }).nullable(),
     suggested: z.object({ name: z.string(), words: z.string() }).nullable(),

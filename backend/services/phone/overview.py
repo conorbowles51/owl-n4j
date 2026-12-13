@@ -371,6 +371,7 @@ def overview(conn, case_id, extraction_id, x, own, shown, day, conv, with_counts
         "AND decision = 'set_phone_label' ORDER BY subject_sequence DESC LIMIT 1"), {"e": ext}).one_or_none()
     return {
         "name": {"label": labels.get(ext), "set_by_person": bool(named), "by": named.actor_name if named else None,
+                 "report_label": readings.report_labels(conn, case_id).get(ext) if named else None,
                  "at": day(named.created_at.isoformat()) if named and named.created_at else None},
         "owner": owner_block(conn, case_id, ext, own, shown, day),
         "clues": clues(conn, case_id, ext, items, container),

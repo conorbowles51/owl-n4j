@@ -6,6 +6,7 @@ import { formatDate, formatDateSpan, formatDayLong, formatWhen, parseReportStamp
 import { failureText } from "../api"
 import { extractedWords } from "./extracted-words"
 import { PhoneTag } from "../common/PhoneTag"
+import { RenamePhone, ReportName } from "../common/RenamePhone"
 import { ReadByLoupe } from "../common/ReadByLoupe"
 import { StatusPill } from "../common/StatusPill"
 import { readStatusOf } from "../common/read-status"
@@ -14,7 +15,7 @@ import { useViewZone } from "../common/use-view-zone"
 import { phoneFactsQuery, type FactsTile, type PhoneFactsOwner } from "../common/facts"
 import { mentionsAPI, type MentionList } from "../mentions/api"
 import { textsWords, unreadMessagesWords } from "../mentions/mentions-words"
-import { folderWords, getOverview, readWords, renamePhone, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
+import { folderWords, getOverview, readWords, setPhoneOwner, zoneWaitWords, type Overview } from "./overview-api"
 import { nextSteps } from "./next-steps"
 import { bothReadings, CLUES_SHOWN, dayWords, rankClues } from "./page-words"
 import { cn } from "@/lib/cn"
@@ -45,43 +46,6 @@ function Waiting({ q, what }: { q: { isPending: boolean; isError: boolean; error
   if (q.isPending) return <p role="status" className="text-muted-foreground">Reading {what}. A large phone takes up to a minute the first time it is opened.</p>
   if (q.isError) return <p role="alert">{failureText(q.error, `The ${what} could not be read. Reload the page to try again.`)}</p>
   return null
-}
-
-function RenameInPlace({ caseId, extraction, label, canEdit }: { caseId: string; extraction: string; label: string; canEdit: boolean }) {
-  const qc = useQueryClient()
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState(label)
-  const save = useMutation({
-    mutationFn: () => renamePhone(caseId, extraction, name.trim()),
-    onSuccess: () => {
-      setEditing(false)
-      void qc.invalidateQueries({ queryKey: ["phone-overview", caseId] })
-      void qc.invalidateQueries({ queryKey: ["phone-profile", caseId] })
-      void qc.invalidateQueries({ queryKey: ["phones", caseId] })
-    },
-  })
-  if (!editing)
-    return (
-      <>
-        <h1 className="min-w-0 text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{label}</h1>
-        <Button size="sm" variant="outline" onClick={() => { setName(label); setEditing(true) }} disabled={!canEdit}
-          disabledReason="A case member who can edit can rename a phone.">Rename</Button>
-      </>
-    )
-  return (
-    <form aria-label="Rename this phone" className="flex flex-wrap items-center gap-2"
-      onSubmit={(e) => { e.preventDefault(); if (name.trim() === label) setEditing(false); else if (name.trim()) save.mutate() }}>
-      <label htmlFor="phone-name" className="sr-only">Phone name</label>
-      <input id="phone-name" autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Escape") setEditing(false) }}
-        className="min-w-[16rem] rounded border bg-background px-2 py-1 text-lg font-semibold" />
-      <Button type="submit" size="sm" disabled={!name.trim() || save.isPending}>Save name</Button>
-      <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
-      {save.isPending && <span role="status" className="text-xs">Saving</span>}
-      {save.isError && <p role="alert" className="w-full text-xs">{failureText(save.error, "The name could not be saved. Try again.")}</p>}
-      <p className="w-full text-xs text-muted-foreground">Every screen, conversation and export uses the new name. Up to 40 characters.</p>
-    </form>
-  )
 }
 
 function SearchThisPhone({ caseId, extraction }: { caseId: string; extraction: string }) {
@@ -552,8 +516,9 @@ export function PhoneOverview({ caseId, extraction, canEdit, children }: { caseI
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {tag && <PhoneTag phone={tag} tagOnly className="text-base" />}
-            <RenameInPlace caseId={caseId} extraction={extraction} label={o.name.label ?? "This phone"} canEdit={canEdit} />
+            <RenamePhone heading caseId={caseId} extraction={extraction} label={o.name.label ?? "This phone"} canEdit={canEdit} />
           </div>
+          <ReportName label={o.name.label} reportLabel={o.name.report_label} className="mt-1 text-sm text-muted-foreground" />
           <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground" data-testid="phone-read-line">
             {line && <span>{line} ·</span>}
             <StatusPill status={readStatusOf(o)} />

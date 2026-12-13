@@ -9,16 +9,18 @@ import type { PhoneFactsCompleteness, PhoneFactsCounts, PhoneFactsOwner, PhoneFa
 import { coversWords, holdsWords, needsYou, ownerCell, readNote, type PhoneRowInput } from "./phones-table-words"
 import { reportProgress } from "./report-progress"
 
-const data = vi.hoisted(() => ({ facts: {} as Record<string, unknown>, reports: [] as unknown[], jobs: [] as unknown[] }))
+const data = vi.hoisted(() => ({ facts: {} as Record<string, unknown>, reports: [] as unknown[], jobs: [] as unknown[], role: "viewer", posted: [] as unknown[] }))
 vi.mock("@/lib/api-client", async (orig) => ({
   ...(await orig<typeof import("@/lib/api-client")>()),
-  fetchAPI: vi.fn(async (url: string) => {
+  fetchAPI: vi.fn(async (url: string, init?: { body?: unknown }) => {
+    if (url.endsWith("/label")) { data.posted.push([url, init?.body]); return { decision_id: "d", label: "x", before: null } }
     const m = url.match(/\/api\/phones\/([^/]+)\/facts\/(\w+)/)
     if (m) return data.facts[`${m[1]}:${m[2]}`]
     if (url.startsWith("/api/phone-extractions")) return data.reports
     throw new Error(`unexpected ${url}`)
   }),
 }))
+vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { user_role: data.role } }) }))
 vi.mock("@/features/evidence/hooks/use-jobs", () => ({ useJobs: () => ({ data: data.jobs }) }))
 vi.mock("../common/PhonePageHeader", () => ({ PhonePageHeader: () => <div data-testid="header">Evidence / Phones · Times in</div> }))
 vi.mock("../common/use-view-zone", () => ({ useViewZone: () => ({ zone: "UTC", caseZone: "UTC", own: null }) }))
@@ -143,5 +145,29 @@ describe("Phones list (pd-list A)", () => {
     fireEvent.change(screen.getByLabelText("Search every phone"), { target: { value: "dentist" } })
     fireEvent.click(screen.getByRole("button", { name: "Search" }))
     expect(screen.getByTestId("at").textContent).toBe("/cases/c1/phones/search?q=dentist")
+  })
+  it("a renamed phone shows its report's name under the new one, and an editor renames a phone from its row (the call notes)", async () => {
+    const renamed = phone(3, { label: "Nickname phone", person_label: "Nickname phone", report_label: "C0042" } as Partial<PhoneSummary>)
+    const plain = phone(4)
+    data.reports = []
+    data.role = "editor"
+    data.posted = []
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TooltipProvider><MemoryRouter initialEntries={["/cases/c1/phones"]}><Routes><Route path="*" element={<PhoneList caseId="c1" phones={[renamed, plain]} />} /></Routes></MemoryRouter></TooltipProvider>
+      </QueryClientProvider>,
+    )
+    const row3 = screen.getByTestId("phones-table").querySelector('[data-phone-row="p3"]') as HTMLElement
+    expect(within(row3).getByRole("link", { name: "Nickname phone" })).toBeInTheDocument()
+    expect(within(row3).getByTestId("report-name")).toHaveTextContent("Report name: C0042")
+    const row4 = screen.getByTestId("phones-table").querySelector('[data-phone-row="p4"]') as HTMLElement
+    expect(within(row4).queryByTestId("report-name")).toBeNull()
+    fireEvent.click(within(row4).getByRole("button", { name: /^Rename / }))
+    const box = within(row4).getByLabelText("Phone name")
+    expect(box).toHaveAttribute("maxLength", "40")
+    fireEvent.change(box, { target: { value: "Work phone" } })
+    fireEvent.click(within(row4).getByRole("button", { name: "Save name" }))
+    await waitFor(() => expect(data.posted).toEqual([["/api/phones/p4/label", { case_id: "c1", label: "Work phone", reason: "" }]]))
+    data.role = "viewer"
   })
 })

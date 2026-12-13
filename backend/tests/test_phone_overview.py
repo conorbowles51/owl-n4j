@@ -169,6 +169,24 @@ def test_naming_a_phone_takes_one_step_and_records_that_no_reason_was_given(api)
 
 
 @needs_template
+def test_a_renamed_phone_keeps_its_report_name_on_the_list_the_page_and_the_record(api):
+    """The call notes of 13 Dec: a name a person chooses comes first; the report's own name stays for reference."""
+    c, case, ext = api["client"], api["case"], api["ext"]
+    before = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["name"]
+    assert not before["set_by_person"] and before.get("report_label") is None
+    assert c.get("/api/phones", params={"case_id": case}).json()["phones"][0]["report_label"] is None
+    assert c.post(f"/api/phones/{ext}/label", json={"case_id": case, "label": "Work phone"}).status_code == 200
+    o = c.get(f"/api/phones/{ext}/overview", params={"case_id": case}).json()["name"]
+    assert o["label"] == "Work phone" and o["report_label"] == before["label"]
+    listed = c.get("/api/phones", params={"case_id": case}).json()["phones"][0]
+    assert listed["label"] == "Work phone" and listed["report_label"] == before["label"]
+    with api["engine"].connect() as conn:
+        assert readings.phone_labels(conn, case) == {ext: "Work phone"}
+        assert readings.phone_labels(conn, case, people=False) == {ext: before["label"]}
+        assert readings.report_labels(conn, case) == {ext: before["label"]}
+
+
+@needs_template
 def test_two_devices_of_one_model_and_month_are_told_apart_by_imei():
     with fresh_engine() as engine:
         with engine.begin() as c:

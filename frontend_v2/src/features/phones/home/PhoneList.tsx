@@ -10,6 +10,8 @@ import { phonesQuery } from "../phones-query"
 import type { PhoneSummary } from "../schemas"
 import { PhonePageHeader } from "../common/PhonePageHeader"
 import { PhoneTag } from "../common/PhoneTag"
+import { RenamePhone, ReportName } from "../common/RenamePhone"
+import { useCase } from "@/features/cases/hooks/use-cases"
 import { ReadByLoupe } from "../common/ReadByLoupe"
 import { StatusPill } from "../common/StatusPill"
 import { labelWithoutOtherTag, tagPhone, type TaggedPhone } from "../common/phone-tag"
@@ -58,6 +60,8 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
   const [words, setWords] = useState("")
   const { zone } = useViewZone(caseId)
   const tags = phones.map((p, i) => tagPhone(p, i))
+  const role = useCase(caseId).data?.user_role
+  const canEdit = !!role && ["owner", "editor", "admin_access"].includes(role)
   const status = phones.map(statusOf)
   const anyReading = status.some((s) => s === "reading")
   // while a report is read, the list follows it (the phone list's own query, shared with the sidebar)
@@ -166,7 +170,9 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
                       <div className="flex flex-wrap items-center gap-2">
                         <PhoneTag phone={r.phone} tagOnly />
                         <Link to={href} className="font-semibold hover:underline">{rowName(r.summary, r.phone)}</Link>
+                        <RenamePhone compact caseId={caseId} extraction={r.phone.id} label={r.summary.person_label ?? rowName(r.summary, r.phone)} canEdit={canEdit} />
                       </div>
+                      <ReportName label={r.summary.person_label} reportLabel={r.summary.report_label} className="mt-1 text-xs text-muted-foreground" />
                       <p className="mt-1 text-xs text-muted-foreground">{deviceLine(r.summary, r.phone.tag, report(r.phone.id)?.extraction_type as string | undefined, zone)}</p>
                     </td>
                     <td className="px-3 py-3">

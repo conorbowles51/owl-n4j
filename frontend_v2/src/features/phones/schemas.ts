@@ -45,6 +45,9 @@ export const AttachmentSchema = lazySchema(() => z.object({
   mechanism: z.string(),
   /** An attachment the report records with no file (verification "record_only"): the web address it gives, if any. */
   url: z.string().nullable().optional(),
+  /** Why the attachment shows no file, from the report's own fields: deleted on the phone, not in the report, or a
+   * file the report includes that Loupe did not read (Loupe's fault). Null when the file shows. */
+  absence: z.object({ kind: z.enum(["deleted_on_phone", "not_in_report", "not_read"]), label: z.string(), words: z.string() }).nullable().optional(),
 }))
 
 /** A machine translation of a message or a machine text (05 17.5): made on the server, beside the original, never
@@ -230,6 +233,8 @@ export const PhoneSummarySchema = lazySchema(() => z.object({
   report_version: z.string().nullable(),
   form: z.string().nullable(),
   report_filename: z.string().nullable(),
+  /** A renamed phone's name as its report gives it; absent or null when nobody renamed it. */
+  report_label: z.string().nullable().optional(),
   ingested_at: z.string().nullable(),
   counts: z.object({
     messages: z.number(),
@@ -299,6 +304,7 @@ export const RecordDetailSchema = lazySchema(() => z.object({
     id: z.string(), label: z.string(), report_filename: z.string().nullable(), report_sha256: z.string().nullable(),
     report_version: z.string().nullable().optional(), producer: z.string().nullable().optional(),
     extraction_type: z.string().nullable().optional(),
+    report_label: z.string().nullable().optional(),
   }),
   parents: z.array(z.object({ record_uid: z.string(), model_type: z.string().nullable(), title: z.string().nullable() })).optional(),
   attributes: z.record(z.string(), z.unknown()).optional(),
