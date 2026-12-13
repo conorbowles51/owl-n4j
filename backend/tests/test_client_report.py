@@ -199,10 +199,11 @@ class ClientReportTests(DuplicateTestCase):
         text = CR.render_html(report, CR.resolve(self.db, self.case.id, report), case_name="Matter A",
                               prepared_by="Investigator")
         self.assertIn("Prepared for Public defender", text)
-        self.assertLess(text.index('id="s1"><h2>1. Evidence summaries'), text.index('id="s2"><h2>2. Findings'))
+        self.assertLess(text.index("<h2>1. Evidence summaries"), text.index("<h2>2. Findings"))
         self.assertIn('<a href="#s1-1">bay4-lease.pdf</a>', text)
         self.assertNotIn("—", text)
         self.assertNotIn("Theories", text)  # an empty section is not printed
+        self.assertIn('<div class="keep"><h2>1. Evidence summaries</h2><div class="item" id="s1-1">', text)
 
     @unittest.skipUnless(shutil.which("true"), "needs a shell")
     def test_the_pdf_prints_each_source_and_the_word_copy_goes_through_libreoffice(self):

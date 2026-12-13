@@ -793,7 +793,7 @@ body { font-family: "DejaVu Serif", Georgia, serif; font-size: 10.5px; color: #1
 .contents a { color: inherit; text-decoration: none; }
 .contents a::after { content: leader('.') target-counter(attr(href), page); }
 h2 { font-family: sans-serif; font-size: 16px; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 3px; margin: 0 0 8px; }
-section.section { margin-top: 22px; } h2 { break-after: avoid; } .item { break-inside: avoid-page; }
+section.section { margin-top: 22px; } .keep { break-inside: avoid-page; } h2 { break-after: avoid; } .item { break-inside: avoid-page; }
 .item { margin: 12px 0 14px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
 .item h3 { font-family: sans-serif; font-size: 12px; margin: 0 0 2px; }
 .meta { font-family: sans-serif; font-size: 9px; color: #475569; margin: 0 0 5px; }
@@ -830,7 +830,9 @@ def render_html(report: dict[str, Any], sections: list[dict[str, Any]], *, case_
             contents.append(f'<li class="item"><a href="#{iid}">{_e(item["heading"])}</a></li>')
             meta = f'<p class="meta">{_e(item["meta"])}</p>' if item.get("meta") else ""
             items.append(f'<div class="item" id="{iid}"><h3>{_e(item["heading"])}</h3>{meta}{item["html"]}</div>')
-        body.append(f'<section class="section" id="{sid}"><h2>{n}. {_e(section["title"])}</h2>{"".join(items)}</section>')
+        # The heading travels with the first item, so a section never starts at the foot of a page on its own.
+        head = f'<div class="keep"><h2>{n}. {_e(section["title"])}</h2>{items[0]}</div>'
+        body.append(f'<section class="section" id="{sid}">{head}{"".join(items[1:])}</section>')
     count = sum(len(s["items"]) for s in shown)
     client = report.get("client_name") or ""
     css = _CSS % {"footer": footer.replace("\\", "\\\\").replace('"', '\\"')}
