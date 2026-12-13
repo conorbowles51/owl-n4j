@@ -25,6 +25,23 @@ def time_limits(deep: bool) -> tuple[int, int]:
     time after the work: a long deep run used to spend the whole hour reading and then fail in the review."""
     work = DEEP_MAX_SECONDS if deep else MAX_SECONDS
     return work, work + REVIEW_SECONDS
+def stop_clarification(g, *, used, total_budget, work_seconds):
+    """What a stopped job says: the step limit when its steps ran out, otherwise its time limit, in words. The
+    reason code stays 'tool_budget_exhausted' (resume treats both the same); context['limit'] says which."""
+    clarification = g._budget_continuation_clarification(total_budget)
+    if used >= total_budget:
+        clarification["question"] = ("The job used all its %d steps. Completed work is saved; resume it for more "
+                                     "steps, or keep this partial result." % total_budget)
+        clarification["context"]["limit"] = "steps"
+    else:
+        minutes = max(1, round(work_seconds / 60))
+        span = "one hour" if minutes == 60 else ("%d hours" % (minutes // 60) if minutes % 60 == 0 else "%d minutes" % minutes)
+        clarification["question"] = ("The job reached its time limit of %s after %d of its %d steps. Completed work is "
+                                     "saved; resume it for more time, or keep this partial result." % (span, used, total_budget))
+        clarification["context"]["limit"] = "time"
+    return clarification
+
+
 MUTATING_PREFIXES = ("propose_", "draft_", "plan_theory_", "save_", "update_", "delete_", "accept_")
 
 
@@ -412,9 +429,8 @@ def stream(runner, *, case_id, messages, artifact_preference="auto", max_tool_ca
                     continue
                 ensure_access()
                 if used >= total_budget or elapsed_before + time.monotonic() - started >= work_seconds:
-                    clarification = g._budget_continuation_clarification(total_budget)
-                    clarification["question"] = ("The job reached its work budget. Completed work is saved; "
-                                                   "resume it to extend the budget, or keep this partial result.")
+                    clarification = stop_clarification(g, used=used, total_budget=total_budget,
+                                                       work_seconds=work_seconds)
                     phase = "finalize"
                     break
                 name, args = call["name"], call.get("args") or {}
