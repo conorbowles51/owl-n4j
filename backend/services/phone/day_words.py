@@ -13,7 +13,7 @@ from sqlalchemy import text
 from services.phone.reading_words import NOUNS
 
 # report fields read for the words of a row, first found wins (per record type below)
-FIELDS = ("Description", "Name", "Value", "Title", "Url", "SSId", "Source")
+FIELDS = ("Description", "Name", "Value", "Title", "Url", "SSId", "Source", "Identifier")
 WHAT_FIELDS = {
     "Location": ("Description", "Name"),
     "LocationStay": ("Description", "Name"),
@@ -22,11 +22,16 @@ WHAT_FIELDS = {
     "WebBookmark": ("Title", "Url"),
     "WirelessNetwork": ("SSId",),
     "Journey": ("Description", "Name"),
+    # app use names the app as the report does (its name, else its id); a phone event reads the report's own value
+    # ("Display on", "Unlocked") (cf-phoneapps)
+    "AppsUsageLog": ("Name", "Identifier"),
+    "ApplicationUsage": ("Name", "Identifier"),
+    "DeviceEvent": ("Value",),
 }
 SOURCE_NOUN = {
     "Location": "Location", "LocationStay": "Stay", "Journey": "Journey", "SearchedItem": "Search",
     "VisitedPage": "Web page", "WebBookmark": "Bookmark", "WirelessNetwork": "WiFi network",
-    "CellTower": "Mobile mast",
+    "CellTower": "Mobile mast", "AppsUsageLog": "App use", "ApplicationUsage": "App use summary",
 }
 QUOTED = ("SearchedItem",)
 

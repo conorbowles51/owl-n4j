@@ -3477,6 +3477,46 @@ def record_list(model_type: str, case_id: UUID = Query(...), phones: List[UUID] 
             "This list changed because the phone was read again. It starts again from the top.")})
 
 
+@router.get("/activity")
+def phone_activity_counts(case_id: UUID = Query(...), phone: UUID = Query(...), db: Session = Depends(get_db),
+                          user: User = Depends(get_current_db_user)):
+    """How many records a phone's App use, Navigation, Accounts and Saved passwords lists hold (cf-phoneapps F)."""
+    from services.phone import app_activity
+    authorize_case(db, case_id, user, ("case", "view"))
+    try:
+        return app_activity.counts(db.connection(), case_id, phone)
+    except app_activity.NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/activity/{name}")
+def phone_activity(name: Literal["app_use", "navigation", "accounts", "passwords"], case_id: UUID = Query(...),
+                   phone: UUID = Query(...), start: Optional[str] = Query(None, alias="from", max_length=40),
+                   end: Optional[str] = Query(None, alias="to", max_length=40), screen: bool = Query(True),
+                   q: Optional[str] = Query(None, max_length=200), cursor: Optional[str] = Query(None, max_length=512),
+                   limit: int = Query(200, ge=1, le=500), zone: Optional[str] = Query(None, max_length=64),
+                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """One window of a phone's App use or Navigation (time order, ``from``/``to`` in the screen's zone), or of its
+    Accounts and user names or Saved passwords (by app; ``q`` searches them). Saved secrets come masked; Show goes
+    through ``/records/{uid}/reveal``, which records who showed which (cf-phoneapps B to E)."""
+    from services.phone import app_activity
+    authorize_case(db, case_id, user, ("case", "view"))
+    conn = db.connection()
+    z = zone if zone and time_display.valid_zone(zone) else streams.case_zone(conn, case_id)["name"]
+    try:
+        if name in ("app_use", "navigation"):
+            return app_activity.timed(conn, case_id, phone, name, start=start, end=end, screen=screen, cursor=cursor,
+                                      limit=limit, zone=z)
+        fn = app_activity.accounts if name == "accounts" else app_activity.passwords
+        return fn(conn, case_id, phone, q=q, cursor=cursor, limit=limit, zone=z)
+    except app_activity.NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except app_activity.BadRequest as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except app_activity.StaleWindow as exc:
+        raise HTTPException(status_code=409, detail={"code": "stale_snapshot", "text": str(exc)})
+
+
 @router.get("/records/{record_uid}")
 def record_detail(record_uid: UUID, case_id: UUID = Query(...), zone: Optional[str] = Query(None, max_length=64),
                   db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):

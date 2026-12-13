@@ -822,7 +822,7 @@ def place_words(lens_kinds) -> str | None:
     """The investigative label on an export that prints places (the investigative-workflows report: "the label on
     every map, export and agent sentence that uses a place")."""
     from services.pattern_of_life.places import PLACE_LABEL_WORDS
-    if "locations" in (lens_kinds or ()):
+    if any(k in (lens_kinds or ()) for k in ("locations", "navigation")):
         return "Locations in this export: %s. A position is what the phone recorded, read by an investigator." % (
             PLACE_LABEL_WORDS.lower())
     return None

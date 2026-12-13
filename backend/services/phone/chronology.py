@@ -5,11 +5,9 @@ Conversations and the lens, and every other entry is one event time of ``pv_time
 the chronology splits navigation out of places and searches, so a person can follow a trip apart from the many
 background place records a phone keeps.
 
-Navigation (``NAV_SQL``): trips and destinations looked up, that is a ``Journey`` record, or a search
-(``SearchedItem``) whose source is a maps, ride or navigation app. The source is the app named in the record's own
-summary ("SearchedItem Waze"). A maps app's own location history is where the phone was, so it stays under Places.
-Decisions, reversed by editing ``NAV_APPS`` and ``NAV_MODELS``: the apps and record types listed there. Every
-navigation entry would otherwise be under Places or Web and searches; it is counted once either way.
+Navigation (``timeline_lens.nav_sql``): trips and routes (``Journey``), and searches and places a maps,
+ride or navigation app recorded (the record's own ``Source`` field names the app). Every navigation entry would
+otherwise be under Places or Web and searches; it is counted once either way.
 
 Days are the case time zone's days (``streams.resolve_zone`` with zone mode "case"); a record with no time is listed
 apart and counted. That includes a record with no time at all (``_timeless``): it has no timeline entry, so without it
@@ -33,18 +31,16 @@ from services.phone import time_display as T
 from services.phone import timeline_lens as TL
 
 COMM_KINDS = ("messages", "calls", "emails")
-KINDS = ("messages", "calls", "navigation", "locations", "emails", "media", "web", "apps", "accounts", "device",
-         "sensor", "other")
+KINDS = ("messages", "calls", "navigation", "locations", "emails", "media", "web", "app_use", "apps", "accounts",
+         "device", "sensor", "other")
 DEFAULT_KINDS = ("messages", "calls", "navigation", "locations")
 KIND_WORDS = {"messages": "Messages", "calls": "Calls", "navigation": "Navigation", "locations": "Places",
-              "emails": "Emails", "media": "Photos and media", "web": "Web and searches", "apps": "Apps",
+              "emails": "Emails", "media": "Photos and media", "web": "Web and searches", "app_use": "App use",
+              "apps": "Installed apps and notifications",
               "accounts": "Accounts and contacts", "device": "Device activity", "sensor": "Sensor readings",
               "other": "Other records"}
-NAV_APPS = ("maps", "waze", "uber", "lyft", "navig", "sygic", "here we go", "tomtom", "copilot", "citymapper",
-            "moovit", "find my")
-NAV_MODELS = ("SearchedItem",)
-NAV_SQL = ("(t.model_type = 'Journey' OR (t.model_type = ANY(CAST(ARRAY[%s] AS text[])) AND lower(coalesce(t.summary, "
-           "'')) ~ '(%s)'))" % (", ".join("'%s'" % m for m in NAV_MODELS), "|".join(NAV_APPS)))
+NAV_APPS = TL.NAV_APPS
+NAV_MODELS = TL.NAV_MODELS
 DAY_OTHER_MODELS = ("Cookie",)
 DAY_MAX_ROWS = 20000   # a day over this is refused with its count, never cut short
 
@@ -54,15 +50,14 @@ class TooMany(ValueError):
 
 
 def _kind_sql():
-    return "CASE WHEN %s THEN 'navigation' WHEN t.model_type = ANY(CAST(ARRAY[%s] AS text[])) THEN 'other' ELSE %s END" % (
-        NAV_SQL, ", ".join("'%s'" % m for m in DAY_OTHER_MODELS), TL._kind_sql())
+    # navigation is the lens's own kind (``timeline_lens.nav_sql``); its lookup is not repeated here
+    return "CASE WHEN t.model_type = ANY(CAST(ARRAY[%s] AS text[])) THEN 'other' ELSE %s END" % (
+        ", ".join("'%s'" % m for m in DAY_OTHER_MODELS), TL._kind_sql())
 
 
 def _filter(case_id, phones, kinds) -> TL.TimelineLensFilter:
-    lens = [k for k in kinds if k in COMM_KINDS] + [k for k in kinds if k not in COMM_KINDS and k != "navigation"]
-    if "navigation" in kinds:
-        # navigation entries are drawn from places and searches; the outer query keeps only the kinds chosen
-        lens += [k for k in ("locations", "web") if k not in lens]
+    # navigation is a kind of the lens itself (timeline_lens.nav_sql), so the chosen kinds pass through as they are
+    lens = [k for k in kinds if k in COMM_KINDS] + [k for k in kinds if k not in COMM_KINDS]
     return TL.TimelineLensFilter.model_validate({
         "case_id": str(case_id), "phones": [str(p) for p in phones], "lens_kinds": lens, "lane_by": "kind",
         "zone": {"mode": "case"}, "include_no_time": True})
@@ -87,9 +82,12 @@ def _timeless(case_id, phones) -> tuple[str, dict]:
             % (_kind_sql(), " AND ".join(w))), p
 
 
-def _with_timeless(sql, p, case_id, phones):
+def _with_timeless(conn, sql, p, case_id, phones):
     tsql, tp = _timeless(case_id, phones)
-    return sql + " UNION ALL " + tsql, dict(p, **tp)
+    out = dict(p, **tp)
+    if "nav_uids" not in out:  # the union had no other entries to bind them
+        out["nav_uids"] = TL.nav_uids(conn, case_id)
+    return sql + " UNION ALL " + tsql, out
 
 
 def _zone(conn, f):
@@ -113,7 +111,7 @@ def days(conn, case_id, phones, kinds=DEFAULT_KINDS) -> dict:
     every = _filter(case_id, phones, list(KINDS))
     zone, zn = _zone(conn, every)
     sql, p = TL._union(conn, every, zone, other_lane=_kind_sql())
-    sql, p = _with_timeless(sql, p, case_id, phones)
+    sql, p = _with_timeless(conn, sql, p, case_id, phones)
     p["zone"] = zn
     rows = conn.execute(text(
         "WITH u AS (%s) SELECT CASE WHEN instant IS NULL THEN NULL ELSE ((CASE WHEN instant < TIMESTAMPTZ '0001-01-02 00:00Z' THEN TIMESTAMP '0001-01-01' WHEN instant >= TIMESTAMPTZ '9999-12-30 00:00Z' THEN TIMESTAMP '9999-12-31' ELSE instant AT TIME ZONE :zone END))::date END AS day,"
@@ -179,7 +177,7 @@ def day(conn, case_id, phones, day_text: str | None, kinds=DEFAULT_KINDS) -> dic
     if d is not None:
         p.update({"d0": d0, "d1": d1})
     else:
-        sql, p = _with_timeless(sql, p, case_id, phones)
+        sql, p = _with_timeless(conn, sql, p, case_id, phones)
     p["chosen"] = kinds
     n = conn.execute(text("WITH u AS (%s) SELECT count(*) FROM u WHERE lane = ANY(CAST(:chosen AS text[]))" % sql),
                      p).scalar()

@@ -45,6 +45,14 @@ def _record(c, case, ext, ordinal, model_type, title, instant, point=None, timed
             "value_index, instant, original_text, offset_state, offset_present, effective_instant, is_event_time) "
             "VALUES (:c, :e, 0, :o, :r, :root, 'x', :m, :g, :u, 'f', 'TimeStamp', 'TimeStamp', 0, :i, 'synthetic', "
             "'present', true, :i, :ev)"), dict(base, u=uuid.uuid4(), ev=event))
+    # the record's Source field, as a report writes it: the app after the type in the title ("Location Apple Maps")
+    src = title.split(" ", 1)[1] if " " in title else None
+    if src:
+        c.execute(text(
+            "INSERT INTO phone_texts (case_id, extraction_id, document_index, ordinal, record_uid, root_record_uid, "
+            "locator, model_type, generation, text_uid, body_path, field_name, field_path, value_index, value, "
+            "value_folded, effective_value) VALUES (:c, :e, 0, :o, :r, :root, 'x', :m, :g, :u, 's', 'Source', 'Source', 0, "
+            ":v, lower(:v), :v)"), dict(base, u=uuid.uuid4(), v=src))
     if point:
         c.execute(text(
             "INSERT INTO phone_location_points (case_id, extraction_id, document_index, ordinal, record_uid, "
@@ -85,8 +93,9 @@ def test_navigation_is_its_own_kind_and_the_defaults_leave_web_and_device_out(wo
     with world["engine"].connect() as c:
         d = CH.days(c, world["case"], [world["ext"]])
     kinds = {k["key"]: k for k in d["kinds"]}
-    # a Waze search and a journey are navigation; a maps app's place and a Wi-Fi place are places; a Safari search is web
-    assert kinds["navigation"]["count"] == 2 and kinds["locations"]["count"] == 2
+    # a Waze search, a journey and a maps app's place are navigation (cf-phoneapps: one navigation count on every
+    # screen); a Wi-Fi place is a place; a Safari search is web
+    assert kinds["navigation"]["count"] == 3 and kinds["locations"]["count"] == 1
     assert kinds["web"]["count"] == 1 and kinds["device"]["count"] == 1
     assert [k for k, v in kinds.items() if v["on"]] == ["messages", "calls", "navigation", "locations"]
     # every entry counted once: 3 communications + 6 others
@@ -101,7 +110,7 @@ def test_days_are_the_case_time_zones_days(world):
     by = {x["day"]: x for x in d["days"]}
     # the 02:30 UTC message is on the 13th in New York
     assert by["2023-03-13"]["by_kind"] == {"messages": 1}
-    assert by["2023-03-14"]["by_kind"] == {"messages": 1, "calls": 1, "navigation": 2, "locations": 2}
+    assert by["2023-03-14"]["by_kind"] == {"messages": 1, "calls": 1, "navigation": 3, "locations": 1}
     assert d["total"] == 7
 
 
@@ -113,7 +122,7 @@ def test_a_day_lists_who_what_and_where_in_time_order_and_equals_its_count(world
     assert d["total"] == days["2023-03-14"] == 6
     instants = [it["time"]["instant"] for it in d["items"]]
     assert instants == sorted(instants)
-    assert [it["kind"] for it in d["items"]] == ["messages", "locations", "navigation", "navigation", "calls",
+    assert [it["kind"] for it in d["items"]] == ["messages", "navigation", "navigation", "navigation", "calls",
                                                  "locations"]
     first = d["items"][0]
     assert first["what"] == "on the 14th" and first["who"] and "→" in first["who"]
@@ -126,9 +135,9 @@ def test_a_day_lists_who_what_and_where_in_time_order_and_equals_its_count(world
     assert maps["who_words"] == "Location from Apple Maps" and maps["what_words"].startswith("Near 38.9")
     waze = next(it for it in d["items"] if it["record_uid"] == world["recs"]["waze"])
     assert waze["who_words"] == "Maps search in Waze"
-    # a kind chosen by hand is added; navigation alone narrows to the two
+    # a kind chosen by hand is added; navigation alone narrows to the three
     with world["engine"].connect() as c:
-        assert CH.day(c, world["case"], [world["ext"]], "2023-03-14", ["navigation"])["total"] == 2
+        assert CH.day(c, world["case"], [world["ext"]], "2023-03-14", ["navigation"])["total"] == 3
         assert CH.day(c, world["case"], [world["ext"]], "2023-03-14", ["web", "device"])["counts"] == {
             "web": 1, "device": 1}
 
@@ -152,7 +161,7 @@ def test_records_with_no_time_count_under_their_kind_and_are_listed_with_no_time
     with world["engine"].connect() as c:
         d = CH.days(c, world["case"], [world["ext"]])
         kinds = {k["key"]: k["count"] for k in d["kinds"]}
-        assert kinds["web"] == 1 + 3 and kinds["locations"] == 2 + 1 and kinds["other"] == 1
+        assert kinds["web"] == 1 + 3 and kinds["locations"] == 1 + 1 and kinds["other"] == 1
         # the default kinds hold places: the place with no time is in Day's no-time line and the total
         assert d["no_time"] == 1 and d["total"] == 7 + 1
         none = CH.day(c, world["case"], [world["ext"]], None)

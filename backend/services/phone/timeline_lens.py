@@ -8,7 +8,7 @@ communication's own records never appear twice: entries of a record that is, or 
 left to the communication row.
 
 Kinds of entry (``lens_kinds``): ``messages``, ``calls``, ``emails`` (communications), ``media``, ``locations``,
-``web``, ``apps``, ``accounts``, ``device``, ``sensor``, ``other``. The default is messages, calls, emails, media
+``navigation``, ``web``, ``app_use``, ``apps``, ``accounts``, ``device``, ``sensor``, ``other``. The default is messages, calls, emails, media
 and locations; device events and sensor samples are off and their number is stated (T-7).
 
 Lanes (``lane_by``): one per phone (default), per person (from the participant filter), per activity class or per
@@ -27,20 +27,22 @@ from services.phone import streams
 from services.phone import time_display as T
 from services.phone.filters import StreamFilter, snapshot
 
-LensKind = Literal["messages", "calls", "emails", "media", "locations", "web", "apps", "accounts", "device", "sensor",
-                   "other"]
+LensKind = Literal["messages", "calls", "emails", "media", "locations", "navigation", "web", "app_use", "apps",
+                   "accounts", "device", "sensor", "other"]
 COMM_GROUPS = {"messages": ["message", "chat_activity"], "calls": ["call", "voicemail"], "emails": ["email"]}
 DEFAULT_KINDS = ["messages", "calls", "emails", "media", "locations"]
 HIDDEN_BY_DEFAULT = ("device", "sensor")
 KIND_WORDS = {"messages": "Messages", "calls": "Calls", "emails": "Emails", "media": "Photos and media",
-              "locations": "Locations", "web": "Web and searches", "apps": "Apps", "accounts": "Accounts",
+              "locations": "Locations", "navigation": "Navigation", "web": "Web and searches",
+              "app_use": "App use", "apps": "Installed apps and notifications", "accounts": "Accounts",
               "device": "Device activity", "sensor": "Sensor readings", "other": "Other records"}
 # record types of the non-communication entries, by kind; anything not listed is "other"
 MODEL_KINDS = {
-    "locations": ("Location", "WirelessNetwork", "CellTower", "Journey", "LocationStay"),
+    "locations": ("Location", "WirelessNetwork", "CellTower", "LocationStay"),
     "media": ("Attachment", "FileDownload", "Photo", "Video", "Audio", "Recording", "VoiceMemo"),
     "web": ("VisitedPage", "SearchedItem", "WebBookmark", "Cookie"),
-    "apps": ("InstalledApplication", "ApplicationUsage", "Notification", "AppsUsageLog"),
+    "app_use": ("ApplicationUsage", "AppsUsageLog"),
+    "apps": ("InstalledApplication", "Notification"),
     "accounts": ("UserAccount", "Password", "Autofill", "User", "Contact"),
     "device": ("DeviceEvent", "PoweringEvent", "NetworkUsage", "DeviceConnectivity", "BluetoothDevice",
                "Log", "MobileCard"),
@@ -87,10 +89,43 @@ COPY_KEY_SQL = (
     "'voicemail') THEN coalesce(m.call_duration_s::text, '-') ELSE m.body END")
 
 
-def _kind_sql(col="t.model_type"):
+# Navigation (cf-phoneapps): trips and routes (``Journey``), and searches and places recorded by a maps, ride or
+# navigation app: a ``SearchedItem`` or ``Location`` whose own ``Source`` field names one of ``NAV_APPS``. The record's
+# field is read, not its summary line: on live (13 Dec 2026) the summary named the app on 125 of the 250 maps searches,
+# the typed words on the rest. A maps app's places count here, not under Locations, so a phone's navigation is one count
+# on every screen (Day by day, the all-phones timeline, the phone's Navigation list). Reversed by editing ``NAV_APPS``
+# and ``NAV_MODELS``.
+NAV_APPS = ("maps", "waze", "uber", "lyft", "navig", "sygic", "here we go", "tomtom", "copilot", "citymapper",
+            "moovit", "find my")
+NAV_MODELS = ("SearchedItem", "Location")
+NAV_REGEX = "(%s)" % "|".join(NAV_APPS)
+
+
+def nav_uids(conn, case_id) -> list:
+    """The case's searches and places a navigation app recorded (``NAV_MODELS`` whose ``Source`` names one of
+    ``NAV_APPS``), as record ids: the ``:nav_uids`` every query using ``_kind_sql`` binds. Read once per query, not per
+    row: a lookup per row stops PostgreSQL from reading the timeline with parallel workers (Day by day on the largest
+    phone: 85.8 s against 50.5 s, live, 13 Dec 2026); this read took 0.4 s on the largest case (1,980 records)."""
+    return [str(r[0]) for r in conn.execute(text(
+        "SELECT DISTINCT t.record_uid FROM phone_texts t WHERE t.case_id = CAST(:c AS uuid) AND t.extraction_id = "
+        "ANY(ARRAY(SELECT e.id FROM phone_extractions e WHERE e.case_id = CAST(:c AS uuid))) AND t.model_type = "
+        "ANY(CAST(:m AS text[])) AND t.field_name = 'Source' AND t.value_index = 0 AND lower(t.value) ~ :rx"),
+        {"c": str(case_id), "m": list(NAV_MODELS), "rx": NAV_REGEX})]
+
+
+def nav_sql(alias="t") -> str:
+    """Whether the row ``alias`` is navigation; the query binds ``:nav_uids`` (``nav_uids``)."""
+    return "(%s.model_type = 'Journey' OR %s.record_uid = ANY(CAST(:nav_uids AS uuid[])))" % (alias, alias)
+
+
+def _kind_sql(col="t.model_type", nav=True):
+    """The kind of the row ``t``. With ``nav`` the query binds ``:nav_uids``; without, navigation records read as
+    locations and web (only for a question navigation cannot change: device and sensor counts)."""
     parts = ["WHEN %s = ANY(CAST(ARRAY[%s] AS text[])) THEN '%s'" % (col, ", ".join("'%s'" % m for m in models), k)
              for k, models in MODEL_KINDS.items()]
-    return "CASE %s ELSE 'other' END" % " ".join(parts)
+    if not nav:
+        return "CASE %s ELSE 'other' END" % " ".join(parts)
+    return "CASE WHEN %s THEN 'navigation' %s ELSE 'other' END" % (nav_sql(col.split(".")[0]), " ".join(parts))
 
 
 def _stream_filter(f: TimelineLensFilter) -> StreamFilter | None:
@@ -120,7 +155,7 @@ class _Other:
     """WHERE and parameters of the non-communication entries."""
 
     def __init__(self, conn, f: TimelineLensFilter, kinds):
-        self.p = {"case": f.case_id, "kinds": list(kinds)}
+        self.p = {"case": f.case_id, "kinds": list(kinds), "nav_uids": nav_uids(conn, f.case_id)}
         w = ["t.case_id = :case", "(%s) = ANY(CAST(:kinds AS text[]))" % _kind_sql(),
              "(t.is_event_time OR t.instant IS NULL)",
              "NOT EXISTS (SELECT 1 FROM pv_comm_event c WHERE c.record_uid = t.record_uid OR c.record_uid = "
@@ -298,7 +333,7 @@ def hidden_counts(conn, f: TimelineLensFilter) -> dict:
     rows = conn.execute(text(
         "SELECT %s AS k, count(*) FROM pv_timeline_entry t WHERE t.case_id = :case AND (t.is_event_time OR t.instant "
         "IS NULL) AND (CAST(:phones AS uuid[]) IS NULL OR t.extraction_id = ANY(CAST(:phones AS uuid[]))) AND %s IN "
-        "('device', 'sensor') GROUP BY 1" % (_kind_sql(), _kind_sql())), p).fetchall()
+        "('device', 'sensor') GROUP BY 1" % (_kind_sql(nav=False), _kind_sql(nav=False))), p).fetchall()
     counts = {k: int(n) for k, n in rows if k not in shown}
     n = sum(counts.values())
     words = None
@@ -391,7 +426,8 @@ def window(conn, f: TimelineLensFilter, *, snapshot_token, day, offset=0, limit=
         names = readings.phone_labels(conn, f.case_id)
         found = conn.execute(text(
             "SELECT t.*, %s AS lens_kind FROM pv_timeline_entry t WHERE t.case_id = :c AND t.entry_uid = "
-            "ANY(CAST(:ids AS uuid[]))" % _kind_sql()), {"c": f.case_id, "ids": other_ids}).fetchall()
+            "ANY(CAST(:ids AS uuid[]))" % _kind_sql()), {"c": f.case_id, "ids": other_ids,
+                                                       "nav_uids": nav_uids(conn, f.case_id)}).fetchall()
         zone_decided = phone_setup.zone_decided_times(conn, f.case_id, [r.record_uid for r in found])
         for r in found:
             ext = str(r.extraction_id)
