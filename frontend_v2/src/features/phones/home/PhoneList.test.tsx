@@ -139,8 +139,13 @@ describe("Phones list (pd-list A)", () => {
     expect(screen.getByTestId("choose-bar").textContent).toContain("2 chosen: PH1 Owner 1 and PH6 Owner 6")
     fireEvent.click(screen.getByRole("button", { name: "Every conversation between Owner 1 and Owner 6" }))
     expect(screen.getByTestId("at").textContent).toMatch(/^\/cases\/c1\/phones(\/between)?\?(phones|compare)=p1,p6$/)
-    fireEvent.click(screen.getByRole("button", { name: "Read them together" }))
+    fireEvent.click(screen.getByRole("button", { name: "Timeline of these phones" }))
     expect(screen.getByTestId("at").textContent).toBe("/cases/c1/phones?all=1&phones=p1,p6")
+    // cf-phonetime: one phone ticked opens that phone's own timeline, and every phone is one click from the top
+    fireEvent.click(screen.getByLabelText("Choose PH6 · Owner 6"))
+    fireEvent.click(screen.getByRole("button", { name: "Timeline of this phone" }))
+    expect(screen.getByTestId("at").textContent).toBe("/cases/c1/phones?all=1&phones=p1")
+    expect(screen.getByRole("link", { name: "Timeline of every phone" })).toHaveAttribute("href", "/cases/c1/phones?all=1")
 
     fireEvent.change(screen.getByLabelText("Search every phone"), { target: { value: "dentist" } })
     fireEvent.click(screen.getByRole("button", { name: "Search" }))

@@ -82,6 +82,7 @@ export function PhonesIndexPage() {
             <p className="text-xs text-muted-foreground">{caseQ.data?.title ?? "This case"} · Phones</p>
             <PhoneOverview caseId={caseId} extraction={active[0].extraction_id} canEdit={canEdit}>
               <Link className="self-start text-sm underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones/${encodeURIComponent(active[0].extraction_id)}?full=1`}>More about this phone: the full summary</Link>
+              <Link className="self-start text-sm underline underline-offset-2" to={`/cases/${encodeURIComponent(caseId)}/phones?all=1&phones=${encodeURIComponent(active[0].extraction_id)}`}>Timeline of this phone</Link>
             </PhoneOverview>
           </div>
         ) : (

@@ -10,11 +10,12 @@ import { layersOn, toggleLayer } from "@/features/phones/lib/phone-layers"
 import { phoneSettingsQuery } from "@/features/phones/phone-queries"
 import { phonesQuery } from "@/features/phones/phones-query"
 import type { StreamRow } from "@/features/phones/schemas"
-import { scopeHref } from "@/features/phones/ui/scope"
+import { scopeHref, scopeToParams, SCOPE_PARAMS } from "@/features/phones/ui/scope"
 import { useCasePhones } from "@/features/phones/ui/use-case-phones"
 import { useUrlScope } from "@/features/phones/ui/use-phone-scope"
-import { LENS_SOURCE, lensBuckets, lensIndex, type LensFilter } from "@/features/timeline/lens/lens-api"
+import { LENS_SOURCE, lensBuckets, lensIndex, type LensFilter, type LensIndex } from "@/features/timeline/lens/lens-api"
 import { ActivityStrip } from "./ActivityStrip"
+import { TimelineDates } from "./TimelineDates"
 import { copyKey, phonesByCopy, spanWords } from "./home-words"
 import { HomeRecordPanel } from "./HomeRecordPanel"
 import { PhonePageHeader, PhoneTag, phoneFactsQuery, READ_STATUS_WORDS, readStatusOf, useCasePhoneTags } from "../common"
@@ -22,6 +23,7 @@ import { partlyReadWords } from "./together-api"
 import { hasRoute } from "../search/step-path"
 import { READING_NOTE, streamReadingMarked } from "../lib/chat-side"
 import { undatedSentence } from "../lib/stream-words"
+import { countsByPhone, formatApps, goToDay, parseApps, timeBounds, toggleApp, validTime } from "./timeline-tools"
 import { ALL_GROUP, DEFAULT_WHAT, groupCount, homeFacets, WHAT_GROUPS, whatGroup, type CopiesOn, type FacetPart, type HomeFacets, type StateKey } from "./home-api"
 
 const ExportDialog = lazy(() => import("@/features/conversations/ExportDialog").then((m) => ({ default: m.ExportDialog })))
@@ -82,6 +84,9 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const what = whatGroup(params.get("what") ?? DEFAULT_WHAT)
   const state = (params.get("state") as StateKey | null) ?? null
   const words = params.get("q") ?? ""
+  const apps = parseApps(params.get("app"))
+  const ft = params.get("ft")
+  const tt = params.get("tt")
   const [typed, setTyped] = useState(words)
   const carried = useUrlScope(caseId, { people: true, window: true })
   const scope = carried.scope
@@ -97,19 +102,22 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const sig = JSON.stringify([scope.people.map((p) => p.key), scope.mode, scope.phones.map((p) => p.id), scope.window])
   const scoped = useMemo<Partial<LensFilter>>(() => {
     const f = viewToFilter(caseId, { ...DEFAULT_VIEW, people: scope.people.map((p) => p.key), mode: scope.mode, phones: scope.phones.map((p) => p.id), from: scope.window?.from ?? null, to: scope.window?.to ?? null }, zoneName)
-    return { phones: f.phones, participants: f.participants, participant_mode: f.participant_mode, group_scope: f.group_scope, from_instant: f.from_instant, to_instant: f.to_instant }
+    // a time of day narrows the window's first or last day (the case's zone)
+    const timed = timeBounds(scope.window, ft, tt, zoneName)
+    return { phones: f.phones, participants: f.participants, participant_mode: f.participant_mode, group_scope: f.group_scope, from_instant: timed.from_instant ?? f.from_instant, to_instant: timed.to_instant ?? f.to_instant }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the signature is the scope
-  }, [sig, caseId, zoneName])
+  }, [sig, caseId, zoneName, ft, tt])
   const filter = useMemo<LensFilter & { copies_on?: CopiesOn; copies_across?: "once" }>(() => ({
-    case_id: caseId, lens_kinds: what.kinds, lane_by: "phone", copies_across: "once", ...scoped,
+    case_id: caseId, lens_kinds: what.kinds, lane_by: "phone", copies_across: "once", count_hidden: false, ...scoped,
     ...(words.trim() ? { text: { query: words.trim() } } : {}),
+    ...(apps.length ? { apps } : {}),
     ...(state === "deleted" ? { deleted_states: ["Deleted", "Trash"] } : {}),
     ...(state === "one" || state === "many" ? { copies_on: state } : {}),
-  }), [caseId, what.key, scoped, words, state]) // eslint-disable-line react-hooks/exhaustive-deps -- what.key names the kinds
+  }), [caseId, what.key, scoped, words, state, params.get("app")]) // eslint-disable-line react-hooks/exhaustive-deps -- what.key names the kinds, "app" the apps
   const ready = !settings.isPending && phones.length > 0
   const stream = useStream(ready ? filter : null, { source: LENS_SOURCE })
 
-  const parts: FacetPart[] = ["kinds", "people", "states", "phones"]
+  const parts: FacetPart[] = ["kinds", "people", "states", "phones", "apps"]
   const facetQs = useQueries({ queries: parts.map((part) => ({ queryKey: ["phone-home-facets", part, filter], queryFn: () => homeFacets(filter, part), enabled: ready, staleTime: 30_000 })) })
   const facets: HomeFacets = Object.assign({ case_id: caseId }, ...facetQs.map((q) => q.data ?? {}))
   const facetFailed = facetQs.some((q) => q.isError)
@@ -141,16 +149,27 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
   const searchBox = useRef<HTMLInputElement>(null)
   const total = stream.index?.counts.entries ?? stream.total
   const onWords = `${on.length === all.length ? `${n(on.length)} ${on.length === 1 ? "phone" : "phones"}` : `${n(on.length)} of ${n(all.length)} phones`}`
-  const listWords = [what.label, words.trim() ? `with "${words.trim()}"` : null, scope.people.length ? `involving ${scope.people.map((p) => p.label).join(", ")}` : null, state ? facets.states?.find((s) => s.key === state)?.label?.toLowerCase() : null, scope.window ? `${scope.window.from} to ${scope.window.to}` : null].filter(Boolean).join(", ")
+  const listWords = [what.label, words.trim() ? `with "${words.trim()}"` : null, scope.people.length ? `involving ${scope.people.map((p) => p.label).join(", ")}` : null, state ? facets.states?.find((s) => s.key === state)?.label?.toLowerCase() : null, apps.length ? `in ${apps.map((a) => a ?? "no named app").join(" or ")}` : null, scope.window ? `${scope.window.from}${validTime(ft) ? ` ${ft}` : ""} to ${scope.window.to}${validTime(tt) ? ` ${tt}` : ""}` : null].filter(Boolean).join(", ")
   const submit = (e: FormEvent) => {
     e.preventDefault()
     set("q", typed.trim() || null)
   }
+  // the window and its times change in one address change, so neither overwrites the other
+  const setWindow = (w: { from: string; to: string } | null, times: { ft: string | null; tt: string | null } = { ft: null, tt: null }, more: Record<string, string | null> = {}, next = scope) =>
+    setParams((p) => {
+      const q = new URLSearchParams(p)
+      for (const k of SCOPE_PARAMS) q.delete(k)
+      for (const [k, v] of Object.entries(scopeToParams({ ...next, window: w }))) q.set(k, v)
+      for (const [k, v] of Object.entries({ ft: times.ft, tt: times.tt, ...more })) { if (v) q.set(k, v); else q.delete(k) }
+      return q
+    }, { replace: true })
   const thatDay = (row: StreamRow) => {
     const day = row.time.instant!.slice(0, 10)
-    carried.apply({ ...scope, phones: [], people: [], window: { from: day, to: day } })
-    set("what", "all")
+    setWindow({ from: day, to: day }, undefined, { what: "all" }, { ...scope, phones: [], people: [] })
   }
+  const [jump, setJump] = useState<{ day: string | null; seq: number } | null>(null)
+  const listDays = stream.index?.items.map((d) => d.day) ?? []
+  const perPhone = countsByPhone((stream.index as LensIndex | null | undefined)?.lanes)
   const personOn = (key: string) => scope.people.some((p) => p.key === key)
   const togglePerson = (key: string, label: string) => carried.apply({ ...scope, people: personOn(key) ? scope.people.filter((p) => p.key !== key) : [...scope.people, { key, label }] })
   const askHref = scopeHref(`/cases/${encodeURIComponent(caseId)}/phones/ask`, scope, typed.trim() ? { q: typed.trim() } : {})
@@ -174,7 +193,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
     // their contents: without it the list's whole height (every row) counted, the list was no longer bounded and drew
     // every row at once (115,000 elements and growing, live on 4 December).
     <div className="@container flex min-h-min flex-1 flex-col">
-      <PhonePageHeader caseId={caseId} page="Several phones together" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
+      <PhonePageHeader caseId={caseId} page="Timeline of the phones" togetherHref={`/cases/${encodeURIComponent(caseId)}/phones?all=1`}
         actions={<Button variant="ghost" size="sm" onClick={() => setExporting(true)} disabled={!total} disabledReason="Nothing is shown to export.">Export what is shown</Button>} />
       <header className="flex flex-col gap-1.5 border-b px-4 pb-2 pt-2.5 md:px-7">
         <div className="flex items-center gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Phones shown" data-testid="together-chips">
@@ -188,11 +207,17 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             return (
               <label key={p.extraction_id} data-phone-card={p.extraction_id} data-on={isOn}
                 title={`${p.label}${s ? `: ${spanWords(s.first_day, s.last_day)}` : ""}. ${n(p.counts.messages)} messages, ${n(p.counts.calls)} calls, ${n(p.counts.locations)} places.`}
-                className={cn("inline-flex h-8 max-w-[9rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[13px]",
+                className={cn("inline-flex h-8 max-w-[12rem] shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 text-[13px]",
                   isOn ? "border-primary/50 bg-accent text-foreground" : "bg-background text-muted-foreground")}>
                 <input type="checkbox" className="size-3.5" checked={isOn} aria-label={`${t?.shortName ?? p.label} on`}
                   onChange={() => setPhones(toggleLayer(all, scope.phones.map((x) => x.id), p.extraction_id))} />
                 {t ? <PhoneTag phone={t} className="min-w-0 text-[13px]" title={p.label} /> : <span className="truncate">{p.label}</span>}
+                {isOn && stream.status === "ready" && (
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground" data-testid="phone-count"
+                    title={`${n(perPhone.get(p.extraction_id) ?? 0)} of the ${n(total)} rows shown are from this phone.${on.length > 1 ? " A message held on several phones is shown once, under the phone added to the case first." : ""}`}>
+                    {n(perPhone.get(p.extraction_id) ?? 0)}
+                  </span>
+                )}
                 {note && <span className="shrink-0 rounded border border-status-warning/60 px-1 text-xs text-foreground">{note}</span>}
               </label>
             )
@@ -250,6 +275,16 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
             )}
             {facets.people && facets.people.length === 0 && facets.people_applies && <p className="px-2 text-xs text-muted-foreground">No one but the phones' owners takes part in what is shown.</p>}
           </div>
+          <div className="flex flex-col gap-0.5" role="group" aria-label="Apps">
+            <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Apps</p>
+            {facets.apps_applies === false && <p className="px-2 text-xs text-muted-foreground">Apps are named on messages and calls. Choose Messages and calls to narrow by app.</p>}
+            {facets.apps?.map((a) => <Facet key={a.key ?? "-"} label={a.label} count={a.count} on={apps.includes(a.key)} onClick={() => set("app", formatApps(toggleApp(apps, a.key)))} />)}
+            {apps.filter((a) => !facets.apps?.some((x) => x.key === a)).map((a) => <Facet key={a ?? "-"} label={a ?? "App not named in the report"} count={null} on onClick={() => set("app", formatApps(toggleApp(apps, a)))} />)}
+            {apps.length > 0 && what.key !== "comms" && <p className="px-2 pt-1 text-xs leading-snug text-muted-foreground">With an app chosen, only messages and calls are shown.</p>}
+          </div>
+          <TimelineDates window={scope.window} ft={ft} tt={tt} zoneLabel={stream.index?.zone.label ?? zoneName} days={listDays}
+            onApply={(v) => setWindow(v ? { from: v.from, to: v.to } : null, v ? { ft: v.ft, tt: v.tt } : undefined)}
+            onGo={(day) => setJump((j) => ({ day, seq: (j?.seq ?? 0) + 1 }))} />
           <div className="flex flex-col gap-0.5" role="group" aria-label="State">
             <p className="px-2 pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">State</p>
             {(facets.states ?? [{ key: "deleted", label: "Deleted or in trash" }, { key: "one", label: "On one phone only" }, { key: "many", label: "On more than one phone" }] as HomeFacets["states"] & object).map((s) => (
@@ -300,6 +335,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
               totalInHeader
               limitShownAbove={(l) => l.kind === "phone_incomplete" && !!l.phone && partly.includes(l.phone)}
               globalKeys
+              jumpTo={jump}
               onFocusRow={setFocused}
               highlight={words.trim() ? { query: words.trim(), exact: false } : null}
               rowPhones={(row) => <HeldOn row={row} tags={tags} />}
@@ -318,7 +354,7 @@ export function PhonesHome({ caseId, caseName }: { caseId: string; caseName: str
         buckets={buckets.data ?? null}
         phoneIndex={phoneIndex}
         window={scope.window}
-        onPick={(w) => carried.apply({ ...scope, window: w })}
+        onPick={(w) => setWindow(w)}
         loading={buckets.isPending}
         notRead={stopOf}
         laneLabel={(k) => tags.byId.get(k)?.shortName}

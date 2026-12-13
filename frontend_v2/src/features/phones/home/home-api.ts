@@ -38,9 +38,12 @@ export interface HomeFacets {
   states?: { key: StateKey; label: string; count: number; on: boolean; applies?: boolean }[]
   states_note?: string
   phones?: { extraction_id: string; first_day: string; last_day: string }[]
+  /** Apps: the messages and calls by the app the report names (null key: no app named), each count exact. */
+  apps?: { key: string | null; label: string; count: number; on: boolean }[]
+  apps_applies?: boolean
 }
 
-export type FacetPart = "kinds" | "people" | "states" | "phones"
+export type FacetPart = "kinds" | "people" | "states" | "phones" | "apps"
 
 export async function homeFacets(filter: LensFilter & { copies_on?: CopiesOn }, part: FacetPart): Promise<HomeFacets> {
   return fetchAPI<HomeFacets>(`/api/phones/home/facets?part=${part}`, { method: "POST", body: filter, read: true })

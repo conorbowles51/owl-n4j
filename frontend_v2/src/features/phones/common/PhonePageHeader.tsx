@@ -56,7 +56,7 @@ export function PhonePageHeader({ caseId, extraction, page, togetherHref, onPhon
                 onChange={(e) => choose(e.target.value)}
               >
                 {choices.map((p) => <option key={p.id} value={p.id}>{switcherText(p)}{p.active ? "" : " (replaced report)"}</option>)}
-                {tags.active.length > 1 && <option value={TOGETHER}>Several phones together…</option>}
+                {tags.active.length > 1 && <option value={TOGETHER}>Timeline of the phones…</option>}
               </select>
             ) : (
               <span className="font-semibold text-foreground">{tags.loading ? "Loading the phone" : "This phone is not in this case"}</span>

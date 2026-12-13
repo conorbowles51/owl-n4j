@@ -69,7 +69,7 @@ export function RecordActions({ detail, caseId }: { detail: RecordDetail; caseId
 }
 
 /** Add to case timeline, a named choice apart from Show on Timeline; once added, Remove from case timeline. */
-function CaseTimelineButton({ caseId, recordUid, eventKey }: { caseId: string; recordUid: string; eventKey: string | null }) {
+export function CaseTimelineButton({ caseId, recordUid, eventKey }: { caseId: string; recordUid: string; eventKey: string | null }) {
   const qc = useQueryClient()
   const [words, setWords] = useState<string | null>(null)
   const done = () => {

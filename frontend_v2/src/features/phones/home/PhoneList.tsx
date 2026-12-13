@@ -111,7 +111,10 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
             <h1 className="text-2xl font-bold tracking-tight">Phones</h1>
             <p className="mt-1 text-sm text-muted-foreground">{n(phones.length)} {phones.length === 1 ? "phone" : "phones"} in this case. Open one to see whose it is and what it holds.</p>
           </div>
-          <Button asChild variant="outline"><Link to={addHref(caseId)}>Add a phone report</Link></Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild><Link to={togetherHref(caseId, [])}>Timeline of every phone</Link></Button>
+            <Button asChild variant="outline"><Link to={addHref(caseId)}>Add a phone report</Link></Button>
+          </div>
         </div>
 
         <form role="search" onSubmit={search} className="flex gap-2.5">
@@ -199,12 +202,12 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
 
         <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3", picked.length ? "bg-muted/60" : "bg-card")} data-testid="choose-bar">
           {picked.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Choose phones in the list to read them together, or two phones to read every conversation between their owners.</p>
+            <p className="text-sm text-muted-foreground">Choose phones in the list to see them on one timeline, or two phones to read every conversation between their owners.</p>
           ) : (
             <>
               <p className="text-sm"><span className="font-semibold">{n(picked.length)} chosen:</span> {chosenWords(picked)}</p>
               <span className="flex-1" />
-              <Button onClick={() => navigate(togetherHref(caseId, picked.map((p) => p.id)))} disabled={picked.length < 2} disabledReason="Choose a second phone to read them together.">Read them together</Button>
+              <Button onClick={() => navigate(togetherHref(caseId, picked.map((p) => p.id)))}>{picked.length === 1 ? "Timeline of this phone" : "Timeline of these phones"}</Button>
               <Button variant="outline" disabled={!two || !two[0].name || !two[1].name}
                 disabledReason={!two ? "Choose exactly two phones." : "Both phones need an owner's name first. Decide whose they are on Set up."}
                 onClick={() => two && navigate(betweenHref(caseId, two[0].id, two[1].id))}>

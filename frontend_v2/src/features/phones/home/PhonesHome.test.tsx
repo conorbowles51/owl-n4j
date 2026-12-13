@@ -78,7 +78,7 @@ beforeEach(() => {
 describe("the Phones page", () => {
   it("shows one row of phone chips (tag and owner), every phone on, and one list where a message on two phones is one row", async () => {
     show()
-    expect(screen.getByTestId("phone-page-header")).toHaveTextContent("Several phones together")
+    expect(screen.getByTestId("phone-page-header")).toHaveTextContent("Timeline of the phones")
     const chips = await screen.findByRole("group", { name: "Phones shown" })
     await within(chips).findAllByRole("checkbox")
     expect(within(chips).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked)).toEqual([true, true, true])
@@ -94,6 +94,39 @@ describe("the Phones page", () => {
     expect(lastFilter().lens_kinds).toEqual(["messages", "calls", "emails"])
     expect(lastFilter().copies_across).toBe("once")
     expect(screen.queryByText(/partly read/)).toBeNull()
+  })
+
+  it("counts the rows shown per phone, narrows by app and by dates with times, and goes to a date (cf-phonetime)", async () => {
+    const base = m.facets.getMockImplementation()!
+    m.facets.mockImplementation(async (f: unknown, part: string) => part === "apps"
+      ? { apps: [{ key: "WhatsApp", label: "WhatsApp", count: 200, on: false }, { key: null, label: "App not named in the report", count: 75, on: false }], apps_applies: true }
+      : base(f, part))
+    m.stream.mockReturnValue({ status: "ready", index: { snapshot: "s", items: [{ day: "2024-01-03" }, { day: "2024-01-11" }], counts: { entries: 275 }, zone: { label: "UTC", name: "UTC" }, lanes: [{ key: "p1", label: "Phone 1", count: 200 }, { key: "p2", label: "Phone 2", count: 75 }, { key: "p3", label: "Phone 3", count: 0 }] }, total: 275, count: 0, rowsVersion: 0, item: () => ({ type: "header" }) })
+    show()
+    const chips = await screen.findByRole("group", { name: "Phones shown" })
+    await waitFor(() => expect([...chips.querySelectorAll("[data-testid=phone-count]")].map((c) => c.textContent)).toEqual(["200", "75", "0"]))
+    expect(lastFilter().count_hidden).toBe(false) // the page counts every kind itself
+
+    const apps = screen.getByRole("group", { name: "Apps" })
+    fireEvent.click(await within(apps).findByRole("button", { name: /App not named in the report/ }))
+    fireEvent.click(await within(apps).findByRole("button", { name: /WhatsApp/ }))
+    await waitFor(() => expect(lastFilter().apps).toEqual([null, "WhatsApp"]))
+    expect(screen.getByTestId("where").textContent).toContain("app=-%2CWhatsApp")
+
+    const dates = screen.getByRole("group", { name: "Dates" })
+    fireEvent.change(within(dates).getByLabelText("From date"), { target: { value: "2024-01-03" } })
+    fireEvent.change(within(dates).getByLabelText("From time"), { target: { value: "23:00" } })
+    fireEvent.change(within(dates).getByLabelText("To date"), { target: { value: "2024-01-04" } })
+    fireEvent.change(within(dates).getByLabelText("To time"), { target: { value: "04:30" } })
+    fireEvent.click(within(dates).getByRole("button", { name: "Show these dates" }))
+    await waitFor(() => expect(lastFilter().from_instant).toBe("2024-01-03T23:00:00.000Z"))
+    expect(lastFilter().to_instant).toBe("2024-01-04T04:30:59.999Z")
+    expect(screen.getByTestId("where").textContent).toMatch(/from=2024-01-03.*to=2024-01-04.*ft=23%3A00.*tt=04%3A30|ft=23%3A00/)
+
+    fireEvent.change(within(dates).getByLabelText("Day to go to"), { target: { value: "2024-01-05" } })
+    fireEvent.click(within(dates).getByRole("button", { name: "Go to date" }))
+    expect(m.listProps.jumpTo).toEqual({ day: "2024-01-11", seq: 1 })
+    expect(screen.getByText("Nothing on 2024-01-05. This is the next day with records, 2024-01-11.")).toBeInTheDocument()
   })
 
   it("flags a partly read phone in one line and stripes its weeks after the last record read", async () => {

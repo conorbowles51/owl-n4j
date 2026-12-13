@@ -16,6 +16,9 @@ export interface LensFilter extends StreamFilter {
   model_types?: string[]
   activity_classes?: string[]
   lane_by?: LaneBy
+  /** false: leave out the index's count of hidden device events and sensor readings (a screen that counts every kind
+   * itself); it reads every time value of the case's phones. */
+  count_hidden?: boolean
 }
 
 export const LensIndexSchema = lazySchema(() => StreamIndexSchema.extend({

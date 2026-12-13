@@ -10,6 +10,7 @@ import { failureText, getRecord } from "../api"
 import { liveCollectClient } from "../collect.api"
 import { useCollectTargets } from "../collect-targets"
 import { RecordDetailView } from "../components/RecordPanel"
+import { CaseTimelineButton } from "../components/RecordActions"
 import { labelText } from "../lib/labels"
 import type { StreamRow } from "../schemas"
 import { AddToMenu } from "../ui/AddToMenu"
@@ -131,7 +132,7 @@ export function HomeRecordPanel({ caseId, row, phoneIndex, alsoOn, onThatDay, on
 }) {
   const t = useCollectTargets(caseId)
   const [full, setFull] = useState(false)
-  const detail = useQuery({ queryKey: ["phone-record", caseId, row?.record_uid, undefined], queryFn: () => getRecord(caseId, row!.record_uid), enabled: !!row && full })
+  const detail = useQuery({ queryKey: ["phone-record", caseId, row?.record_uid, undefined], queryFn: () => getRecord(caseId, row!.record_uid), enabled: !!row })
   if (!row)
     return (
       <aside aria-label="Selected record" className="flex flex-col gap-2 p-4 text-sm text-muted-foreground">
@@ -172,15 +173,20 @@ export function HomeRecordPanel({ caseId, row, phoneIndex, alsoOn, onThatDay, on
       )}
       <Elsewhere caseId={caseId} row={row} alsoOn={alsoOn} />
       <div className="flex flex-col gap-2" aria-label="What to do with it">
+        {/* One click puts the record on the case Timeline (cf-phonetime: phone records join it only when a person adds them). */}
+        {detail.data?.on_timeline ? (
+          <div className="flex flex-wrap items-center gap-2" data-testid="case-timeline-action">
+            <CaseTimelineButton caseId={caseId} recordUid={row.record_uid} eventKey={detail.data.on_case_timeline ?? null} />
+          </div>
+        ) : detail.data && !detail.data.on_timeline ? (
+          <p className="text-xs text-muted-foreground">This record has no time of its own, so it cannot go on the case Timeline.</p>
+        ) : null}
         <AddToMenu caseId={caseId} links={[{ target_type: "phone_record", target_id: row.record_uid, label, source_anchor: { origin: "phones_page" } }]}
           noun="record" targets={t.targets} client={liveCollectClient} origin="Added from the Phones page" keys={false}
           label="Add to the case" corroborate={false} buttonClassName="h-10 w-full" />
         <div className="grid grid-cols-2 gap-2">
-          {comm ? (
-            <Button asChild variant="outline" size="sm"><Link to={conv}>Read the chat</Link></Button>
-          ) : (
-            <Button asChild variant="outline" size="sm"><Link to={recordPath(caseId, row.record_uid)}>Open the record</Link></Button>
-          )}
+          {comm && <Button asChild variant="outline" size="sm"><Link to={conv}>Read the chat</Link></Button>}
+          <Button asChild variant="outline" size="sm"><Link to={recordPath(caseId, row.record_uid)}>Open the record</Link></Button>
           <Button variant="outline" size="sm" disabled={!row.time.instant} disabledReason="This record has no time, so it has no day." onClick={() => onThatDay(row)}>That day, all phones</Button>
           {row.time.instant ? (
             <Button asChild variant="outline" size="sm"><Link to={momentAddress(caseId, { at: row.time.instant, either: "120", phones: [], fromRecord: row.record_uid })}>That moment, every phone</Link></Button>
