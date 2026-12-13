@@ -552,3 +552,32 @@ def test_sms_and_mms_records_are_messages_with_the_direction_their_folder_gives(
                                                  (2, "owner_implicit", "sender"), (2, "recipient", None),
                                                  (4, "owner_implicit", "sender"), (4, "recipient", None),
                                                  (6, "owner_implicit", None), (6, "recipient", None)]
+
+
+# ---- cf-phoneapps: trips and routes (Journey) ----------------------------------------------------------------------
+
+@needs_template
+def test_a_trip_is_placed_in_time_by_its_start(hooks):
+    """No mapping read Journey records, so a trip's start was never its time on the timeline: on live 109 of 122
+    trips have a start and none was on Day by day or the Case Timeline, though the Navigation list showed them."""
+    write(str(hooks), _shipped_type("Journey"))
+    trip = model("Journey", [fld("StartTime", ("TimeStamp", "2023-03-14T15:07:12-04:00")),
+                             fld("EndTime", ("TimeStamp", "2023-03-14T15:40:00-04:00")),
+                             fld("Name", ("String", "Synthetic trip")), fld("Source", ("String", "Synthetic Maps"))])
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            registry.apply_seed(c)
+            case = make_case(c)
+            ext = make_extraction(c, case, [(0, None, 0, trip)],
+                                  timestamps=[stamp(0, "0.0", "StartTime", "Journey"), stamp(0, "1.0", "EndTime", "Journey")])
+        out = sweep.interpret_one(engine, ext)
+        assert out["status"] == "done", out
+        with engine.connect() as c:
+            got = {r[0]: (r[1], r[2]) for r in c.execute(text(
+                "SELECT field_name, is_event_time, mapping_row_id FROM phone_time_values WHERE extraction_id = :e"),
+                {"e": ext})}
+            assert got["StartTime"] == (True, "Journey.event_time")
+            assert got["EndTime"][0] is False
+            on_line = c.execute(text("SELECT count(*) FROM pv_timeline_entry WHERE extraction_id = :e AND "
+                                     "model_type = 'Journey' AND is_event_time"), {"e": ext}).scalar()
+            assert on_line == 1
