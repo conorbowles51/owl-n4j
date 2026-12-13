@@ -19,7 +19,7 @@ const english = vi.hoisted(() => ({
   setEnglishMode: vi.fn(),
 }))
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...english }))
-const phones = vi.hoisted(() => ({ getTranslations: vi.fn(async () => ({})), createExport: vi.fn(async () => ({ export_id: "e1" })), getExport: vi.fn(), setMyEnglish: vi.fn(async () => ({ mode: "beside", shown: true, basis: "mine", cleared: 0 })) }))
+const phones = vi.hoisted(() => ({ getTranslations: vi.fn(async () => ({})), createExport: vi.fn(async () => ({ export_id: "e1" })), getExport: vi.fn(), setMyEnglish: vi.fn(async () => ({ mode: "beside", shown: true, basis: "mine", cleared: 0 })), getTranslationView: vi.fn(async () => ({ shown: false, mode: "off", basis: "case", case: { shown: false, mode: "off", set_by: null, set_at: null }, mine: null, set_by: null, set_at: null })), setCaseEnglishMode: vi.fn(async () => ({ shown: true, mode: "only", set_by: "Synthetic Person", set_at: null })) }))
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...phones }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { id: "case-1", title: "Synthetic case" } }) }))
 vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: true }) }))
@@ -197,6 +197,21 @@ describe("EnglishSwitch for every chat (cf-trans C)", () => {
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EnglishFooter caseId="case-1" /></MemoryRouter></QueryClientProvider>)
     // the one footer line still says, once, that the English is a model's and what the pencil means
     expect(screen.getByTestId("english-footer")).toHaveTextContent("English translations are made by a translation model on this server. A pencil marks English a person corrected")
+  })
+})
+
+describe("The case's default English (cf-trans C)", () => {
+  it("someone who can edit sets what people see until they choose; a viewer cannot", async () => {
+    const { TranslationSettingCard } = await import("./TranslationSetting")
+    english.getTranslationSetting.mockResolvedValue({ mode: "every", words: "", set_by: null, set_at: null, default: true, untranslated: { messages: 0, chars: 0 }, estimate: { seconds: 0, cost_usd: 0, words: "" }, choices: [] })
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><TranslationSettingCard caseId="case-1" /></QueryClientProvider>)
+    const off = await screen.findByRole("radio", { name: "Off" })
+    await waitFor(() => expect(off).toBeChecked())
+    fireEvent.click(screen.getByRole("radio", { name: "In place of the original" }))
+    await waitFor(() => expect(phones.setCaseEnglishMode).toHaveBeenCalledWith("case-1", "only"))
+    unmount()
+    render(<QueryClientProvider client={new QueryClient()}><TranslationSettingCard caseId="case-1" canEdit={false} /></QueryClientProvider>)
+    expect(await screen.findByTestId("english-default")).toBeDisabled()
   })
 })
 
