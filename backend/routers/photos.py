@@ -10,11 +10,24 @@ from postgres.models.evidence import EvidenceFile
 from postgres.models.user import User
 from postgres.session import get_db
 from routers.users import get_current_db_user
-from services.case_service import check_case_access, get_case_if_allowed
+from services.case_service import CaseAccessDenied, CaseNotFound, check_case_access, get_case_if_allowed
 from services.photo_data import photo_detail, photo_places, set_caption
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
 THUMB_PX = 240
+
+
+def _allowed(db: Session, case_id: UUID, user: User, permission=("case", "view")) -> None:
+    """A case the user may not open answers 403 and a missing case 404, as the other case routes do."""
+    try:
+        if permission == ("case", "view"):
+            get_case_if_allowed(db=db, case_id=case_id, user=user)
+        else:
+            check_case_access(db=db, case_id=case_id, user=user, required_permission=permission)
+    except CaseNotFound:
+        raise HTTPException(status_code=404, detail="Case not found")
+    except CaseAccessDenied:
+        raise HTTPException(status_code=403, detail="Access denied")
 
 
 def _file(db: Session, file_id: UUID, case_id: UUID) -> EvidenceFile:
@@ -26,21 +39,21 @@ def _file(db: Session, file_id: UUID, case_id: UUID) -> EvidenceFile:
 
 @router.get("/places")
 def places(case_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
-    get_case_if_allowed(db=db, case_id=case_id, user=user)
+    _allowed(db, case_id, user)
     return photo_places(db, case_id)
 
 
 @router.get("/{file_id}")
 def detail(file_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
            user: User = Depends(get_current_db_user)):
-    get_case_if_allowed(db=db, case_id=case_id, user=user)
+    _allowed(db, case_id, user)
     return photo_detail(_file(db, file_id, case_id))
 
 
 @router.get("/{file_id}/thumbnail")
 def thumbnail(file_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
               user: User = Depends(get_current_db_user)):
-    get_case_if_allowed(db=db, case_id=case_id, user=user)
+    _allowed(db, case_id, user)
     file = _file(db, file_id, case_id)
     from routers.evidence import _resolve_stored_path
 
@@ -68,7 +81,7 @@ class CaptionBody(BaseModel):
 @router.put("/{file_id}/caption")
 def caption(file_id: UUID, body: CaptionBody, case_id: UUID = Query(...), db: Session = Depends(get_db),
             user: User = Depends(get_current_db_user)):
-    check_case_access(db=db, case_id=case_id, user=user, required_permission=("case", "edit"))
+    _allowed(db, case_id, user, ("case", "edit"))
     file = _file(db, file_id, case_id)
     try:
         kept = set_caption(file, body.caption)
