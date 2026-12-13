@@ -57,12 +57,12 @@ export function zoneExplanation(z: CaseZone, by: string | null, at: string | nul
     const when = at ? ` on ${at.slice(0, 10)}` : ""
     return `Chosen for this case${who}${when}. Every phone screen, export and the case timeline use it.`
   }
-  const base = z.note ?? "No time zone has been chosen for this case."
-  return canEdit ? base : `${base} Someone who can edit this case confirms or changes it.`
+  const base = z.note ?? "No time zone has been chosen for this case, so times are shown in UTC."
+  return canEdit ? base : `${base} Someone who can edit this case can set it, on the phones’ Set up page.`
 }
 
 /** The short word beside the control: nothing once chosen. */
 export function zoneMark(z: CaseZone): string | null {
   const state = zoneState(z)
-  return state === "proposed" ? "Proposed, not confirmed" : state === "unset" ? "Not chosen yet" : null
+  return state === "proposed" ? "From the phones’ reports" : state === "unset" ? "No case zone set yet" : null
 }

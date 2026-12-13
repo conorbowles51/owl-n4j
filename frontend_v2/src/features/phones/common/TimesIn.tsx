@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Link } from "react-router-dom"
 import { useCase } from "@/features/cases/hooks/use-cases"
 import { cn } from "@/lib/cn"
 import { putOwnZone, putSettings } from "../api"
@@ -56,7 +57,7 @@ export function TimesIn({ caseId, onChanged, className }: {
           className="h-8 min-w-0 max-w-[15rem] rounded-md border bg-background px-2 text-sm font-medium text-foreground"
           value={value}
           disabled={busy}
-          title={vz.own ? `Your own choice, just for you. The case’s time zone is ${zoneOptionLabel(vz.caseZone)}; exports use it.` : "The case’s time zone. Choose another just for you; nobody else’s view changes."}
+          title={vz.own ? `Your own choice, just for you. The case’s time zone is ${zoneOptionLabel(vz.caseZone)}; exports use it.` : vz.caseBasis === "case_setting" ? "The case’s time zone. Choose another just for you; nobody else’s view changes." : vz.caseBasis === "proposed_from_reports" ? "Nobody has set the case’s time zone yet, so times are in the zone the phones’ reports state. Someone who can edit the case sets it on the phones’ Set up page." : "Nobody has set the case’s time zone yet, so times are in UTC. Someone who can edit the case sets it on the phones’ Set up page."}
           onChange={(e) => choose(e.target.value)}
         >
           <option value="case">{caseWords}</option>
@@ -75,6 +76,16 @@ export function TimesIn({ caseId, onChanged, className }: {
           )}
         </select>
       </label>
+      {vz.caseBasis !== "case_setting" && (canEditCase ? (
+        <Link
+          to={`/cases/${encodeURIComponent(caseId)}/phones/set-up#setup-zone`}
+          className="inline-flex min-h-8 shrink-0 items-center whitespace-nowrap text-xs font-medium text-foreground underline underline-offset-2"
+        >
+          Set the case’s zone
+        </Link>
+      ) : (
+        <span className="hidden shrink-0 text-xs text-muted-foreground lg:inline">Someone who can edit the case sets its zone</span>
+      ))}
       {error && <span role="alert" className="text-destructive">{setupError(error, "The time zone was not saved. Try again.")}</span>}
     </span>
   )

@@ -49,13 +49,14 @@ describe("Case settings, Phones (07 section 5)", () => {
     await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith("c", "America/Chicago"))
   })
 
-  it("shows a zone proposed from the phones' reports as not confirmed until a person confirms it", async () => {
+  it("says a zone came from the phones' reports until a person sets it for the case", async () => {
     api.putSettings.mockResolvedValue({})
     api.getSettings.mockResolvedValue({ case_id: "c", time_zone: null, updated_at: null, updated_by: null,
       effective: { name: "America/New_York", basis: "proposed_from_reports", confirmed: false, note: "Proposed from the phones' reports: 4 of 7 phones state Eastern Time; 3 state no time zone. Confirm it or choose another." } })
     show(false)
-    expect(await screen.findByText("Proposed, not confirmed")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Confirm Eastern Time" }))
+    expect(await screen.findByText("From the phones’ reports")).toBeInTheDocument()
+    expect(screen.queryByText(/not confirmed/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Use Eastern Time for the case" }))
     await waitFor(() => expect(api.putSettings).toHaveBeenCalledWith("c", "America/New_York"))
   })
 

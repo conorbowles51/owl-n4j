@@ -105,8 +105,8 @@ function ZoneCard({ caseId, zone, canEdit }: { caseId: string; zone: SetupPageDa
     <Card id="setup-zone" title="2. Which time zone should the case read in?">
       <div className="flex flex-wrap items-start gap-3" data-testid="setup-zone">
         <p className="min-w-0 flex-[1_1_320px] text-[13px] leading-relaxed">
-          <span className="font-semibold">{zone.state === "unset" ? "Not chosen yet" : label}</span>{" "}
-          {zone.state === "proposed" && <span className="mr-1 rounded bg-status-info-soft px-1.5 py-0.5 text-xs">Loupe's suggestion</span>}
+          <span className="font-semibold">{zone.state === "unset" ? "No case zone set yet" : label}</span>{" "}
+          {zone.state === "proposed" && <span className="mr-1 rounded bg-status-info-soft px-1.5 py-0.5 text-xs">From the phones’ reports</span>}
           {zone.state === "chosen" ? "Chosen for this case." : zone.note}{" "}
           This changes only how times are shown. The phones' own records stay as they were.
         </p>

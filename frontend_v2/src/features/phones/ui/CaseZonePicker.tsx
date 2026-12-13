@@ -58,7 +58,7 @@ export function CaseZonePicker({ caseId, onChanged, className }: { caseId: strin
       <InfoTip text={zoneExplanation(z, q.data.updated_by, q.data.updated_at, canEdit)} />
       {state === "proposed" && canEdit && (
         <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={save.isPending} onClick={() => save.mutate(z.name)}>
-          Confirm {zoneOptionLabel(z.name)}
+          Use {zoneOptionLabel(z.name)} for the case
         </Button>
       )}
       {save.isError && <span role="alert" className="text-destructive">{setupError(save.error, "The time zone was not saved. Try again.")}</span>}

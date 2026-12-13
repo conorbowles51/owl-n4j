@@ -150,7 +150,10 @@ describe("times (pd-found D)", () => {
     expect(c.mine.map((m) => m.label)).toContain("Pacific Time (just for me)")
     expect(c.mine.map((m) => m.label)).not.toContain("Eastern Time (just for me)")
     expect(timesInChoices("UTC", "utc_default", "America/Los_Angeles").value).toBe("me:America/Los_Angeles")
-    expect(timesInChoices("UTC", "utc_default", null).caseWords).toBe("UTC (the case’s, not confirmed)")
+    // the call notes: "not confirmed" beside a zone was confusing; the words say where the zone came from instead
+    expect(timesInChoices("UTC", "utc_default", null).caseWords).toBe("UTC (no case zone set yet)")
+    expect(timesInChoices("America/New_York", "proposed_from_reports", null).caseWords).toBe("Eastern Time (from the phones’ reports)")
+    for (const b of ["case_setting", "proposed_from_reports", "utc_default"]) expect(timesInChoices("UTC", b, null).caseWords).not.toMatch(/confirm/i)
   })
 })
 

@@ -17,13 +17,14 @@ describe("the case time zone control (users' notes, 1 Dec: times were shown in U
   it("marks a proposed zone until a person confirms it, and says where it came from", () => {
     const proposed = { name: "America/New_York", basis: "proposed_from_reports", note: "Proposed from the phones' reports: 4 of 7 phones state Eastern Time; 3 state no time zone. Confirm it or choose another." }
     expect(zoneState(proposed)).toBe("proposed")
-    expect(zoneMark(proposed)).toBe("Proposed, not confirmed")
+    expect(zoneMark(proposed)).toBe("From the phones’ reports")
     expect(zoneExplanation(proposed, null, null, true)).toBe(proposed.note)
-    expect(zoneExplanation(proposed, null, null, false)).toMatch(/Someone who can edit this case confirms or changes it\.$/)
+    expect(zoneExplanation(proposed, null, null, false)).toMatch(/Someone who can edit this case can set it, on the phones’ Set up page\.$/)
     const chosen = { name: "America/New_York", basis: "case_setting", note: null }
     expect(zoneMark(chosen)).toBeNull()
     expect(zoneExplanation(chosen, "Ana Ruiz", "2026-12-01T10:00:00Z", true)).toBe("Chosen for this case by Ana Ruiz on 2026-12-01. Every phone screen, export and the case timeline use it.")
-    expect(zoneMark({ name: "UTC", basis: "utc_default", note: null })).toBe("Not chosen yet")
+    expect(zoneMark({ name: "UTC", basis: "utc_default", note: null })).toBe("No case zone set yet")
+    expect(zoneExplanation({ name: "UTC", basis: "utc_default", note: null }, null, null, true)).toBe("No time zone has been chosen for this case, so times are shown in UTC.")
   })
 
   it("has no em dash in any word it shows", () => {
