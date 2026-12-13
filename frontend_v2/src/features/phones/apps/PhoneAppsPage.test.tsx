@@ -68,6 +68,17 @@ describe("PhoneAppsPage", () => {
     expect(screen.getByText("panel for r0")).toBeInTheDocument()
   })
 
+  it("closes the open record when another list is chosen, so it never covers that list", async () => {
+    mocks.list.mockResolvedValue(page("app_use", [base]))
+    show("/cases/c1/phones/x1/apps/app-use")
+    fireEvent.click(await screen.findByText("Example Chat"))
+    expect(screen.getByText("panel for r0")).toBeInTheDocument()
+    mocks.list.mockResolvedValue(page("accounts", []))
+    fireEvent.click(screen.getByText("Go to accounts"))
+    await screen.findByText("The report holds no accounts or saved logins for this phone.")
+    expect(screen.queryByText("panel for r0")).toBeNull()
+  })
+
   it("asks for the chosen period and can leave screen events out", async () => {
     mocks.list.mockResolvedValue(page("app_use", [base]))
     show("/cases/c1/phones/x1/apps/app-use?from=2024-03-08T08:00&to=2024-03-08T10:00")

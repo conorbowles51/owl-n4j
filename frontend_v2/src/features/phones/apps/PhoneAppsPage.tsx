@@ -36,7 +36,9 @@ export default function PhoneAppsPage() {
   const { id: caseId = "", extraction = "", list: seg } = useParams()
   const list = listOfPath(seg)
   const [params, setParams] = useSearchParams()
-  const [panel, setPanel] = useState<string | null>(null)
+  // The open record belongs to the list it was opened from; another list starts with the panel closed.
+  const [opened, setOpened] = useState<{ list: AppList; uid: string } | null>(null)
+  const panel = opened?.list === list ? opened.uid : null
   const counts = useQuery(activityCountsQuery(caseId, extraction))
   const filter: ActivityFilter = useMemo(() => (
     list === "app_use" || list === "navigation"
@@ -52,7 +54,8 @@ export default function PhoneAppsPage() {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="phone-apps-page">
       <PhonePageHeader caseId={caseId} extraction={extraction} page={LIST_WORDS[list]} />
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3 sm:px-5">
+      <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <nav aria-label="Lists of this phone" className="flex flex-wrap gap-1">
             {APP_LISTS.map((k) => (
@@ -69,9 +72,10 @@ export default function PhoneAppsPage() {
           </nav>
           <Controls key={list} list={list} filter={filter} set={set} />
         </div>
-        <ListBody key={list} caseId={caseId} extraction={extraction} list={list} filter={filter} onOpen={setPanel} />
+        <ListBody key={list} caseId={caseId} extraction={extraction} list={list} filter={filter} onOpen={(uid) => setOpened({ list, uid })} />
       </div>
-      <PhoneRecordPanel title="The record" caseId={caseId} recordUid={panel} onClose={() => setPanel(null)} />
+      <PhoneRecordPanel title="The record" caseId={caseId} recordUid={panel} onClose={() => setOpened(null)} />
+      </div>
     </div>
   )
 }
