@@ -4489,8 +4489,19 @@ class EntryBlockTests(unittest.TestCase):
 
     def test_another_profile_reads_as_before(self):
         plain = dict(name='test-plain', match=dict(any=['banco ejemplo del norte']))
-        self.assertEqual([r[4] for r in self.rows(self.read([FX, TRANSFER, DEPOSIT], profile=plain))],
-                         ['tipo de cambio de 17.000000 Importe 70000001 en pesos $8,500.00', '80000002', '90000003'])
+        with mock.patch.object(E, 'ENTRY_BLOCKS_PLAIN', False):
+            E._READINGS.clear()
+            E._LIVE_READINGS.clear()
+            self.assertEqual([r[4] for r in self.rows(self.read([FX, TRANSFER, DEPOSIT], profile=plain))],
+                             ['tipo de cambio de 17.000000 Importe 70000001 en pesos $8,500.00', '80000002', '90000003'])
+
+    def test_another_profile_reads_the_blocks_where_the_table_proves_them(self):
+        # (E10 without a profile) The table itself proves the centred layout, so each movement keeps its own lines.
+        plain = dict(name='test-plain', match=dict(any=['banco ejemplo del norte']))
+        E._READINGS.clear()
+        E._LIVE_READINGS.clear()
+        self.assertEqual([r[4].split()[0] for r in self.rows(self.read([FX, TRANSFER, DEPOSIT], profile=plain))],
+                         ['Compra', 'RETIRO', 'Deposito'])
 
     def test_a_dated_line_printed_first_in_evenly_spaced_entries_is_left_as_it_was(self):
         # The portrait layout prints its dated line first: no line above the first movement, nothing is moved.
