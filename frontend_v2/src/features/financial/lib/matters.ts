@@ -82,6 +82,11 @@ const matter = z.object({
   ),
 })
 export type Matter = z.infer<typeof matter>
+const caseAccounts = z.object({
+  accounts: z.array(z.object({ id: z.string(), label: z.string() })),
+  total: z.number(),
+  shown: z.number(),
+})
 export const mattersResponse = lazySchema(() =>
   z.object({
     case_id: z.string(),
@@ -94,9 +99,18 @@ export const mattersResponse = lazySchema(() =>
       life_events: z.record(z.string(), z.string()),
       cadences: z.record(z.string(), z.string()),
     }),
+    case_accounts: caseAccounts,
   })
 )
-export type MattersResponse = { case_id: string; matters: Matter[]; choices: Record<string, Record<string, string>> }
+export type MattersResponse = {
+  case_id: string
+  matters: Matter[]
+  choices: Record<string, Record<string, string>>
+  case_accounts: z.infer<typeof caseAccounts>
+}
+export const partiesResponse = lazySchema(() =>
+  z.object({ case_id: z.string(), parties: z.array(z.object({ id: z.string(), name: z.string() })) })
+)
 export const matterResponse = lazySchema(() => matter)
 
 const line = z.object({

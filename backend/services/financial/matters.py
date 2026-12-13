@@ -341,9 +341,38 @@ def _check_source(session, case_id, source):
 
 
 def _parties(session, case_id):
-    from services.financial.account_parties import account_parties
-    directory = account_parties(session, case_id=case_id)
-    return directory, {p['id']: p for p in directory['parties']}
+    """The case's people and businesses: account holders and identities set on payments. Read without the
+    directory's ownership review and source lists, which take minutes on a large case and are not needed here."""
+    from services.financial.account_parties import _account_party_state
+    from services.financial.counterparty_parties import payment_party_choices
+    parties = payment_party_choices(session, case_id=case_id, known_parties=_account_party_state(session, case_id=case_id)['parties'])
+    listed = sorted(parties.values(), key=lambda p: (p['name'].casefold(), p['id']))
+    return dict(parties=listed), {p['id']: p for p in listed}
+
+
+def list_parties(session, *, case_id):
+    """People and businesses of the case to choose from when adding a role (id and name)."""
+    listed = _parties(session, case_id)[0]['parties']
+    return dict(case_id=str(case_id), parties=[dict(id=p['id'], name=p['name']) for p in listed])
+
+
+MAX_LISTED_ACCOUNTS = 1000
+
+
+def case_accounts(session, case_id):
+    """The case's saved accounts (id and label: holder, bank, number as printed), for giving each a kind."""
+    from postgres.models.financial import FinancialAccount
+    rows = session.execute(select(FinancialAccount.id, FinancialAccount.holder_name, FinancialAccount.institution_name,
+                                  FinancialAccount.identifier_as_printed)
+                           .where(FinancialAccount.case_id == case_id)
+                           .order_by(FinancialAccount.holder_name, FinancialAccount.institution_name,
+                                     FinancialAccount.identifier_as_printed, FinancialAccount.id)
+                           .limit(MAX_LISTED_ACCOUNTS + 1)).all()
+    listed = [dict(id=str(r.id), label=' · '.join(v for v in (r.holder_name, r.institution_name, r.identifier_as_printed) if v) or 'Account')
+              for r in rows[:MAX_LISTED_ACCOUNTS]]
+    total = len(rows) if len(rows) <= MAX_LISTED_ACCOUNTS else session.scalar(
+        select(func.count()).select_from(FinancialAccount).where(FinancialAccount.case_id == case_id))
+    return dict(accounts=listed, total=total, shown=len(listed))
 
 
 def _stamp(actor):
@@ -411,6 +440,7 @@ def list_matters(session, *, case_id):
     for event in events:
         by.setdefault(event.subject_id, []).append(event)
     return dict(case_id=str(case_id), matters=[matter_view(session, case_id, m, by.get(m.id, [])) for m in matters],
+                case_accounts=case_accounts(session, case_id),
                 choices=dict(relationships=RELATIONSHIPS, roles=ROLES, account_kinds=ACCOUNT_KINDS,
                              authority_kinds=AUTHORITY_KINDS, life_events=LIFE_EVENTS, cadences=CADENCES))
 

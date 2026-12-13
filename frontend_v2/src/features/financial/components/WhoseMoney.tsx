@@ -12,6 +12,7 @@ import {
   mattersUrl,
   minorText,
   parseMinor,
+  partiesResponse,
   suggestionsResponse,
   type Matter,
   type MatterAuthority,
@@ -146,15 +147,7 @@ function authorityText(item: MatterAuthority, choices: MattersResponse["choices"
   }
 }
 
-export function WhoseMoney({
-  caseId,
-  accounts,
-  parties,
-}: {
-  caseId: string
-  accounts: WhoseMoneyAccount[]
-  parties: Party[]
-}) {
+export function WhoseMoney({ caseId }: { caseId: string }) {
   const { canEdit } = useFinancialAccess()
   const client = useQueryClient()
   const matters = useQuery({
@@ -222,8 +215,7 @@ export function WhoseMoney({
           caseId={caseId}
           matter={matter}
           choices={matters.data.choices}
-          accounts={accounts}
-          parties={parties}
+          accounts={matters.data.case_accounts}
           canEdit={canEdit}
           post={post}
         />
@@ -299,19 +291,18 @@ function MatterBody({
   caseId,
   matter,
   choices,
-  accounts,
-  parties,
+  accounts: accountList,
   canEdit,
   post,
 }: {
   caseId: string
   matter: Matter
   choices: MattersResponse["choices"]
-  accounts: WhoseMoneyAccount[]
-  parties: Party[]
+  accounts: MattersResponse["case_accounts"]
   canEdit: boolean
   post: Post
 }) {
+  const accounts = accountList.accounts
   const change = (body: Record<string, unknown>, reason: string) =>
     post(`/${matter.id}/changes`, { expected_revision: matter.revision, reason, ...body })
   const kinds = new Map(matter.accounts.map((a) => [a.account_id, a]))
@@ -377,7 +368,7 @@ function MatterBody({
               ))
           )}
         </ul>
-        {canEdit && <AddRole choices={choices} parties={parties} onSave={(body, reason) => change({ add_role: body }, reason)} />}
+        {canEdit && <AddRole caseId={caseId} choices={choices} onSave={(body, reason) => change({ add_role: body }, reason)} />}
       </div>
 
       <div className="space-y-2">
@@ -395,6 +386,11 @@ function MatterBody({
             />
           ))}
         </ul>
+        {accountList.shown < accountList.total && (
+          <p className="text-xs text-muted-foreground">
+            Showing the first {accountList.shown} of {accountList.total} accounts.
+          </p>
+        )}
         {matter.accounts.some((a) => a.kind === "pooled") && (
           <p className="text-xs text-muted-foreground">
             Money in an account that holds several owners&apos; money stays the owners&apos; until it leaves for the
@@ -522,12 +518,12 @@ function AccountRow({
 }
 
 function AddRole({
+  caseId,
   choices,
-  parties,
   onSave,
 }: {
+  caseId: string
   choices: MattersResponse["choices"]
-  parties: Party[]
   onSave: (body: Record<string, unknown>, reason: string) => Promise<unknown>
 }) {
   const [role, setRole] = useState("owner")
@@ -536,6 +532,14 @@ function AddRole({
   const [from, setFrom] = useState("")
   const [to, setTo] = useState("")
   const [reason, setReason] = useState("")
+  // The case's people and businesses are read once a name is typed, not with the page.
+  const partyList = useQuery({
+    queryKey: ["financial-matters", caseId, "parties"],
+    queryFn: async () => partiesResponse.parse(await fetchAPI(mattersUrl(caseId, "/parties"))),
+    enabled: name.trim().length > 0,
+    staleTime: 60_000,
+  })
+  const parties: Party[] = partyList.data?.parties ?? []
   const known = parties.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())
   return (
     <Disclosure label="Add a person or business">

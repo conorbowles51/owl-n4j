@@ -54,6 +54,12 @@ def get_files(case_id: UUID = Query(...), q: str = Query('', max_length=200), db
     return M.find_files(db, case_id=case_id, q=q)
 
 
+@router.get('/parties')
+def get_parties(case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """People and businesses of the case to choose from when adding a role."""
+    return M.list_parties(db, case_id=case_id)
+
+
 @router.post('')
 def post_matter(body: M.NewMatter, case_id: UUID = Query(...), db: Session = Depends(get_db),
                 current_user=Depends(get_current_db_user)):

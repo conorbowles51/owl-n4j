@@ -667,14 +667,7 @@ export function InvestigatorPeople({ caseId }: { caseId: string }) {
       <WorkspaceScope caseId={caseId} />
       {!view.selected && (
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading whose money…</p>}>
-          <WhoseMoney
-            caseId={caseId}
-            accounts={(directory.data?.accounts ?? []).map((a) => ({
-              id: a.id,
-              label: [a.holder_as_recorded, a.institution, a.identifier_as_printed].filter(Boolean).join(" · ") || "Account",
-            }))}
-            parties={directory.data?.parties ?? []}
-          />
+          <WhoseMoney caseId={caseId} />
         </Suspense>
       )}
       <AccountConsolidation caseId={caseId} />

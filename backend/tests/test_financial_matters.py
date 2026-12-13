@@ -4,6 +4,7 @@ Every name, bank and address here is invented for the test. The rules are genera
 person of the known-answer cases (test_no_rule_names_a_known_answer_case)."""
 import re
 import unittest
+from unittest import mock
 import uuid
 from datetime import date
 from pathlib import Path
@@ -333,3 +334,24 @@ class CurrentPaymentsTests(DuplicateTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CaseListsTests(MatterBase):
+    def test_the_matters_carry_the_cases_own_accounts_without_the_directory(self):
+        listed = M.list_matters(self.db, case_id=self.case.id)['case_accounts']
+        ids = [a['id'] for a in listed['accounts']]
+        self.assertIn(str(self.account.id), ids)
+        self.assertEqual((listed['total'], listed['shown']), (len(ids), len(ids)))
+        other = M.list_matters(self.db, case_id=self.other_case.id)['case_accounts']
+        self.assertNotIn(str(self.account.id), [a['id'] for a in other['accounts']])
+
+    def test_a_clipped_account_list_says_so(self):
+        with mock.patch.object(M, 'MAX_LISTED_ACCOUNTS', 0):
+            listed = M.case_accounts(self.db, self.case.id)
+        self.assertEqual(listed['shown'], 0)
+        self.assertGreaterEqual(listed['total'], 1)
+
+    def test_parties_are_listed_by_id_and_name(self):
+        found = M.list_parties(self.db, case_id=self.case.id)
+        self.assertEqual(found['case_id'], str(self.case.id))
+        self.assertTrue(all(set(p) == {'id', 'name'} for p in found['parties']))

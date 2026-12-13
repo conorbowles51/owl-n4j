@@ -38,7 +38,13 @@ vi.mock("@/lib/api-client", () => ({
       return { suggestions: [suggestion], counts: { open: 1 }, limitation: "Loupe's suggestion.", build: { built_at: null, payments: 2, note: null } }
     }
     if (url.includes("/files")) return { files: [], total: 0, shown: 0 }
-    return { case_id: "c", matters: calls.matters, choices }
+    if (url.includes("/parties")) return { case_id: "c", parties: [] }
+    return {
+      case_id: "c",
+      matters: calls.matters,
+      choices,
+      case_accounts: { accounts: [{ id: "a1", label: "Ruth Lowe · Example Bank · 1111" }], total: 1, shown: 1 },
+    }
   },
 }))
 vi.mock("../hooks/use-financial-access", () => ({ useFinancialAccess: () => ({ canEdit: true }) }))
@@ -53,7 +59,7 @@ function draw() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <WhoseMoney caseId="c" accounts={[{ id: "a1", label: "Ruth Lowe · Example Bank · 1111" }]} parties={[]} />
+      <WhoseMoney caseId="c" />
     </QueryClientProvider>
   )
 }
@@ -100,6 +106,10 @@ it("shows an authority item with no document as not in the production, and what 
   expect(marks.some((e) => e.tagName === "SPAN")).toBe(true)
   expect(screen.getByText(/Needs the gifts allowed/)).toBeTruthy()
   expect((screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(false)
+  // The case's accounts come with the matters, so each can be given a kind before any profile is opened.
+  expect(screen.getByText("Ruth Lowe · Example Bank · 1111")).toBeTruthy()
+  // The people list is not read with the page.
+  expect(calls.list.some((c) => c.url.includes("/parties"))).toBe(false)
 })
 
 it("reads and prints money as whole minor units", () => {
