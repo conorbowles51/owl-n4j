@@ -5,11 +5,20 @@ from app.pipeline.resolve_entities import ResolvedEntity
 from app.services.geocoding import GeocodeRequest, GeocodeResult
 
 
+@pytest.fixture(autouse=True)
+def automatic_address_lookup(monkeypatch):
+    """The tests below place a stored answer as a case in automatic address lookup does; the 'flag' tests at the end
+    of this file turn it off."""
+    async def automatic(case_id):
+        return True
+    monkeypatch.setattr(write_graph, "case_places_addresses_on_its_own", automatic)
+
+
 @pytest.mark.asyncio
 async def test_write_entities_preserves_manual_fields(monkeypatch):
     captured = {}
 
-    async def fake_apply_geocoding(entities):
+    async def fake_apply_geocoding(entities, case_id=None):
         return None
 
     async def fake_execute_write(query, params):
@@ -41,7 +50,7 @@ async def test_write_entities_preserves_manual_fields(monkeypatch):
 async def test_write_entities_canonicalizes_temporal_aliases_and_preserves_lists(monkeypatch):
     captured = {}
 
-    async def fake_apply_geocoding(entities):
+    async def fake_apply_geocoding(entities, case_id=None):
         return None
 
     async def fake_execute_write(query, params):
@@ -292,3 +301,58 @@ async def test_apply_geocoding_passes_structured_request_and_stores_provider_imp
     assert isinstance(captured[0], GeocodeRequest)
     assert captured[0].address == "45 Fleet Street, EC4Y 1AA"
     assert entity.properties["geocoding_provider_importance"] == 0.02
+
+
+def _stored_answer(lat=23.24, lon=79.94):
+    async def fake_geocode(request):
+        return GeocodeResult(provider="nominatim", normalized_query=request.query.lower(),
+                             original_query=request.query, status="success", latitude=lat, longitude=lon,
+                             formatted_address="A village far away", confidence="high")
+    return fake_geocode
+
+
+@pytest.mark.asyncio
+async def test_a_flag_case_is_not_placed_from_a_stored_answer_and_waits_for_a_click(monkeypatch):
+    # cf-map, 13 Dec 2026: a nickname read as a place matched a far-off village from the stored answers. In a case
+    # whose lookup waits for a person, ingestion places nothing: the address waits in Needs review.
+    monkeypatch.setattr(write_graph, "GEOCODABLE_CATEGORIES", {"Person"})
+    async def flag(case_id):
+        assert case_id == "case-1"
+        return False
+    monkeypatch.setattr(write_graph, "case_places_addresses_on_its_own", flag)
+    monkeypatch.setattr(write_graph.geocoding_service, "geocode", _stored_answer())
+    entity = ResolvedEntity(id="p-1", category="Person", specific_type="Individual", name="Someone",
+                            properties={"location_raw": "NICKNAME"})
+
+    await write_graph._apply_geocoding([entity], "case-1")
+
+    assert "latitude" not in entity.properties and "longitude" not in entity.properties
+    assert entity.properties["geocoding_status"] == "not_run"
+    assert entity.properties["location_raw"] == "NICKNAME"
+
+
+@pytest.mark.asyncio
+async def test_a_flag_case_keeps_an_existing_pin_when_a_finer_answer_is_stored(monkeypatch):
+    monkeypatch.setattr(write_graph, "GEOCODABLE_CATEGORIES", {"Location"})
+    async def flag(case_id):
+        return False
+    monkeypatch.setattr(write_graph, "case_places_addresses_on_its_own", flag)
+    monkeypatch.setattr(write_graph.geocoding_service, "geocode", _stored_answer(51.5, -0.1))
+    before = {"location_raw": "United Kingdom", "latitude": 54.0, "longitude": -2.0, "geocoding_status": "success"}
+    entity = ResolvedEntity(id="loc-1", category="Location", specific_type="Address", name="Somewhere",
+                            properties={"address": "12 Fleet Street", "city": "London", "latitude": 54.0,
+                                        "longitude": -2.0, "_force_regeocode": True,
+                                        "_previous_geocoding_state": dict(before)})
+
+    await write_graph._apply_geocoding([entity], "case-1")
+
+    assert entity.properties["latitude"] == 54.0 and entity.properties["longitude"] == -2.0
+    assert entity.properties["geocoding_status"] == "success"
+
+
+def test_the_default_waits_for_a_click_unless_the_server_says_auto(monkeypatch):
+    monkeypatch.delenv("ADDRESS_LOOKUP_DEFAULT", raising=False)
+    assert write_graph.address_lookup_default() == "flag"
+    monkeypatch.setenv("ADDRESS_LOOKUP_DEFAULT", "auto")
+    assert write_graph.address_lookup_default() == "auto"
+

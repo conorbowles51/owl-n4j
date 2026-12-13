@@ -7,6 +7,7 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
+from services import map_point_kind
 from services.neo4j.driver import driver
 
 logger = logging.getLogger(__name__)
@@ -120,6 +121,8 @@ class GeoService:
                     n.geocoding_lookup_mode AS geocoding_lookup_mode,
                     n.summary AS summary,
                     n.date AS date,
+                    n.source_files AS source_files,
+                    n.source_locations AS source_locations,
                     connections
             """
 
@@ -157,6 +160,13 @@ class GeoService:
                     "date": record["date"],
                     "connections": [c for c in record["connections"] if c["key"]],
                 }
+                # Which kind of point this is (services.map_point_kind): never recorded, since the coordinates came
+                # from looking up written words; placed by a person once a person confirmed or moved it.
+                kind = map_point_kind.graph_pin_kind(entity)
+                map_point_kind.stamp(entity, kind)
+                if kind == map_point_kind.LOOKED_UP:
+                    entity["looked_up_from"] = map_point_kind.looked_up_from(
+                        entity, record.get("source_files"), record.get("source_locations"))
                 entities.append(entity)
 
             return entities

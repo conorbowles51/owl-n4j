@@ -176,6 +176,9 @@ def register(mcp: FastMCP) -> None:
     ) -> dict[str, Any]:
         """List geocoded graph entities (addresses, properties, cities, travel sites) with full `places_by_country` counts.
 
+        Each place has `point_kind`: `looked_up` (Loupe placed it from written words; the evidence holds no
+        coordinates, so it may be the wrong place) or `placed_by_person`. None of these is a recorded position.
+
         Use `place` (e.g. `'London'`, `'Spain'`, `'New York'`) or `entity_keys` to filter. Phone GPS
         and cell-tower location points are stored separately — call `get_phone_movement_summary` or
         `phone_places` for device locations.

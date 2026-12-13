@@ -44,9 +44,11 @@ _LOCK_PATH = os.path.join(tempfile.gettempdir(), "loupe-address-lookup.lock")
 
 
 def default_mode() -> str:
-    """The system-wide default (ADDRESS_LOOKUP_DEFAULT); 'auto' unless set to 'flag' (Neil asked for auto-lookup)."""
+    """The system-wide default (ADDRESS_LOOKUP_DEFAULT); 'flag' unless set to 'auto'. It was 'auto' (Neil, 4 Nov);
+    since 13 Dec addresses wait for a person's click by default, because automatic lookups placed names and
+    nicknames as far-off places (cf-map). A case whose owner chose a mode keeps it."""
     value = os.environ.get("ADDRESS_LOOKUP_DEFAULT", "").strip().lower()
-    return value if value in MODES else AUTO
+    return value if value in MODES else FLAG
 
 
 def case_mode(case_id: str | UUID) -> tuple[str, Optional[str]]:

@@ -17,6 +17,8 @@ from typing import Any
 
 from sqlalchemy import text
 
+from services import map_point_kind
+
 
 PLACE_CAVEAT = (
     "Device position recorded by the phone, not proof of who carried it. "
@@ -163,6 +165,7 @@ def phone_movement_summary(
 
     by_source: dict[str, int] = defaultdict(int)
     by_kind: dict[str, int] = defaultdict(int)
+    by_point_kind: dict[str, int] = {k: 0 for k in map_point_kind.KINDS}
     clusters_all: dict[tuple[float, float], dict[str, Any]] = {}
     days_map: dict[str, dict[tuple[float, float], dict[str, Any]]] = defaultdict(dict)
     day_totals: dict[str, int] = defaultdict(int)
@@ -183,6 +186,9 @@ def phone_movement_summary(
         knd = str(r.kind or "unknown")
         by_source[src] += 1
         by_kind[knd] += 1
+        # recorded by the phone, or estimated by Loupe (a WiFi network given nearby GPS fixes, a tower from a list)
+        pk = map_point_kind.pol_kind(src)
+        by_point_kind[pk] += 1
 
         inst = r.instant
         if inst is None:
@@ -210,6 +216,7 @@ def phone_movement_summary(
                 "last_seen": iso_inst,
                 "min_radius_m": rad,
                 "sources": set(),
+                "point_kinds": set(),
                 "sample_rec": rec,
             }
             clusters_all[ck] = cl
@@ -224,6 +231,7 @@ def phone_movement_summary(
         if rad is not None and (cl["min_radius_m"] is None or rad < cl["min_radius_m"]):
             cl["min_radius_m"] = rad
         cl["sources"].add(src)
+        cl["point_kinds"].add(pk)
         if cl["sample_rec"] is None and rec:
             cl["sample_rec"] = rec
 
@@ -271,6 +279,7 @@ def phone_movement_summary(
             "last_seen": c["last_seen"],
             "min_radius_m": round(c["min_radius_m"], 1) if c["min_radius_m"] is not None else None,
             "sources": sorted(c["sources"]),
+            "point_kinds": sorted(c["point_kinds"]),
             "sample_rec": c["sample_rec"],
         })
 
@@ -357,10 +366,18 @@ def phone_movement_summary(
         "bbox": bbox,
         "by_source": dict(sorted(by_source.items())),
         "by_kind": dict(sorted(by_kind.items())),
+        "by_point_kind": by_point_kind,
         "unplaced_summary": unplaced_summary,
         "top_clusters": top_clusters,
         "days": days_out,
-        "caveat": PLACE_CAVEAT,
+        "caveat": PLACE_CAVEAT + (
+            " %s of these positions were not recorded by the phone: Loupe estimated them (a WiFi network placed at"
+            " the same phone's GPS fixes nearby in time, or a cell tower from a reference list); their point_kinds"
+            " say looked_up." % "{:,}".format(by_point_kind[map_point_kind.LOOKED_UP])
+            if by_point_kind[map_point_kind.LOOKED_UP] else "") + (
+            " %s were placed on the map by a person from written words (point_kind placed_by_person)."
+            % "{:,}".format(by_point_kind[map_point_kind.PLACED_BY_PERSON])
+            if by_point_kind[map_point_kind.PLACED_BY_PERSON] else ""),
         "coverage": (
             f"Summarized {sum(by_source.values()):,} position observation(s) across {len(all_days)} day(s) "
             f"and {len(clusters_all)} ~1.1 km cluster(s) (showing {len(days_out)} day(s) in {zname})."

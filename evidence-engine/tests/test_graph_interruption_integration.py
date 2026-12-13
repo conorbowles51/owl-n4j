@@ -18,7 +18,7 @@ async def test_restart_after_partial_publication_and_lost_ack_retains_manual_edi
     assert neo4j_client.settings.neo4j_uri == 'bolt://127.0.0.1:57687'
     monkeypatch.setattr(checkpoints.settings,'storage_path',str(tmp_path))
     async def no_pause():return False
-    async def no_geocode(_):pass
+    async def no_geocode(_,case_id=None):pass
     monkeypatch.setattr(write_graph,'_apply_geocoding',no_geocode)
     case=str(uuid4());scope=str(uuid4())
     entities=[ResolvedEntity(id=f'synthetic-{i}',category='Event',specific_type='Incident',name=f'Example event {i}',

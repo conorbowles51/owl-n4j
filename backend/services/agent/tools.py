@@ -3315,14 +3315,21 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
         page = locations[offset:offset + limit]
         more = offset + len(page) < total
         note = None if context.significant_scope else phone_note("Phone location points")
+        # Each place says its kind (services.map_point_kind): these pins come from looking up written words, so an
+        # answer must never present one as where the evidence records someone or something was.
+        from services import map_point_kind
+        by_kind = map_point_kind.counts(locations)
+        kind_note = map_point_kind.graph_kind_note(by_kind)
         return context.result(
             "get_map_locations",
             {"locations": page, "count": len(page), "total": total, "returned": len(page), "offset": offset,
              "has_more": more, "next_offset": offset + len(page) if more else None,
-             "places_by_country": countries, **({"place": place} if wanted else {}),
+             "places_by_country": countries, "by_point_kind": by_kind, "point_kind_note": kind_note,
+             **({"place": place} if wanted else {}),
              **({"phone_note": note} if note else {})},
             summary=(f"Loaded {len(page)} of {total} mapped location(s)" + (f" matching '{place}'" if wanted else "")
                      + (f"; {total - offset - len(page)} more from offset {offset + len(page)}." if more else ".")
+                     + f" {kind_note}"
                      + (f" {note}" if note else "")),
         )
 
@@ -3746,7 +3753,8 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
                             "key": item["rec"], "rec": item["rec"], "latitude": item["lat"], "longitude": item["lon"],
                             "name": f"Phone {item.get('phone') or ''} point, {item.get('instant') or 'no time'}".replace("  ", " "),
                             "type": "PhoneLocationPoint", "accuracy_m": item.get("accuracy_m"),
-                            "unconfirmed": item.get("unconfirmed")})
+                            "unconfirmed": item.get("unconfirmed"), "point_kind": "recorded",
+                            "point_kind_words": "Recorded in the evidence"})
                     phone_sentence = (f"Includes {len(phone_points)} of {got['total_matching']:,} phone location "
                                       "points in this window" + (
                                           "; the others are left out of this map." if got.get("has_more") else ".")
@@ -3756,10 +3764,15 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
             elif t.get("location_points"):
                 phone_sentence = (f"Phone location points are left out of this map; {t['location_points']:,} "
                                   f"{'is' if t['location_points'] == 1 else 'are'} on the phones.")
+        from services import map_point_kind
+        by_kind = map_point_kind.counts(locations)
+        by_kind[map_point_kind.RECORDED] += len(phone_points)
+        kind_note = map_point_kind.graph_kind_note(map_point_kind.counts(locations)) if locations else None
         metadata = {"location_count": len(locations), "total_locations": total,
-                    "phone_points_included": bool(phone_points), "phone_point_count": len(phone_points)}
-        if phone_sentence:
-            metadata["notes"] = phone_sentence
+                    "phone_points_included": bool(phone_points), "phone_point_count": len(phone_points),
+                    "by_point_kind": by_kind}
+        if phone_sentence or kind_note:
+            metadata["notes"] = " ".join(x for x in (kind_note, phone_sentence) if x)
         artifact = _artifact(
             "map",
             title or "Agent map",
@@ -3770,9 +3783,11 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
             "build_map_artifact",
             {"artifact_id": artifact["id"], "location_count": len(locations), "total_locations": total,
              "phone_points_included": bool(phone_points), "phone_point_count": len(phone_points),
+             "by_point_kind": by_kind,
              **({"phone_note": phone_sentence} if phone_sentence else {})},
             summary=(f"Built map artifact with {len(locations)} of {total} location(s)"
                      + (f"; the map shows the first {len(locations)} (limit {limit})." if total > len(locations) else ".")
+                     + (f" {kind_note}" if kind_note else "")
                      + (f" {phone_sentence}" if phone_sentence else "")),
             artifact=artifact,
         )
@@ -4058,7 +4073,9 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
             name="get_map_locations",
             description=("Retrieve geocoded case entities for map reasoning. States total, returned and next_offset; "
                 "read further pages with offset. places_by_country counts every mapped place; to count or list the "
-                "places in one country or town, pass place (e.g. 'Spain') and read total."),
+                "places in one country or town, pass place (e.g. 'Spain') and read total. These places were looked "
+                "up by Loupe from written words in the evidence (point_kind looked_up), unless a person placed them "
+                "(placed_by_person): never call one a recorded position or say someone was there because of it."),
             args_schema=MapArgs,
         ),
         wrap(

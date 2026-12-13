@@ -662,4 +662,8 @@ def observations(conn, extraction_ids, start, end, kinds=None, offset=0, limit=1
     rows = [dict(r._mapping) for r in conn.execute(text(
         "SELECT * FROM pol_place_observation WHERE " + where + " ORDER BY start_utc, id OFFSET :o LIMIT :l"),
         dict(params, o=offset, l=limit))]
+    # recorded by the phone, estimated by Loupe, or placed by a person (services.map_point_kind)
+    from services import map_point_kind
+    for r in rows:
+        map_point_kind.stamp(r, map_point_kind.pol_kind(r.get("source_kind")))
     return total, rows

@@ -94,13 +94,23 @@ class AddressLookupModeTests(unittest.TestCase):
         self.assertEqual(counts, {"unavailable": 1})
         self.neo.record_lookup_outcome.assert_not_called()
 
-    def test_the_default_is_auto_unless_set_to_flag(self):
+    def test_the_default_is_flag_unless_set_to_auto(self):
+        # cf-map, 13 Dec 2026: no address is sent on its own unless a case's owner chose automatic (or the server's
+        # default says auto). The old default sent every case's addresses (all 36 cases had no choice set).
         with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": ""}):
-            self.assertEqual(address_lookup.default_mode(), "auto")
-        with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": "flag"}):
             self.assertEqual(address_lookup.default_mode(), "flag")
-        with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": "nonsense"}):
+        with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": "auto"}):
             self.assertEqual(address_lookup.default_mode(), "auto")
+        with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": "nonsense"}):
+            self.assertEqual(address_lookup.default_mode(), "flag")
+
+    def test_a_case_with_no_choice_is_not_looked_up_automatically_by_default(self):
+        rows = [("c-none", None), ("c-auto", "auto"), ("c-flag", "flag")]
+        session = MagicMock()
+        session.__enter__.return_value.query.return_value.filter.return_value.all.return_value = rows
+        with patch.dict(os.environ, {"ADDRESS_LOOKUP_DEFAULT": ""}), \
+                patch.object(address_lookup, "get_background_session", return_value=session):
+            self.assertEqual(address_lookup.auto_case_ids(), ["c-auto"])
 
     def test_only_one_worker_per_host_takes_the_lock(self):
         with patch.object(address_lookup, "_LOCK_PATH", os.path.join(os.environ.get("TMPDIR", "/tmp"),

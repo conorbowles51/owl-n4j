@@ -13,6 +13,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from postgres.models.evidence import EvidenceFile
+from services import map_point_kind
 from postgres.models.timeline_entry import TimelineEntry
 
 PHOTO_KEY = "photo_data"
@@ -138,7 +139,9 @@ def photo_places(db, case_id: UUID) -> list[dict]:
                                                       "No date taken in the photo's data."),
             date=taken["local"][:10] if taken else None, connections=[], manual_correction_history=[],
             evidence_file_id=str(file.id), thumbnail_url=thumbnail_url(case_id, file.id),
-            altitude_m=gps.get("altitude_m")))
+            altitude_m=gps.get("altitude_m"),
+            # the photo file holds these coordinates itself (services.map_point_kind)
+            point_kind=map_point_kind.RECORDED, point_kind_words=map_point_kind.WORDS[map_point_kind.RECORDED]))
     return pins
 
 

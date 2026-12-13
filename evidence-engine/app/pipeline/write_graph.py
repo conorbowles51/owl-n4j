@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from contextvars import ContextVar
 from typing import Any
 
@@ -99,7 +100,38 @@ def _has_coordinates(properties: dict[str, Any]) -> bool:
     return properties.get("latitude") is not None and properties.get("longitude") is not None
 
 
-async def _apply_geocoding(entities: list[ResolvedEntity]) -> None:
+# What ingestion does with a stored address answer, by the case's address lookup mode (backend
+# services.address_lookup). 'flag', the default since 13 Dec 2026 (cf-map): nothing is placed without a person's
+# click, so an address the service answered before waits in the map's Needs review list like any other.
+ADDRESS_LOOKUP_AUTO = "auto"
+ADDRESS_LOOKUP_FLAG = "flag"
+WAITING_STATUS = "not_run"
+
+
+def address_lookup_default() -> str:
+    value = os.environ.get("ADDRESS_LOOKUP_DEFAULT", "").strip().lower()
+    return value if value in (ADDRESS_LOOKUP_AUTO, ADDRESS_LOOKUP_FLAG) else ADDRESS_LOOKUP_FLAG
+
+
+async def case_places_addresses_on_its_own(case_id: str | None) -> bool:
+    """Whether the case's address lookup is automatic (set on the case, else the server default). Unreadable: no."""
+    chosen = None
+    if case_id:
+        try:
+            from sqlalchemy import text
+            from app.dependencies import async_session
+            async with async_session() as session:
+                chosen = (await session.execute(text(
+                    "SELECT address_lookup_mode FROM cases WHERE id = CAST(:c AS uuid)"), {"c": str(case_id)})).scalar()
+        except Exception:
+            logger.warning("Address lookup mode of case %s could not be read; nothing is placed on its own", case_id,
+                           exc_info=True)
+            return False
+    return (chosen or address_lookup_default()) == ADDRESS_LOOKUP_AUTO
+
+
+async def _apply_geocoding(entities: list[ResolvedEntity], case_id: str | None = None) -> None:
+    on_its_own: bool | None = None
     for entity in entities:
         if entity.category not in GEOCODABLE_CATEGORIES:
             continue
@@ -117,6 +149,18 @@ async def _apply_geocoding(entities: list[ResolvedEntity]) -> None:
             continue
 
         result = await geocoding_service.geocode(request)
+        if result.status == "success":
+            if on_its_own is None:
+                on_its_own = await case_places_addresses_on_its_own(case_id)
+            if not on_its_own:
+                if force_regeocode:
+                    # an existing pin stays as it is; the finer answer waits for a person's click
+                    entity.properties.update(previous_geocoding_state)
+                    continue
+                entity.properties["location_raw"] = request.location_raw
+                entity.properties["location_specificity"] = request.location_specificity
+                entity.properties["geocoding_status"] = WAITING_STATUS
+                continue
         if force_regeocode and result.status != "success":
             # Keep the existing, valid coarse pin if an attempted specificity
             # upgrade cannot be resolved. Its metadata must continue to describe
@@ -156,7 +200,7 @@ async def _write_entities(
     for entity in entities:
         entity.properties = canonicalize_properties(entity.category, entity.properties)
 
-    await _apply_geocoding(entities)
+    await _apply_geocoding(entities, case_id)
 
     # Group by category and batch-write
     by_cat: dict[str, list[dict[str, Any]]] = {}

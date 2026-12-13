@@ -499,7 +499,8 @@ def places(conn, case_id, *, start=None, end=None, phones=(), offset=0, limit=DE
     items = [{"rec": _rec(r.record_uid), "phone": labels.get(str(r.extraction_id)), "kind": r.model_type,
               "lat": r.lat, "lon": r.lon, "accuracy_m": float(r.accuracy_m) if r.accuracy_m is not None else None,
               "instant": T.iso(r.instant), "source": r.source_kind, "deleted_state": r.deleted_state,
-              "unconfirmed": r.interpretation_level == "applied_unconfirmed"}
+              "unconfirmed": r.interpretation_level == "applied_unconfirmed",
+              "point_kind": "recorded"}  # a Coordinate the phone report holds itself (services.map_point_kind)
              for r in conn.execute(text(
                  "SELECT p.record_uid, p.extraction_id, p.model_type, p.lat, p.lon, p.accuracy_m, p.instant, "
                  "p.source_kind, p.deleted_state, p.interpretation_level FROM pv_location_point p WHERE %s ORDER BY "

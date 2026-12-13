@@ -14,11 +14,14 @@ from datetime import timedelta
 
 from sqlalchemy import text
 
+from services import map_point_kind
 from services.phone import time_display as T
 from services.phone.ids import phone_ids
 from services.phone.generic import MEDIA_PLACE_KIND
 
 MAP_POINTS_MAX = 5_000
+# Every point here is a Coordinate the phone report holds itself (services.map_point_kind).
+_RECORDED = {"point_kind": map_point_kind.RECORDED, "point_kind_words": map_point_kind.WORDS[map_point_kind.RECORDED]}
 # record types that describe a place but may carry no coordinates, and the words for them (03 13.2)
 NOT_POSITIONABLE = {
     "CellTower": "Cell tower records without a position: the production gives tower identifiers only",
@@ -80,7 +83,7 @@ def summary(conn, case_id, f: dict | None = None) -> dict:
     by_phone = _by_phone(conn, case_id, f)
     return {"case_id": str(case_id), "positioned": positioned, "by_phone": by_phone,
             "total": positioned + sum(m["count"] for m in missing), "not_positionable": missing,
-            "by_source": by_source,
+            "by_source": by_source, **_RECORDED,
             "bbox": [row.w, row.s, row.e, row.nn] if positioned else None}
 
 
@@ -118,7 +121,7 @@ def trajectory(conn, case_id, f: dict | None = None) -> dict:
             continue
         items.append({"point_uid": str(r.point_uid), "extraction_id": str(r.extraction_id), "lat": r.lat, "lon": r.lon,
                       "accuracy_m": float(r.accuracy_m) if r.accuracy_m is not None else None,
-                      "instant": T.iso(r.instant)})
+                      "instant": T.iso(r.instant), **_RECORDED})
     if keep is not None:
         limits.append({"kind": "thinned", "shown": len(items), "total": total,
                        "message": "%s timed positions are used for routes; %s are drawn. The routes are thinned, the dots are not."
@@ -172,12 +175,12 @@ def points(conn, case_id, bbox, zoom, f: dict | None = None, zone: str | None = 
                 "affiliation": r.affiliation, "instant": T.iso(r.instant),
                 "time": T.time_block(r.instant, z, zone_decided=(str(r.record_uid), r.time_field) in zone_decided)
                 if r.instant is not None else None,
-                "model_type": r.model_type, "flags": list(r.flags or []), "deleted_state": r.deleted_state})
+                "model_type": r.model_type, "flags": list(r.flags or []), "deleted_state": r.deleted_state, **_RECORDED})
         return {"case_id": str(case_id), "total": total, "clustered": False, "items": items, "limits": []}
     size = _grid(zoom)
     p["g"] = size
     items = [{"type": "cluster", "lat": float(r.lat), "lon": float(r.lon), "count": int(r.n),
-              "bbox": [float(r.w), float(r.s), float(r.e), float(r.nn)]}
+              "bbox": [float(r.w), float(r.s), float(r.e), float(r.nn)], **_RECORDED}
              for r in conn.execute(text(
                  "SELECT avg(t.lat) AS lat, avg(t.lon) AS lon, count(*) AS n, min(t.lon) AS w, min(t.lat) AS s, "
                  "max(t.lon) AS e, max(t.lat) AS nn FROM pv_location_point t WHERE " + where +
@@ -223,7 +226,7 @@ def near_record(conn, case_id, record_uid, window_s: int = NEAR_WINDOW_S) -> dic
     ext = str(ev.extraction_id)
     out = {"record_uid": str(record_uid), "extraction_id": ext, "instant": T.iso(ev.sort_instant),
            "window_minutes": window_s // 60, "within": 0, "from_instant": None, "to_instant": None, "bbox": None,
-           "nearest": None}
+           "nearest": None, **_RECORDED}
     if ev.sort_instant is None:
         out["words"] = "This message has no time, so no positions can be matched to it by time."
         return out
@@ -253,7 +256,7 @@ def near_record(conn, case_id, record_uid, window_s: int = NEAR_WINDOW_S) -> dic
     gap = float(near.gap)
     when = "%s %s" % (gap_words(gap), "earlier" if gap < 0 else "later")
     out["nearest"] = {"point_uid": str(near.point_uid), "lat": float(near.lat), "lon": float(near.lon),
-                      "instant": T.iso(near.instant), "gap_seconds": gap, "gap_words": when}
+                      "instant": T.iso(near.instant), "gap_seconds": gap, "gap_words": when, **_RECORDED}
     out["words"] = "No positioned records within 1 hour of this message. The nearest is %s." % when
     return out
 
@@ -326,7 +329,7 @@ def area(conn, case_id, ring, f: dict | None = None) -> dict:
     phones = sorted(per.values(), key=lambda d: (-d["points"], d["phone_label"]))
     for d in phones:
         d["first"], d["last"] = T.iso(d["first"]), T.iso(d["last"])
-    return {"case_id": str(case_id), "phones": phones, "phones_total": len(phones),
+    return {"case_id": str(case_id), "phones": phones, "phones_total": len(phones), **_RECORDED,
             "points_total": sum(d["points"] for d in phones), "points_without_time": no_time,
             "photo_places": sorted(photo.values(), key=lambda d: (-d["photos"], d["phone_label"])),
             "photo_places_total": sum(d["photos"] for d in photo.values()),

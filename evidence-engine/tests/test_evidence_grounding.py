@@ -236,7 +236,7 @@ def test_entity_resolution_preserves_quote_file_and_location_as_one_record() -> 
 async def test_graph_projection_serializes_structured_source_locations(monkeypatch) -> None:
     captured: list[dict] = []
 
-    async def fake_geocode(_entities) -> None:
+    async def fake_geocode(_entities, case_id=None) -> None:
         return None
 
     async def fake_write(_query, params) -> None:
