@@ -26,6 +26,8 @@ import { LedgerSourceDialog } from "./LedgerSourceDialog"
 import type { LedgerQueryParams } from "../hooks/use-ledger-transactions"
 import { isSizeRefusal } from "../lib/whole-case-run"
 import { WholeCasePatterns } from "./WholeCasePatterns"
+import { useLedgerOverview } from "../hooks/use-ledger-overview"
+import { overviewFigures } from "../lib/overview-figures"
 function PatternScreen({ caseId }: { caseId: string | undefined }) {
   const [params, setParams] = useInvestigationScope(caseId)
   const [population, setPopulation] = useAnalysisPopulation(caseId)
@@ -40,11 +42,15 @@ function PatternScreen({ caseId }: { caseId: string | undefined }) {
       "pattern-threshold",
       ""
     ),
-    [currency, setCurrency] = useFinancialDraft(
+    [typedCurrency, setCurrency] = useFinancialDraft<string | null>(
       caseId ?? "none",
       "pattern-currency",
-      "GBP"
+      null
     )
+  const overview = useLedgerOverview(caseId ?? "")
+  const scopeCurrencies = overviewFigures(overview.data).currencies
+  // Until the user types a currency, the check uses the scope's most common one, never a fixed currency.
+  const currency = typedCurrency ?? scopeCurrencies[0] ?? ""
   if (!caseId) return <p>Choose a case for pattern review.</p>
   return (
     <section aria-label="Financial pattern review" className="space-y-4 p-4">
@@ -119,6 +125,13 @@ function PatternScreen({ caseId }: { caseId: string | undefined }) {
             />
           </label>
         </div>
+        {scopeCurrencies.length > 1 && (
+          <p className="text-sm">
+            Payments here are in {scopeCurrencies.length} currencies (
+            {scopeCurrencies.join(", ")}). The check counts only payments in
+            the threshold currency.
+          </p>
+        )}
       </fieldset>
       <label className="block">
         <input
