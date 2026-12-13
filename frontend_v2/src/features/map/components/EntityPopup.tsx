@@ -21,6 +21,7 @@ import type { EntityType } from "@/lib/theme"
 import { useParams } from "react-router-dom"
 import { SignificantEntityButton } from "@/features/significant/components/SignificantEntityButton"
 import { AddToTheory } from "@/features/theory/AddToTheory"
+import { KIND_LABEL, lookedUpFromWords, pointKind } from "../lib/point-kind"
 
 interface EntityPopupProps {
   location: MapLocation
@@ -48,6 +49,25 @@ function formatCorrectionDate(value: string | null | undefined) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString()
+}
+
+function PointKindNote({ location }: { location: MapLocation }) {
+  const kind = pointKind(location)
+  if (kind === "looked_up") {
+    return (
+      <div className="rounded border border-dashed border-border px-2 py-1 text-[10px]" data-testid="point-kind">
+        <p className="font-semibold">{KIND_LABEL.looked_up}</p>
+        <p>{lookedUpFromWords(location.looked_up_from)}</p>
+        <p className="text-muted-foreground">The evidence holds no coordinates for this place, so it may be the wrong place.</p>
+      </div>
+    )
+  }
+  return (
+    <p className="text-[10px] font-semibold" data-testid="point-kind">
+      {KIND_LABEL[kind]}
+      {kind === "recorded" && location.evidence_file_id ? ": the photo file holds these coordinates itself." : "."}
+    </p>
+  )
 }
 
 export function EntityPopup({
@@ -112,6 +132,9 @@ export function EntityPopup({
             {CONFIDENCE_TIER_LABELS[getConfidenceTier(location)]}
           </Badge>
         </div>
+
+        {/* Which kind of point this is (cf-map): looked-up places say what words they came from and where */}
+        <PointKindNote location={location} />
 
         {/* Location info */}
         {location.location_formatted && (

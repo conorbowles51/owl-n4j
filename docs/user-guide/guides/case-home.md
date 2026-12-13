@@ -180,7 +180,7 @@ When next-step cards are waiting, the menu counts them.
 ***What it does.*** Case settings is the settings page of one case. Open in Case settings, beside a phone's outside-services choice on its Phone summary, goes to it. It holds:
 
 - ***Case details.*** Title, description and status: Active, On hold or Closed. Save changes saves them for everyone.
-- ***Address lookup.*** Automatic sends addresses found in the evidence to an outside address service, one a second, and places them on the map as not confirmed. Only when a person clicks keeps them in the map's Needs review list until someone clicks Look up or Look up all. The card says how many addresses are waiting.
+- ***Address lookup.*** Only when a person clicks, the default, keeps addresses found in the evidence in the map's Needs review list until someone clicks Look up or Look up all. Automatic sends them to an outside address service, one a second. The places found sit on the map's **Looked up by Loupe** layer, off until someone turns it on. The card says how many addresses are waiting.
 - ***AI costs for this case.*** One line per document or conversation, with calls, dates and cost, for a chosen date range, and the case's spending limit. Download PDF saves it. Shown to the case owner and admins.
 - ***Blur phone pictures.*** Whether pictures from phones are blurred in Media until opened, by default for this case. Each person can still turn blur off for themselves on the Media screen.
 - ***Guidance.*** Whether tours and tips are on or off by default for this case. Shown to the case owner and admins.

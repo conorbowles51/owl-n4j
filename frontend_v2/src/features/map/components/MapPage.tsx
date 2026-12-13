@@ -33,6 +33,7 @@ import { useMapStore } from "../stores/map.store"
 import { useGraphStore } from "@/stores/graph.store"
 import { useUIStore } from "@/stores/ui.store"
 import { needsReview } from "@/lib/location-confidence"
+import { pointKind, splitByKind } from "../lib/point-kind"
 import { MapCanvas } from "./MapCanvas"
 import { MapToolbar } from "./MapToolbar"
 import { MapLegend } from "./MapLegend"
@@ -53,8 +54,19 @@ export function MapPage() {
     isError: isReviewQueueError,
     refetch: refetchReviewQueue,
   } = useMapReviewQueue(caseId)
-  const safeLocations = locations ?? []
+  const safeLocations = useMemo(() => locations ?? [], [locations])
   const reviewQueueCount = (reviewQueue ?? []).filter(needsReview).length
+  // Recorded points first (cf-map): places Loupe looked up from words sit on their own layer, off until a person
+  // turns it on, and are counted while off. Nothing is removed: Needs review still lists every pin.
+  const showLookedUp = useMapStore((s) => s.showLookedUp)
+  const setShowLookedUp = useMapStore((s) => s.setShowLookedUp)
+  useEffect(() => {
+    setShowLookedUp(false)
+    return () => setShowLookedUp(false)
+  }, [caseId, setShowLookedUp])
+  const byKind = useMemo(() => splitByKind(safeLocations), [safeLocations])
+  const drawn = showLookedUp ? safeLocations : byKind.shown
+  const placedByPerson = byKind.shown.filter((l) => pointKind(l) === "placed_by_person").length
 
   const zoomIn = useMapStore((s) => s.zoomIn)
   const zoomOut = useMapStore((s) => s.zoomOut)
@@ -65,7 +77,7 @@ export function MapPage() {
   const needsReviewMode = useMapStore((s) => s.needsReviewMode)
   const setProximityRadius = useMapStore((s) => s.setProximityRadius)
 
-  const { anchor, results } = useProximityAnalysis(safeLocations)
+  const { anchor, results } = useProximityAnalysis(drawn)
   // Show on Map from a record (03 section 3.6): ?phone_point=<lon>,<lat> opens the phone layer centred on it
   const [params] = useSearchParams()
   const focusPoint = parsePoint(params.get("phone_point"))
@@ -92,7 +104,7 @@ export function MapPage() {
     return { phones: f.phones, from_instant: f.from_instant, to_instant: f.to_instant, ...(span ? { include_no_time: false } : {}) }
   }, [carried.scope, caseId, zoneName])
   const scoped = !!carriedFilter || carried.scope.people.length > 0 || carried.scope.kinds.length > 0
-  const phones = usePhoneLayer(caseId, isLoading ? null : safeLocations.length, !!focusPoint || !!nearUid || scoped, nearFilter ?? carriedFilter)
+  const phones = usePhoneLayer(caseId, isLoading ? null : byKind.shown.length, !!focusPoint || !!nearUid || scoped, nearFilter ?? carriedFilter)
   // Phone layers (behind the phone_layers setting): each phone its own layer, and each phone's route over time
   const layersOn = phoneLayersEnabled()
   const phoneList = useCasePhones(caseId ?? "")
@@ -241,14 +253,15 @@ export function MapPage() {
       )}
       <MapToolbar
         caseId={caseId!}
-        locations={safeLocations}
+        locations={drawn}
+        lookedUpHidden={showLookedUp ? 0 : byKind.lookedUp.length}
         phonePositions={phones.on ? phones.summary.data?.positioned ?? null : null}
         areaPhonePositions={phones.on && lastShape ? (areaPhones.data ? areaPhones.data.points_total : "counting") : null}
       />
 
       <div className="relative flex-1" data-guide="map-canvas">
         <MapCanvas
-          locations={safeLocations}
+          locations={drawn}
           phoneItems={phones.on ? phones.points.data?.items : undefined}
           phoneColours={layersOn ? colours : undefined}
           onView={phones.setView}
@@ -275,7 +288,14 @@ export function MapPage() {
         )}
         {phones.on && lastShape && <PhonesInArea caseId={caseId!} shape={lastShape} />}
         {caseId && <LazyAreaCompare caseId={caseId} areas={shapes.map((b) => b.coordinates)} />}
-        <MapLegend locations={safeLocations} />
+        <MapLegend
+          locations={drawn}
+          kinds={{
+            recorded: byKind.shown.length - placedByPerson + (phones.on ? phones.summary.data?.positioned ?? 0 : 0),
+            placedByPerson,
+            lookedUp: byKind.lookedUp.length,
+          }}
+        />
         <MapControls
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
@@ -303,8 +323,10 @@ export function MapPage() {
 }
 
 /**
- * The Map phone layer's state (03 section 13.3): on at first use when the case has no other located items, off
- * otherwise; that choice is stored for this person and case at first use and never recomputed (07 4.12).
+ * The Map phone layer's state (03 section 13.3): on at first use when the case has phone positions (recorded points,
+ * cf-map) or no other recorded or person-placed items, off otherwise; that choice is stored for this person and case
+ * at first use and never recomputed (07 4.12). The key changed with cf-map (13 Dec 2026): the old first-use choice
+ * counted looked-up places as "other located items" and turned the phones off in every case that had them.
  */
 function parsePoint(v: string | null): [number, number] | null {
   const m = v?.split(",").map(Number)
@@ -312,7 +334,7 @@ function parsePoint(v: string | null): [number, number] | null {
 }
 
 function usePhoneLayer(caseId: string | undefined, graphLocations: number | null, forced = false, scope?: PhoneMapFilter) {
-  const key = `loupe.map.phones.${caseId}`
+  const key = `loupe.map.phones.v2.${caseId}`
   const [stored, setStored] = useState<string | null>(() => (caseId ? localStorage.getItem(key) : null))
   const [view, setView] = useState<{ bbox: number[]; zoom: number } | null>(null)
   const summary = useQuery({
@@ -325,7 +347,7 @@ function usePhoneLayer(caseId: string | undefined, graphLocations: number | null
   })
   useEffect(() => {
     if (!caseId || stored !== null || graphLocations === null || !summary.data) return
-    const first = graphLocations === 0 ? "on" : "off"
+    const first = summary.data.positioned > 0 || graphLocations === 0 ? "on" : "off"
     localStorage.setItem(key, first)
     setStored(first)
   }, [caseId, key, stored, graphLocations, summary.data])

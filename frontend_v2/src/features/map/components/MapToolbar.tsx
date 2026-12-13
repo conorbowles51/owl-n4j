@@ -40,6 +40,8 @@ interface MapToolbarProps {
   phonePositions?: number | null
   /** Phone positions inside the last drawn area ("counting" while the query runs); null when the phone layer is off. */
   areaPhonePositions?: number | "counting" | null
+  /** Places Loupe looked up from words that are on their own layer, switched off: counted so the map never reads as whole. */
+  lookedUpHidden?: number
 }
 
 function FilterCheckmark({ checked }: { checked: boolean }) {
@@ -57,7 +59,7 @@ function FilterCheckmark({ checked }: { checked: boolean }) {
   )
 }
 
-export function MapToolbar({ caseId, locations, phonePositions, areaPhonePositions = null }: MapToolbarProps) {
+export function MapToolbar({ caseId, locations, phonePositions, areaPhonePositions = null, lookedUpHidden = 0 }: MapToolbarProps) {
   const [areasOpen, setAreasOpen] = useState(false)
   const showHeatmap = useMapStore((s) => s.showHeatmap)
   const toggleHeatmap = useMapStore((s) => s.toggleHeatmap)
@@ -496,6 +498,11 @@ export function MapToolbar({ caseId, locations, phonePositions, areaPhonePositio
           {locations.length.toLocaleString("en-US")} location{locations.length !== 1 ? "s" : ""}
           {phonePositions != null &&
             ` · ${phonePositions.toLocaleString("en-US")} phone position${phonePositions !== 1 ? "s" : ""}`}
+          {lookedUpHidden > 0 && (
+            <span data-testid="looked-up-hidden">
+              {` · ${lookedUpHidden.toLocaleString("en-US")} looked up by Loupe, not shown`}
+            </span>
+          )}
         </span>
       </div>
 

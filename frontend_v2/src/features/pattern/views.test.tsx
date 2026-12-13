@@ -90,6 +90,20 @@ describe("Places over time", () => {
     expect(places.mock.calls[0].slice(2, 4)).toEqual(["2024-06-12T00:00:00Z", "2024-06-19T00:00:00Z"])
   })
 
+  it("says which positions Loupe placed from WiFi networks, apart from what the phone recorded (cf-map)", async () => {
+    const anchored = { ...body, observations: [
+      { ...body.observations[0], point_kind: "recorded" as const },
+      { ...body.observations[1], id: 3, source_kind: "wifi_case_anchor", point_kind: "looked_up" as const },
+    ] }
+    vi.spyOn(patternAPI, "places").mockResolvedValue(anchored)
+    vi.spyOn(patternAPI, "routine").mockResolvedValue(routine)
+    vi.spyOn(patternAPI, "deviations").mockResolvedValue({ threshold: 2, days_scored: 0, label: "x", flagged: [] })
+    wrap(<MemoryRouter><PlacesView caseId="c" subject={{ kind: "extraction", extraction_id: "e1" }} last="2023-03-14" /></MemoryRouter>)
+    expect(await screen.findByText(/1 dot is a WiFi network the phone joined with no position recorded: Loupe placed it where the same phone's GPS put it within 5 minutes, on 2 or more days\. Looked up by Loupe, not recorded in the evidence\./)).toBeTruthy()
+    expect(screen.getByText("wifi_case_anchor (looked up by Loupe, not recorded)")).toBeTruthy()
+    vi.restoreAllMocks()
+  })
+
   it("draws the positions, routine places and trajectory on the map and states the totals", async () => {
     vi.spyOn(patternAPI, "places").mockResolvedValue(body)
     vi.spyOn(patternAPI, "routine").mockResolvedValue(routine)

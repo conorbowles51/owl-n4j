@@ -98,6 +98,8 @@ export function PlacesView({ caseId, subject, last }: { caseId: string; subject:
   const deviations = useQuery({ queryKey: ["pattern-deviations", caseId, subjectKey(subject)], queryFn: () => patternAPI.deviations(caseId, subject) })
   const routinePlaces = (routine.data?.places ?? []).filter((p) => p.routine)
   const heard = drawn.pts.filter((o) => o.kind === "harvested").length
+  // positions the phone did not record: a WiFi network placed by Loupe at the same phone's GPS fixes (cf-map)
+  const estimated = drawn.pts.filter((o) => o.point_kind === "looked_up").length
   return (
     <section aria-label="Places over time" className="flex flex-col gap-2 text-sm">
       <WindowPicker idPrefix="places" start={win.start} end={win.end} onChange={(s, e) => { setWin({ start: s, end: e }); setPages(1) }} />
@@ -125,6 +127,7 @@ export function PlacesView({ caseId, subject, last }: { caseId: string; subject:
             presence positions in time order: {drawn.traj.segments.toLocaleString()} moves drawn,{" "}
             {drawn.traj.gaps.toLocaleString()} {drawn.traj.gaps === 1 ? "gap" : "gaps"} of over 2 hours left undrawn (whereabouts unknown).
             {heard > 0 ? ` ${heard.toLocaleString()} ${heard === 1 ? "dot is the position of a network or tower" : "dots are positions of networks or towers"} the phone heard, not the phone's own position, so ${heard === 1 ? "it does" : "they do"} not count toward stays, routine or Together.` : ""}
+            {estimated > 0 ? ` ${estimated.toLocaleString()} ${estimated === 1 ? "dot is a WiFi network" : "dots are WiFi networks"} the phone joined with no position recorded: Loupe placed ${estimated === 1 ? "it" : "them"} where the same phone's GPS put it within 5 minutes, on 2 or more days. Looked up by Loupe, not recorded in the evidence.` : ""}
           </p>
           <KeepResult caseId={caseId} origin="Added from Phone patterns, Places over time"
             request={{ kind: "places", subject: JSON.stringify(subject), start: startIso, end: endIso, zone: "UTC" }} />
@@ -132,7 +135,7 @@ export function PlacesView({ caseId, subject, last }: { caseId: string; subject:
             <summary className="cursor-pointer">The positions ({q.data.returned.toLocaleString()} listed)</summary>
             <table className="text-xs"><thead><tr><th className="text-left">Time</th><th className="text-left">Kind</th><th className="text-left">Source</th><th className="text-left">Radius</th></tr></thead>
               <tbody>{q.data.observations.map((o) => (
-                <tr key={o.id}><td>{o.start_utc}</td><td>{KIND_WORDS[o.kind] || o.kind}</td><td>{o.source_kind}{o.attribution_flags?.includes("mcc_inferred") ? " (country code from the SIM card)" : ""}</td><td>{o.radius_m ? `${Math.round(o.radius_m)} m` : "Accuracy not recorded"}</td></tr>))}</tbody>
+                <tr key={o.id}><td>{o.start_utc}</td><td>{KIND_WORDS[o.kind] || o.kind}</td><td>{o.source_kind}{o.attribution_flags?.includes("mcc_inferred") ? " (country code from the SIM card)" : ""}{o.point_kind === "looked_up" ? " (looked up by Loupe, not recorded)" : o.point_kind === "placed_by_person" ? " (placed by a person)" : ""}</td><td>{o.radius_m ? `${Math.round(o.radius_m)} m` : "Accuracy not recorded"}</td></tr>))}</tbody>
             </table>
           </details>
         </>

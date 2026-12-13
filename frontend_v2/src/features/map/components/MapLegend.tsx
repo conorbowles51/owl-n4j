@@ -9,12 +9,53 @@ import {
 } from "@/lib/location-confidence"
 import { useMapStore } from "../stores/map.store"
 import type { MapLocation } from "../hooks/use-map-data"
+import { KIND_EXPLAIN, KIND_LABEL } from "../lib/point-kind"
 
 interface MapLegendProps {
+  /** The places drawn now. */
   locations: MapLocation[]
+  /** Points of each kind in the case (cf-map): recorded counts phone positions only while the phone layer is on. */
+  kinds?: { recorded: number; placedByPerson: number; lookedUp: number }
 }
 
-export function MapLegend({ locations }: MapLegendProps) {
+/** What each kind of point is, and the switch for the places Loupe looked up from words (off by default). */
+function KindLayers({ kinds }: { kinds: NonNullable<MapLegendProps["kinds"]> }) {
+  const showLookedUp = useMapStore((s) => s.showLookedUp)
+  const setShowLookedUp = useMapStore((s) => s.setShowLookedUp)
+  return (
+    <div className="mb-1 flex flex-col gap-1 px-1.5 text-xs" data-testid="map-kinds">
+      <div className="flex items-baseline gap-2" title={KIND_EXPLAIN.recorded}>
+        <span>{KIND_LABEL.recorded}</span>
+        <span className="ml-auto text-[10px] text-muted-foreground">{kinds.recorded.toLocaleString("en-US")}</span>
+      </div>
+      {kinds.placedByPerson > 0 && (
+        <div className="flex items-baseline gap-2" title={KIND_EXPLAIN.placed_by_person}>
+          <span>{KIND_LABEL.placed_by_person}</span>
+          <span className="ml-auto text-[10px] text-muted-foreground">{kinds.placedByPerson.toLocaleString("en-US")}</span>
+        </div>
+      )}
+      {kinds.lookedUp > 0 && (
+        <>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={showLookedUp}
+              onChange={(e) => setShowLookedUp(e.target.checked)}
+              data-testid="looked-up-switch"
+            />
+            <span>{KIND_LABEL.looked_up}</span>
+            <span className="ml-auto text-[10px] text-muted-foreground">{kinds.lookedUp.toLocaleString("en-US")}</span>
+          </label>
+          <p className="max-w-[16rem] text-[10px] leading-snug text-muted-foreground">
+            {KIND_EXPLAIN.looked_up} {showLookedUp ? "Shown now." : "Not shown until you turn them on."}
+          </p>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function MapLegend({ locations, kinds }: MapLegendProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [filter, setFilter] = useState("")
   const hiddenTypes = useMapStore((s) => s.hiddenTypes)
@@ -45,7 +86,8 @@ export function MapLegend({ locations }: MapLegendProps) {
     ? types.filter(({ type }) => type.toLowerCase().includes(filter.toLowerCase()))
     : types
 
-  if (types.length === 0) return null
+  const hasKinds = !!kinds && kinds.recorded + kinds.placedByPerson + kinds.lookedUp > 0
+  if (types.length === 0 && !hasKinds) return null
 
   return (
     <div className="absolute bottom-3 left-3 z-10 rounded-lg border border-border bg-card/95 shadow-md backdrop-blur">
@@ -63,6 +105,8 @@ export function MapLegend({ locations }: MapLegendProps) {
 
       {!collapsed && (
         <div className="px-2 pb-2">
+          {hasKinds && kinds && <KindLayers kinds={kinds} />}
+          {types.length > 0 && (
           <input
             type="text"
             placeholder="Filter..."
@@ -70,6 +114,7 @@ export function MapLegend({ locations }: MapLegendProps) {
             onChange={(e) => setFilter(e.target.value)}
             className="w-full rounded border border-border bg-background px-2 pt-1 pb-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
+          )}
           <div className="mt-1 flex max-h-[240px] flex-col gap-0.5 overflow-y-auto">
           {filteredTypes.map(({ type, count, color }) => {
             const isHidden = hiddenTypes.has(type)

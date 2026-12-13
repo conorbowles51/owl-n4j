@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { fetchAPI } from "@/lib/api-client"
 import type { EntityType } from "@/lib/theme"
 import { useCaseLayer } from "@/features/significant/stores/case-layer.store"
+import type { LookedUpFrom, PointKind } from "../lib/point-kind"
 
 export interface ManualCorrection {
   moved_by?: string | null
@@ -49,6 +50,11 @@ export interface MapLocation {
   evidence_file_id?: string
   thumbnail_url?: string
   altitude_m?: number | null
+  /** Recorded in the evidence, looked up by Loupe, or placed by a person (services.map_point_kind). */
+  point_kind?: PointKind
+  point_kind_words?: string
+  /** For a looked-up place: the words it was looked up from and the files they are in. */
+  looked_up_from?: LookedUpFrom | null
 }
 
 interface RawMapLocation {
@@ -80,6 +86,9 @@ interface RawMapLocation {
   summary?: string
   date?: string
   connections?: { key: string; name: string; type: string; relationship: string }[]
+  point_kind?: PointKind
+  point_kind_words?: string
+  looked_up_from?: LookedUpFrom | null
 }
 
 const APPROXIMATE_GRANULARITIES = new Set(["city", "neighborhood", "neighbourhood"])

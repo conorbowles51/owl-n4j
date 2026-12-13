@@ -14,7 +14,7 @@ const OPTIONS: Array<{ value: AddressLookupMode; label: string; description: str
     value: "auto",
     label: "Automatic",
     description:
-      "Addresses found in evidence are sent to the OpenStreetMap address service (outside this server) on their own, one a second, and placed on the map as not confirmed.",
+      "Addresses found in evidence are sent to the OpenStreetMap address service (outside this server) on their own, one a second. The places found go on the map's \"Looked up by Loupe\" layer, which stays off until someone turns it on.",
   },
   {
     value: "flag",

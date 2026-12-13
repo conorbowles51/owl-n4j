@@ -256,6 +256,8 @@ export interface PlaceObservation {
   end_utc: string
   source_app: string | null
   attribution_flags?: string[] | null
+  /** Recorded by the phone, looked up by Loupe (a WiFi network placed at nearby GPS fixes), or placed by a person. */
+  point_kind?: "recorded" | "looked_up" | "placed_by_person"
 }
 
 export interface PlacesResponse {

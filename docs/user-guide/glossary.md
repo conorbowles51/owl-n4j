@@ -8,7 +8,7 @@ The account from whose point of view money comes in or goes out. The same paymen
 
 ## Address lookup
 
-How addresses found in the evidence get a place on the map, set in the case's settings. Automatic sends them to an outside address service, one a second, and places them as not confirmed. Only when a person clicks keeps them in the map's Needs review list until someone looks them up.
+How addresses found in the evidence get a place on the map, set in the case's settings. Only when a person clicks, the default, keeps them in the map's Needs review list until someone looks them up. Automatic sends them to an outside address service, one a second. Either way the places found sit on the map's **Looked up by Loupe** layer, which is off until someone turns it on.
 
 ## Agrees and Differs
 

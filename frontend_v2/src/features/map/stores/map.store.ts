@@ -26,6 +26,8 @@ interface MapStore {
 
   /* Layer toggles */
   showHeatmap: boolean
+  /** Places Loupe looked up from words (cf-map): their own layer, off until a person turns it on. */
+  showLookedUp: boolean
 
   /* Entity type filter */
   hiddenTypes: Set<string>
@@ -63,6 +65,7 @@ interface MapStore {
   removeBoundingShape: (id: string) => void
   clearBoundingShapes: () => void
   toggleHeatmap: () => void
+  setShowLookedUp: (on: boolean) => void
   toggleType: (type: string) => void
   setHiddenTypes: (types: Set<string>) => void
   toggleConfidenceTier: (tier: string) => void
@@ -107,6 +110,7 @@ export const useMapStore = create<MapStore>()((set) => ({
   draftBoundingShapes: [],
   boundingShapes: [],
   showHeatmap: false,
+  showLookedUp: false,
   hiddenTypes: new Set(),
   hiddenConfidenceTiers: new Set(),
   needsReviewMode: false,
@@ -116,6 +120,7 @@ export const useMapStore = create<MapStore>()((set) => ({
   pendingZoomDelta: null,
   pendingFitBounds: false,
 
+  setShowLookedUp: (on) => set({ showLookedUp: on }),
   selectLocation: (key) => set({ selectedLocationKey: key }),
   setProximityAnchor: (key) =>
     set({
@@ -258,6 +263,7 @@ export const useMapStore = create<MapStore>()((set) => ({
       draftBoundingShapes: [],
       boundingShapes: [],
       showHeatmap: false,
+      showLookedUp: false,
       hiddenTypes: new Set(),
       hiddenConfidenceTiers: new Set(),
       needsReviewMode: false,

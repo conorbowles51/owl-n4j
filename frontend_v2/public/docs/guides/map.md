@@ -6,6 +6,8 @@ The Map puts the case's places on one map: addresses found in the evidence, phot
 
 ***Main controls.*** The bar above the map holds **Layers**, **Confidence**, **Needs review**, **Proximity** and **Areas**, with the count of locations and phone positions at the right. **Zoom in**, **Zoom out** and **Fit all** sit at the top right of the map. **Legend** sits at the bottom left. **Phones** at the top left turns the phone positions on or off.
 
+***Recorded and looked-up places.*** The map opens with the places the evidence records itself: positions the phones recorded and photos that carry a place in their own data, with any place a person placed or confirmed. Places that Loupe looked up from words, a name or an address in the evidence sit on their own layer, **Looked up by Loupe**, which is off until you turn it on in the **Legend**. The evidence holds no coordinates for them, so some are the wrong place: a name can match a town of the same name far away. While the layer is off, the count at the right of the bar says how many are not shown. A looked-up pin says which words it came from and which file they are in.
+
 ***When part of the map is hidden.*** While a filter or a drawn area is in use, a line under the bar reads "Showing N of M locations" and names what is narrowing it. **Clear** in that line brings every location back. While that line shows, the map is not the whole case.
 
 ## Read a place on the map
