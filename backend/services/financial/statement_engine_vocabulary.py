@@ -138,7 +138,9 @@ ACCOUNT_LABELS = (
     ('NO. CUENTA CLABE', 0),
 )
 HOLDER_LABELS = ('NOMBRE DEL RECEPTOR', 'TITULAR', 'NOMBRE DEL CLIENTE', 'NOMBRE DEL TITULAR', 'ACCOUNT NAME',
-                 'ACCOUNT HOLDER', 'RAZON SOCIAL')
+                 'ACCOUNT HOLDER', 'RAZON SOCIAL', 'ACCOUNT HOLDERS', 'JOINT ACCOUNT HOLDERS')
+# Labels naming several holders of one (joint) account: 'Account holders: <A> and <B>' gives each name.
+JOINT_HOLDER_LABELS = ('ACCOUNT HOLDERS', 'JOINT ACCOUNT HOLDERS')
 # Words of address-block headings and labels: a line holding one is never a holder name (A8).
 NOT_A_NAME = ('DOMICILIO', 'DIRECCION', 'SUCURSAL', 'PLAZA', 'TELEFONO', 'R.F.C', 'RFC', 'CLIENTE', 'ESTADO DE CUENTA',
               'PERIODO', 'FECHA', 'PAGINA', 'CODIGO', 'CONTRATO', 'CUENTA', 'ADDRESS', 'CUSTOMER', 'STATEMENT',

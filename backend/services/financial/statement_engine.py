@@ -46,7 +46,7 @@ from itertools import product
 from services.financial.pdf_candidates import _digest
 from services.financial.statement_engine_vocabulary import (
     ACCOUNT_LABELS, ADDRESS_WORDS, ASSET_COMPONENTS, CLOSING_DATE_LABELS, CONTINUATION_NOTICES, CURRENCY_LABELS, CURRENCY_NAMES, COLUMN_INDEX,
-    CYCLE_DAYS_LABELS, HOLDER_LABELS, INDEX, INSTITUTION_WORDS, LIABILITY_EVIDENCE, MONTHS, NOT_A_NAME, PAGE_NUMBERING,
+    CYCLE_DAYS_LABELS, HOLDER_LABELS, INDEX, JOINT_HOLDER_LABELS, INSTITUTION_WORDS, LIABILITY_EVIDENCE, MONTHS, NOT_A_NAME, PAGE_NUMBERING,
     PAYMENT_BOX_HEADINGS, PERIOD_WORDS, SECTION_HEADINGS, SECTION_SCOPE, TAXPAYER_TYPES, UNDATED_CHARGES, YEAR_TO_DATE, FUZZY_INDEX, fold, label)
 
 LAYOUT = 'generic'
@@ -2259,7 +2259,7 @@ def _holder_label(row, found):
         if m:
             raw = re.split(r':\s*', joined, maxsplit=1)
             if len(raw) == 2 and raw[1].strip():
-                found.add(' '.join(raw[1].split()))
+                found.add(_joint_names(raw[1]) if name in JOINT_HOLDER_LABELS else ' '.join(raw[1].split()))
     for index, cell in enumerate(cells[:-1]):
         if label(cell['expected_text']) in {label(n) for n in HOLDER_LABELS}:
             value = ' '.join(cells[index + 1]['expected_text'].split())
@@ -2267,7 +2267,18 @@ def _holder_label(row, found):
                 # A table heading ('ACCOUNT NAME | ACCOUNT NUMBER | BALANCE($)'): the next cell is another label.
                 continue
             if 3 <= len(value) <= 120 and re.search(r'[A-Za-z]', value):
-                found.add(value)
+                joint = label(cell['expected_text']) in {label(n) for n in JOINT_HOLDER_LABELS}
+                found.add(_joint_names(value) if joint else value)
+
+
+def _joint_names(value):
+    """(A8) The names a joint-holder label prints ('Edith Varga and Dale Prentiss'), one per line in printed
+    order, as a joint account's holders are kept (the page reader gives them so too). Each name keeps its printed
+    letters; only the joining word ('and', '&' or a slash) is left out. A comma
+    is never a joint (a name printed 'VARGA, EDITH')."""
+    names = [' '.join(part.split()) for part in re.split(r'\s*(?:/|&|\b[Aa][Nn][Dd]\b)\s*', value)]
+    names = [name for name in names if name]
+    return '\n'.join(names) if len(names) > 1 else ' '.join(value.split())
 
 
 # (A8) A holder label followed by another printed label is a table's column heading, never a name. Off: as before.
@@ -4557,7 +4568,8 @@ def _reading(rows, statement, style, exponent, liability, period):
     # (E3, PAGE_BREAK_CONTINUATION) The previous page's last movement, open for lines under this page's heading.
     carry, carry_page, carry_open, carry_last = None, None, False, None
     # (E10, profile ``entry_blocks``) Text lines inside the movement region that no movement took (_entry_blocks).
-    entry_blocks = ENTRY_BLOCKS and bool((_PROFILE.get() or {}).get('entry_blocks'))
+    # Without such a profile the centred layout is still read when the table proves it (ENTRY_BLOCKS_PLAIN).
+    entry_blocks = ENTRY_BLOCKS and (bool((_PROFILE.get() or {}).get('entry_blocks')) or ENTRY_BLOCKS_PLAIN)
     loose = set()
     for index, row in enumerate(rows):
         if not row['tokens'] or row.get('payment_box') or index in consumed:
@@ -5225,6 +5237,13 @@ def _letter_spaced(tokens):
 # description: the block's lines in printed order, the dated line's own words in their place, then the reference
 # printed in the Referencia column. Off (or another profile): as before.
 ENTRY_BLOCKS = _switch('LOUPE_FINANCIAL_ENTRY_BLOCKS')
+# (E10 without a profile, fin-fraudplan2 2026-12-13) A statement no library profile knows can print the same layout:
+# a long description wrapped above and below its dated amount line, between entries printed on one line (Riverbend
+# Savings Bank). The plain reading gave the lines above to the movement before it (63 of 437 descriptions on the wrong
+# payment in one case). The layout is read only where the table itself proves it, as for a profile: its first entry
+# prints lines above its dated line right under the opening, and every run of evenly spaced lines cuts so that each
+# dated line has as many of its lines above it as below it. Otherwise the reading is as before.
+ENTRY_BLOCKS_PLAIN = _switch('LOUPE_FINANCIAL_ENTRY_BLOCKS_PLAIN')
 
 
 def _line_gap(above, below):
