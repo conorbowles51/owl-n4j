@@ -508,7 +508,10 @@ describe("Conversations", () => {
     fireEvent.change(sw, { target: { value: "beside" } })
     await waitFor(() => expect(english.set).toEqual(["beside"]))
     await waitFor(() => expect(props().rowAside).toBeDefined())
-    expect(await screen.findByTestId("english-heading")).toHaveTextContent("Original, as written")
+    const heading = await screen.findByTestId("english-heading")
+    expect(heading).toHaveTextContent("Original")
+    expect(heading).toHaveTextContent("English translation") // cf-trans B: not "as written", not "machines unless marked"
+    expect(heading).not.toHaveTextContent(/as written|machine/i)
     expect(screen.getByTestId("english-footer")).toHaveTextContent("The original is never changed.")
     const cell = within(wrap(props().rowAside!(row)).container)
     expect(cell.getByText("Hello")).toBeInTheDocument()
