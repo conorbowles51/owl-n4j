@@ -249,7 +249,15 @@ def invoke_agent_read_tool(
 
     clean_args = {k: v for k, v in (arguments or {}).items() if v is not None}
     try:
-        raw = target.invoke(clean_args)
+        try:
+            raw = target.invoke(clean_args)
+        except BufferError as exc:
+            # The graph driver's read buffer refused once on a pooled connection ('Existing exports of data:
+            # object cannot be re-sized', Demo 2 13 Dec 07:55; the next calls read normally). These tools only
+            # read, so the read is asked once more before the caller is told it failed.
+            logger.warning("MCP tool %s hit a graph driver buffer error for case %s; reading once more: %s",
+                           tool_name, case_uuid, exc)
+            raw = target.invoke(clean_args)
     except Exception as exc:
         logger.warning("MCP tool %s failed for case %s: %s", tool_name, case_uuid, exc)
         return _error_payload(
