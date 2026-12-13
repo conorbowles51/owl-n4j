@@ -685,6 +685,12 @@ def plan(session, *, case_ids=None, document_ids=None):
 
 # Descriptions ------------------------------------------------------------------
 
+# (fin-fraudplan2 2026-12-13) A description refresh may take words from one payment when the same period's reading
+# prints each of them on another of its payments (the period keeps every saved word). Off: a payment losing words
+# stays as saved, as before.
+MOVED_TEXT = os.environ.get('LOUPE_FINANCIAL_DESCRIPTIONS_MOVED_TEXT', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+
+
 def keeps_words(old, new):
     """Whether ``new`` holds every word of ``old`` (as often as ``old`` does): no saved text is lost."""
     return Counter(str(old or '').split()) <= Counter(str(new or '').split())
@@ -750,7 +756,7 @@ def assess_descriptions(session, document, *, cache=None):
     if set(by_key) != set(reading) or any(len(found) != 1 for found in by_key.values()):
         return {**result, 'code': 'payments_differ'}
     sign = -1 if proposal['metadata'].get('balance_convention') == 'liability_owed' else 1
-    changes, kept = [], []
+    changes, kept, losing = [], [], []
     for key, (row,) in sorted(by_key.items(), key=lambda item: item[1][0].row_index or 0):
         line = reading[key]
         when = None if (row.provenance or {}).get('date_basis') == 'statement_end_ordering_only' else (
@@ -764,12 +770,20 @@ def assess_descriptions(session, document, *, cache=None):
         old, new = ' '.join((row.description or '').split()), ' '.join((line.description or '').split())
         if old == new:
             continue
+        change = dict(transaction_id=str(row.id), row_id=key, before=row.description, after=line.description)
         if not keeps_words(old, new):
-            # The reading would drop saved text from this payment: it stays as saved.
-            kept.append(dict(transaction_id=str(row.id), row_id=key, code='description_loses_text',
-                             before=row.description, after=line.description))
-            continue
-        changes.append(dict(transaction_id=str(row.id), row_id=key, before=row.description, after=line.description))
+            losing.append(change)
+        changes.append(change)
+    if losing and not (MOVED_TEXT and keeps_words(' '.join(r.description or '' for r in rows),
+                                                  ' '.join(reading[_saved_key(r)].description or '' for r in rows))):
+        # The reading would drop saved text from these payments: they stay as saved.
+        changes = [change for change in changes if change not in losing]
+        kept.extend(dict(change, code='description_loses_text') for change in losing)
+    else:
+        # (MOVED_TEXT) Every saved word of the period is still in the reading, on another of its payments: the
+        # earlier reader put a wrapped description's lines on the payment beside it. The text moves, none is lost.
+        for change in losing:
+            change['moved'] = True
     if not changes:
         return {**result, 'outcome': 'same', 'code': 'same', 'kept': kept}
     return {**result, 'outcome': 'describe', 'code': None, 'changes': changes, 'kept': kept,

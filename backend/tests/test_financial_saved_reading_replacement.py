@@ -718,6 +718,33 @@ class DescriptionRefreshTests(TestCase):
         self.assertEqual([k['code'] for k in verdict['kept']], ['description_loses_text'])
         self.assertIn('Incoming', self.current(old_id))
 
+    def test_text_the_earlier_reader_put_on_the_payment_beside_moves_back_and_none_is_lost(self):
+        """(MOVED_TEXT, fin-fraudplan2 2026-12-13) Saved: 'Incoming WIRE ACME' and 'Outgoing'; the current reader gives
+        'WIRE ACME' to the next payment. Every saved word stays in the period, so both payments are described anew."""
+        rows = sorted({v['row'] for v in self.t.full[0]['table']['values'] if v['column'] == 1 and v['text'] == 'Outgoing'})
+        nxt = next(r for r in rows if r > self.row)
+
+        def payload(first, second):
+            payload = self.payload(first)
+            for value in payload[0]['table']['values']:
+                if value['row'] == nxt and value['column'] == 1:
+                    value['text'] = second
+            return payload
+        self.t.set_payload(payload('Incoming WIRE ACME', 'Outgoing'))
+        receipt = self.f.confirm_legacy(self.f.request())
+        old_id = UUID(receipt['source_document_id'])
+        self.t.set_payload(payload('Incoming', 'WIRE ACME Outgoing'))
+        verdict = self.t.assess(old_id)
+        self.assertEqual(verdict['outcome'], 'describe', verdict)
+        self.assertEqual([(c['before'], c['after'], c.get('moved', False)) for c in verdict['changes']],
+                         [('Incoming WIRE ACME', 'Incoming', True), ('Outgoing', 'WIRE ACME Outgoing', False)])
+        with patch.object(replacement, "MOVED_TEXT", False):
+            off = self.t.assess(old_id)
+        self.assertEqual([k['code'] for k in off['kept']], ['description_loses_text'])
+        result = self.t.replace(old_id)
+        self.assertTrue(result['applied'], result)
+        self.assertEqual(set(self.current(old_id)) & {'Incoming', 'WIRE ACME Outgoing'}, {'Incoming', 'WIRE ACME Outgoing'})
+
     def test_a_reading_with_other_money_is_not_a_description_refresh(self):
         old_id = self.t.save_earlier_reading()
         with self.f.SessionLocal() as db:
