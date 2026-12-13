@@ -29,7 +29,8 @@ import {
 export type WhoseMoneyAccount = { id: string; label: string }
 type Party = { id: string; name: string }
 
-const field = "rounded border bg-background px-2 py-1 text-sm"
+// max-w-full: a picker sizes itself to its longest choice, which is wider than the section on a phone.
+const field = "max-w-full rounded border bg-background px-2 py-1 text-sm"
 const ROLE_ORDER = ["owner", "trusted", "beneficiary"] as const
 
 function errorText(error: unknown) {
