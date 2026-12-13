@@ -170,6 +170,8 @@ class ClientReportTests(DuplicateTestCase):
         self.assertEqual(items["findings"][0]["meta"], "Written by Investigator")
         self.assertIn("Author: Investigator", items["findings"][0]["html"])
         self.assertEqual(items["evidence"][0]["missing"], "This file is no longer in the case.")
+        note = self.resolved(self.add("entry", self.note["id"])["report"])["notes"][0]
+        self.assertIn("Source: none recorded in the case for this item.", note["html"])
 
     def test_a_findings_linked_file_names_its_file_and_page(self):
         """On the screen a linked file shows its file name and page, not only the label a person gave the link."""

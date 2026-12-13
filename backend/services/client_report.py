@@ -740,6 +740,8 @@ def _resolve_entries(db, case_id, items, kind: str, sources_reader: "_Sources") 
         html_text = re.sub(r"<h3>.*?</h3>", "", html_text, count=1, flags=re.S)
         author = entry.get("origin_label") or ("Written by " + str(entry.get("author_name") or entry.get("author_email"))
                                                if entry.get("author_name") or entry.get("author_email") else "")
+        if not [x for x in sources if x.get("words")]:
+            html_text += _sources_html([])
         out.append(_item(item, heading=entry.get("title") or "Untitled note", meta=author, html=html_text,
                          sources=sources, model_written=bool(entry.get("origin_label"))))
     return out
@@ -791,7 +793,7 @@ body { font-family: "DejaVu Serif", Georgia, serif; font-size: 10.5px; color: #1
 .contents a { color: inherit; text-decoration: none; }
 .contents a::after { content: leader('.') target-counter(attr(href), page); }
 h2 { font-family: sans-serif; font-size: 16px; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 3px; margin: 0 0 8px; }
-section.section { page-break-before: always; }
+section.section { margin-top: 22px; } h2 { break-after: avoid; } .item { break-inside: avoid-page; }
 .item { margin: 12px 0 14px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
 .item h3 { font-family: sans-serif; font-size: 12px; margin: 0 0 2px; }
 .meta { font-family: sans-serif; font-size: 9px; color: #475569; margin: 0 0 5px; }
@@ -845,7 +847,7 @@ def render_html(report: dict[str, Any], sections: list[dict[str, Any]], *, case_
     <tr><td class="k">Date</td><td>{_e(when)}</td></tr>
     <tr><td class="k">Contents</td><td>{count} item{'s' if count != 1 else ''} in {len(shown)} section{'s' if len(shown) != 1 else ''}</td></tr>
   </table>
-  <div class="marking"><strong>{_e(label)}</strong><span>{_e(PRIVILEGE_BASIS)}</span></div>
+  <div class="marking"><strong>{_e(label)}</strong> <span>{_e(PRIVILEGE_BASIS)}</span></div>
   <p class="how">Each item ends with its source: the file and page, or a phone record's time, with production numbers
   where the case has them. Text written by Loupe's model is shaded and marked as such; quotes from the evidence are
   printed as written.</p>
