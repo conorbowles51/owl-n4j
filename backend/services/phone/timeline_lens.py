@@ -8,8 +8,8 @@ communication's own records never appear twice: entries of a record that is, or 
 left to the communication row.
 
 Kinds of entry (``lens_kinds``): ``messages``, ``calls``, ``emails`` (communications), ``media``, ``locations``,
-``navigation``, ``web``, ``app_use``, ``apps``, ``accounts``, ``device``, ``sensor``, ``other``. The default is messages, calls, emails, media
-and locations; device events and sensor samples are off and their number is stated (T-7).
+``navigation``, ``web``, ``app_use``, ``apps``, ``accounts``, ``device``, ``sensor``, ``other``. The default is messages, calls, emails, media,
+locations and navigation; device events and sensor samples are off and their number is stated (T-7).
 
 Lanes (``lane_by``): one per phone (default), per person (from the participant filter), per activity class or per
 kind. ``buckets`` gives the counts per lane per hour or day for the Lanes view, with the periods where a phone has
@@ -30,7 +30,8 @@ from services.phone.filters import StreamFilter, snapshot
 LensKind = Literal["messages", "calls", "emails", "media", "locations", "navigation", "web", "app_use", "apps",
                    "accounts", "device", "sensor", "other"]
 COMM_GROUPS = {"messages": ["message", "chat_activity"], "calls": ["call", "voicemail"], "emails": ["email"]}
-DEFAULT_KINDS = ["messages", "calls", "emails", "media", "locations"]
+# navigation was part of locations until cf-phoneapps; it stays on by default so the default shows the same records
+DEFAULT_KINDS = ["messages", "calls", "emails", "media", "locations", "navigation"]
 HIDDEN_BY_DEFAULT = ("device", "sensor")
 KIND_WORDS = {"messages": "Messages", "calls": "Calls", "emails": "Emails", "media": "Photos and media",
               "locations": "Locations", "navigation": "Navigation", "web": "Web and searches",

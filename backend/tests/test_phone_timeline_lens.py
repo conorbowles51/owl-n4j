@@ -83,7 +83,7 @@ def test_t7_default_kinds_hide_device_events_and_state_their_number(world):
     with world["engine"].connect() as c:
         out = timeline_lens.index(c, _f(world))
         shown = timeline_lens.index(c, _f(world, lens_kinds=list(timeline_lens.KIND_WORDS)))
-    assert timeline_lens.DEFAULT_KINDS == ["messages", "calls", "emails", "media", "locations"]
+    assert timeline_lens.DEFAULT_KINDS == ["messages", "calls", "emails", "media", "locations", "navigation"]
     # 4 messages and 1 location (the other location value is not an event time); device and web are off
     assert out["total"] == 5 and out["counts"]["communications"] == 4
     assert out["hidden"]["count"] == 2 and out["hidden"]["words"] == "2 device events and sensor readings hidden."

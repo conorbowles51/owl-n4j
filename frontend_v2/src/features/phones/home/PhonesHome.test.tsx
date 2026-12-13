@@ -143,7 +143,7 @@ describe("the Phones page", () => {
     expect(within(within(what).getByRole("button", { name: /Messages and calls/ })).getByTestId("facet-count")).toHaveClass("text-foreground")
     expect(within(within(what).getByRole("button", { name: /Places/ })).getByTestId("facet-count")).toHaveClass("text-muted-foreground")
     fireEvent.click(within(what).getByRole("button", { name: /Places/ }))
-    await waitFor(() => expect(lastFilter().lens_kinds).toEqual(["locations"]))
+    await waitFor(() => expect(lastFilter().lens_kinds).toEqual(["locations", "navigation"]))
     const who = screen.getByRole("group", { name: "Who" })
     fireEvent.click(within(who).getByRole("button", { name: /Nell/ }))
     await waitFor(() => expect(lastFilter().participants).toEqual(["phone:+17175550261"]))

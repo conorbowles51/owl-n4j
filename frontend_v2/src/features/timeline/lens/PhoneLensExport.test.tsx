@@ -44,7 +44,7 @@ it("exports the lens: the dialog states the lens total and hidden entries, and t
   expect(screen.getByDisplayValue(/^The Case Timeline phone lens \(Messages/)).toBeInTheDocument()
   const describe = net.calls.find((c) => c.url.endsWith("/exports/describe"))!
   expect(describe.body.source).toBe("timeline_lens")
-  expect((describe.body.filter as { lens_kinds: string[] }).lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations"])
+  expect((describe.body.filter as { lens_kinds: string[] }).lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations", "navigation"])
   fireEvent.click(screen.getByRole("button", { name: "Export PDF" }))
   await waitFor(() => expect(net.calls.some((c) => c.url.endsWith("/api/phones/exports"))).toBe(true))
   const made = net.calls.find((c) => c.url.endsWith("/api/phones/exports"))!

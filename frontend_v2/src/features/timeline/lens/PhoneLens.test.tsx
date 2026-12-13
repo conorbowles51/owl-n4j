@@ -78,12 +78,12 @@ describe("Timeline phone lens (03 section 9)", () => {
     expect(screen.queryByText("In the open lead")).toBeNull()
   })
 
-  it("T-7: asks for messages, calls, emails, media and locations by default and states the hidden device events, one click away", async () => {
+  it("T-7: asks for messages, calls, emails, media, locations and navigation by default and states the hidden device events, one click away", async () => {
     wrap(<PhoneLens caseId="c" caseName="Synthetic case" />)
     expect(await screen.findByText("4 device events and sensor readings hidden.")).toBeInTheDocument()
-    expect(net.calls.find((c) => c.url.endsWith("/timeline/index"))!.body.lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations"])
+    expect(net.calls.find((c) => c.url.endsWith("/timeline/index"))!.body.lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations", "navigation"])
     fireEvent.click(screen.getByRole("button", { name: "Show" }))
-    await waitFor(() => expect(net.calls.at(-1)!.body.lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations", "device", "sensor"]))
+    await waitFor(() => expect(net.calls.at(-1)!.body.lens_kinds).toEqual(["messages", "calls", "emails", "media", "locations", "navigation", "device", "sensor"]))
     expect(await screen.findByText("Device events and sensor readings are shown.")).toBeInTheDocument()
   })
 

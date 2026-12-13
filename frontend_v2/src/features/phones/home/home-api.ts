@@ -13,8 +13,8 @@ export type StateKey = "deleted" | CopiesOn
 /** What: the screen's groups of the lens's kinds of record, in the design's order. Every kind is in one group. */
 export const WHAT_GROUPS: { key: string; label: string; kinds: LensKind[] }[] = [
   { key: "comms", label: "Messages and calls", kinds: ["messages", "calls", "emails"] },
-  { key: "places", label: "Places", kinds: ["locations"] },
-  { key: "apps", label: "Apps and accounts", kinds: ["apps", "accounts"] },
+  { key: "places", label: "Places", kinds: ["locations", "navigation"] },
+  { key: "apps", label: "Apps and accounts", kinds: ["app_use", "apps", "accounts"] },
   { key: "web", label: "Web and searches", kinds: ["web"] },
   { key: "media", label: "Media records", kinds: ["media"] },
   { key: "device", label: "Device events", kinds: ["device", "sensor"] },
