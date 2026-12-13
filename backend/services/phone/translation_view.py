@@ -37,21 +37,34 @@ def _row(conn, case_id, thread_key, user_id=None):
 
 
 def case_setting(conn, case_id) -> dict:
-    """The case setting: shown or not, and who set it. No row: off."""
+    """The case's default: "beside", "only" or "off", and who set it. No row: off."""
     r = _row(conn, case_id, CASE)
-    return {"shown": bool(r.shown) if r else False, "set_by": (r.name or "a person") if r else None,
-            "set_at": r.updated_at.isoformat() if r else None}
+    return {"shown": bool(r.shown) if r else False, "mode": _mode(r.shown, r.mode) if r else "off",
+            "set_by": (r.name or "a person") if r else None, "set_at": r.updated_at.isoformat() if r else None}
+
+
+def own_setting(conn, case_id, user_id) -> dict | None:
+    """One person's own choice for every conversation of the case (cf-trans C), or None when they follow the case."""
+    r = _row(conn, case_id, CASE, user_id) if user_id else None
+    if r is None:
+        return None
+    return {"shown": bool(r.shown), "mode": _mode(r.shown, r.mode), "set_at": r.updated_at.isoformat()}
 
 
 def view(conn, case_id, thread_key, user_id) -> dict:
-    """Whether one conversation shows its English to this person: their own switch for it when they set one, else
-    the case setting."""
+    """Whether one conversation shows its English to this person, and how: their own choice for that conversation,
+    else their own choice for every conversation of the case, else the case's default. Nobody's choice changes what
+    anyone else sees; only the case's default is shared."""
     case = case_setting(conn, case_id)
+    mine = own_setting(conn, case_id, user_id)
     own = _row(conn, case_id, thread_key, user_id) if thread_key else None
     if own is not None:
         return {"shown": bool(own.shown), "mode": _mode(own.shown, own.mode), "basis": "conversation", "case": case,
-                "set_by": own.name or "a person", "set_at": own.updated_at.isoformat()}
-    return {"shown": case["shown"], "mode": "beside" if case["shown"] else "off", "basis": "case", "case": case,
+                "mine": mine, "set_by": own.name or "a person", "set_at": own.updated_at.isoformat()}
+    if mine is not None:
+        return {"shown": mine["shown"], "mode": mine["mode"], "basis": "mine", "case": case, "mine": mine,
+                "set_by": None, "set_at": mine["set_at"]}
+    return {"shown": case["shown"], "mode": case["mode"], "basis": "case", "case": case, "mine": None,
             "set_by": case["set_by"], "set_at": case["set_at"]}
 
 
@@ -64,9 +77,35 @@ def _mode(shown, mode) -> str:
     return "off" if not shown else ("only" if mode == "only" else "beside")
 
 
-def set_case(conn, case_id, shown: bool, user_id) -> None:
-    """The case setting, for everyone on the case who has not set a conversation for themselves."""
-    _upsert(conn, case_id, CASE, None, shown, user_id)
+def _check(mode):
+    if mode not in MODES:
+        raise ViewError("Choose English beside, off or only.")
+
+
+def set_case(conn, case_id, shown, user_id, mode: str | None = None) -> None:
+    """The case's default, for everyone on the case who has not made their own choice. ``mode`` sets ``shown``."""
+    if mode is not None:
+        _check(mode)
+        shown = mode != "off"
+    _upsert(conn, case_id, CASE, None, shown, user_id, mode="only" if mode == "only" else None)
+
+
+def set_mine(conn, case_id, mode: str | None, user_id) -> int:
+    """One person's own choice for every conversation of the case; None goes back to the case's default. Their own
+    choices for single conversations are cleared, so "every conversation" holds; returns how many were cleared.
+    Nobody else's choice is touched."""
+    if not user_id:
+        raise ViewError("Sign in to choose.")
+    cleared = conn.execute(text(
+        "DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key <> '' "
+        "AND user_id = CAST(:u AS uuid)"), {"c": str(case_id), "u": str(user_id)}).rowcount or 0
+    if mode is None:
+        conn.execute(text("DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key = '' "
+                          "AND user_id = CAST(:u AS uuid)"), {"c": str(case_id), "u": str(user_id)})
+        return cleared
+    _check(mode)
+    _upsert(conn, case_id, CASE, user_id, mode != "off", user_id, mode="only" if mode == "only" else None)
+    return cleared
 
 
 def set_own(conn, case_id, thread_key: str, shown, user_id, mode: str | None = None) -> None:
@@ -75,8 +114,7 @@ def set_own(conn, case_id, thread_key: str, shown, user_id, mode: str | None = N
     if not thread_key:
         raise ViewError("Name the conversation.")
     if mode is not None:
-        if mode not in MODES:
-            raise ViewError("Choose English beside, off or only.")
+        _check(mode)
         shown = mode != "off"
     if shown is None:
         conn.execute(text("DELETE FROM phone_translation_views WHERE case_id = CAST(:c AS uuid) AND thread_key = :k "

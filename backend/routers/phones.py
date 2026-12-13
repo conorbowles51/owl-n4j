@@ -1181,9 +1181,19 @@ class TranslationViewBody(BaseModel):
 
 
 class TranslationCaseBody(BaseModel):
+    """The case's default for everyone who has not chosen for themselves: ``mode`` (beside, off, only), or the older
+    ``shown`` (true: beside)."""
     model_config = ConfigDict(extra="forbid")
     case_id: UUID
-    shown: bool
+    shown: Optional[bool] = None
+    mode: Optional[Literal["beside", "off", "only"]] = None
+
+
+class TranslationMineBody(BaseModel):
+    """One person's own English for every conversation of the case (null: follow the case's default)."""
+    model_config = ConfigDict(extra="forbid")
+    case_id: UUID
+    mode: Optional[Literal["beside", "off", "only"]] = None
 
 
 @router.get("/translations/view")
@@ -1217,16 +1227,35 @@ def phone_translation_case_set(body: TranslationCaseBody, db: Session = Depends(
     from services.phone import translation_view as TV
     from services.system_log_service import LogOrigin, LogType, system_log_service
     authorize_case(db, body.case_id, user, ("case", "edit"))
+    if body.mode is None and body.shown is None:
+        raise HTTPException(status_code=422, detail="Choose English beside, off or only.")
     conn = db.connection()
     old = TV.case_setting(conn, body.case_id)
-    TV.set_case(conn, body.case_id, body.shown, user.id)
+    TV.set_case(conn, body.case_id, body.shown, user.id, mode=body.mode)
+    new = TV.case_setting(conn, body.case_id)
     system_log_service.log(log_type=LogType.CASE_OPERATION, origin=LogOrigin.BACKEND,
                            action="Set English translations shown",
                            details={"case_id": str(body.case_id),
-                                    "changes": {"shown": {"from": old["shown"], "to": body.shown}}},
+                                    "changes": {"shown": {"from": old["shown"], "to": new["shown"]},
+                                                "mode": {"from": old["mode"], "to": new["mode"]}}},
                            user=user.email, success=True, db=db)
     db.commit()
     return TV.case_setting(db.connection(), body.case_id)
+
+
+@router.put("/translations/view/mine")
+def phone_translation_mine_set(body: TranslationMineBody, db: Session = Depends(get_db),
+                               user: User = Depends(get_current_db_user)):
+    """One person chooses English beside, off or only in every conversation of the case, for themselves (viewing the
+    case is enough). Nobody else's view changes; null follows the case's default again."""
+    from services.phone import translation_view as TV
+    authorize_case(db, body.case_id, user, ("case", "view"))
+    try:
+        cleared = TV.set_mine(db.connection(), body.case_id, body.mode, user.id)
+    except TV.ViewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    db.commit()
+    return {**TV.view(db.connection(), body.case_id, "", user.id), "cleared": cleared}
 
 
 class TranslationEditBody(BaseModel):

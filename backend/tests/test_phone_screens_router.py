@@ -641,6 +641,29 @@ def test_english_beside_a_conversation_is_off_until_set_and_the_case_setting_is_
                                                                     "find": "x"}).json()["messages"] == 0
 
 
+def test_a_person_chooses_english_for_every_conversation_for_themselves(api):
+    """cf-trans C: PUT /translations/view/mine sets one person's English in every conversation (viewing is enough);
+    the case default takes a mode and is audited with it; null follows the case again."""
+    c, case = api["client"], api["case"]
+    thread = api["evs"][0]["thread_key"]
+    assert c.put("/api/phones/translations/view/case", json={"case_id": case}).status_code == 422
+    d = c.put("/api/phones/translations/view/case", json={"case_id": case, "mode": "only"}).json()
+    assert (d["shown"], d["mode"]) == (True, "only")
+    c.put("/api/phones/translations/view", json={"case_id": case, "thread_key": thread, "mode": "off"})
+    r = c.put("/api/phones/translations/view/mine", json={"case_id": case, "mode": "beside"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["mode"], r.json()["basis"], r.json()["cleared"]) == ("beside", "mine", 1)
+    got = c.get("/api/phones/translations/view", params={"case_id": case, "thread_key": thread}).json()
+    assert (got["mode"], got["basis"], got["case"]["mode"]) == ("beside", "mine", "only")
+    assert c.put("/api/phones/translations/view/mine", json={"case_id": case, "mode": "sideways"}).status_code == 422
+    back = c.put("/api/phones/translations/view/mine", json={"case_id": case, "mode": None}).json()
+    assert (back["mode"], back["basis"]) == ("only", "case")
+    with api["engine"].connect() as conn:
+        d = conn.execute(text("SELECT details FROM system_logs WHERE action = 'Set English translations shown' "
+                              "ORDER BY id DESC LIMIT 1")).scalar()
+    assert d["changes"]["mode"] == {"from": "off", "to": "only"}
+
+
 def test_phone_facts_sections_answer_and_another_case_is_404(api):
     """pd-facts: each section answers for the phone's own case; a phone of another case and an unknown part are 404;
     a second read with nothing changed is the kept answer."""

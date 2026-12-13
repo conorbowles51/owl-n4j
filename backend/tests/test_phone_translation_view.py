@@ -59,6 +59,37 @@ def test_english_is_off_until_turned_on_and_a_persons_own_switch_outranks_the_ca
         assert TV.view(c, w["other"], w["thread"], other)["shown"] is False
 
 
+def test_each_person_chooses_english_for_every_conversation_and_nobody_else_changes(world):
+    """cf-trans C: a person's own choice for every conversation outranks the case default for them only; their
+    single-conversation choices are cleared by it; the case default carries a mode; clearing follows the case."""
+    from services.phone import translation_view as TV
+    w = world
+    with w["engine"].begin() as c:
+        other = c.execute(text("INSERT INTO users (id, email, name, password_hash, global_role, is_active, created_at, "
+                               "updated_at) VALUES (gen_random_uuid(), 'synthetic-reader@x.test', 'Synthetic Reader', "
+                               "'x', 'user', true, now(), now()) RETURNING id")).scalar()
+        TV.set_case(c, w["case"], None, w["user"], mode="only")
+        assert TV.case_setting(c, w["case"])["mode"] == "only"
+        assert TV.view(c, w["case"], w["thread"], other)["mode"] == "only"
+        TV.set_own(c, w["case"], w["thread"], None, other, mode="off")
+        assert TV.set_mine(c, w["case"], "beside", other) == 1  # the one-conversation choice is cleared
+        v = TV.view(c, w["case"], w["thread"], other)
+        assert (v["mode"], v["basis"], v["mine"]["mode"]) == ("beside", "mine", "beside")
+        assert TV.view(c, w["case"], "another chat", other)["mode"] == "beside"
+        assert TV.view(c, w["case"], "", other)["basis"] == "mine"
+        # the person who set the default still sees it; the case row is untouched by anyone's own choice
+        mine = TV.view(c, w["case"], w["thread"], w["user"])
+        assert (mine["mode"], mine["basis"]) == ("only", "case")
+        assert TV.case_setting(c, w["case"])["mode"] == "only"
+        TV.set_own(c, w["case"], w["thread"], None, other, mode="only")  # a single chat still outranks "every"
+        assert TV.view(c, w["case"], w["thread"], other)["basis"] == "conversation"
+        assert TV.set_mine(c, w["case"], None, other) == 1
+        v = TV.view(c, w["case"], w["thread"], other)
+        assert (v["mode"], v["basis"], v["mine"]) == ("only", "case", None)
+        with pytest.raises(TV.ViewError):
+            TV.set_mine(c, w["case"], "sideways", other)
+
+
 def test_find_and_replace_lists_every_change_then_saves_each_as_a_correction_kept_beside_the_machine(world,
                                                                                                      monkeypatch):
     from services.phone import translate
