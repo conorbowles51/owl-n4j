@@ -243,3 +243,15 @@ def unnamed_reason(value, *, direction, account_type=None):
                 return None
             return text, rule, explanation
     return None
+
+
+_CHECK_NUMBER = re.compile(r'^(?:\|\s*)?(?:CHECK(?: NUMBER| NO\.?)?|CHEQUE|CHQ|CK)\s*#?\s*(\d{1,10})$')
+
+
+def check_number(value, *, direction):
+    """The check number of a check paid from the account, read from a line that prints only the check and its number
+    (CHECK 1043, CHECK # 1043, CHQ 1043). ``value`` is the normalised description; None for any other line."""
+    if direction != 'debit':
+        return None
+    match = _CHECK_NUMBER.match(value or '')
+    return match[1].lstrip('0') or '0' if match else None

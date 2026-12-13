@@ -2420,3 +2420,7 @@ __all__ += ["LinkSuggestionError", "grade_payments", "search_payments", "suggest
 
 from services.financial.statement_compare_facts import statement_compare_facts as read_statement_compare_facts
 __all__ += ["read_statement_compare_facts"]
+
+from services.financial.matters import MatterError, change_matter, create_matter, list_matters
+from services.financial.matter_suggestions import SuggestionError, suggestions_view
+__all__ += ["MatterError", "change_matter", "create_matter", "list_matters", "SuggestionError", "suggestions_view"]

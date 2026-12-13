@@ -364,7 +364,9 @@ def payment_label_view(row, account=None, stored=_LOOKUP, matched=None):
         side = 'from_name' if row.direction == 'credit' else 'to_name'
         values[side] = link['label']
         sources[side] = dict(source='investigator', explanation='Linked by an investigator to an existing ' + link['kind'] + '.', identity_kind=link['kind'], identity_id=link['id'])
-    return dict(**values, counterparty_link=link, label_sources=sources, label_version=labels.get('version', 0))
+    # Loupe's reading of a check line's number (payment_party_reasons.check_number), with its rule; None elsewhere.
+    return dict(**values, counterparty_link=link, label_sources=sources, label_version=labels.get('version', 0),
+                check_number=inferred.get('check_number'))
 
 
 def _label_entry(history, field):

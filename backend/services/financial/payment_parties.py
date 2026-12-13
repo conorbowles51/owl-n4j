@@ -913,3 +913,138 @@ def card_line_merchant(raw, *, institution=None):
     return (span[0] if span else label), 'card-line-merchant', (
         'Merchant as printed on this card line, with the issuer reference, store number, phone and place removed. '
         'It is not a verified legal identity; the original description remains available.')
+
+
+# What a payment is for, printed after the other side's name in common US wording (… LEASE, … LOAN REPAY,
+# … SELLER PROCEEDS). Read only from the end of a name, longest first, and never down to nothing.
+_PURPOSE_TAIL = sorted("""LOAN REPAY|OWNER LOAN|AUTO LOAN|SELLER PROCEEDS|BUYER FUNDS|VEHICLE PURCHASE|INCL LATE FEE|INCLUDING LATE FEE|
+    ESTIMATED TAX|DISTRIBUTION|OVERPAYMENT|RENT|INV|INVOICE|LEASE|PREMIUM|DUES|TUITION|MTG|PAYROLL|LIEN|FEES|PAYOFF|DEPOSIT|
+    PROCEEDS|NSF|REPAY|REIMB""".replace('\n', '').split('|'), key=len, reverse=True)
+_PURPOSE_TAIL = [' '.join(p.split()) for p in _PURPOSE_TAIL]
+# A memo after a masked account number opens with one of these (TRUST XXXX2201 FEE <client>).
+_MEMO_FIRST = frozenset('FEE FEES COST COSTS INV INVOICE RENT REIMB REIMBURSEMENT REFUND PAYROLL LOAN MEMO RE FOR'.split())
+# Words that name an account rather than a holder (CHK XXXX8840): such a name keeps its masked number.
+_ACCOUNT_WORDS = frozenset('CHK CHECKING CHQ SAV SAVINGS SHARE SHARES TRUST OPERATING MONEY MARKET MMA ACCOUNT ACCT DDA'.split())
+_MASK = r'(?:X{2,}|\*{2,}|#)\d{2,}'
+
+
+# The opening wording of a US statement entry. Found after the start of a description, it means two entries were
+# read as one (a wrapped line joined to the next entry), so neither entry's name can be read from it.
+_ENTRY_OPENING = re.compile(r'(?<!\bONLINE)(?<!\bBANKING)\s(?:ACH (?:CREDIT|DEBIT|PAYROLL|DEPOSIT|PAYMENT|WITHDRAWAL)|ATM WITHDRAWAL|(?:ONLINE )?TRANSFER (?:TO|FROM)|'
+                            r'WIRE (?:IN|OUT)|DEBIT CARD|ONLINE (?:PMT|PAYMENT)|CHECK \d+|MOBILE DEPOSIT|CASH DEPOSIT|SSA TREAS|USATAXPYMT|'
+                            r'RETURNED ITEM FEE|ZELLE (?:TO|FROM)|INTEREST (?:PAID|CREDIT)|MONTHLY (?:SERVICE|MAINTENANCE) FEE)\b')
+
+
+def runs_into_another_entry(value):
+    return bool(_ENTRY_OPENING.search(value))
+
+
+def _without_purpose(name):
+    """The name without a purpose printed after it, or the name as given when only a purpose would remain."""
+    words = name.split()
+    changed = True
+    while changed:
+        changed = False
+        # A masked number stays with account words (CHK XXXX8840); it is the only name such a line prints.
+        if len(words) > 1 and re.fullmatch(r'\d+|' + _MASK, words[-1]) and not all(w in _ACCOUNT_WORDS for w in words[:-1]):
+            words, changed = words[:-1], True
+            continue
+        text = ' '.join(words)
+        for tail in _PURPOSE_TAIL:
+            if text.endswith(' ' + tail):
+                words, changed = text[:-len(tail) - 1].split(), True
+                break
+    return ' '.join(words)
+
+
+def named_transfer_party(name):
+    """(name, note) for the text after TRANSFER TO|FROM: a memo after a masked account number is not part of the
+    name, and a credit union printed before a person's initial and surname is that person's bank. (None, '') when the
+    text runs into another entry's opening wording: two entries read as one name neither."""
+    if runs_into_another_entry(' ' + name):
+        return None, ''
+    masked = re.match(rf'^(.*?\b{_MASK})\s+(\S+)\b', name)
+    if masked and masked[2] in _MEMO_FIRST:
+        return masked[1], ' The words after the account number are the transfer’s memo, not part of the name.'
+    bank_first = re.match(r'^((?:[A-Z]+\s+){1,3}(?:CU|FCU|CREDIT UNION))\s+([A-Z]\.?\s+[A-Z][A-Z\'\-]+)$', name)
+    if bank_first and not re.search(_MASK, name):
+        return bank_first[2], f' {bank_first[1]} is the sending credit union, printed before the name.'
+    return name, ''
+
+
+def us_plain_line(raw, value, *, direction, institution=None):
+    """(name, rule, explanation) for common US statement wording, read on lines that otherwise have no name or reason.
+
+    ACH entries (company, then INDN and the individual), online transfers, bill payments, Zelle, wires (ORIG and BNF),
+    debit card lines without PURCHASE, refunds, the US Treasury and the bank's own fees. Names a person or company only
+    as the statement prints it; any purpose printed after the name is left in the description."""
+    text = ' '.join(raw.split())
+    if runs_into_another_entry(value):
+        return None
+    cue = 'FROM' if direction == 'credit' else 'TO'
+    if institution and re.fullmatch(r'(?:MONTHLY )?(?:ACCOUNT )?MAINTENANCE FEE|(?:RETURNED ITEM|NSF|OVERDRAFT ITEM) FEE\b.*', value) \
+            and direction == 'debit':
+        return institution, 'bank-charge', 'The description identifies a fee charged by the statement bank; the bank name comes from the statement account.'
+    if direction == 'credit' and re.fullmatch(r'(?:BRANCH|TELLER|COUNTER) DEPOSIT CASH|CASH DEPOSIT(?: AT)?(?: [A-Z]+){0,2} BRANCH(?: \d+)?|'
+                                              r'CASH DEPOSIT BRANCH \d+', value):
+        return 'Cash', 'cash-deposit', 'Cash paid into the account at a branch. The statement does not print who deposited it. The other side is shown as Cash.'
+    if direction == 'debit':
+        atm = re.fullmatch(r'ATM WITHDRAWAL\s+(.+)', value)
+        if atm:
+            from services.financial.payment_party_reasons import _DIRECTED, _name_like
+            words = atm[1].split()
+            if not _DIRECTED.search(atm[1]) and not _name_like(atm[1]) and (re.search(r'\d', atm[1]) or words[-1] in _ADDRESS_LAST):
+                return 'Cash', 'cash-withdrawal', 'Cash taken out of the account at an ATM. There is no other party; the ATM printed is where the cash was taken. The other side is shown as Cash.'
+    if direction == 'credit' and re.match(r'SSA TREAS\b', value):
+        return _printed('SSA TREAS', text), 'social-security-payer', 'The US Treasury’s Social Security payment, printed as SSA TREAS.'
+    if direction == 'debit' and re.match(r'(?:IRS )?USATAXPYMT\b.*\bIRS\b', value):
+        return 'IRS', 'tax-authority-payee', 'A federal tax payment to the IRS, printed as USATAXPYMT.'
+    found = None
+    for pattern, wanted, rule, explanation in (
+        (r'^ACH (?:CREDIT|DEPOSIT)\s+(.+?)(?:\s+(?:INDN|IND ID|CO ID|ID)\b.*)?$', 'credit', 'ach-company',
+         'The company printed on this ACH credit (the originator). An individual printed after INDN is the person it was paid for.'),
+        (r'^ACH (?:DEBIT|PAYMENT|WITHDRAWAL)\s+(.+?)(?:\s+(?:INDN|IND ID|CO ID|ID)\b.*)?$', 'debit', 'ach-company',
+         'The company printed on this ACH debit.'),
+        (r'^ACH PAYROLL\s+(.+?)(?:\s+(?:INDN|IND ID|CO ID|ID)\b.*)?$', None, 'ach-company',
+         'The person or company printed on this ACH payroll entry.'),
+        (rf'^ONLINE TRANSFER {cue}\s+(.+)$', None, 'named-payment-party',
+         f'The description explicitly says “online transfer {cue.lower()}” this name; a masked account number after it is the account.'),
+        (r'^ONLINE (?:PMT|PAYMENT|BILL PAY(?:MENT)?)\s+(?:TO\s+)?(.+)$', 'debit', 'bill-payee', 'The payee printed on this online bill payment.'),
+        (rf'^ZELLE {cue}\s+(.+?)(?:\s+(?:PAYMENT ID|REF|CONF)\b.*)?$', None, 'zelle-party',
+         'The person or business printed as the other side of this Zelle payment.'),
+        (r'^WIRE (?:IN|TRANSFER IN|INCOMING)\s+(?:ORIG|ORIGINATOR|FROM)\s*:?\s*(.+?)(?:\s+(?:REF|OBI|BNF|RFB|ID)\b.*)?$', 'credit', 'wire-party',
+         'The originator printed on this incoming wire.'),
+        (r'^WIRE (?:OUT|TRANSFER OUT|OUTGOING)\s+(?:BNF|BENEFICIARY|TO)\s*:?\s*(.+?)(?:\s+(?:REF|OBI|ORIG|ID)\b.*)?$', 'debit', 'wire-party',
+         'The beneficiary printed on this outgoing wire.'),
+        (r'^DEBIT CARD\s+(?!PURCHASE\b|PMT\b|PAYMENT\b|CREDIT\b|REFUND\b|RETURN\b)(.+)$', 'debit', 'debit-card-descriptor',
+         'Merchant as printed on this debit card line. It is not a verified legal identity; the original description remains available.'),
+        (r'^REFUND\s+(?:TO\s+|FROM\s+)?(.+)$', None, 'refund-party', 'The party printed on this refund.'),
+        (r'^IOLTA INTEREST REMIT(?:TANCE)?\s+(?:TO\s+)?(.+)$', 'debit', 'iolta-interest-payee',
+         'The body the lawyer trust account’s interest is sent to, as printed.'),
+    ):
+        if wanted not in (None, direction):
+            continue
+        match = re.match(pattern, value)
+        if match:
+            found = match[1], rule, explanation
+            break
+    if not found:
+        return None
+    name, rule, explanation = found
+    if rule == 'named-payment-party':
+        before = re.match(rf'^(.*?)\s*\b{_MASK}\b', name)
+        if before and before[1] and not all(w in _ACCOUNT_WORDS for w in before[1].split()):
+            name = before[1]
+        elif before:
+            name = re.match(rf'^(.*?\b{_MASK})', name)[1]
+    if rule != 'debit-card-descriptor':
+        name = _without_purpose(name)
+    name = clean_name(name)
+    if not plausible_name(name) or generic_words_only(name) or concept_or_place(name, place=False, anywhere=rule != 'debit-card-descriptor'):
+        return None
+    return _printed(name, text), rule, explanation
+
+
+def _printed(name, text):
+    span = re.search(re.escape(name), text, re.I)
+    return text[span.start():span.end()] if span else name

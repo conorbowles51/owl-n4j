@@ -7,7 +7,7 @@ payment. Explicit investigator labels always take precedence in payment_labels.
 import re
 import unicodedata
 
-VERSION = 'description-labels/12'
+VERSION = 'description-labels/13'
 
 
 _FOLDED = {}
@@ -175,6 +175,19 @@ def infer_payment_labels(description, *, direction, account_type=None, instituti
                                               explanation=explanation + _CASH_RULES[rule])
             else:
                 result['counterparty_reason'] = dict(value=text, source='description', rule=rule, version=VERSION, explanation=explanation)
+    if 'counterparty' not in result and 'counterparty_reason' not in result and account_type != 'credit_card':
+        # Common US wording (ACH, online transfer, bill pay, Zelle, wire, debit card) read only where nothing above
+        # names the line or says why it is unnamed, so no line that has a name or a reason today loses it.
+        from services.financial.payment_parties import us_plain_line
+        found = us_plain_line(raw, value, direction=direction, institution=institution)
+        if found:
+            name, rule, explanation = found
+            result['counterparty'] = dict(value=name, source='description', rule=rule, version=VERSION, explanation=explanation)
+    from services.financial.payment_party_reasons import check_number
+    number = check_number(value, direction=direction)
+    if number:
+        result['check_number'] = dict(value=number, source='description', rule='check-number', version=VERSION,
+                                      explanation=f'Check number {number}, read from the line as printed. The payee is on the check itself.')
     return result
 
 
@@ -234,7 +247,7 @@ def _infer(raw, value, *, direction, account_type, institution):
         category('Interest charges', 'interest-charge', 'the interest charge wording')
         if institution:
             suggest('counterparty', institution, 'bank-charge', 'The description identifies interest charged by the statement bank.')
-    elif re.search(r'\b(?:COMISION|COM SDO|LATE FEE|PAST DUE FEE|ANNUAL FEE|OVERDRAFT FEE|SERVICE (?:CHARGE|FEE)|BANK FEE|FOREIGN TRANSACTION FEE)\b', value) or _BANK_SERVICE_RENTA.search(value):
+    elif re.search(r'\b(?:COMISION|COM SDO|(?<!INCL )(?<!INCLUDING )LATE FEE|PAST DUE FEE|ANNUAL FEE|OVERDRAFT FEE|SERVICE (?:CHARGE|FEE)|BANK FEE|FOREIGN TRANSACTION FEE)\b', value) or _BANK_SERVICE_RENTA.search(value):
         category('Bank fees', 'bank-fee', 'the fee or commission wording')
         if institution:
             suggest('counterparty', institution, 'bank-charge', 'The description identifies a bank fee; the bank name comes from the statement account.')
@@ -296,7 +309,11 @@ def _infer(raw, value, *, direction, account_type, institution):
         elif 'category' not in result:
             category('Payments', 'cie-payment', 'the CIE payment reference')
     elif named and _name(named[1]):
-        suggest('counterparty', named[1].strip(), 'named-payment-party', f'The description explicitly says “{cue.lower()} {named[1].strip()}”. Verify the name against the source before linking an identity.')
+        from services.financial.payment_parties import named_transfer_party
+        party, note = named_transfer_party(named[1].strip())
+        if party:
+            suggest('counterparty', party, 'named-payment-party',
+                    f'The description explicitly says “{cue.lower()} {named[1].strip()}”.{note} Verify the name against the source before linking an identity.')
     elif direction == 'credit':
         depositor = re.match(r'^(?:W\d{2}\s+)?DEPOSITO DE TERCERO\s+(.+?)\s+BMRCASH\b', raw, re.I)
         if depositor and _name(depositor[1]):

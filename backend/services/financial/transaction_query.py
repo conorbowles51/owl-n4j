@@ -258,6 +258,8 @@ class TransactionView:
     canonical_account_id: str | None = None
     canonical_account_label: str | None = None
     counterparty_link: dict | None = None
+    # Loupe's reading of the check number printed on a check line: {value, source, rule, explanation}; None elsewhere.
+    check_number: dict | None = None
     label_sources: dict = field(default_factory=dict)
     balance_status: str = 'unavailable'
     description_correction: Optional[dict] = None
@@ -287,6 +289,7 @@ class TransactionView:
             "account_relationships": self.account_relationships,
             "transfer_details": self.transfer_details,
             **({"account_type": self.account_type} if self.account_type else {}),
+            **({"check_number": self.check_number} if self.check_number else {}),
             **({"account_label": self.account_label} if self.account_label else {}),
             "source_document_id": self.source_document_id,
             "ingestion_run_id": self.ingestion_run_id,
