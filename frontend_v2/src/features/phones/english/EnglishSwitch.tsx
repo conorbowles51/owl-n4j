@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { failureText } from "../api"
+import { failureText, setMyEnglish } from "../api"
 import { getRestOfThread, getTranslationSetting, setEnglishMode, translateRest, type EnglishMode } from "./api"
 import { useEnglishMode, viewKey } from "./hooks"
 import { progressWords, restShort, restWords } from "./words"
@@ -14,14 +14,28 @@ import { progressWords, restShort, restWords } from "./words"
  * on or off moves nothing in the header (the footer line links to the Translations page).
  */
 
+const MODE_WORDS: Record<EnglishMode, string> = { beside: "beside", off: "off", only: "only" }
+
+/** The English choice in a chat's header (cf-trans C): this chat, or every chat of the case, for this person only.
+ * "The case's default" goes back to what the case shows people who have not chosen. Nobody else's view changes. */
 export function EnglishSwitch({ caseId, threadKey }: { caseId: string; threadKey: string | null | undefined }) {
   const qc = useQueryClient()
-  const { mode, loading } = useEnglishMode(caseId, threadKey)
+  const { mode, loading, view } = useEnglishMode(caseId, threadKey)
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["translation-view", caseId] })
+    void qc.invalidateQueries({ queryKey: ["translation-shown", caseId] })
+  }
   const set = useMutation({
-    mutationFn: (m: EnglishMode) => setEnglishMode(caseId, threadKey!, m),
-    onSuccess: (v) => qc.setQueryData(viewKey(caseId, threadKey!), v),
+    mutationFn: async (v: string): Promise<unknown> =>
+      v.startsWith("all:") ? setMyEnglish(caseId, v === "all:case" ? null : (v.slice(4) as EnglishMode)) : setEnglishMode(caseId, threadKey!, v as EnglishMode),
+    onSuccess: (v, asked) => {
+      if (!asked.startsWith("all:")) qc.setQueryData(viewKey(caseId, threadKey!), v)
+      done()
+    },
   })
   if (!threadKey) return null
+  const caseMode = (view?.case?.mode ?? (view?.case?.shown ? "beside" : "off")) as EnglishMode
+  const why = view?.basis === "conversation" ? "your choice for this chat" : view?.basis === "mine" ? "your choice for every chat" : "the case's default"
   return (
     <>
       <label htmlFor="english-mode" className="sr-only">
@@ -30,15 +44,24 @@ export function EnglishSwitch({ caseId, threadKey }: { caseId: string; threadKey
       <select
         id="english-mode"
         data-testid="english-mode"
-        title="English beside the original, off, or in its place. The original is never changed."
+        data-basis={view?.basis}
+        title={`English beside the original, off, or in its place, for you only; now ${why}. The original is never changed.`}
         className={`h-8 rounded-md border px-2 text-sm ${mode !== "off" ? "border-ring bg-accent" : "bg-background"}`}
         value={mode}
         disabled={loading || set.isPending}
-        onChange={(e) => set.mutate(e.target.value as EnglishMode)}
+        onChange={(e) => set.mutate(e.target.value)}
       >
-        <option value="beside">English: beside</option>
-        <option value="off">English: off</option>
-        <option value="only">English: only</option>
+        <optgroup label="This chat, for me">
+          <option value="beside">English: beside</option>
+          <option value="off">English: off</option>
+          <option value="only">English: only</option>
+        </optgroup>
+        <optgroup label="Every chat of this case, for me">
+          <option value="all:beside">English beside in every chat</option>
+          <option value="all:only">English only in every chat</option>
+          <option value="all:off">English off in every chat</option>
+          <option value="all:case">The case's default (English {MODE_WORDS[caseMode]})</option>
+        </optgroup>
       </select>
       {set.isError && (
         <span role="alert" className="text-xs">
@@ -101,24 +124,22 @@ export function EnglishStrip({ caseId, threadKey, canEdit = true }: { caseId: st
   )
 }
 
-/** The heading row, once above the list: the original on the left, the English on the right. */
+/** The heading row, once above the list: the original on the left, the English translation on the right. At phone
+ * width the English sits under each original, so the row says that instead. */
 export function EnglishHeading({ mode }: { mode: EnglishMode }) {
   if (mode === "off") return null
   return (
-    <div data-testid="english-heading" className="grid grid-cols-2 gap-3 border-b px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:gap-7 sm:px-7 sm:py-1.5">
+    <div data-testid="english-heading" className="@container border-b px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground sm:px-7 sm:py-1.5">
       {mode === "beside" ? (
         <>
-          <span>
-            Original<span className="hidden sm:inline">, as written</span>
-          </span>
-          <span>
-            English<span className="hidden sm:inline"> · the machine's unless marked</span>
-          </span>
+          <div className="hidden grid-cols-2 gap-6 @3xl:grid">
+            <span>Original</span>
+            <span>English translation</span>
+          </div>
+          <span className="@3xl:hidden">Original, with the English translation under each message</span>
         </>
       ) : (
-        <span className="col-span-2">
-          English in place of the original<span className="hidden sm:inline"> · the machine's unless marked · the original is unchanged</span>
-        </span>
+        <span>English translation, in place of the original</span>
       )}
     </div>
   )
@@ -130,7 +151,7 @@ export function EnglishFooter({ caseId }: { caseId: string }) {
   const when = q.data ? (q.data.mode === "asked" ? "when someone asks" : "as each phone is read") : null
   return (
     <p className="border-t px-4 py-1.5 text-xs text-muted-foreground" data-testid="english-footer">
-      The original is never changed. A correction keeps the machine's English visible beside it; only the corrected English is used in exports and searches.
+      English translations are made by a translation model on this server. A pencil marks English a person corrected; the machine's English stays beside it, and only the corrected English is used in exports and searches. The original is never changed.
       {when && <> This case translates Spanish to English {when}: </>}
       {when && (
         <Link className="underline" to={`/cases/${caseId}/phones/translations`}>

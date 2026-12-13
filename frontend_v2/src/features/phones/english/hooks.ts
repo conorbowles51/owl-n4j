@@ -22,9 +22,10 @@ export function useRowTranslation(caseId: string, row: StreamRow) {
 
 export const viewKey = (caseId: string, threadKey: string) => ["translation-view", caseId, threadKey]
 
-/** "beside", "off" or "only" for this person in this conversation (their own choice, else the case's). */
+/** "beside", "off" or "only" for this person in this conversation: their choice for it, else theirs for every
+ * conversation, else the case's default. */
 export function useEnglishMode(caseId: string, threadKey: string | null | undefined) {
   const q = useQuery({ queryKey: viewKey(caseId, threadKey ?? ""), queryFn: () => getEnglishView(caseId, threadKey ?? ""), enabled: !!caseId && !!threadKey, staleTime: 30_000 })
-  return { mode: (q.data?.mode ?? "off") as EnglishMode, loading: q.isLoading }
+  return { mode: (q.data?.mode ?? "off") as EnglishMode, loading: q.isLoading, view: q.data }
 }
 

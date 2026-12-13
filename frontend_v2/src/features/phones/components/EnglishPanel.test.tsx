@@ -50,8 +50,11 @@ describe("English panel", () => {
     expect(document.activeElement).toBe(second)
     await waitFor(() => expect(api.editTranslation).toHaveBeenCalledWith("c1", "t1", "See you tomorrow"))
     expect(screen.queryByRole("dialog")).toBeNull()
-    expect(await screen.findByTestId("machine-kept")).toHaveTextContent("Machine translation, as made: See you tomorow")
-    expect(screen.getAllByText("Corrected")[0]).toHaveAttribute("data-mark", "corrected")
+    expect(await screen.findByTestId("machine-kept")).toHaveTextContent("Machine's English, kept: See you tomorow")
+    // cf-trans B: a corrected line carries a pencil that says who corrected it, and no "Machine" badge anywhere
+    const pencil = document.querySelector('[data-sign="pencil"]')
+    expect(pencil).toHaveAttribute("aria-label", expect.stringContaining("Corrected by Synthetic Person"))
+    expect(screen.queryByText("Machine")).toBeNull()
   })
 
   it("Escape puts a line back and saves nothing; an unchanged line saves nothing", async () => {
@@ -64,17 +67,18 @@ describe("English panel", () => {
     expect(api.editTranslation).not.toHaveBeenCalled()
   })
 
-  it("a line's mark names the model on hover, never that the original is above", async () => {
+  it("the machine's own English carries no badge and no sign (cf-trans B)", () => {
     mount(<EnglishCell caseId="c1" row={row("m1", "Hola", tr("t1", "Hello"))} />)
-    fireEvent.focus(screen.getByText("Machine"))
-    expect((await screen.findAllByText(/Made by m 1 on this server\./)).length).toBeGreaterThan(0)
+    expect(screen.queryByText("Machine")).toBeNull()
+    expect(document.querySelector("[data-sign]")).toBeNull()
     expect(screen.queryByText(/above/)).toBeNull()
   })
 
   it("a translation of an earlier text is not editable and says so", () => {
     mount(<EnglishCell caseId="c1" row={row("m1", "Hola", tr("t1", "Hello", { stale: true, stale_words: "Made from an earlier text." }))} />)
     expect(screen.queryByRole("textbox")).toBeNull()
-    expect(screen.getByText("Out of date")).toBeInTheDocument()
+    expect(screen.queryByText("Out of date")).toBeNull()
+    expect(screen.getByText(/made before the original's text was corrected, so it may not match/)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Translate the corrected text" })).toBeInTheDocument()
   })
 
@@ -89,7 +93,7 @@ describe("English panel", () => {
     const preview = { find: "packet", replacement: "package", messages: 2, hits: 3, left_out_out_of_date: 1,
       items: [{ translation_id: "t1", event_uid: "m1", before: "the packet", after: "the package", hits: 1 }, { translation_id: "t2", event_uid: "m2", before: "packet packet", after: "package package", hits: 2 }] }
     api.replaceInThread.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, saved: 2 })
-    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: false }} />)
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={vi.fn()} selection={{ rows: [], all: false }} />)
     expect(screen.queryByRole("textbox", { name: "Find in the English" })).toBeNull() // folded until asked for
     fireEvent.click(screen.getByRole("button", { name: "Find and replace" }))
     fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "packet" } })
@@ -106,7 +110,7 @@ describe("English panel", () => {
   it("finds whole words unless the person unticks it, so part of a longer word is changed only when asked", async () => {
     const none = { find: "aces", replacement: "do", messages: 0, hits: 0, left_out_out_of_date: 0, items: [] }
     api.replaceInThread.mockResolvedValue(none)
-    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: false }} />)
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={vi.fn()} selection={{ rows: [], all: false }} />)
     fireEvent.click(screen.getByRole("button", { name: "Find and replace" }))
     expect(screen.getByRole("checkbox", { name: "Whole words only" })).toBeChecked()
     fireEvent.change(screen.getByRole("textbox", { name: "Find in the English" }), { target: { value: "aces" } })
@@ -122,27 +126,27 @@ describe("English panel", () => {
   it("marks the English of the ticked stretch reviewed, or of the whole conversation when all is selected", async () => {
     api.markTranslationsReviewed.mockResolvedValue({ asked: 2, marked: 2, left_out: { not_in_case: 0, not_current: 0, out_of_date: 0 } })
     const rows = [row("m1", "Hola", tr("t1", "Hello")), row("m2", "Sí", tr("t2", "Yes")), row("m3", "ok", null)]
-    const { rerender } = mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows, all: false }} />)
+    const { rerender } = mount(<EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={vi.fn()} selection={{ rows, all: false }} />)
     fireEvent.click(screen.getByRole("button", { name: "Mark the English of 2 messages reviewed" }))
     await waitFor(() => expect(api.markTranslationsReviewed).toHaveBeenCalledWith("c1", { ids: ["t1", "t2"] }))
     expect(await screen.findByTestId("english-note")).toHaveTextContent("Marked the English of 2 messages reviewed.")
-    rerender(<QueryClientProvider client={new QueryClient()}><TooltipProvider><EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: true }} /></TooltipProvider></QueryClientProvider>)
+    rerender(<QueryClientProvider client={new QueryClient()}><TooltipProvider><EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={vi.fn()} selection={{ rows: [], all: true }} /></TooltipProvider></QueryClientProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Mark all English here reviewed" }))
     await waitFor(() => expect(api.markTranslationsReviewed).toHaveBeenLastCalledWith("c1", { threadKey: "th" }))
   })
 
-  it("the case switch says what it does and reports the choice", () => {
+  it("the choice for every conversation is the person's own, and the header no longer explains machine translation", () => {
     const on = vi.fn()
-    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={on} selection={{ rows: [], all: false }} />)
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show English in every conversation of this case" }))
-    expect(on).toHaveBeenCalledWith(true)
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={on} selection={{ rows: [], all: false }} />)
+    fireEvent.change(screen.getByRole("combobox", { name: /English in every conversation, for me/ }), { target: { value: "beside" } })
+    expect(on).toHaveBeenCalledWith("beside")
+    expect(screen.queryByText(/machine translation unless marked/)).toBeNull()
     expect(screen.queryByRole("button", { name: /reviewed/ })).toBeNull() // shown once messages are ticked
   })
 
-  it("a person who can only view reads the English, is told there is nothing to do, and has no tools", () => {
-    mount(<EnglishPanelHeader caseId="c1" threadKey="th" caseShown={false} onCaseShown={vi.fn()} selection={{ rows: [], all: true }} canEdit={false} />)
-    expect(screen.getByText(/Nothing for you to do/)).toBeInTheDocument()
-    expect(screen.getByRole("checkbox", { name: "Show English in every conversation of this case" })).toBeDisabled()
+  it("a person who can only view chooses their own English too, and has no editing tools", () => {
+    mount(<EnglishPanelHeader caseId="c1" threadKey="th" mine="case" onMine={vi.fn()} selection={{ rows: [], all: true }} canEdit={false} />)
+    expect(screen.getByRole("combobox", { name: /English in every conversation, for me/ })).toBeEnabled()
     expect(screen.queryByRole("button")).toBeNull()
   })
 })

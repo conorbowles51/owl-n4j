@@ -7,8 +7,10 @@ export type EnglishMode = "beside" | "off" | "only"
 export interface EnglishView {
   shown: boolean
   mode: EnglishMode
-  basis: "conversation" | "case"
-  case: { shown: boolean; set_by: string | null; set_at: string | null }
+  /** whose choice decides: the person's for this conversation, theirs for every conversation, or the case's default */
+  basis: "conversation" | "mine" | "case"
+  case: { shown: boolean; mode?: EnglishMode; set_by: string | null; set_at: string | null }
+  mine?: { shown: boolean; mode: EnglishMode; set_at: string } | null
 }
 
 export async function getEnglishView(caseId: string, threadKey: string) {

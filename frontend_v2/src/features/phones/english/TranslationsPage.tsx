@@ -6,6 +6,8 @@ import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
 import { useCase } from "@/features/cases/hooks/use-cases"
 import { PhonePageHeader } from "@/features/phones/common"
 import { createExport, downloadExport, failureText, getExport } from "../api"
+import { ExportLanguageChoice } from "./ExportLanguage"
+import { languageTitle, type ExportLanguage } from "./export-language"
 import { getTranslationReview, lineIsRight, makeRule, previewRule, saveLine, undoRule, type TranslatedChat, type TranslationReview, type UnsureLine } from "./api"
 import { plural } from "./words"
 
@@ -225,11 +227,13 @@ function CounselExport({ caseId, chats }: { caseId: string; chats: TranslatedCha
     refetchInterval: (q) => (q.state.data && (q.state.data.state === "done" || q.state.data.state === "failed") ? false : 1500),
   })
   const s = job.data
-  const title = what === "one" && chosen[0] ? `Spanish and English: ${chosen[0].tag} chat with ${chosen[0].title}` : what === "phone" && chosen[0] ? `Spanish and English: every chat with English on ${chosen[0].tag}` : "Spanish and English: chosen chats"
+  const [language, setLanguage] = useState<ExportLanguage>("both")
+  const lead = languageTitle(language)
+  const title = what === "one" && chosen[0] ? `${lead}: ${chosen[0].tag} chat with ${chosen[0].title}` : what === "phone" && chosen[0] ? `${lead}: every chat with English on ${chosen[0].tag}` : `${lead}: chosen chats`
   const start = () => {
     setErr(null)
     setId(null)
-    createExport(caseId, { case_id: caseId, threads: chosen.map((c) => c.thread_key) }, { title, counsel: true }, "pdf")
+    createExport(caseId, { case_id: caseId, threads: chosen.map((c) => c.thread_key) }, { title, counsel: true, language }, "pdf")
       .then((r) => setId(r.export_id))
       .catch((x) => setErr(failureText(x, "The export could not be started. Nothing was drawn.")))
   }
@@ -287,10 +291,11 @@ function CounselExport({ caseId, chats }: { caseId: string; chats: TranslatedCha
           </select>
         </label>
       </fieldset>
+      <ExportLanguageChoice value={language} onChange={(v) => (setLanguage(v), setId(null))} name="counsel-language" />
       <p className="text-xs text-muted-foreground">
-        Every page has the original and the English side by side, the date and time in the case's time zone, and where each message sits in the report. Each English line says whose it is: Machine, Machine unsure, Corrected by a person, or a word rule.
+        Every message of each chosen chat, with the date and time in the case's time zone and where each message sits in the report.
       </p>
-      {unchecked > 0 && (
+      {unchecked > 0 && language !== "original" && (
         <p className="rounded-md border border-status-warning bg-status-warning/10 px-2 py-1.5 text-xs" data-testid="unchecked-warning">
           {plural(unchecked, "line", "lines")} in this export {unchecked === 1 ? "is" : "are"} the machine's English, not checked by a person
           {unsure ? `; ${n(unsure)} of them ${unsure === 1 ? "is" : "are"} “machine, unsure”` : ""}. They go out marked that way unless you check them first.

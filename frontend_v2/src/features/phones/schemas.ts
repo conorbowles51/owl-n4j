@@ -83,7 +83,9 @@ export const TranslationSchema = lazySchema(() => z.object({
   corrected_text: z.string().nullable().optional(),
   correction_reason: z.string().nullable().optional(),
   corrected_by: z.string().nullable().optional(),
+  corrected_at: z.string().nullable().optional(),
   confirmed_by: z.string().nullable().optional(),
+  confirmed_at: z.string().nullable().optional(),
   effective_text: z.string().nullable().optional(),
   origin: z.object({ state: z.string(), words: z.string().nullable(), confirmed: z.boolean() }).optional(),
   /** The words the model was unsure of (pd-trans): null until scored. */
@@ -98,6 +100,7 @@ export const TranslationSchema = lazySchema(() => z.object({
       doubts: z.array(z.object({ es: z.string().nullable(), en: z.string().nullable(), p: z.number().nullable().optional() })),
       rule_id: z.string().optional(),
       by: z.string().nullable().optional(),
+      at: z.string().nullable().optional(),
     })
     .optional(),
 }))

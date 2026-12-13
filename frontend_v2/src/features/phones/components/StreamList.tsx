@@ -555,7 +555,7 @@ export function StreamList({
                   {...corroAttrs("phone_record", row.record_uid, row.body ? row.body.slice(0, 120) : undefined)}
                   style={style}
                   data-layout="chat"
-                  className={cn("group/row flex items-start gap-2 px-4 py-1 select-text", rowAside && "flex-wrap @3xl:flex-nowrap", focusIndex === v.index && "bg-accent/30", isSel && "bg-accent/40")}
+                  className={cn("group/row flex items-start gap-2 px-4 py-1 select-text", focusIndex === v.index && "bg-accent/30", isSel && "bg-accent/40")}
                   onClick={() => setFocusIndex(v.index)}
                 >
                   <input
@@ -584,12 +584,9 @@ export function StreamList({
                     extra={rowExtra?.(row)}
                     onOpenRecord={onOpenRecord}
                     onOpenPicture={reader!.onOpenPicture}
+                    // English beside the original is a bubble of its own on the sender's side (cf-trans A)
+                    english={rowAside ? (rowAside(row) ?? null) : undefined}
                   />
-                  {rowAside && (
-                    <div className="min-w-0 basis-full border-t border-dashed pt-1 @3xl:basis-[42%] @3xl:shrink-0 @3xl:self-stretch @3xl:border-t-0 @3xl:border-l @3xl:border-solid @3xl:pl-3 @3xl:pt-1" data-testid="row-aside">
-                      {rowAside(row)}
-                    </div>
-                  )}
                 </div>
               )
             }

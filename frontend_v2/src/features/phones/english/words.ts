@@ -51,6 +51,49 @@ export function markMeaning(t: Translation): string {
   }
 }
 
+const day = (iso: string | null | undefined) => {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+}
+
+/** The small sign beside a line's English (cf-trans B): a pencil when a person changed it, a tick when a person
+ * checked it, nothing for the machine's own English (the footer line says once that English is a model's). */
+export function signKind(t: Translation): "pencil" | "tick" | null {
+  const k = markKind(t)
+  return k === "person" || k === "rule" ? "pencil" : k === "checked" ? "tick" : null
+}
+
+/** Who changed or checked the line and when, and the machine's English it replaced: the sign's tooltip and the
+ * line's details say the same. Null for the machine's own English. */
+export function signWords(t: Translation): string | null {
+  const k = markKind(t)
+  const was = t.mark?.was ?? (t.corrected_text != null ? t.text : null)
+  const machine = was ? ` The machine's English, kept: “${was}”.` : ""
+  const named = (words: string | null | undefined, lead: string) => (words?.startsWith(lead) ? words.slice(lead.length).trim() || null : null)
+  if (k === "person") {
+    const on = day(t.mark?.at ?? t.corrected_at)
+    return `Corrected by ${t.mark?.by ?? t.corrected_by ?? named(t.mark?.words, "Corrected by ") ?? named(t.origin?.words, "Corrected by ") ?? "a person"}${on ? ` on ${on}` : ""}.${machine}`
+  }
+  if (k === "rule") {
+    const on = day(t.corrected_at)
+    const rule = t.mark?.words?.replace(/^Rule: /, "")
+    return `Changed by ${t.mark?.by ?? t.corrected_by ?? "a person"}'s word rule${rule ? ` (${rule})` : ""}${on ? ` on ${on}` : ""}.${machine}`
+  }
+  if (k === "checked") {
+    const on = day(t.mark?.at ?? t.confirmed_at)
+    return `Checked by ${t.mark?.by ?? t.confirmed_by ?? named(t.mark?.words, "Checked by ") ?? "a person"}${on ? ` on ${on}` : ""}: the machine's English stands.`
+  }
+  return null
+}
+
+/** A line made from an earlier text of its original, in plain words (cf-trans B kept it: the reader can act on it). */
+export function staleWords(canEdit: boolean): string {
+  return canEdit
+    ? "This English was made before the original's text was corrected, so it may not match. Translate it again."
+    : "This English was made before the original's text was corrected, so it may not match. Someone who can edit this case can translate it again."
+}
+
 /** The one line above the conversation when some messages have no English yet; null when there is nothing to say. */
 export function restWords(r: RestOfThread | undefined | null): string | null {
   if (!r || r.to_translate <= 0) return null

@@ -19,7 +19,7 @@ const english = vi.hoisted(() => ({
   setEnglishMode: vi.fn(),
 }))
 vi.mock("./api", async (orig) => ({ ...(await orig<object>()), ...english }))
-const phones = vi.hoisted(() => ({ getTranslations: vi.fn(async () => ({})), createExport: vi.fn(async () => ({ export_id: "e1" })), getExport: vi.fn() }))
+const phones = vi.hoisted(() => ({ getTranslations: vi.fn(async () => ({})), createExport: vi.fn(async () => ({ export_id: "e1" })), getExport: vi.fn(), setMyEnglish: vi.fn(async () => ({ mode: "beside", shown: true, basis: "mine", cleared: 0 })) }))
 vi.mock("../api", async (orig) => ({ ...(await orig<object>()), ...phones }))
 vi.mock("@/features/cases/hooks/use-cases", () => ({ useCase: () => ({ data: { id: "case-1", title: "Synthetic case" } }) }))
 vi.mock("@/features/cases/hooks/use-case-permissions", () => ({ useCasePermissions: () => ({ canEdit: true }) }))
@@ -87,16 +87,20 @@ describe("EnglishCell", () => {
   it("a corrected line keeps the machine's English visible, struck through, with Undo", async () => {
     await cell(tr({ effective_text: "Do you have the money yet?", corrected_text: "Do you have the money yet?", text: "Do you have the wool yet?", mark: { kind: "person", words: "Corrected by Synthetic Person", was: "Do you have the wool yet?", doubts: [] } }))
     expect(screen.getByText("Do you have the money yet?")).toBeInTheDocument()
-    expect(screen.getByText("Corrected by Synthetic Person")).toBeInTheDocument()
+    // cf-trans B: a small pencil, whose words say who corrected it and keep the machine's English
+    expect(document.querySelector('[data-sign="pencil"]')).toHaveAttribute("title", "Corrected by Synthetic Person. The machine's English, kept: “Do you have the wool yet?”.")
+    expect(screen.getByTestId("machine-kept")).toHaveTextContent("Corrected by Synthetic Person. Machine's English: Do you have the wool yet?")
     expect(screen.getByTestId("machine-kept").querySelector("s")).toHaveTextContent("Do you have the wool yet?")
+    expect(screen.queryByText(/^Machine$/)).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Undo" }))
     await waitFor(() => expect(english.undoLine).toHaveBeenCalledWith("case-1", "tr1"))
   })
 
   it("an unsure line underlines the word and offers It is right", async () => {
     await cell(tr({ mark: { kind: "unsure", words: "Machine, unsure of “taller”", was: null, doubts: [{ es: "taller", en: "workshop", p: 0.08 }] } }))
-    expect(screen.getByText("Machine, unsure of “taller”")).toBeInTheDocument()
+    expect(screen.queryByText("Machine, unsure of “taller”")).toBeNull()
     expect(document.querySelector("[data-doubtful]")).toHaveTextContent("workshop")
+    expect(document.querySelector("[data-doubtful]")).toHaveAttribute("title", expect.stringContaining("unsure of this word"))
     fireEvent.click(screen.getByRole("button", { name: "It is right" }))
     await waitFor(() => expect(english.lineIsRight).toHaveBeenCalledWith("case-1", "tr1"))
   })
@@ -127,7 +131,9 @@ describe("EnglishCell", () => {
 
   it("a person who can only view sees no Correct", async () => {
     await cell(tr(), false)
-    expect(screen.getByText("Machine")).toBeInTheDocument()
+    expect(screen.getByText("Tomorrow at 8 at the workshop")).toBeInTheDocument()
+    expect(screen.queryByText("Machine")).toBeNull() // cf-trans B: no badge on the machine's own English
+    expect(document.querySelector("[data-sign]")).toBeNull()
     expect(screen.queryByRole("button", { name: "Correct" })).toBeNull()
   })
 })
@@ -155,6 +161,42 @@ describe("EnglishSwitch", () => {
     const off = await shown("off")
     expect(on).toEqual(off)
     expect(await shown("only")).toEqual(off)
+  })
+})
+
+describe("EnglishSwitch for every chat (cf-trans C)", () => {
+  it("offers this chat or every chat for the person, and every chat goes to their own choice, not the case's", async () => {
+    const { EnglishSwitch } = await import("./EnglishSwitch")
+    english.getEnglishView.mockResolvedValue({ mode: "off", shown: false, basis: "case", case: { shown: false, mode: "off", set_by: null, set_at: null }, mine: null })
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EnglishSwitch caseId="case-1" threadKey="k1" />
+      </QueryClientProvider>,
+    )
+    const box = screen.getByTestId("english-mode")
+    await waitFor(() => expect(box).toHaveAttribute("data-basis", "case"))
+    expect(within(box).getByRole("group", { name: "This chat, for me" })).toBeInTheDocument()
+    expect(within(box).getByRole("option", { name: "The case's default (English off)" })).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: "all:only" } })
+    await waitFor(() => expect(phones.setMyEnglish).toHaveBeenCalledWith("case-1", "only"))
+    expect(english.setEnglishMode).not.toHaveBeenCalled()
+    fireEvent.change(box, { target: { value: "all:case" } })
+    await waitFor(() => expect(phones.setMyEnglish).toHaveBeenLastCalledWith("case-1", null))
+    fireEvent.change(box, { target: { value: "beside" } })
+    await waitFor(() => expect(english.setEnglishMode).toHaveBeenCalledWith("case-1", "k1", "beside"))
+  })
+
+  it("names the columns Original and English translation, with no word about machines", async () => {
+    const { EnglishHeading, EnglishFooter } = await import("./EnglishSwitch")
+    render(<EnglishHeading mode="beside" />)
+    const h = screen.getByTestId("english-heading")
+    expect(within(h).getByText("Original")).toBeInTheDocument()
+    expect(within(h).getByText("English translation")).toBeInTheDocument()
+    expect(h).not.toHaveTextContent(/machine|as written/i)
+    english.getTranslationSetting.mockResolvedValue(undefined)
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><EnglishFooter caseId="case-1" /></MemoryRouter></QueryClientProvider>)
+    // the one footer line still says, once, that the English is a model's and what the pencil means
+    expect(screen.getByTestId("english-footer")).toHaveTextContent("English translations are made by a translation model on this server. A pencil marks English a person corrected")
   })
 })
 
@@ -203,6 +245,10 @@ describe("TranslationsPage", () => {
     expect(screen.getByTestId("unsure-line")).toHaveTextContent("Machine, unsure of “jale”")
     expect(screen.getByTestId("unchecked-warning")).toHaveTextContent("60 lines in this export are the machine's English, not checked by a person; 3 of them are “machine, unsure”.")
     fireEvent.click(screen.getByRole("button", { name: "Export PDF" }))
-    await waitFor(() => expect(phones.createExport).toHaveBeenCalledWith("case-1", { case_id: "case-1", threads: ["k1"] }, { title: "Spanish and English: PH1 chat with Rafa Q", counsel: true }, "pdf"))
+    await waitFor(() => expect(phones.createExport).toHaveBeenCalledWith("case-1", { case_id: "case-1", threads: ["k1"] }, { title: "Spanish and English: PH1 chat with Rafa Q", counsel: true, language: "both" }, "pdf"))
+    // cf-trans D: English only, from the same chat
+    fireEvent.click(screen.getByRole("radio", { name: "English only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Export PDF" }))
+    await waitFor(() => expect(phones.createExport).toHaveBeenLastCalledWith("case-1", { case_id: "case-1", threads: ["k1"] }, { title: "English translation: PH1 chat with Rafa Q", counsel: true, language: "english" }, "pdf"))
   })
 })

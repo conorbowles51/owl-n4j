@@ -942,8 +942,11 @@ export async function confirmTranslation(caseId: string, translationId: string, 
 /** Whether English shows beside a conversation (lx-transview): its own switch, else the case setting; off by default. */
 export interface TranslationView {
   shown: boolean
-  basis: "conversation" | "case"
-  case: { shown: boolean; set_by: string | null; set_at: string | null }
+  mode?: "beside" | "off" | "only"
+  /** whose choice decides: the person's for this conversation, theirs for every conversation, or the case's default */
+  basis: "conversation" | "mine" | "case"
+  case: { shown: boolean; mode?: "beside" | "off" | "only"; set_by: string | null; set_at: string | null }
+  mine?: { shown: boolean; mode: "beside" | "off" | "only"; set_at: string } | null
   set_by: string | null
   set_at: string | null
 }
@@ -957,6 +960,15 @@ export async function setTranslationView(caseId: string, threadKey: string, show
 /** The case setting, for everyone on the case who has not set a conversation for themselves (needs edit). */
 export async function setCaseTranslations(caseId: string, shown: boolean) {
   return fetchAPI<TranslationView["case"]>("/api/phones/translations/view/case", { method: "PUT", body: { case_id: caseId, shown } })
+}
+/** One person's own English in every conversation of the case (viewing is enough); null follows the case's default.
+ * Their own one-conversation choices are cleared; nobody else's view changes (cf-trans C). */
+export async function setMyEnglish(caseId: string, mode: "beside" | "off" | "only" | null) {
+  return fetchAPI<TranslationView & { cleared: number }>("/api/phones/translations/view/mine", { method: "PUT", body: { case_id: caseId, mode } })
+}
+/** The case's default English for everyone who has not chosen for themselves (needs edit; cf-trans C). */
+export async function setCaseEnglishMode(caseId: string, mode: "beside" | "off" | "only") {
+  return fetchAPI<TranslationView["case"]>("/api/phones/translations/view/case", { method: "PUT", body: { case_id: caseId, mode } })
 }
 /** One line corrected in place in the English panel; the machine translation stays as made. */
 export async function editTranslation(caseId: string, translationId: string, text: string) {

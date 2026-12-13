@@ -35,6 +35,10 @@ export interface ReaderBubbleProps {
   extra?: React.ReactNode
   onOpenRecord?: (row: StreamRow) => void
   onOpenPicture?: (fileUid: string, row: StreamRow) => void
+  /** English beside the original (cf-trans A): given, the message is two bubbles on its sender's side, the
+   * original's and its English, side by side when the list is wide and the English under the original when it is
+   * narrow. null: the message has no text to translate, so only the original's bubble shows. */
+  english?: React.ReactNode
 }
 
 const SIDE = {
@@ -89,78 +93,126 @@ function Readings({ caseId, recordUid }: { caseId: string; recordUid: string }) 
   )
 }
 
-export function ReaderBubble({ row, caseId, zone, zoneBasis, namedSenders, showSource, body, focused, onGoToOriginal, translation, extra, onOpenRecord, onOpenPicture }: ReaderBubbleProps) {
+export function ReaderBubble({ row, caseId, zone, zoneBasis, namedSenders, showSource, body, focused, onGoToOriginal, translation, extra, onOpenRecord, onOpenPicture, english }: ReaderBubbleProps) {
   if (row.kind === "call") return <CallLine row={row} caseId={caseId} zone={zone} zoneBasis={zoneBasis} onOpenRecord={onOpenRecord} />
   const side = chatSide(row)
   const s = SIDE[side]
   const marks = chatMarks(row)
   const named = namedSenders || side === "unknown" || showSource
+  const beside = english !== undefined
+  const time = (
+    <span className="ml-auto flex items-center gap-1" data-testid="bubble-time">
+      {marks.reading && (
+        <span aria-label={marks.reading} title={marks.reading} data-testid="reading-mark" className="inline-block h-2 w-2 rounded-full border border-muted-foreground" />
+      )}
+      <TimeCell caseId={caseId} recordUid={row.record_uid} time={row.time} zone={zone} zoneBasis={zoneBasis} />
+    </span>
+  )
+  const sender = (cls?: string) =>
+    named && (
+      <div className={cn("flex flex-wrap items-center gap-x-2 text-xs", cls)} data-testid="bubble-sender">
+        {side === "unknown" ? (
+          <span className="text-muted-foreground">Who sent this is not recorded in the report</span>
+        ) : (
+          <span className="font-medium"><ParticipantMenu caseId={caseId} label={row.from} parties={row} /></span>
+        )}
+        {showSource && <span className="text-muted-foreground">{row.phone.label}{` · ${row.app ?? "app not named in the report"}`}</span>}
+      </div>
+    )
+  const original = (
+    <div
+      className={cn("min-w-0 max-w-full rounded-xl border px-3 py-1.5 text-sm", s.bubble, marks.deleted && "border-dashed border-status-deleted")}
+      data-testid="message-body"
+    >
+      {!named && <span className="sr-only">{side === "owner" ? "Sent by the phone's owner: " : "Received: "}</span>}
+      {marks.deleted && (
+        <p className="mb-0.5 text-xs font-semibold text-status-deleted" title={marks.deleted.words} data-testid="bubble-deleted">
+          {marks.deleted.mark === "In trash" ? "In the phone's trash, recovered" : "Deleted on the phone, recovered"}
+        </p>
+      )}
+      <ReplyBlock row={row} onGo={onGoToOriginal} />
+      {row.subject && <p className="font-semibold">{row.subject}</p>}
+      {row.attachments.length > 0 && (
+        <div className="mb-1 flex flex-col gap-2">
+          {shownAttachments(row.attachments).map((a, k) => (
+            <InlineAttachment key={`${a.file_uid ?? a.filename ?? ""}-${k}`} caseId={caseId} attachment={a} withTranscript
+              onOpenPicture={onOpenPicture ? (uid) => onOpenPicture(uid, row) : undefined} />
+          ))}
+        </div>
+      )}
+      {/* the time shares the last line when the words leave room for it, and drops below them when they do not */}
+      <div className="flex flex-wrap items-end gap-x-3">
+        <div className="min-w-0 max-w-full">
+          {body}
+          {holdsNothing(row) && (
+            <p className="text-xs italic text-muted-foreground" data-testid="bubble-nothing">No text. The report records only who sent it and when.</p>
+          )}
+          {translation}
+        </div>
+        {time}
+      </div>
+    </div>
+  )
+  const hover = (
+    <div
+      className={cn(
+        "flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
+        focused ? "flex" : "hidden group-hover/msg:flex group-focus-within/msg:flex",
+        beside && "@3xl:col-span-2",
+        beside && s.row,
+      )}
+      data-testid="bubble-hover"
+    >
+      <Readings caseId={caseId} recordUid={row.record_uid} />
+      <StateBadges badges={marks.badges} />
+      {onOpenRecord && (
+        <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={(e) => (e.stopPropagation(), onOpenRecord(row))}>
+          Open its record
+        </button>
+      )}
+      {extra}
+    </div>
+  )
+  if (beside) {
+    // Two columns when the list is wide: the original's bubble on the left half, its English on the right half, each
+    // on its sender's side, so who said what reads the same in both. Narrow: the English bubble sits under the
+    // original, in the same group, named once as the English translation.
+    return (
+      <div className="group/msg grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-1 @3xl:grid-cols-2" data-side={side} data-beside>
+        <div className={cn("flex min-w-0", s.row)}>
+          <div className={cn("flex min-w-0 max-w-[92%] flex-col gap-0.5", s.align)}>
+            {sender()}
+            {original}
+          </div>
+        </div>
+        <div className={cn("flex min-w-0", s.row)}>
+          {english && (
+            <div className={cn("flex min-w-0 max-w-[92%] flex-col gap-0.5", s.align)}>
+              {sender("hidden @3xl:flex")}
+              <div
+                className={cn("min-w-0 max-w-full rounded-xl border px-3 py-1.5 text-sm", s.bubble, marks.deleted && "border-dashed border-status-deleted")}
+                data-testid="english-bubble"
+                lang="en"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground @3xl:sr-only">English translation</p>
+                <div className="flex flex-wrap items-end gap-x-3">
+                  <div className="min-w-0 max-w-full">{english}</div>
+                  <span className="ml-auto hidden @3xl:flex">{time}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        {hover}
+      </div>
+    )
+  }
   return (
     <div className={cn("group/msg flex min-w-0 flex-1", s.row)} data-side={side}>
       <div className={cn("flex min-w-0 max-w-[85%] flex-col gap-0.5 @2xl:max-w-[62%]", s.align)}>
-        {named && (
-          <div className="flex flex-wrap items-center gap-x-2 text-xs" data-testid="bubble-sender">
-            {side === "unknown" ? (
-              <span className="text-muted-foreground">Who sent this is not recorded in the report</span>
-            ) : (
-              <span className="font-medium"><ParticipantMenu caseId={caseId} label={row.from} parties={row} /></span>
-            )}
-            {showSource && <span className="text-muted-foreground">{row.phone.label}{` · ${row.app ?? "app not named in the report"}`}</span>}
-          </div>
-        )}
-        <div
-          className={cn("min-w-0 max-w-full rounded-xl border px-3 py-1.5 text-sm", s.bubble, marks.deleted && "border-dashed border-status-deleted")}
-          data-testid="message-body"
-        >
-          {!named && <span className="sr-only">{side === "owner" ? "Sent by the phone's owner: " : "Received: "}</span>}
-          {marks.deleted && (
-            <p className="mb-0.5 text-xs font-semibold text-status-deleted" title={marks.deleted.words} data-testid="bubble-deleted">
-              {marks.deleted.mark === "In trash" ? "In the phone's trash, recovered" : "Deleted on the phone, recovered"}
-            </p>
-          )}
-          <ReplyBlock row={row} onGo={onGoToOriginal} />
-          {row.subject && <p className="font-semibold">{row.subject}</p>}
-          {row.attachments.length > 0 && (
-            <div className="mb-1 flex flex-col gap-2">
-              {shownAttachments(row.attachments).map((a, k) => (
-                <InlineAttachment key={`${a.file_uid ?? a.filename ?? ""}-${k}`} caseId={caseId} attachment={a} withTranscript
-                  onOpenPicture={onOpenPicture ? (uid) => onOpenPicture(uid, row) : undefined} />
-              ))}
-            </div>
-          )}
-          {/* the time shares the last line when the words leave room for it, and drops below them when they do not */}
-          <div className="flex flex-wrap items-end gap-x-3">
-            <div className="min-w-0 max-w-full">
-              {body}
-              {holdsNothing(row) && (
-                <p className="text-xs italic text-muted-foreground" data-testid="bubble-nothing">No text. The report records only who sent it and when.</p>
-              )}
-              {translation}
-            </div>
-            <span className="ml-auto flex items-center gap-1" data-testid="bubble-time">
-              {marks.reading && (
-                <span aria-label={marks.reading} title={marks.reading} data-testid="reading-mark" className="inline-block h-2 w-2 rounded-full border border-muted-foreground" />
-              )}
-              <TimeCell caseId={caseId} recordUid={row.record_uid} time={row.time} zone={zone} zoneBasis={zoneBasis} />
-            </span>
-          </div>
-        </div>
-        <div
-          className={cn(
-            "flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
-            focused ? "flex" : "hidden group-hover/msg:flex group-focus-within/msg:flex",
-          )}
-          data-testid="bubble-hover"
-        >
-          <Readings caseId={caseId} recordUid={row.record_uid} />
-          <StateBadges badges={marks.badges} />
-          {onOpenRecord && (
-            <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={(e) => (e.stopPropagation(), onOpenRecord(row))}>
-              Open its record
-            </button>
-          )}
-          {extra}
-        </div>
+        {sender()}
+        {original}
+        {hover}
       </div>
     </div>
   )

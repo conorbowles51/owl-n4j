@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { editTranslation, failureText, getTranslations, markTranslationsReviewed, replaceInThread, translateMessage, type ReplacePreview } from "../api"
 import { translationKey } from "../lib/translation-key"
 import { offersTranslation } from "../lib/translation-offer"
 import { TranslateFrom } from "./TranslateFrom"
 import type { StreamRow, Translation } from "../schemas"
+import { EnglishSign } from "../english/EnglishCell"
+import { staleWords } from "../english/words"
+import type { EnglishMode } from "../english/api"
 
 /**
  * The English panel (lx-transview): the conversation's English in a column beside the original, one line per message.
  * A line is corrected in place (Enter saves and moves to the next line, Escape puts it back); the machine translation
  * stays as made and stays visible under a corrected line, and the corrected one is the text searched and exported.
- * One sentence in the header says what the marks mean; each line carries a small mark with its details on hover.
+ * A line a person corrected carries a pencil, and one a person checked a tick, each with who and when on hover.
  */
 
 const waiting = (t: Translation | null | undefined) => t?.state === "queued" || t?.state === "running"
@@ -35,22 +37,17 @@ function shownTranslation(qc: ReturnType<typeof useQueryClient>, caseId: string,
   return (qc.getQueryData(translationKey(caseId, row.event_uid, row.body)) as Translation | null | undefined) ?? row.translation ?? null
 }
 
-function Mark({ t }: { t: Translation }) {
-  const state = t.stale ? "stale" : t.origin?.state === "corrected" ? "corrected" : t.origin?.state === "confirmed" ? "confirmed" : "machine"
-  const word = { stale: "Out of date", corrected: "Corrected", confirmed: "Reviewed", machine: "Machine" }[state]
-  // the model, not the screen label: that one says the original is "above", and here it is beside
-  const madeBy = `Made by ${[t.model ?? "a translation model", t.model_version].filter(Boolean).join(" ")} on this server.`
-  const detail = [t.stale ? t.stale_words : t.origin?.words, madeBy].filter(Boolean).join(" ")
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0} data-mark={state} className={state === "machine" ? "rounded border px-1 text-[10px] text-muted-foreground" : "rounded border border-status-review px-1 text-[10px] font-medium"}>
-          {word}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs text-xs">{detail}</TooltipContent>
-    </Tooltip>
-  )
+/** The line's sign (cf-trans B): a pencil for English a person corrected, a tick for English a person checked, nothing
+ * for the machine's own; a line made from an earlier text of its original says so in plain words. */
+function Mark({ t, canEdit }: { t: Translation; canEdit: boolean }) {
+  if (t.stale) {
+    return (
+      <span className="text-[11px] text-muted-foreground" data-mark="stale">
+        {staleWords(canEdit)}
+      </span>
+    )
+  }
+  return <EnglishSign t={t} />
 }
 
 /** Focus the next English line below this one, if there is one on screen. */
@@ -123,7 +120,7 @@ export function EnglishCell({ caseId, row, canEdit = true }: { caseId: string; r
   return (
     <div className="flex flex-col gap-0.5" data-testid="english-cell" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-start gap-1">
-        <Mark t={t} />
+        {!t.stale && <Mark t={t} canEdit={canEdit} />}
         {editable ? (
           <textarea
             data-english-edit
@@ -153,10 +150,11 @@ export function EnglishCell({ caseId, row, canEdit = true }: { caseId: string; r
       </div>
       {t.corrected_text != null && (
         <p className="pl-1 text-xs text-muted-foreground" data-testid="machine-kept">
-          Machine translation, as made: {t.text}
+          Machine's English, kept: <s>{t.text}</s>
         </p>
       )}
-      {t.stale && (
+      {t.stale && <Mark t={t} canEdit={canEdit} />}
+      {t.stale && canEdit && (
         <Button size="sm" variant="link" className="h-auto self-start p-0 text-xs" onClick={() => void ask()}>
           Translate the corrected text
         </Button>
@@ -170,11 +168,12 @@ export function EnglishCell({ caseId, row, canEdit = true }: { caseId: string; r
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`
 
 /** The panel's header: the two columns named once, what the marks mean, the case switch and the bulk tools. */
-export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, selection, canEdit = true }: {
+export function EnglishPanelHeader({ caseId, threadKey, mine, onMine, selection, canEdit = true }: {
   caseId: string
   threadKey: string | null
-  caseShown: boolean
-  onCaseShown: (on: boolean) => void
+  /** this person's own English in every conversation, or "case" when they follow the case's default (cf-trans C) */
+  mine: EnglishMode | "case"
+  onMine: (mode: EnglishMode | "case") => void
   selection: { rows: StreamRow[]; all: boolean }
   canEdit?: boolean
 }) {
@@ -210,15 +209,16 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
   const n = selection.all ? null : selectedIds.length
   return (
     <div className="flex flex-col gap-1 border-b bg-muted/30 px-3 py-1.5 text-xs" role="region" aria-label="English panel" data-testid="english-header">
-      <p>
-        {canEdit
-          ? "English on the right is a machine translation unless marked Corrected or Reviewed. Click a line to correct it, Enter for the next; the machine translation is kept. Tick messages to mark their English reviewed."
-          : "English on the right is a machine translation unless marked Corrected or Reviewed. Nothing for you to do: people who can edit this case correct it."}
-      </p>
+      {canEdit && <p>Click a line of English to correct it, Enter for the next; the machine's English is kept. Tick messages to mark their English reviewed.</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-1" title={canEdit ? undefined : "Only people who can edit this case change this."}>
-          <input type="checkbox" checked={caseShown} disabled={!canEdit} onChange={(e) => onCaseShown(e.target.checked)} />
-          Show English in every conversation of this case
+        <label className="inline-flex items-center gap-1" title="For you only: nobody else's view changes.">
+          English in every conversation, for me:
+          <select className="rounded border bg-background px-1 py-0.5" value={mine} onChange={(e) => onMine(e.target.value as EnglishMode | "case")} data-testid="english-mine">
+            <option value="beside">beside</option>
+            {mine === "only" && <option value="only">only (in single chats)</option>}
+            <option value="off">off</option>
+            <option value="case">the case's default</option>
+          </select>
         </label>
         {canEdit && threadKey && !finding && (
           <Button size="sm" variant="outline" onClick={() => setFinding(true)}>
@@ -259,7 +259,7 @@ export function EnglishPanelHeader({ caseId, threadKey, caseShown, onCaseShown, 
       )}
       <div className="hidden font-semibold @3xl:flex" aria-hidden>
         <span className="flex-1">Original</span>
-        <span className="w-[42%] shrink-0 pl-3">English</span>
+        <span className="w-[42%] shrink-0 pl-3">English translation</span>
       </div>
       {preview && threadKey && (
         <div className="flex flex-col gap-1 rounded border bg-background p-2" data-testid="replace-preview">

@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { createExport, describeExport, downloadExport, failureText, getExport, previewExport, type ExportSource, type StreamFilter } from "@/features/phones/api"
 import { MachineTextPrompt } from "@/features/phones/media/MachineTextPrompt"
+import { ExportLanguageChoice } from "@/features/phones/english/ExportLanguage"
+import type { ExportLanguage } from "@/features/phones/english/export-language"
 
 const fmt = (n: number) => n.toLocaleString("en-US")
 const plural = (n: number, one: string, many: string) => `${fmt(n)} ${n === 1 ? one : many}`
@@ -28,11 +30,13 @@ export function ExportDialog(props: {
   const [format, setFormat] = useState<"pdf" | "rsmf">("pdf")
   // 03 section 3.10: sensitive values stay out of an export unless this is ticked; the cover records the choice
   const [includeSensitive, setIncludeSensitive] = useState(false)
+  // cf-trans D: the original, the English, or both; an RSMF file carries the originals only
+  const [language, setLanguage] = useState<ExportLanguage>("both")
   const noun = format === "rsmf" ? "RSMF file" : "PDF"
   const [machineSettled, setMachineSettled] = useState(false)
   const facts = useQuery({ queryKey: ["export-facts", caseId, source, filter], queryFn: () => describeExport(caseId, filter, source), enabled: open, retry: false })
   const start = useMutation({
-    mutationFn: () => createExport(caseId, filter, { title: title.trim() || words, words, ...(includeSensitive ? { include_sensitive: true } : {}) }, format, source),
+    mutationFn: () => createExport(caseId, filter, { title: title.trim() || words, words, ...(includeSensitive ? { include_sensitive: true } : {}), ...(format === "pdf" ? { language } : {}) }, format, source),
     onSuccess: (r) => setExportId(r.export_id),
   })
   const job = useQuery({
@@ -42,7 +46,7 @@ export function ExportDialog(props: {
     refetchInterval: (q) => (q.state.data && (q.state.data.state === "done" || q.state.data.state === "failed") ? false : 2000),
   })
   // the first page exactly as the export draws it (07 J-14 step 4, test E-8); asked for, because it reads every row
-  const preview = useMutation({ mutationFn: () => previewExport(caseId, filter, { title: title.trim() || words, words, ...(includeSensitive ? { include_sensitive: true } : {}) }, source) })
+  const preview = useMutation({ mutationFn: () => previewExport(caseId, filter, { title: title.trim() || words, words, ...(includeSensitive ? { include_sensitive: true } : {}), language }, source) })
   const save = useMutation({ mutationFn: () => downloadExport(caseId, exportId!, job.data?.file?.filename || `phone-messages.${format}`) })
   const f = facts.data
   const kinds = f ? [plural(f.messages, "message", "messages"), ...(f.calls ? [plural(f.calls, "call", "calls")] : []), ...(f.other ? [plural(f.other, "other record", "other records")] : [])].join(" and ") : ""
@@ -97,6 +101,11 @@ export function ExportDialog(props: {
                 <input type="radio" name="export-format" checked={format === "rsmf"} onChange={() => { setFormat("rsmf"); setExportId(null) }} /> RSMF for a review platform
               </label>
             </fieldset>
+            {format === "pdf" ? (
+              <ExportLanguageChoice value={language} disabled={!!exportId && !!running} onChange={(v) => { setLanguage(v); setExportId(null); preview.reset() }} />
+            ) : (
+              <p className="text-xs text-muted-foreground">An RSMF file carries the original messages only; choose PDF to export English.</p>
+            )}
             <label className="flex items-center gap-1 text-xs">
               <input type="checkbox" checked={includeSensitive} disabled={!!exportId && !!running} onChange={(e) => { setIncludeSensitive(e.target.checked); setExportId(null) }} />
               Include sensitive fields

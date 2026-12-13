@@ -23,8 +23,7 @@ import {
   markReviewed,
   translateThread,
   getTranslationView,
-  setTranslationView,
-  setCaseTranslations,
+  setMyEnglish,
   undoReviewed,
   type ThreadSort,
   StaleSnapshotError,
@@ -36,6 +35,7 @@ import { EnglishCell, EnglishPanelHeader } from "@/features/phones/components/En
 import { EnglishCell as EnglishRowCell } from "@/features/phones/english/EnglishCell"
 import { EnglishFooter, EnglishHeading, EnglishStrip, EnglishSwitch } from "@/features/phones/english/EnglishSwitch"
 import { useEnglishMode } from "@/features/phones/english/hooks"
+import type { EnglishMode } from "@/features/phones/english/api"
 import { offersTranslation } from "@/features/phones/lib/translation-offer"
 import { LeadMark } from "@/features/leads/LeadMark"
 import { AcrossBadges, AcrossBadgesSource } from "@/features/phones/AcrossBadges"
@@ -323,9 +323,13 @@ export function ConversationsPage() {
   const englishQ = useQuery({ queryKey: ["translation-shown", caseId, englishThread], queryFn: () => getTranslationView(caseId, englishThread), enabled: !!caseId && !view.thread })
   const englishMode = useEnglishMode(caseId, view.thread).mode
   const showEnglish = view.thread ? englishMode === "beside" : (englishQ.data?.shown ?? false)
+  // a person's own English in every conversation (cf-trans C): nobody else's view changes
   const setEnglish = useMutation({
-    mutationFn: ({ thread, shown }: { thread: string; shown: boolean }) => (thread ? setTranslationView(caseId, thread, shown) : setCaseTranslations(caseId, shown)),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["translation-shown", caseId] }),
+    mutationFn: (mode: EnglishMode | "case") => setMyEnglish(caseId, mode === "case" ? null : mode),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["translation-shown", caseId] })
+      void qc.invalidateQueries({ queryKey: ["translation-view", caseId] })
+    },
   })
   const canEditCase = useCasePermissions(caseQ.data).canEdit
   const [exporting, setExporting] = useState(false)
@@ -1192,15 +1196,16 @@ export function ConversationsPage() {
                 onOpenPicture: current ? (fileUid) => { setChosenFile(fileUid); setFilesOpen(true) } : undefined,
               }}
               showSource={!view.thread}
-              rowAside={showEnglish ? (row) => (view.thread ? <EnglishRowCell caseId={caseId} row={row} canEdit={canEditCase} /> : <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} />) : undefined}
+              // beside: each message with text gets its English bubble (cf-trans A); calls, pictures with no words and the like get none
+              rowAside={showEnglish ? (row) => (!offersTranslation(row) ? null : view.thread ? <EnglishRowCell caseId={caseId} row={row} canEdit={canEditCase} /> : <EnglishCell caseId={caseId} row={row} canEdit={canEditCase} />) : undefined}
               // English only: each message that has English shows it in place of its words; the original is unchanged
               rowBody={view.thread && englishMode === "only" ? (row) => (offersTranslation(row) ? <EnglishRowCell caseId={caseId} row={row} canEdit={canEditCase} only /> : undefined) : undefined}
               asideHeader={view.thread ? undefined : (
                 <EnglishPanelHeader
                   caseId={caseId}
                   threadKey={view.thread ?? null}
-                  caseShown={englishQ.data?.case.shown ?? false}
-                  onCaseShown={(on) => setEnglish.mutate({ thread: "", shown: on })}
+                  mine={englishQ.data?.basis === "mine" && englishQ.data.mine ? englishQ.data.mine.mode : "case"}
+                  onMine={(m) => setEnglish.mutate(m)}
                   selection={selection}
                   canEdit={canEditCase}
                 />

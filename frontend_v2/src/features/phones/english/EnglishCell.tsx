@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { Check, Pencil } from "lucide-react"
 import { useRowTranslation, waiting } from "./hooks"
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -8,20 +9,34 @@ import { offersTranslation } from "../lib/translation-offer"
 import type { StreamRow, Translation } from "../schemas"
 import { TranslateFrom } from "../components/TranslateFrom"
 import { lineIsRight, makeRule, previewRule, saveLine, undoLine } from "./api"
-import { changedWords, doubtfulEnglish, markClass, markKind, markMeaning, markWords, originalWords, plural, sourceWordFor, splitDoubtful } from "./words"
+import { changedWords, doubtfulEnglish, markKind, originalWords, plural, signKind, signWords, sourceWordFor, splitDoubtful, staleWords } from "./words"
 
 /**
- * One message's English, beside its original (pd-trans, design English). The line says whose English it is
- * (Machine, Machine unsure of a word, Corrected by a person, a word rule, Checked). A correction keeps the
- * machine's English visible, struck through. A person who can edit the case corrects the line in place and can
- * apply the change of one word to every line of the case that uses it; each change can be undone.
+ * One message's English, beside its original or in its place (pd-trans, design English; cf-trans B). The machine's
+ * own English carries no badge: the footer line says once that English is a translation model's. A line a person
+ * corrected carries a small pencil, and one a person checked a small tick; each says who and when on hover and in the
+ * line's details, and a correction keeps the machine's English visible, struck through. A person who can edit the
+ * case corrects the line in place and can apply the change of one word to every line of the case that uses it; each
+ * change can be undone.
  */
 
-export function EnglishMark({ t }: { t: Translation }) {
-  const kind = markKind(t)
+/** The pencil or the tick beside a line's English; nothing for the machine's own English. */
+export function EnglishSign({ t }: { t: Translation }) {
+  const kind = signKind(t)
+  const words = signWords(t)
+  if (!kind || !words) return null
+  const Icon = kind === "pencil" ? Pencil : Check
   return (
-    <span data-mark={kind} title={markMeaning(t)} className={`rounded border px-1.5 text-[11px] font-medium leading-5 ${markClass(kind)}`}>
-      {markWords(t)}
+    <span
+      tabIndex={0}
+      role="img"
+      data-sign={kind}
+      data-mark={markKind(t)}
+      aria-label={words}
+      title={words}
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded text-status-review focus:outline-none focus:ring-2 focus:ring-ring"
+    >
+      <Icon className="size-3" aria-hidden />
     </span>
   )
 }
@@ -32,7 +47,7 @@ function EnglishText({ t, value }: { t: Translation; value: string }) {
     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed" lang="en">
       {parts.map((p, i) =>
         p.doubtful ? (
-          <span key={i} data-doubtful className="underline decoration-status-warning decoration-dotted decoration-2 underline-offset-4">
+          <span key={i} data-doubtful title="The translation model was unsure of this word: check it against the original." className="underline decoration-status-warning decoration-dotted decoration-2 underline-offset-4">
             {p.text}
           </span>
         ) : (
@@ -170,7 +185,7 @@ export function EnglishCell({ caseId, row, canEdit = true, only = false }: { cas
 
   if (waiting(t)) return <p className="text-xs text-muted-foreground" data-testid="english-cell">Being translated on this server.</p>
   if (!t || t.state === "failed" || t.outcome !== "translated") {
-    if (t?.outcome === "already_english") return only ? <p className="whitespace-pre-wrap break-words text-sm">{row.body}</p> : null
+    if (t?.outcome === "already_english") return only ? <p className="whitespace-pre-wrap break-words text-sm">{row.body}</p> : <p className="text-xs text-muted-foreground" data-testid="english-cell">Written in English.</p>
     const words = !t ? "No English yet." : t.state === "failed" ? t.error : t.outcome_words
     return (
       <div className="flex flex-col gap-0.5 text-xs text-muted-foreground" data-testid="english-cell" onClick={(e) => e.stopPropagation()}>
@@ -192,17 +207,22 @@ export function EnglishCell({ caseId, row, canEdit = true, only = false }: { cas
   const used = t.effective_text ?? t.text ?? ""
   const kind = markKind(t)
   const was = t.mark?.was ?? (t.corrected_text != null ? t.text : null)
+  const sign = signKind(t)
   return (
     <div className="group/en flex flex-col gap-1" data-testid="english-cell" onClick={(e) => e.stopPropagation()}>
-      <EnglishText t={t} value={used} />
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <EnglishMark t={t} />
-        {was && (
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <EnglishText t={t} value={used} />
+        </div>
+        <EnglishSign t={t} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs empty:hidden">
+        {sign === "pencil" && was && (
           <span className="text-muted-foreground" data-testid="machine-kept">
-            machine said: <s>{was}</s>
+            {(signWords(t) ?? "").replace(/ The machine's English, kept: .*$/, "")} Machine's English: <s>{was}</s>
           </span>
         )}
-        {t.stale && <span className="text-muted-foreground">{t.stale_words}</span>}
+        {t.stale && <span className="text-muted-foreground" data-testid="english-stale">{staleWords(canEdit)}</span>}
         {canEdit && !t.stale && !editing && (
           <span className="flex gap-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/en:opacity-100 [@media(hover:hover)]:group-focus-within/en:opacity-100">
             <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" disabled={busy} onClick={() => setEditing(true)}>
