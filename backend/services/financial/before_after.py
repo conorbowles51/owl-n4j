@@ -25,7 +25,8 @@ LARGER_MULTIPLE = 3  # a payment to a payee seen before counts as larger when it
 STOP_GAP_DAYS = 45  # a monthly credit missing for this long before the last statement has stopped
 STEP_DROP = 0.2  # a fall of a fifth or more in monthly cash deposits is suggested as a change worth a date
 TOTAL_CLASSES = ('p0', 'p1', 'p2')
-OWNER_SIDE = ('owner', 'pooled', None)  # accounts compared before and after; None = no kind recorded
+OWNER_SIDE = ('owner', 'joint', 'pooled', None)  # accounts compared before and after; None = no kind recorded
+OWNERS_MONEY = ('owner', 'joint', 'pooled')  # money moved between these stays the owner's (plan rule 6)
 TRUSTED_SIDE = ('trusted_own', 'trusted_control')
 
 CASH_LIMIT = ('Who took the cash is not on the statement. A place on the line is the bank\'s wording, '
@@ -248,10 +249,10 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
             partner[credit['key']].append(debit)
 
     def own_move(row):
-        """Money moved between two accounts that both hold the owner's money (or have no kind recorded): shown,
-        never counted as a payee or a use."""
-        return any(kinds.get(p['_account']) in ('owner', 'pooled') and kinds.get(row['_account']) in ('owner', 'pooled')
-                   for p in partner.get(row['key'], []))
+        """Money moved between two accounts that both hold the owner's money (hers, joint with her, or pooled):
+        shown, never counted as a payee or a use."""
+        return kinds.get(row['_account']) in OWNERS_MONEY and any(
+            kinds.get(p['_account']) in OWNERS_MONEY for p in partner.get(row['key'], []))
 
     roles = (matter or {}).get('roles') or []
     names = dict(owner=[(r.get('party') or {}).get('name') for r in roles if r.get('role') == 'owner'],

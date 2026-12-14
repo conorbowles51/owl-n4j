@@ -152,7 +152,7 @@ class BeforeAfterTests(TestCase):
         rows = case_rows() + [row(JOINT, '2025-07-08', 'TRANSFER FROM RIVERBEND SAVINGS BANK', 4000000, 'credit', key='j-in'),
                               row(OWNER, '2025-07-07', 'TRANSFER TO TALLOWMERE FCU', 4000000, key='j-out')]
         result = analyse(sorted(rows, key=lambda r: (r['chronology_date'], r['key'])),
-                         matter=matter(authority=[START], accounts={OWNER: 'owner', JOINT: 'owner', TRUSTED: 'trusted_own'}),
+                         matter=matter(authority=[START], accounts={OWNER: 'owner', JOINT: 'joint', TRUSTED: 'trusted_own'}),
                          transfer_pairs=PAIRS + [dict(debit_id='j-out', credit_id='j-in')])
         self.assertFalse(any('j-out' in lead['transaction_ids'] for lead in result['leads']))
         section = next(s for s in result['comparisons'][0]['accounts'] if s['account_id'] == OWNER)
