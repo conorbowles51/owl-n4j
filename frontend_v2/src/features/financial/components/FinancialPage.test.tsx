@@ -373,6 +373,7 @@ describe("FinancialPage", () => {
       "Transactions",
       "People & businesses",
       "Follow money",
+      "Embezzlement review",
       "Trends",
       "Findings & Observations",
     ])
@@ -550,7 +551,7 @@ describe("FinancialPage", () => {
     renderPage()
     selectTab("Transactions")
 
-    expect(screen.getAllByRole("tab")).toHaveLength(7)
+    expect(screen.getAllByRole("tab")).toHaveLength(8)
     expect(
       screen.getAllByText(
         /No (?:included rows in the ledger|imported payments yet)/i
@@ -563,7 +564,7 @@ describe("FinancialPage", () => {
     renderPage()
     selectTab("Transactions")
 
-    expect(screen.getAllByRole("tab")).toHaveLength(7)
+    expect(screen.getAllByRole("tab")).toHaveLength(8)
     expect(
       screen.getAllByText(
         /No (?:included rows in the ledger|imported payments yet)/i
