@@ -77,7 +77,8 @@ def test_reconcile_reads_the_accepted_request_without_loading_the_snapshot(Sessi
         # Only the request id is read from the snapshot, and no bulky column is loaded.
         assert "last_processed_profile_snapshot" not in statement.replace(
             "JSON_EXTRACT(evidence_files.last_processed_profile_snapshot", "")
-        assert "evidence_files.metadata" not in statement
+        # the partly-read note is read as one JSON field too
+        assert "evidence_files.metadata" not in statement.replace("JSON_EXTRACT(evidence_files.metadata", "")
 
 
 def test_poll_reconciles_only_when_the_job_list_changed(Session, monkeypatch):

@@ -13,7 +13,7 @@ from app.pipeline.chunk_embed import (
 )
 from app.pipeline.consolidate_entities import consolidate_entities
 from app.pipeline.context_injector import build_enriched_context
-from app.pipeline.extract_entities import extract_entities_and_relationships
+from app.pipeline.extract_entities import extract_entities_and_relationships, with_unread_parts
 from app.pipeline.extract_text import (
     extract_text,
     get_transcription,
@@ -256,22 +256,24 @@ async def run_pipeline(job_id: str, db: AsyncSession) -> None:
 
             # Stage 3: Entity & relationship extraction -> 30-55%
             await _update_job(job, JobStatus.EXTRACTING_ENTITIES, 0.30, db, "Extracting entities...")
+            unread_parts: list[dict] = []
             raw_entities, raw_rels = await extract_entities_and_relationships(
                 chunks,
                 summary_context,
                 job.file_name,
                 mandatory_instructions=job.effective_mandatory_instructions or [],
                 special_entity_types=job.effective_special_entity_types or [],
+                unread=unread_parts,
             )
             verification = None
             if settings.claim_verification_enabled:
                 verification = await verify_grounded_claims(raw_entities, raw_rels)
-            job.quality_report = build_extraction_quality_report(
+            job.quality_report = with_unread_parts(build_extraction_quality_report(
                 entities=raw_entities,
                 relationships=raw_rels,
                 chunk_count=len(chunks),
                 document_metadata=doc.metadata,
-            )
+            ), unread_parts, len(chunks))
             if job.source_evidence_file_id:
                 claims = compile_grounded_claims(
                     entities=raw_entities,

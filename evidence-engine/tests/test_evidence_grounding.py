@@ -306,3 +306,55 @@ async def test_chunk_extraction_fanout_is_bounded(monkeypatch) -> None:
     await extract_entities_and_relationships(chunks, "", "Report.pdf")
 
     assert peak == 3
+
+
+def _schema_failure():
+    failure = ValueError("DeepSeek failed to return valid structured JSON after 3 attempts: "
+                         "verified_facts[0] missing 'importance'")
+    failure.structured_output_invalid = True
+    return failure
+
+
+@pytest.mark.asyncio
+async def test_one_chunk_whose_answer_cannot_be_read_keeps_the_other_chunks_and_is_named(monkeypatch):
+    # 23 Nov: 'Central Receiving Unit SOP 20250721.pdf' and USA-025963.pdf failed whole when one chunk's
+    # structured answer failed the schema three times.
+    from app.pipeline import extract_entities
+
+    async def fake_entities(_text, chunk_index, *_args, **_kwargs):
+        if chunk_index == 1:
+            raise _schema_failure()
+        return [RawEntity(f"E{chunk_index}", "Person", "Person", f"Person {chunk_index}")]
+
+    async def fake_relationships(_text, chunk_index, *_args, **_kwargs):
+        if chunk_index == 2:
+            raise _schema_failure()
+        return []
+
+    monkeypatch.setattr(extract_entities, "_extract_entities_from_chunk", fake_entities)
+    monkeypatch.setattr(extract_entities, "_extract_relationships_from_chunk", fake_relationships)
+    chunks = [TextChunk(text=f"Person {i}", index=i, start_char=0, end_char=8,
+                        metadata={"page_start": i + 1, "page_end": i + 1}) for i in range(3)]
+    unread = []
+    entities, _ = await extract_entities_and_relationships(chunks, "", "SOP.pdf", unread=unread)
+
+    assert sorted(e.name for e in entities) == ["Person 0", "Person 2"]
+    assert [(u["chunk"], u["pages"], u["stage"]) for u in unread] == [(1, "page 2", "entities"),
+                                                                       (2, "page 3", "relationships")]
+    report = extract_entities.with_unread_parts({"entity_count": 2}, unread, len(chunks))
+    assert report["unread_parts_note"].startswith("2 of 3 parts of this file were not fully read")
+    assert "page 2, page 3" in report["unread_parts_note"]
+    assert extract_entities.with_unread_parts({"entity_count": 2}, [], 3) == {"entity_count": 2}
+
+
+@pytest.mark.asyncio
+async def test_any_other_chunk_failure_still_fails_the_file(monkeypatch):
+    from app.pipeline import extract_entities
+
+    async def fake_entities(*_args, **_kwargs):
+        raise RuntimeError("provider not connected")
+
+    monkeypatch.setattr(extract_entities, "_extract_entities_from_chunk", fake_entities)
+    with pytest.raises(RuntimeError):
+        await extract_entities_and_relationships(
+            [TextChunk(text="x", index=0, start_char=0, end_char=1)], "", "SOP.pdf", unread=[])

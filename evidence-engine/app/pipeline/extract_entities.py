@@ -1332,16 +1332,71 @@ async def _bounded_map(items: list[Any], operation, limit: int) -> list[Any]:
     return results
 
 
+def _unreadable_answer(exc: BaseException) -> bool:
+    """The model's answer for one chunk could not be read: malformed JSON, or a structured answer that failed the
+    schema on every retry (openai_client marks those). Anything else (provider down, refusal, pause) is not this."""
+    if isinstance(exc, (json.JSONDecodeError, AttributeError)):
+        return True
+    return isinstance(exc, ValueError) and bool(getattr(exc, "structured_output_invalid", False))
+
+
+def _chunk_pages(chunk: TextChunk) -> str:
+    start, end = chunk.metadata.get("page_start"), chunk.metadata.get("page_end")
+    if isinstance(start, int) and isinstance(end, int) and end != start:
+        return f"pages {start} to {end}"
+    if isinstance(start, int):
+        return f"page {start}"
+    return f"part {chunk.index + 1}"
+
+
+def unread_parts_note(unread: list[dict[str, Any]], total: int) -> str | None:
+    """One plain sentence for the file: which parts were not read for people and facts, and how to read them."""
+    if not unread:
+        return None
+    places = sorted({u["pages"] for u in unread}, key=lambda p: (len(p), p))
+    parts = len({u["chunk"] for u in unread})
+    return (f"{parts} of {total} parts of this file were not fully read for people, places and facts ({', '.join(places)}): "
+            "the model's answer could not be read. The file's text is kept and searchable; processing the file "
+            "again reads those parts again.")
+
+
+def with_unread_parts(report: dict[str, Any], unread: list[dict[str, Any]], total: int) -> dict[str, Any]:
+    """The quality report with the parts not read and the sentence the file shows (backend evidence_job_sync)."""
+    note = unread_parts_note(unread, total)
+    if not note:
+        return report
+    return {**report, "unread_parts": unread, "unread_parts_note": note}
+
+
 async def extract_entities_and_relationships(
     chunks: list[TextChunk],
     case_context: str,
     file_name: str,
     mandatory_instructions: list[str] | None = None,
     special_entity_types: list[dict[str, Any]] | None = None,
+    unread: list[dict[str, Any]] | None = None,
 ) -> tuple[list[RawEntity], list[RawRelationship]]:
-    """Two-pass extraction: entities first, then relationships with known entities."""
+    """Two-pass extraction: entities first, then relationships with known entities.
+
+    A chunk whose answer cannot be read (``_unreadable_answer``) no longer fails the whole file: that chunk gives no
+    entities or relationships and is added to ``unread`` (chunk, pages, stage, error) so the caller names it; every
+    other chunk keeps its answer. Any other failure still fails the file."""
     if not chunks:
         return [], []
+    unread = unread if unread is not None else []
+
+    def kept(stage: str, call):
+        async def run(chunk: TextChunk):
+            try:
+                return await call(chunk)
+            except Exception as exc:
+                if not _unreadable_answer(exc):
+                    raise
+                logger.warning("Extraction %s answer unreadable for %s chunk %d: %s", stage, file_name, chunk.index, exc)
+                unread.append({"chunk": chunk.index, "pages": _chunk_pages(chunk), "stage": stage,
+                               "error": str(exc)[:300]})
+                return []
+        return run
 
     max_concurrency = max(1, settings.extraction_max_concurrency)
 
@@ -1376,7 +1431,7 @@ async def extract_entities_and_relationships(
 
     entity_results = await _bounded_map(
         chunks,
-        extract_chunk_entities,
+        kept("entities", extract_chunk_entities),
         max_concurrency,
     )
 
@@ -1412,7 +1467,7 @@ async def extract_entities_and_relationships(
 
     rel_results = await _bounded_map(
         chunks,
-        extract_chunk_relationships,
+        kept("relationships", extract_chunk_relationships),
         max_concurrency,
     )
 

@@ -65,7 +65,11 @@ def _schedule_summary_check(case_id) -> None:
         logger.exception("Could not schedule the summary ledger check for case %s", case_id)
 
 
-def _sync_db_record_from_job(db_rec: EvidenceFile, job: dict[str, Any], db=None, *, request_checked=False) -> bool:
+_UNKNOWN = object()
+
+
+def _sync_db_record_from_job(db_rec: EvidenceFile, job: dict[str, Any], db=None, *, request_checked=False,
+                             held_note=_UNKNOWN) -> bool:
     """request_checked: the caller already matched the job to the file's accepted ingestion request (the jobs poll
     reads that one JSON field in SQL), so the whole profile snapshot is not loaded again here."""
     changed = False
@@ -129,6 +133,23 @@ def _sync_db_record_from_job(db_rec: EvidenceFile, job: dict[str, Any], db=None,
             changed = True
         if db_rec.processed_at is None:
             db_rec.processed_at = now
+            changed = True
+
+        # Parts of the file the engine could not read for people and facts (its answer for them failed): named on
+        # the file, so a partly read file is never shown as wholly read. A later full read clears it.
+        # (A detached copy made to test for a change has no metadata: _record_would_change compares the note.)
+        # held_note: the note the record holds, read as one JSON field by the reconcile, so its whole metadata is
+        # loaded only when the note changes.
+        note = _unread_note(job)
+        meta = None
+        if (held_note is _UNKNOWN or held_note != note) and hasattr(db_rec, "metadata_"):
+            meta = dict(db_rec.metadata_ or {})
+        if meta is not None and meta.get("partly_read") != note:
+            if note:
+                meta["partly_read"] = note
+            else:
+                meta.pop("partly_read", None)
+            db_rec.metadata_ = meta
             changed = True
 
         document_summary = job.get("document_summary")
@@ -232,6 +253,7 @@ def _reconcile(db: Session, jobs: list[dict[str, Any]], record_cases: set | None
         ).all()
     )
     accepted_request_ids = _accepted_request_ids(db, predicates)
+    partly_read = _partly_read_notes(db, predicates)
     records_by_job_id = {
         str(record.engine_job_id): record
         for record in db_records
@@ -280,7 +302,7 @@ def _reconcile(db: Session, jobs: list[dict[str, Any]], record_cases: set | None
             latest_jobs_by_record_id[record_id] = (order_key, db_rec, job)
 
     pending = [(db_rec, job) for _, db_rec, job in latest_jobs_by_record_id.values()
-               if _record_would_change(db_rec, job)]
+               if _record_would_change(db_rec, job, partly_read)]
     if not pending:
         return 0, True
     wanted = len(pending)
@@ -290,7 +312,8 @@ def _reconcile(db: Session, jobs: list[dict[str, Any]], record_cases: set | None
 
     updated = 0
     for db_rec, job in pending:
-        if _apply_job(db_rec, job, db=db, request_checked=True):
+        if _apply_job(db_rec, job, db=db, request_checked=True,
+                      held_note=partly_read.get(db_rec.id) if partly_read is not None else _UNKNOWN):
             updated += 1
 
     if updated:
@@ -310,18 +333,32 @@ def _accepted_request_ids(db: Session, predicates) -> dict | None:
     return {row[0]: row[1] for row in rows if row[1]}
 
 
-def _apply_job(db_rec: EvidenceFile, job: dict[str, Any], db=None, *, request_checked=False) -> bool:
+def _apply_job(db_rec: EvidenceFile, job: dict[str, Any], db=None, *, request_checked=False, held_note=_UNKNOWN) -> bool:
     changed = False
     job_id = str(job.get("id") or "")
     if job_id and db_rec.engine_job_id != job_id:
         db_rec.engine_job_id = job_id
         changed = True
-    if _sync_db_record_from_job(db_rec, job, db=db, request_checked=request_checked):
+    if _sync_db_record_from_job(db_rec, job, db=db, request_checked=request_checked, held_note=held_note):
         changed = True
     return changed
 
 
-def _record_would_change(db_rec: EvidenceFile, job: dict[str, Any]) -> bool:
+def _unread_note(job: dict[str, Any]) -> str | None:
+    return (job.get("quality_report") or {}).get("unread_parts_note") or None
+
+
+def _partly_read_notes(db: Session, predicates) -> dict | None:
+    """The partly-read note each matched file holds, as one JSON field (the sync never loads whole metadata). None
+    for a stand-in session without SQL, where the record's own metadata is read instead."""
+    if not isinstance(db, Session):
+        return None
+    note = EvidenceFile.metadata_["partly_read"].as_string()
+    rows = db.execute(select(EvidenceFile.id, note).where(or_(*predicates), note.is_not(None))).all()
+    return {row[0]: row[1] for row in rows}
+
+
+def _record_would_change(db_rec: EvidenceFile, job: dict[str, Any], notes: dict | None = None) -> bool:
     if job.get('job_type') == 'audio_review':
         info = (getattr(db_rec, 'metadata_', None) or {}).get('transcript_review') or {}
         if job.get('status') == 'completed':
@@ -330,6 +367,11 @@ def _record_would_change(db_rec: EvidenceFile, job: dict[str, Any]) -> bool:
     if revision and job.get('status') == 'completed':
         info = (getattr(db_rec, 'metadata_', None) or {}).get('transcript_review') or {}
         if info.get('published_revision_id') != revision:
+            return True
+    if job.get('status') == 'completed':
+        held = notes.get(db_rec.id) if notes is not None else \
+            (getattr(db_rec, 'metadata_', None) or {}).get('partly_read')
+        if held != _unread_note(job):
             return True
     return _apply_job(_detached_copy(db_rec), job, request_checked=True)
 
@@ -396,6 +438,7 @@ def _jobs_fingerprint(jobs: list[dict[str, Any]]) -> str:
     for job in jobs:
         fields = [job.get(name) for name in _FINGERPRINT_FIELDS]
         fields.append((job.get("pipeline_state") or {}).get("ingestion_request_id"))
+        fields.append((job.get("quality_report") or {}).get("unread_parts_note"))
         digest.update(json.dumps(fields, sort_keys=True, default=str).encode())
         digest.update(b"\n")
     return digest.hexdigest()

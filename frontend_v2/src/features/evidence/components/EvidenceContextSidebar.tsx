@@ -56,6 +56,7 @@ import { FileSummaryPanel } from "./FileSummaryPanel"
 import { ProductionNumbersPanel } from "./ProductionNumbersPanel"
 import { UncheckedClaimsNotice } from "./UncheckedClaimsNotice"
 import { FileCheckNotice } from "./FileCheckNotice"
+import { PartlyReadNotice } from "./PartlyReadNotice"
 import { ChatSidePanel } from "@/features/chat/components/ChatSidePanel"
 import { NotebookPanel } from "@/features/notebook/components/NotebookPanel"
 import { evidenceAPI } from "../api"
@@ -897,6 +898,7 @@ function DetailsPanelContent({
               {file.last_error}
             </p>
           )}
+          {!isFailed && <PartlyReadNotice file={file} />}
           {!isFailed && file.last_error && !isCancelledNote && (
             <div className="overflow-hidden rounded-lg border border-red-200 bg-red-50 dark:border-red-500/20 dark:bg-red-500/5">
               <div className="flex items-start gap-3 p-3">

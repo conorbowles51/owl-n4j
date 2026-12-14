@@ -114,3 +114,25 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_repeated_cancel_writes_no_second_log_line(self):
         _, _, log = await self._cancel({"state": "cancelled", "affected_jobs": 0})
         log.assert_not_called()
+
+
+class PartlyReadTests(unittest.TestCase):
+    """A file whose engine read left some parts unread for people and facts says so; a later full read clears it."""
+
+    NOTE = ("1 of 3 parts of this file were not fully read for people, places and facts (page 2): the model's answer "
+            "could not be read. The file's text is kept and searchable; processing the file again reads those parts "
+            "again.")
+
+    def record(self):
+        return file(summary=None, transcription=None, transcription_segments=None, entity_count=None,
+                    relationship_count=None, metadata_={"statement_parent_evidence_id": "p"})
+
+    def test_a_partly_read_file_names_the_parts_and_a_full_read_clears_them(self):
+        record = self.record()
+        done = {"status": "completed", "quality_report": {"unread_parts_note": self.NOTE}}
+        self.assertTrue(_sync_db_record_from_job(record, done))
+        self.assertEqual((record.status, record.metadata_["partly_read"]), ("processed", self.NOTE))
+        self.assertEqual(record.metadata_["statement_parent_evidence_id"], "p")
+        self.assertFalse(_sync_db_record_from_job(record, done))
+        self.assertTrue(_sync_db_record_from_job(record, {"status": "completed", "quality_report": {}}))
+        self.assertNotIn("partly_read", record.metadata_)

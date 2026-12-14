@@ -45,6 +45,8 @@ export interface EvidenceFile {
   search_pending_chunks?: number
   /** Processed, but no page held text the reading could find (a scan OCR could not read, a blank file). */
   no_text?: boolean
+  /** Processed, but some parts were not read for people, places and facts; says which and how to read them. */
+  partly_read?: string | null
   duplicate_of?: string | null
   created_at: string
   processed_at?: string | null
@@ -354,6 +356,8 @@ export interface EvidenceFileRecord {
   search_pending_chunks?: number
   /** Processed, but no page held text the reading could find (a scan OCR could not read, a blank file). */
   no_text?: boolean
+  /** Processed, but some parts were not read for people, places and facts; says which and how to read them. */
+  partly_read?: string | null
   is_duplicate: boolean
   duplicate_of: string | null
   is_relevant: boolean

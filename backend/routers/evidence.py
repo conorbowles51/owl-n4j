@@ -186,6 +186,7 @@ def _evidence_record_from_db(record) -> dict:
         **financial_file_visibility(record),
         "statement_root_evidence_id": lineage_id(record),
         "statement_parent_evidence_id": (record.metadata_ or {}).get('statement_parent_evidence_id'),
+        "partly_read": (record.metadata_ or {}).get('partly_read'),
         "id": str(record.id),
         "case_id": str(record.case_id),
         "original_filename": record.original_filename,
@@ -598,6 +599,7 @@ class EvidenceRecord(BaseModel):
     processing_stale: bool = False
     search_pending_chunks: int = 0  # chunks of this file waiting for their meaning-search vector
     no_text: bool = False  # its stored text is empty: no page held text the reading could find
+    partly_read: Optional[str] = None  # parts the engine could not read for people and facts, in plain words
     is_duplicate: bool = False
     duplicate_of: Optional[str] = None
     is_relevant: bool = False

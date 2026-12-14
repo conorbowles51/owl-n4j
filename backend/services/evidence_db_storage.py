@@ -1135,6 +1135,7 @@ class EvidenceDBStorage:
             "stored_path": ef.stored_path,
             "file_missing_since": file_missing_since(ef),
             **file_check_fields(ef),
+            "partly_read": (ef.metadata_ or {}).get('partly_read'),
             "size": ef.size,
             "sha256": ef.sha256,
             "status": ef.status,
