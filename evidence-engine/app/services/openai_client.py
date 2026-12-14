@@ -711,6 +711,7 @@ async def _deepseek_chat_completion(
         f"DeepSeek failed to return valid structured JSON after {attempts} attempts: {last_error}"
     )
     failure.billed_usage = total_usage  # every attempt was billed: chat_completion records it
+    failure.structured_output_invalid = True  # callers may keep their other work and name what was not answered
     raise failure
 
 

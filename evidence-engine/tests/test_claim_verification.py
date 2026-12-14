@@ -353,3 +353,44 @@ async def test_the_case_spending_limit_stops_the_next_round_and_names_what_was_l
     assert reason.startswith("Not checked: this case's AI spending limit was reached after 20 of 50 claims")
     assert [f["verification_reason"] for f in entity.verified_facts[20:]] == [reason] * 30
     assert result.quality_metadata()["unreviewed_claim_reason"] == reason
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_claim_check_answer_keeps_the_file_and_names_the_claims_left(monkeypatch) -> None:
+    """m12141519013894: DeepSeek's malformed JSON three times in one batch failed the whole file read."""
+    calls: list[int] = []
+    supporting = _supporting_completion(calls)
+
+    async def bad_second_batch(**kwargs) -> str:
+        if len(calls) == 1:
+            calls.append(-1)
+            failure = ValueError("DeepSeek failed to return valid structured JSON after 3 attempts: Expecting ','")
+            failure.structured_output_invalid = True
+            raise failure
+        return await supporting(**kwargs)
+
+    monkeypatch.setattr(verify_claims, "chat_completion", bad_second_batch)
+    monkeypatch.setattr(verify_claims.settings, "claim_verification_max_claims", 0)
+    monkeypatch.setattr(verify_claims.settings, "claim_verification_batch_size", 10)
+    monkeypatch.setattr(verify_claims.settings, "claim_verification_max_concurrency", 1)
+    entity = _entity_with_facts(30)
+
+    result = await verify_claims.verify_grounded_claims([entity], [])
+
+    assert (result.reviewed_count, result.unreviewed_count) == (20, 10)
+    reason = verify_claims.unreadable_answer_reason(10, 30)
+    assert [f["verification_status"] for f in entity.verified_facts[10:20]] == ["unreviewed"] * 10
+    assert [f["verification_reason"] for f in entity.verified_facts[10:20]] == [reason] * 10
+    assert {f["verification_status"] for f in entity.verified_facts[:10] + entity.verified_facts[20:]} == {"verified"}
+    assert result.quality_metadata()["unreviewed_claim_reason"] == reason
+
+
+@pytest.mark.asyncio
+async def test_a_claim_check_failure_other_than_an_unreadable_answer_still_fails_the_file(monkeypatch) -> None:
+    async def refused(**kwargs) -> str:
+        raise ValueError("DeepSeek is not connected. Add its API key in Settings → AI settings.")
+
+    monkeypatch.setattr(verify_claims, "chat_completion", refused)
+    monkeypatch.setattr(verify_claims.settings, "claim_verification_max_claims", 0)
+    with pytest.raises(ValueError, match="not connected"):
+        await verify_claims.verify_grounded_claims([_entity_with_facts(3)], [])

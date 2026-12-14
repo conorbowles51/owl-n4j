@@ -1,6 +1,7 @@
 from app.services.ingestion_checkpoints import checkpointed
 import asyncio
 import json
+import logging
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -8,6 +9,8 @@ from app.config import settings
 from app.pipeline.extract_entities import RawEntity, RawRelationship
 from app.pipeline.prompt_security import secure_system_prompt
 from app.services.openai_client import chat_completion
+
+logger = logging.getLogger(__name__)
 
 
 _VERIFICATION_SCHEMA = {
@@ -185,6 +188,11 @@ def budget_stop_reason(checked: int, total: int) -> str:
             "file were checked. The rest are checked once the limit is raised.")
 
 
+def unreadable_answer_reason(count: int, total: int) -> str:
+    return (f"Not checked: the claim checker's answer could not be read for {count} of {total} claims of this file. "
+            "The file's text and entities are kept; re-reading the file checks them again.")
+
+
 async def check_candidates(candidates: list[dict[str, Any]], *, case_id: str | None) -> CandidateCheck:
     """Every candidate, in batches, a few batches at a time. Before each round the case's AI spending limit is read
     (the engine's ai_budget, the same limit that holds ingestion); at the limit the round does not start and the
@@ -214,8 +222,23 @@ async def check_candidates(candidates: list[dict[str, Any]], *, case_id: str | N
         )
         return list(json.loads(response).get("decisions", []))
 
+    async def verify_batch_or_none(batch: list[dict[str, Any]]) -> list[dict[str, str]] | None:
+        """A batch whose answer cannot be read (malformed JSON after the client's retries) is left unchecked with
+        the reason; the file's read, chunks and entities stand. Any other failure still fails the file."""
+        try:
+            return await verify_batch(batch)
+        except (json.JSONDecodeError, AttributeError) as exc:
+            logger.warning("Claim check answer unreadable for %d claims: %s", len(batch), exc)
+            return None
+        except ValueError as exc:
+            if not getattr(exc, "structured_output_invalid", False):
+                raise
+            logger.warning("Claim check answer unreadable for %d claims: %s", len(batch), exc)
+            return None
+
     decisions: dict[str, tuple[str, str]] = {}
     checked: list[dict[str, Any]] = []
+    unreadable: list[dict[str, Any]] = []
     stop_reason = None
     done = 0
     for start in range(0, len(batches), width):
@@ -223,13 +246,22 @@ async def check_candidates(candidates: list[dict[str, Any]], *, case_id: str | N
             stop_reason = budget_stop_reason(len(checked), len(candidates))
             break
         wave = batches[start : start + width]
-        for batch, answer in zip(wave, await asyncio.gather(*(verify_batch(batch) for batch in wave))):
+        for batch, answer in zip(wave, await asyncio.gather(*(verify_batch_or_none(batch) for batch in wave))):
+            if answer is None:
+                unreadable.extend(batch)
+                continue
             checked.extend(batch)
             for decision in answer:
                 decisions[str(decision.get("candidate_id"))] = (
                     str(decision.get("decision", "UNCERTAIN")), str(decision.get("reason", "")))
         done = start + len(wave)
     unchecked = [c for batch in batches[done:] for c in batch] if stop_reason else []
+    if unreadable:
+        reason = unreadable_answer_reason(len(unreadable), len(candidates))
+        for candidate in unreadable:
+            candidate["_unchecked_reason"] = reason
+        unchecked = unreadable + unchecked
+        stop_reason = f"{reason} {stop_reason}" if stop_reason else reason
     if capped:
         unchecked += capped
         stop_reason = stop_reason or (f"Not checked: the configured limit of {cap} claims per file was reached; "
@@ -252,10 +284,11 @@ async def verify_grounded_claims(
         target_kind, target, index = candidate["_target"]
         if target_kind == "fact":
             target.verified_facts[index]["verification_status"] = "unreviewed"
-            target.verified_facts[index]["verification_reason"] = outcome.stop_reason
+            target.verified_facts[index]["verification_reason"] = candidate.get("_unchecked_reason",
+                                                                                outcome.stop_reason)
         else:
             target.verification_status = "unreviewed"
-            target.verification_reason = outcome.stop_reason
+            target.verification_reason = candidate.get("_unchecked_reason", outcome.stop_reason)
     selected = outcome.checked
     decisions = outcome.decisions
     unreviewed_count = len(outcome.unchecked)
