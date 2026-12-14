@@ -117,11 +117,11 @@ function ReviewBody({ caseId, matterId }: { caseId: string; matterId: string }) 
   const explained = data.leads.filter((l) => l.status === "explained").length
 
   return (
-    <section aria-labelledby="review-title" className="space-y-4 rounded border bg-card p-4" data-guide="embezzlement-leads">
+    <section aria-labelledby="leads-title" className="space-y-4 rounded border bg-card p-4" data-guide="embezzlement-leads">
       <div>
-        <h2 id="review-title" className="text-base font-semibold">
+        <h3 id="leads-title" className="text-base font-semibold">
           Review{data.matter_title ? `: ${data.matter_title}` : ""}
-        </h2>
+        </h3>
         <p className="text-sm text-muted-foreground">
           {data.payments_checked.toLocaleString("en-US")} payments checked. Every line opens on its statement. {data.note}
         </p>
@@ -137,9 +137,9 @@ function ReviewBody({ caseId, matterId }: { caseId: string; matterId: string }) 
         <div className="grid gap-3 lg:grid-cols-3" data-guide="embezzlement-lead-groups">
           {GROUPS.map((g) => (
             <div key={g.key} className="min-w-0 space-y-2" aria-label={g.label} role="region">
-              <h3 className="text-sm font-semibold">
+              <h4 className="text-sm font-semibold">
                 {g.label} <span className="font-normal text-muted-foreground">({data.groups![g.key].length})</span>
-              </h3>
+              </h4>
               {shown(data.groups![g.key]).map((l) => (
                 <LeadCard key={l.id} lead={l} caseId={caseId} matterId={matterId} />
               ))}
@@ -172,7 +172,7 @@ function Coverage({ coverage }: { coverage: Record<string, unknown> | null }) {
 function CheckTable({ checks, caseId }: { checks: LeadCheck[]; caseId: string }) {
   const part = (group: LeadCheck["group"], title: string) => (
     <div className="min-w-0 overflow-x-auto">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <h4 className="text-sm font-semibold">{title}</h4>
       <table className="mt-1 w-full text-sm">
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
@@ -257,7 +257,7 @@ function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matt
   return (
     <article className={`min-w-0 rounded border bg-background p-3 text-sm ${edge(lead)}`} data-testid="lead-card" aria-label={lead.title}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="font-medium">{lead.title}</h4>
+        <h5 className="font-medium">{lead.title}</h5>
         <span className={lead.status === "explained" ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}>
           {STATUS_WORDS[lead.status]}
         </span>
