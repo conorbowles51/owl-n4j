@@ -175,7 +175,7 @@ it("shows the model's reading of the brief as suggestions and applies none witho
   calls.matters = [briefMatter]
   calls.brief = briefView
   draw()
-  expect(await screen.findByText(/Read by the model \(stand-in\) from version 2/)).toBeTruthy()
+  expect(await screen.findByText(/Read by the model from your brief, not confirmed\..*Version 2.*by stand-in/)).toBeTruthy()
   expect(screen.getByText("3 points read, 3 waiting for you.")).toBeTruthy()
   expect(screen.getByText("2 names in the production match:")).toBeTruthy()
   expect(screen.getByText(/21 statement lines print this name/)).toBeTruthy()

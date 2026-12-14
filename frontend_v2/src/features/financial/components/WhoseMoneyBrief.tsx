@@ -169,8 +169,9 @@ function Reading({
   return (
     <div className="space-y-3 border-t pt-2">
       <div className="text-xs text-muted-foreground">
-        Read by the model{reading.model ? ` (${reading.model})` : ""} from version {reading.brief_version}
-        {reading.created_at ? ` on ${dayText(reading.created_at)}` : ""}, not confirmed. {data.limitation}
+        {data.limitation} Version {reading.brief_version}
+        {reading.created_at ? `, read on ${dayText(reading.created_at)}` : ""}
+        {reading.model ? ` by ${reading.model}` : ""}.
       </div>
       {!reading.current && (
         <p className="text-sm text-status-warning">
