@@ -347,6 +347,15 @@ class ReviewHooksTests(unittest.TestCase):
         self.assertIsNone(R.coverage_of(R.build(state(), ACCOUNTS, ledger(), PERIODS)))
 
 
+class DateRoleTests(unittest.TestCase):
+    def test_the_role_the_reading_gave_a_date_decides_and_old_points_fall_back_to_words(self):
+        short = dict(as_written=dict(quote='how much was short from the trust on 31 December', role='as_of'))
+        self.assertFalse(R.is_start(short))
+        began = dict(as_written=dict(quote='Tom moved in on 14 March', role='access_start'))
+        self.assertTrue(R.is_start(began))
+        self.assertTrue(R.is_start(dict(as_written=dict(quote='gave her nephew power of attorney on 14 March'))))
+
+
 class WhoseMoneyTests(unittest.TestCase):
     def test_people_give_first_names_businesses_keep_theirs_and_pooled_money_has_several_owners(self):
         self.assertEqual(R.whose_money(['Edith Varga (synthetic)']), "Edith's")

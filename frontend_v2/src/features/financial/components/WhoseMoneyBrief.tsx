@@ -221,6 +221,15 @@ function Reading({
   )
 }
 
+/** What a date of the brief marks, as the reading gives it. Only the start of access is tested against payments. */
+const DATE_ROLE_TEXT = {
+  access_start: "when the access began",
+  access_end: "when the access ended",
+  as_of: "a date something is measured on",
+  period: "a period",
+  event: "something that happened",
+} as const
+
 function readingText(item: BriefItem) {
   switch (item.kind) {
     case "owner":
@@ -228,7 +237,7 @@ function readingText(item: BriefItem) {
     case "beneficiary":
       return `${item.name}${item.described_as ? ` (${item.described_as})` : ""}`
     case "date":
-      return `${item.what ? `${item.what}: ` : ""}${item.date_text}`
+      return `${item.what ? `${item.what}: ` : ""}${item.date_text}${item.role ? ` (${DATE_ROLE_TEXT[item.role]})` : ""}`
     case "figure":
       return `${item.what ? `${item.what}: ` : ""}${minorText(item.amount_minor, item.currency)}`
     case "cannot_answer":

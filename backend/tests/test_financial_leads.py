@@ -193,6 +193,24 @@ class PlacingTests(unittest.TestCase):
         since = date_point('2025-05-01', 'paid personal bills', 'paid personal bills starting in May 2025')
         self.assertEqual(L.place(lead, L.context(matter(points=[who, since]), ACCOUNTS))[0], 'against')
 
+    def test_the_role_the_reading_gave_a_date_decides_over_its_words(self):
+        def date_point(day, quote, role=None):
+            written = dict(what=None, quote=quote, date_text=day)
+            if role:
+                written['role'] = role
+            return dict(decision='confirmed', kind='date', value=dict(date=day, date_text=day), as_written=written)
+        who = dict(decision='confirmed', kind='trusted', value=dict(party=dict(name='Tom Hale')))
+        lead = dict(to_account_ids=[HIS], to_names=[], last_date='2025-02-21', amount_minor='1', currency='USD')
+        # 'trustee' is an access word, but the reading says the date measures the shortfall
+        short = 'how much the trust was short when the trustee was audited on 31 December 2025'
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, date_point('2025-12-31', short, 'as_of')]), ACCOUNTS))[0], 'from')
+        # no start word, but the reading says the access began then
+        began = 'She gave her nephew power of attorney on 14 March 2025'
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, date_point('2025-03-14', 'Tom moved in on 14 March 2025', 'access_start')]), ACCOUNTS))[0], 'against')
+        # a point read before roles existed falls back to the word list
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, date_point('2025-03-14', began)]), ACCOUNTS))[0], 'against')
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, date_point('2025-12-31', short)]), ACCOUNTS))[0], 'against')
+
     def test_only_the_current_version_of_the_brief_places_leads(self):
         old = dict(decision='confirmed', kind='trusted', brief_version=1, value=dict(party=dict(name='Tom Hale')))
         m = matter(points=[old])

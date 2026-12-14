@@ -473,8 +473,12 @@ _START_WORDS = re.compile(r'\b(?:since|from|starting|started|start|began|begun|b
 
 def is_start(point):
     """Whether a date point says when the access began ("since March", "gave her nephew power of attorney on 14
-    March"). Any other date ("short on 31 December") is shown and not tested against the payments."""
+    March"). Any other date ("short on 31 December") is shown and not tested against the payments. The role the
+    reading gave the date decides; a point read before roles existed falls back to its words."""
     written = point.get('as_written') or {}
+    if written.get('role'):
+        # The reading says what the date marks; the person confirmed it with the point.
+        return written['role'] == 'access_start'
     value = point.get('value') or {}
     words = ' '.join(str(x or '') for x in (written.get('quote'), written.get('what'), written.get('date_text'), value.get('date_text')))
     return bool(_START_WORDS.search(words))

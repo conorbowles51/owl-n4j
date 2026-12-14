@@ -38,6 +38,19 @@ GOOD = answer(
 
 
 class CleaningTests(unittest.TestCase):
+    def test_a_date_keeps_the_role_the_reading_gave_it_and_an_unknown_role_is_dropped(self):
+        text = 'She gave Tom power of attorney on 14 March 2025. The trust was short $40,000 on 31 December 2025.'
+        items, left = B.clean_items(text, answer(
+            dict(kind='date', what='power of attorney given', date_text='14 March 2025', role='access_start',
+                 quote='She gave Tom power of attorney on 14 March 2025'),
+            dict(kind='date', what='trust short', date_text='31 December 2025', role='As_Of',
+                 quote='The trust was short $40,000 on 31 December 2025'),
+            dict(kind='date', what='trust short', date_text='31 December 2025', role='deadline',
+                 quote='The trust was short $40,000 on 31 December 2025')))
+        self.assertEqual([i.get('role') for i in items if i['kind'] == 'date'][:2], ['access_start', 'as_of'])
+        self.assertTrue(all(i.get('role') in (None, *B.DATE_ROLES) for i in items))
+        self.assertEqual(B._as_written(items[0])['role'], 'access_start')
+
     def test_an_accurate_reading_is_kept_as_the_brief_says_it(self):
         items, left = B.clean_items(BRIEF, GOOD)
         self.assertEqual(left, [])

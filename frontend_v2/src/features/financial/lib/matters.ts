@@ -276,6 +276,7 @@ const briefItem = lazySchema(() =>
     described_as: z.string().nullable().optional(),
     what: z.string().nullable().optional(),
     date_text: z.string().optional(),
+    role: z.enum(["access_start", "access_end", "as_of", "period", "event"]).nullable().optional(),
     exact_date: z.string().nullable().optional(),
     amount_minor: z.number().optional(),
     currency: z.string().nullable().optional(),

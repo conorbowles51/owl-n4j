@@ -32,6 +32,8 @@ from sqlalchemy import func, select
 from postgres.models.financial_matters import FinancialMatterBriefReading
 from services.financial import matters as M
 
+# What a date of the brief marks. Only access_start places a date the payments are tested against.
+DATE_ROLES = ('access_start', 'access_end', 'as_of', 'period', 'event')
 KINDS = ('owner', 'trusted', 'beneficiary', 'date', 'figure', 'cannot_answer')
 PERSON_KINDS = ('owner', 'trusted', 'beneficiary')
 KIND_LABELS = {
@@ -59,7 +61,10 @@ READING_RULES = (
     "- \"beneficiary\": any other person or business the brief says gained from the money, or that money went to "
     "or through (a firm, a company, a relative). \"name\"; \"described_as\".\n"
     "- \"date\": a date or period the brief states. \"what\": what happened then; \"date_text\": the brief's words "
-    "for the date.\n"
+    "for the date; \"role\": what the date marks, one of \"access_start\" (the trusted person's access or control "
+    "began, such as a power of attorney given or a job started), \"access_end\" (that access or control ended), "
+    "\"as_of\" (a date something is measured on, such as how much was short on that day), \"period\" (a span of "
+    "time the brief is about) or \"event\" (anything else that happened then).\n"
     "- \"figure\": an amount of money the brief states. \"what\": what the amount is; \"amount\": digits with a "
     "decimal point, such as \"120000.00\"; \"currency\": three letters, USD when the brief writes $.\n"
     "- \"cannot_answer\": something the brief turns on that bank statements cannot show. \"topic\" is one of "
@@ -244,7 +249,9 @@ def clean_items(brief, raw):
             if not date_text or date_text.casefold() not in quote.casefold():
                 left.append(dict(item=shown, why='The date is not written so in the brief.'))
                 continue
-            out.update(what=_norm(item.get('what')) or None, date_text=date_text, exact_date=exact_date(date_text))
+            role = _norm(item.get('role')).lower() or None
+            out.update(what=_norm(item.get('what')) or None, date_text=date_text, exact_date=exact_date(date_text),
+                       role=role if role in DATE_ROLES else None)
         elif kind == 'figure':
             minor = _amount_minor(item.get('amount'))
             if minor is None or minor not in stated_amounts(quote):
@@ -436,7 +443,8 @@ def read_brief(session, *, case_id, matter_id, actor, reader=None):
 
 
 def _as_written(item):
-    keep = ('quote', 'name', 'described_as', 'what', 'date_text', 'exact_date', 'amount_minor', 'currency', 'question', 'why')
+    keep = ('quote', 'name', 'described_as', 'what', 'date_text', 'exact_date', 'role', 'amount_minor', 'currency', 'question',
+            'why')
     return {k: item[k] for k in keep if item.get(k) is not None}
 
 

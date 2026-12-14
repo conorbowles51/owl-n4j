@@ -118,6 +118,10 @@ _START_OF_DATE = re.compile(r'(since|starting|from|after)\b', re.I)     # "since
 
 def _marks_access_start(point):
     written = point.get('as_written') or {}
+    if written.get('role'):
+        # The reading says what the date marks ('short on 31 December' is as_of); the word list is for points read
+        # before roles existed.
+        return written['role'] == 'access_start'
     what = written.get('what') or ''
     quote = written.get('quote') or ''
     date_text = written.get('date_text') or (point.get('value') or {}).get('date_text') or ''
