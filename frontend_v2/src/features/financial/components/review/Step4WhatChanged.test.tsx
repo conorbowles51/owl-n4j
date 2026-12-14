@@ -95,6 +95,19 @@ describe("What changed", () => {
     expect(within(screen.getByRole("dialog")).getByText("1 statement line. Open a line to see it on its statement page.")).toBeTruthy()
   })
 
+  it("makes red only the lead's own lines when the cash after the date holds more than the lead", () => {
+    const c3 = line("c3", "2025-09-08", "ATM WITHDRAWAL RIVERBEND MAIN ST", "9000")
+    const section = data.comparisons[0].accounts[0]
+    const wider = { ...section, cash: { ...section.cash, after: { ...section.cash.after, count: 3, figure: fig(["c1", "c2", "c3"], "79000") } } }
+    render(<WhatChanged caseId="case" data={{ ...data, lines: { ...data.lines, c3 }, comparisons: [{ ...data.comparisons[0], accounts: [wider] }] }} />)
+    expect(screen.getByRole("button", { name: /790\.00 USD/ }).className).toContain("text-foreground")
+    const lead = screen.getByRole("button", { name: /700\.00 USD/ })
+    expect(lead.className).toContain("text-status-error")
+    expect(screen.getByText(/Ask about: Cash taken out of this account after moved into care\./)).toBeTruthy()
+    fireEvent.click(lead)
+    expect(within(screen.getByRole("dialog")).queryByText("ATM WITHDRAWAL RIVERBEND MAIN ST")).toBeNull()
+  })
+
   it("writes amounts and dates exactly", () => {
     expect(money("123456789")).toBe("1,234,567.89")
     expect(money("-5")).toBe("-0.05")

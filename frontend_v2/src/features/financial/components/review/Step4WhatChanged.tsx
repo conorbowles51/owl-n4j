@@ -119,7 +119,7 @@ export function WhatChanged({ caseId, data }: { caseId: string; data: BeforeAfte
             <p className="text-sm text-muted-foreground">No payments in {possessive(owner)} accounts after this date.</p>
           )}
           {comparison.accounts.map((s) => (
-            <AccountComparison key={s.account_id} section={s} anchor={comparison.anchor} fig={fig} />
+            <AccountComparison key={s.account_id} section={s} anchor={comparison.anchor} fig={fig} leads={leads} />
           ))}
         </Section>
       )}
@@ -255,13 +255,19 @@ function AccountComparison({
   section: s,
   anchor,
   fig,
+  leads,
 }: {
   section: ComparisonSection
   anchor: Anchor
   fig: (title: string, figure: Figure, tone: Tone, leadId?: string) => ReactNode
+  leads: Map<string, Lead>
 }) {
   const before = s.cash.before
   const after = s.cash.after
+  // The red figure is exactly the lead's lines: when only some cash after the date is unlike the cash before it, the
+  // whole after figure stays plain and the lead's own lines get the red figure.
+  const cashLead = s.cash.lead ? leads.get(s.cash.lead) : undefined
+  const sameLines = !!cashLead && [...cashLead.figure.ids].sort().join() === [...after.figure.ids].sort().join()
   const at = dayWords(anchor.date)
   return (
     <div className="space-y-3 rounded-lg border border-border p-3">
@@ -279,8 +285,14 @@ function AccountComparison({
           </p>
           <p className="flex flex-wrap items-center gap-2">
             After: {after.count === 0 ? "none" : `${after.count} withdrawals, ${rangeWords(after.range)}, ${placesWords(after.places)}`}
-            {after.count > 0 && fig(`Cash taken out after ${at}`, after.figure, s.cash.lead ? "ask" : "plain", s.cash.lead)}
+            {after.count > 0 && fig(`Cash taken out after ${at}`, after.figure, cashLead && sameLines ? "ask" : "plain", sameLines ? s.cash.lead : undefined)}
           </p>
+          {cashLead && !sameLines && (
+            <p className="flex flex-wrap items-center gap-2">
+              Ask about: {cashLead.reason}
+              {fig(cashLead.title, cashLead.figure, "ask", cashLead.id)}
+            </p>
+          )}
         </div>
         {s.new_payees.length > 0 && (
           <>
