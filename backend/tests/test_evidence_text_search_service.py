@@ -155,6 +155,42 @@ class EvidenceTextSearchServiceTests(unittest.TestCase):
         self.assertEqual(result["matches"][0]["page_number"], 2)
         self.assertEqual(result["matches"][0]["location_label"], "Page 2")
 
+    def test_a_phrase_is_found_across_a_line_break_and_a_run_of_spaces(self) -> None:
+        """m12141521448950: 'starting on 1 May' found nothing in 'starting on\\n1 May 2023' (LIKE on the raw text)."""
+        from services.evidence_text_search_service import matching_documents
+        with self.Session() as db:
+            wrapped = self._add_document(db, case_id=self.case_id, name="lease.pdf",
+                                         content="The lease, starting on\n1 May 2023, runs a year.")
+            self._add_document(db, case_id=self.case_id, name="spaced.pdf",
+                               content="Rent starting  on   1\tMay is due.")
+            self._add_document(db, case_id=self.case_id, name="apart.pdf",
+                               content="starting soon; on the 1st, May said no")
+            db.commit()
+
+            result = search_case_text(db, case_id=self.case_id, query="starting on 1 May",
+                                      document_limit=25, document_offset=0)
+            single = search_document_text(db, evidence_id=wrapped.id, query="Starting on 1 may",
+                                          limit=10, offset=0)
+            counted = matching_documents(db, case_id=self.case_id, query="starting on 1 May")
+
+        self.assertEqual(result["total_documents"], 2)
+        self.assertEqual(result["total_matches"], 2)
+        highlighted = {
+            document["document_name"]:
+                document["matches"][0]["snippet"][document["matches"][0]["highlight_start"]:
+                                                  document["matches"][0]["highlight_end"]]
+            for document in result["documents"]}
+        self.assertEqual(highlighted, {"lease.pdf": "starting on 1 May", "spaced.pdf": "starting on 1 May"})  # snippets show spaces
+        self.assertEqual(single["matches"][0]["snippet"][single["matches"][0]["highlight_start"]:
+                                                         single["matches"][0]["highlight_end"]], "starting on 1 May")
+        self.assertEqual(single["total_matches"], 1)
+        self.assertEqual(sorted((name, count) for _, name, count in counted), [("lease.pdf", 1), ("spaced.pdf", 1)])
+
+    def test_the_postgres_phrase_pattern_keeps_every_character_literal(self) -> None:
+        from services.evidence_text_search_service import _postgres_phrase_pattern
+        self.assertEqual(_postgres_phrase_pattern("acme $12.5 (x)* a\\b"),
+                         "acme[[:space:]]+\\$12\\.5[[:space:]]+\\(x\\)\\*[[:space:]]+a\\\\b")
+
 
 if __name__ == "__main__":
     unittest.main()

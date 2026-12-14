@@ -21,11 +21,48 @@ def _escaped_like_value(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+_WHITESPACE_RUN = re.compile(r"\s+")
+
+
+def _phrase_parts(query: str) -> list[str]:
+    """The query cut at each run of spaces, tabs or line breaks (leading and trailing runs kept as empty parts).
+    A stored text keeps the document's line breaks and runs of spaces, so a phrase matches across any whitespace
+    run: 'starting on 1 May' finds 'starting on\n1 May 2023'."""
+    return _WHITESPACE_RUN.split(query)
+
+
 def _literal_occurrences(content: str, query: str) -> list[tuple[int, int]]:
+    pattern = r"\s+".join(re.escape(part) for part in _phrase_parts(query))
     return [
         (match.start(), match.end())
-        for match in re.finditer(re.escape(query), content, flags=re.IGNORECASE)
+        for match in re.finditer(pattern, content, flags=re.IGNORECASE)
     ]
+
+
+def _is_phrase(query: str) -> bool:
+    return bool(_WHITESPACE_RUN.search(query))
+
+
+def _postgres_phrase_pattern(lowered_query: str) -> str:
+    """POSIX regular expression for PostgreSQL: each part literal (every character that is not a letter, digit,
+    underscore or space is escaped, which PostgreSQL reads as that character), whitespace runs as [[:space:]]+."""
+    return "[[:space:]]+".join(re.sub(r"([^\w\s])", r"\\\1", part) for part in _phrase_parts(lowered_query))
+
+
+def _is_postgres(db: Session) -> bool:
+    return db.get_bind().dialect.name == "postgresql"
+
+
+def _text_holds_query(db: Session, lowered_text, lowered_query: str):
+    """Where-clause: the (lowered) stored text holds the query. A phrase matches across line breaks and runs of
+    spaces: PostgreSQL by regular expression (the trigram index on lower(content) serves it as it serves LIKE);
+    other databases by LIKE with the parts in order, every hit then confirmed by ``_literal_occurrences``."""
+    if not _is_phrase(lowered_query):
+        return lowered_text.like(f"%{_escaped_like_value(lowered_query)}%", escape="\\")
+    if _is_postgres(db):
+        return lowered_text.op("~")(_postgres_phrase_pattern(lowered_query))
+    loose = "%".join(_escaped_like_value(part) for part in _phrase_parts(lowered_query))
+    return lowered_text.like(f"%{loose}%", escape="\\")
 
 
 def _clean_boundary(content: str, proposed: int, *, left: bool) -> int:
@@ -158,7 +195,6 @@ def search_case_text(
     fallback ranks with ``matching_documents`` first and reads only the page it returns)."""
     started = time.perf_counter()
     lowered_query = query.lower()
-    like_pattern = f"%{_escaped_like_value(lowered_query)}%"
 
     case_documents = db.scalar(
         select(func.count()).select_from(EvidenceFile).where(
@@ -183,7 +219,7 @@ def search_case_text(
         .join(EvidenceDocumentText, EvidenceDocumentText.evidence_file_id == EvidenceFile.id)
         .where(
             EvidenceFile.case_id == case_id,
-            func.lower(EvidenceDocumentText.content).like(like_pattern, escape="\\"),
+            _text_holds_query(db, func.lower(EvidenceDocumentText.content), lowered_query),
             *([EvidenceFile.id.in_(list(evidence_ids))] if evidence_ids is not None else []),
         )
         .order_by(func.lower(EvidenceFile.original_filename), EvidenceFile.id)
@@ -248,16 +284,25 @@ def matching_documents(db: Session, *, case_id: UUID, query: str,
     database: no document text is loaded (on live BNB2, 3,239 texts / 58.6 M characters: 4 s for a term held by
     2,358 documents, against 80 s loading them)."""
     lowered_query = query.lower()
-    like_pattern = f"%{_escaped_like_value(lowered_query)}%"
     lowered = func.lower(EvidenceDocumentText.content)
-    occurrences = (func.length(lowered) - func.length(func.replace(lowered, lowered_query, ""))) / max(
-        1, len(lowered_query))
-    return [(row[0], row[1], int(row[2] or 0)) for row in db.execute(
+    phrase = _is_phrase(lowered_query)
+    if not phrase:
+        occurrences = (func.length(lowered) - func.length(func.replace(lowered, lowered_query, ""))) / max(
+            1, len(lowered_query))
+    elif _is_postgres(db):
+        occurrences = func.regexp_count(lowered, _postgres_phrase_pattern(lowered_query))
+    else:  # counted from the text below; only test databases take this path
+        occurrences = EvidenceDocumentText.content
+    rows = db.execute(
         select(EvidenceFile.id, EvidenceFile.original_filename, occurrences)
         .join(EvidenceDocumentText, EvidenceDocumentText.evidence_file_id == EvidenceFile.id)
-        .where(EvidenceFile.case_id == case_id, lowered.like(like_pattern, escape="\\"),
+        .where(EvidenceFile.case_id == case_id, _text_holds_query(db, lowered, lowered_query),
                *([EvidenceFile.id.in_(list(evidence_ids))] if evidence_ids is not None else []))
-    ).all()]
+    ).all()
+    if phrase and not _is_postgres(db):
+        counted = [(row[0], row[1], len(_literal_occurrences(row[2] or "", query))) for row in rows]
+        return [row for row in counted if row[2]]
+    return [(row[0], row[1], int(row[2] or 0)) for row in rows]
 
 
 def search_document_text(
