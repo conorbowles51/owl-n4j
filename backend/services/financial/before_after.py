@@ -28,6 +28,8 @@ TOTAL_CLASSES = ('p0', 'p1', 'p2')
 OWNER_SIDE = ('owner', 'joint', 'pooled', None)  # accounts compared before and after; None = no kind recorded
 OWNERS_MONEY = ('owner', 'joint', 'pooled')  # money moved between these stays the owner's (plan rule 6)
 TRUSTED_SIDE = ('trusted_own', 'trusted_control')
+ORGANISATION_AFTER_END_LIMIT = ("A card payment or cash the former trusted person took is listed only when the line "
+                                "names them; check who held the organisation's cards after that date.")
 
 CASH_LIMIT = ('Who took the cash is not on the statement. A place on the line is the bank\'s wording, '
               'not proof of where anyone was.')
@@ -269,6 +271,12 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
                   trusted=[short_name(n) for n in names['trusted'] if n])
     anchors = anchors_from_matter(matter)
     leads = []
+    from services.financial.screening_checks import is_organisation
+    organisation_owner = any(is_organisation(name) for name in names['owner'] if name)
+
+    def reaches_trusted(row):
+        return _names_trusted(row, names['trusted']) or any(
+            kinds.get(p['_account']) in TRUSTED_SIDE for p in partner.get(row['key'], []))
 
     def kind_of(account):
         return kinds.get(account)
@@ -333,14 +341,25 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
                                    limitation=CASH_LIMIT + ' ' + LEAD_LIMIT, anchor=anchor, account=account,
                                    extra=dict(new_places=new_places)))
                 section['cash']['lead'] = leads[-1]['id']
-            # Activity after the authority ended: every payment out of the owner's money after the end date.
+            # Activity after the authority ended: every payment out of the owner's money after the end date. An
+            # organisation owner keeps paying its rent, staff and suppliers after a trusted person leaves, so there
+            # the lead holds only the payments that reach the former trusted person: named in the line, or moved
+            # into an account of theirs.
             if anchor['kind'] == 'end':
                 out = [r for r in after_rows if r['direction'] == 'debit' and not own_move(r)]
+                why = f"{len(out)} payments left this account after {day_words(at)}."
+                limitation = LEAD_LIMIT
+                if organisation_owner:
+                    out = [r for r in out if reaches_trusted(r)]
+                    who = ' or '.join(people['trusted']) or 'the trusted person'
+                    why = (f"{len(out)} payments reached {who} after {day_words(at)}: named in the line or moved "
+                           f"into an account of theirs. The owner is an organisation and keeps paying others after "
+                           f"that date; payments to others are not listed.")
+                    limitation = ORGANISATION_AFTER_END_LIMIT + ' ' + LEAD_LIMIT
                 if out:
                     leads.append(_lead('after_end', 'before_after',
-                                       f"Payments after {anchor['label']} ({day_words(at)})",
-                                       f"{len(out)} payments left this account after {day_words(at)}.", out,
-                                       anchor=anchor, account=account))
+                                       f"Payments after {anchor['label']} ({day_words(at)})", why, out,
+                                       limitation=limitation, anchor=anchor, account=account))
                     section['after_end_lead'] = leads[-1]['id']
             # New payees, larger payments, new kinds of spending.
             spend_before = [r for r in before_rows if r['direction'] == 'debit' and not is_cash_out(r) and not own_move(r)]

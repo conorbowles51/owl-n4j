@@ -220,6 +220,27 @@ class BeforeAfterTests(TestCase):
         self.assertTrue(all(l['date'] >= '2025-11-01' and l['direction'] == 'debit' for l in lead['lines']))
         self.assertEqual(lead['figure']['count'], 8)
 
+    def test_after_an_officer_leaves_an_organisation_only_payments_reaching_them_are_listed(self):
+        """m121416045731389: a club owner's lead listed its rent, insurance and coach after the treasurer's term
+        ended (20 lines, 2 to him); a person owner still has every payment listed (test above)."""
+        roles = [dict(id='r1', role='owner', party=dict(name='Millbrook Rowing Club (synthetic)')),
+                 dict(id='r2', role='trusted', party=dict(name='Glen Ashby (synthetic)'))]
+        end = dict(id='a3', kind='dates', date_to='2025-11-01', source=DOC)
+        rows = [row(OWNER, '2025-10-03', 'RENT BOATHOUSE', 120000),
+                row(OWNER, '2025-11-03', 'RENT BOATHOUSE', 120000),
+                row(OWNER, '2025-11-05', 'INSURANCE RIVER MUTUAL', 30000),
+                row(OWNER, '2025-11-07', 'ONLINE TRANSFER TO G ASHBY XXXX4471', 40000, key='named'),
+                row(OWNER, '2025-11-09', 'ONLINE TRANSFER 0099', 25000, key='pair-out'),
+                row(TRUSTED, '2025-11-09', 'ONLINE TRANSFER FROM 0042', 25000, direction='credit', key='pair-in')]
+        result = analyse(rows, matter=matter(authority=[end], roles=roles), transfer_pairs=PAIRS)
+        [lead] = leads_of(result, 'after_end')
+        self.assertEqual(lead['transaction_ids'],
+                         ['named', 'pair-out'])
+        self.assertIn('2 payments reached Glen', lead['reason'])
+        self.assertIn('organisation', lead['reason'])
+        person = analyse(rows, matter=matter(authority=[end]), transfer_pairs=PAIRS)
+        self.assertEqual(leads_of(person, 'after_end')[0]['figure']['count'], 4)
+
     def test_words(self):
         self.assertEqual(place_of('ATM WITHDRAWAL TALLOWMERE FCU HADLEY 07'), 'TALLOWMERE FCU HADLEY')
         self.assertEqual(place_of('ATM WITHDRAWAL 4412'), 'no place printed')
