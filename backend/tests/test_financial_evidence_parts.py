@@ -111,6 +111,26 @@ class AssembleTests(unittest.TestCase):
         self.assertEqual(view['parts'][0]['count'], 1)
         self.assertEqual(view['parts'][0]['hits'][0]['matched'][0]['how'], 'full name')
 
+    def test_a_graph_fact_read_from_a_listed_page_is_shown_under_that_page(self):
+        # case 4edc2ba8 on 14 Dec: 103 of 112 hits were graph facts, every one read from one of 8 listed pages
+        fact = dict(hit('graph:7', 'Ruth Lowe was appointed guardian.', kind='graph'), title='APPOINTED',
+                    read_by='Read by a model, not confirmed by a person', graph_key='7')
+        elsewhere = dict(fact, source_key='graph:8', cite='doc://y/3', words='Ruth Lowe signed the gift letter.')
+        found = {'person:1': [hit('page:x:1', 'Ruth Lowe came for lunch.'), fact, elsewhere]}
+        view = E.assemble([dict(self.search)], found, {'graph': dict(items=2, read=2)})
+        self.assertEqual(view['total'], 2)
+        page = view['parts'][0]['hits'][0]
+        self.assertEqual((page['kind'], page['cite']), ('document', 'doc://x/1'))
+        self.assertEqual([f['words'] for f in page['graph_facts']], ['Ruth Lowe was appointed guardian.'])
+        self.assertEqual(page['graph_facts'][0]['read_by'], 'Read by a model, not confirmed by a person')
+        # the page is filed where its fact is, so part 1 keeps the hit
+        self.assertEqual(page['parts'], [1])
+        self.assertTrue(page['rules'][0]['label'].endswith('(in a graph fact read from this page)'))
+        alone = [h for h in view['parts'][3]['hits'] if h['kind'] == 'graph']
+        self.assertEqual([h['cite'] for h in alone], ['doc://y/3'])
+        graph = next(k for k in view['kinds'] if k['kind'] == 'graph')
+        self.assertEqual((graph['matched'], graph['grouped']), (2, 1))
+
     def test_a_hit_in_two_parts_is_one_item_with_one_id(self):
         found = {'person:1': [hit('a', 'Ruth Lowe was appointed and gifts are allowed.')]}
         view = E.assemble([dict(self.search)], found, {})

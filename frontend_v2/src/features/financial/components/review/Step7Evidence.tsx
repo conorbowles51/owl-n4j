@@ -26,11 +26,13 @@ export type EvidenceHit = {
   parts: number[]
   rules: { rule: string; part: number; label: string }[]
   matched: { search_id: string; search: string; origin: string; form: string; how: string }[]
+  /** Graph facts read from this page: a model's readings of the page's words, shown under it, not as hits. */
+  graph_facts?: { id: string; title: string; words: string; read_by: string | null }[]
 }
 type HitPage = { count: number; shown: number; offset: number; hits: EvidenceHit[]; by_kind: { kind: string; label: string; count: number }[] }
 export type EvidencePart = HitPage & { part: number; heading: string; empty?: string }
 type Search = { id: string; origin: string; label: string; forms: { form: string; how: string }[]; why: string; hits: number }
-type Kind = { kind: string; label: string; items: number | null; searched: number | null; matched: number; not_read: string[]; missing?: string; note?: string; failed?: string | null }
+type Kind = { kind: string; label: string; items: number | null; searched: number | null; matched: number; not_read: string[]; missing?: string; note?: string; failed?: string | null; grouped?: number }
 export type Reading = {
   key: string
   rule: string
@@ -189,6 +191,13 @@ function HitList({ caseId, matterId, first, part }: { caseId: string; matterId: 
   )
 }
 
+function grouped(count?: number) {
+  if (!count) return ""
+  return count === 1
+    ? " 1 is shown under the document page it was read from."
+    : ` ${count} are shown under the document pages they were read from.`
+}
+
 function HitCard({ caseId, hit }: { caseId: string; hit: EvidenceHit }) {
   const href = hrefFor(caseId, hit.cite)
   return (
@@ -211,6 +220,22 @@ function HitCard({ caseId, hit }: { caseId: string; hit: EvidenceHit }) {
           </span>
         ))}
       </div>
+      {hit.graph_facts && hit.graph_facts.length > 0 && (
+        <details className="mt-1 rounded border border-dashed border-status-model p-1 text-xs" data-testid="evidence-graph-facts">
+          <summary className="cursor-pointer text-muted-foreground">
+            {hit.graph_facts.length} graph {hit.graph_facts.length === 1 ? "fact" : "facts"} read from this page
+          </summary>
+          <ul className="mt-1 space-y-1">
+            {hit.graph_facts.map((f) => (
+              <li key={f.id} className="break-words">
+                {f.title && <span className="font-medium">{f.title}: </span>}
+                {f.words}
+                {f.read_by && <span className="block text-muted-foreground">{f.read_by}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {hit.rules.length > 0 && (
         <div className="text-xs text-muted-foreground">
           Filed because it {hit.rules.map((r) => r.label.charAt(0).toLowerCase() + r.label.slice(1)).join("; ")}
@@ -339,7 +364,7 @@ function Coverage({ kinds }: { kinds: Kind[] }) {
                 ? k.missing
                 : k.note
                   ? `${k.matched} found. ${k.note}`
-                  : `${k.searched} of ${k.items} searched, ${k.matched} found.`}
+                  : `${k.searched} of ${k.items} searched, ${k.matched} found.${grouped(k.grouped)}`}
             {k.not_read.length > 0 && (
               <span className="text-muted-foreground">
                 {" "}

@@ -725,6 +725,7 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
             if not any(m['search_id'] == search['id'] for m in hit['matched']):
                 hit['matched'].append(dict(search_id=search['id'], search=search['label'], origin=search['origin'],
                                            form=item['form'], how=item['how']))
+    grouped = _group_graph_facts(hits)
     ordered = sorted(hits.values(), key=lambda h: (h['kind'], h['title'], h['page'] or 0, h['words']))
     for search in searches:
         search['hits'] = sum(1 for h in ordered if any(m['search_id'] == search['id'] for m in h['matched']))
@@ -735,9 +736,11 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
         s = stats.get(kind) or dict(items=0, read=0)
         if kind == 'page_image' or kind == 'transcript':
             s = dict(items=None, read=None)
-        matched = sum(1 for h in ordered if h['kind'] == kind)
+        matched = sum(1 for h in ordered if h['kind'] == kind) + (grouped if kind == 'graph' else 0)
         entry = dict(kind=kind, label=label, items=s.get('items'), searched=s.get('read'), matched=matched,
                      not_read=s.get('not_read') or [], failed=s.get('failed'))
+        if kind == 'graph' and grouped:
+            entry['grouped'] = grouped
         if kind in ('page_image', 'transcript'):
             entry['note'] = 'Counted with documents; each page or passage says how it was read.'
         elif not s.get('items'):
@@ -760,6 +763,33 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
                                                         by_kind=_by_kind(not_filed))
     return dict(parts=parts, not_filed=nf, total=len(ordered), kinds=kinds, clipped=clipped,
                 rules=[dict(rule=rid, part=p, label=label) for rid, p, label, _ in FILING_RULES])
+
+
+def _group_graph_facts(hits):
+    """A graph fact read from a document page that is already listed is shown under that page, not as a hit of its
+    own: the page's words are the evidence, the fact is a model's reading of them. The page is filed under every part
+    its facts are filed under too, so no part loses a hit. A fact whose page is not listed stays a hit of its own and
+    opens that page. Returns how many facts were placed under a page (in place)."""
+    pages = {h['cite']: h for h in hits.values() if h['kind'] != 'graph' and (h['cite'] or '').startswith('doc://')}
+    for h in hits.values():
+        h['graph_facts'] = []
+    grouped = 0
+    for hid, h in list(hits.items()):
+        doc = pages.get(h['cite']) if h['kind'] == 'graph' else None
+        if doc is None:
+            continue
+        doc['graph_facts'].append(dict(id=h['id'], title=h['title'], words=h['words'], read_by=h['read_by'],
+                                       parts=h['parts'], rules=h['rules'], matched=h['matched']))
+        doc['parts'] = sorted(set(doc['parts']) | set(h['parts']))
+        for r in h['rules']:
+            if not any(x['rule'] == r['rule'] for x in doc['rules']):
+                doc['rules'].append(dict(r, label=f"{r['label']} (in a graph fact read from this page)"))
+        for m in h['matched']:
+            if not any(x['search_id'] == m['search_id'] for x in doc['matched']):
+                doc['matched'].append(m)
+        del hits[hid]
+        grouped += 1
+    return grouped
 
 
 def _by_kind(items):
@@ -816,11 +846,12 @@ def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAG
     searches = build_searches(matter, accounts, leads)
     conn = session.connection()
     found, stats = gather(conn, case_id, searches)
-    view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)), limit=max(1, min(int(limit or PAGE), 200)))
-    shown = [h for p in view['parts'] for h in p['hits']] + view['not_filed']['hits']
-    why = _graph_sources(conn, case_id, shown)
+    # every graph fact found is pointed at its page before filing, so one read from a listed page is shown under it
+    why = _graph_sources(conn, case_id, [i for items in found.values() for i in items if i.get('graph_key')])
     if why:
         notes.append(why)
+    view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)), limit=max(1, min(int(limit or PAGE), 200)))
+    shown = [h for p in view['parts'] for h in p['hits']] + view['not_filed']['hits']
     for h in shown:
         h.pop('graph_key', None)
     readings = readings_view(session, case_id, conn=conn)

@@ -12,7 +12,10 @@ const hit = (id: string, parts: number[], words: string): EvidenceHit => ({
   matched: [{ search_id: "s1", search: "Tomas Hale", origin: "person", form: "tomas hale", how: "full name" }],
 })
 const page = (hits: EvidenceHit[], count = hits.length) => ({ count, shown: hits.length, offset: 0, hits, by_kind: hits.length ? [{ kind: "document", label: "Document", count }] : [] })
-const both = hit("h1", [1, 4], "I appoint Tomas Hale. Gifts of the kind I made before are allowed.")
+const both = {
+  ...hit("h1", [1, 4], "I appoint Tomas Hale. Gifts of the kind I made before are allowed."),
+  graph_facts: [{ id: "g1", title: "APPOINTED", words: "Tomas Hale was appointed attorney.", read_by: "Read by a model, not confirmed by a person" }],
+}
 const view: EvidenceView = {
   searches: [
     { id: "s1", origin: "person", label: "Tomas Hale", forms: [{ form: "tomas hale", how: "full name" }], why: "Tomas Hale: trusted with it", hits: 1 },
@@ -30,6 +33,7 @@ const view: EvidenceView = {
   kinds: [
     { kind: "document", label: "Document", items: 2, searched: 1, matched: 3, not_read: ["policy.pdf"] },
     { kind: "phone", label: "Phone record", items: 0, searched: 0, matched: 0, not_read: [], missing: "No phones in this case." },
+    { kind: "graph", label: "Graph fact", items: 40, searched: 40, matched: 2, not_read: [], grouped: 1 },
   ],
   rules: [{ rule: "appointment", part: 1, label: "Names an appointment" }],
   readings: {
@@ -72,6 +76,17 @@ describe("Step7Evidence", () => {
     const link = within(one).getByText("Open the document, page 2").closest("a")
     expect(link?.getAttribute("href")).toBe("/cases/case-1/evidence?file=file-1&page=2")
     expect(within(screen.getByTestId("evidence-part-2")).getByText(/No phones in this case/)).toBeTruthy()
+  })
+
+  it("shows a graph fact under the page it was read from, dashed as a model's reading", async () => {
+    show()
+    const one = await screen.findByTestId("evidence-part-1")
+    const facts = within(one).getByTestId("evidence-graph-facts")
+    expect(facts.className).toContain("border-dashed")
+    expect(within(facts).getByText("1 graph fact read from this page")).toBeTruthy()
+    expect(within(facts).getByText(/Tomas Hale was appointed attorney\./)).toBeTruthy()
+    expect(within(facts).getByText("Read by a model, not confirmed by a person")).toBeTruthy()
+    expect(screen.getByText(/2 found\. 1 is shown under the document page it was read from\./)).toBeTruthy()
   })
 
   it("shows an item read by a model dashed, with who read it", async () => {
