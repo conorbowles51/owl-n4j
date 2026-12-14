@@ -48,6 +48,43 @@ class WrappedDescriptionsTest(unittest.TestCase):
         self.assertEqual(payments(statement)[0], ('186000', 'PENSION'))
 
 
+class LoneCentredEntryTest(unittest.TestCase):
+    """Tallowmere 8812, May 2025: entries on one line, except the 30 May debit, printed centred."""
+
+    def setUp(self):
+        E._LIVE_READINGS.clear()
+        E._READINGS.clear()
+
+    tearDown = setUp
+
+    def test_the_line_above_the_debit_is_the_debits(self):
+        [statement] = read_statements(sources('tallowmere_8812_2025_05'))
+        self.assertTrue(statement['engine']['proved'])
+        got = payments(statement)
+        self.assertIn(('198236', 'ACH CREDIT HADLEY SCHOOL DIST PAYROLL'), got)
+        self.assertIn(('200000', 'ACH DEBIT WILLOWMERE CARE RESIDENCE DEPOSIT'), got)
+        self.assertFalse(any(text == 'DEPOSIT' for _, text in got))
+
+    def test_other_one_line_entries_read_as_before(self):
+        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False):
+            [old] = read_statements(sources('tallowmere_8812_2025_05'))
+        E._LIVE_READINGS.clear()
+        E._READINGS.clear()
+        [new] = read_statements(sources('tallowmere_8812_2025_05'))
+        changed = [(a, b) for a, b in zip(payments(old), payments(new)) if a != b]
+        self.assertEqual(len(payments(old)), len(payments(new)))
+        self.assertEqual(len(changed), 2)
+        self.assertIn(('200000', 'DEPOSIT'), payments(old))
+
+    def test_riverbend_reading_is_unchanged_by_the_switch(self):
+        [on] = read_statements(sources('riverbend_2025_08'))
+        E._LIVE_READINGS.clear()
+        E._READINGS.clear()
+        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False):
+            [off] = read_statements(sources('riverbend_2025_08'))
+        self.assertEqual(payments(on), payments(off))
+
+
 class JointHoldersTest(unittest.TestCase):
     def test_account_holders_label_gives_both_names_in_printed_order(self):
         from services.financial.statement_import_catalog import statement_catalog

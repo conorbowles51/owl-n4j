@@ -4845,6 +4845,8 @@ def _reading(rows, statement, style, exponent, liability, period):
             unplaced.append(row)
     if entry_blocks and loose:
         _entry_blocks(rows, movements, loose)
+    if LONE_CENTRED_ENTRIES:
+        _lone_centred_entries(movements)
     result['first_row'] = (rows[0]['page'], rows[0]['source']['table_index'], rows[0]['raw']['row_index']) if rows else ''
     # The page on which the movement table printed its end after its last movement (or None).
     last = max((m['row']['_index'] for m in movements), default=None)
@@ -5244,6 +5246,14 @@ ENTRY_BLOCKS = _switch('LOUPE_FINANCIAL_ENTRY_BLOCKS')
 # prints lines above its dated line right under the opening, and every run of evenly spaced lines cuts so that each
 # dated line has as many of its lines above it as below it. Otherwise the reading is as before.
 ENTRY_BLOCKS_PLAIN = _switch('LOUPE_FINANCIAL_ENTRY_BLOCKS_PLAIN')
+# (E10, one entry) A table printing its entries on one line can print one long entry centred: its description wrapped
+# above and below its dated amount line (Tallowmere 8812, 30 May 2025: 'ACH DEBIT WILLOWMERE CARE RESIDENCE' above
+# the -2,000.00 line, 'DEPOSIT' below it). The plain reading gave the line above to the entry before it. The page
+# proves the entry's own lines: as many wrapped lines above the dated line as below it, all touching (the gaps inside
+# the block at most a third of the blank space above it), with at least a quarter of a line of blank space between
+# the block and the entry above, and no further line of the entry. Only text lines of the entry above that
+# print no amount, in the dated line's description band, move. Off: as before.
+LONE_CENTRED_ENTRIES = _switch('LOUPE_FINANCIAL_LONE_CENTRED_ENTRIES')
 
 
 def _line_gap(above, below):
@@ -5393,6 +5403,47 @@ def _entry_blocks(rows, movements, loose):
             carried = [row for row in move['continuation'] if row['page'] != page]
             move['lead'], move['continuation'], move['block'] = list(lead), list(below) + carried, True
         _mark_reference(rows, moves)
+
+
+def _lone_centred_entries(movements):
+    """(E10, one entry; LONE_CENTRED_ENTRIES) Give an entry printed centred in a table of one-line entries the wrapped
+    lines printed above its dated line, which the plain reading gave to the entry above."""
+    ordered = sorted((m for m in movements if m['row']['y0'] is not None and m['date_tokens'] and m['money']),
+                     key=lambda m: m['row']['_index'])
+    for above, move in zip(ordered, ordered[1:]):
+        if move.get('block') or above.get('block') or above['row']['page'] != move['row']['page']:
+            continue
+        # The entry above's last lines, printed right above this dated line, with no amount of their own.
+        tail, index = [], move['row']['_index'] - 1
+        for row in reversed(above['continuation']):
+            if row['_index'] != index or row['page'] != move['row']['page'] or row['y0'] is None or \
+                    any(t is m for t in row['tokens'] for m in above['money']) or not _block_line(row, move):
+                break
+            tail.insert(0, row)
+            index -= 1
+        if not tail:
+            continue
+        # As many of its own lines right below it, each in its description band.
+        below = [row for row in move['continuation'] if row['page'] == move['row']['page']]
+        if len(below) != len(tail) or any(row['y0'] is None or row['_index'] != move['row']['_index'] + n + 1
+                                           for n, row in enumerate(below)):
+            continue
+        block = tail + [move['row']] + below
+        kept = above['continuation'][:len(above['continuation']) - len(tail)]
+        previous = kept[-1] if kept else above['row']
+        if previous['y0'] is None:
+            continue
+        inside = max(_line_gap(a, b)[0] for a, b in zip(block, block[1:]))
+        heights = sorted(max(t['y1'] - t['y0'] for t in row['tokens']) for row in block)
+        height = heights[len(heights) // 2]
+        space = _line_gap(previous, tail[0])[0]
+        if space < 0.25 * height or max(inside, 0) * 3 > space:
+            continue
+        # Exactly as many lines below as above: no further line of this entry on its page.
+        if len([row for row in move['continuation'] if row['page'] == move['row']['page']]) != len(below):
+            continue
+        above['continuation'] = kept
+        move['lead'], move['block'], move['reference'] = tail, True, []
 
 
 def _mark_reference(rows, moves):
