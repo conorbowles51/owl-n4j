@@ -216,3 +216,28 @@ class CorrectedValuesTests(TestCase):
         [after] = leads_of(analyse(rows, matter=matter(authority=[CARE])), 'cash_after_event')
         self.assertEqual(int(before['figure']['total_minor']) - int(after['figure']['total_minor']), 36000)
         self.assertEqual(sorted(after['transaction_ids']), ['a2', 'b'])
+
+
+class BalanceTests(TestCase):
+    def test_balances_at_each_date_open_on_a_printed_line(self):
+        rows = case_rows()
+        groups = [dict(account_id=OWNER, currency='USD', balance_kind='asset', label='Edith', periods=[
+            dict(start=f'2025-{m:02d}-01', end=f'2025-{m:02d}-28', opening_minor=str(1000000 - m), closing_minor=str(1000000 - m - 1),
+                 source_document_id=f'doc{m}', evidence_file_id=f'file{m}') for m in range(1, 13)])]
+        result = analyse(rows, matter=matter(authority=[START]), balances=groups)
+        [balance] = result['balances']
+        self.assertEqual([p['at'] for p in balance['points']], ['2025-01-01', '2025-02-28', '2025-12-28'])
+        self.assertEqual(balance['points'][1]['balance_minor'], str(1000000 - 3))
+        owner_rows = [r for r in rows if r['account_id'] == OWNER]
+        self.assertEqual(balance['points'][1]['line'], [r for r in owner_rows if r['chronology_date'] <= '2025-02-28'][-1]['key'])
+        self.assertEqual(balance['points'][0]['line'], owner_rows[0]['key'])
+        self.assertEqual(balance['kind'], 'owner')
+
+    def test_every_figure_opens_its_lines(self):
+        result = analyse(case_rows(), matter=matter(authority=[START, CARE]), transfer_pairs=PAIRS)
+        for month in result['cash_months'][0]['months']:
+            for key in month['cash_out']['ids']:
+                self.assertIn(key, result['lines'])
+        for entry in result['deposits']:
+            for c in entry['classes']:
+                self.assertTrue(set(c['figure']['ids']) <= set(result['lines']))

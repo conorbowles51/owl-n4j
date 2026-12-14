@@ -479,18 +479,33 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
         if signs or entry['stopped_income']:
             harm.append(entry)
 
-    return dict(schema=SCHEMA, people=people, anchors=anchors,
+    result = dict(schema=SCHEMA, people=people, anchors=anchors,
                 accounts=[dict(account_id=a, account_label=accounts[a], kind=kind_of(a),
                                first=span[a][0].isoformat() if a in span else None,
                                last=span[a][1].isoformat() if a in span else None, payments=len(by_account.get(a, [])))
                           for a in sorted(accounts)],
                 comparisons=comparisons, cash_months=cash_months, deposits=deposits, pooled=pooled, harm=harm,
                 addresses=list(address_suggestions),
-                balances=_balances(balances or [], canonical, kinds, anchors, accounts),
+                balances=_balances(balances or [], canonical, kinds, anchors, accounts, by_account),
                 leads=leads, payments=len(dated), undated=[_line(r) for r in undated],
                 limitation='Every check here runs on every account in the case. A lead is something to ask about, '
                            'not a finding. Totals count lines whose reading is proved (classes p0 to p2); other '
                            'lines are counted beside each total. Leads can share lines; do not add them together.')
+    # Every line any figure counts, once, so each figure on the screen opens its printed lines.
+    wanted = set()
+
+    def walk(value):
+        if isinstance(value, dict):
+            if isinstance(value.get('ids'), list) and 'total_minor' in value:
+                wanted.update(value['ids'])
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+    walk(result)
+    result['lines'] = {key: _line(by_key[key]) for key in sorted(wanted) if key in by_key}
+    return result
 
 
 DEPOSIT_CLASSES = {
@@ -566,9 +581,18 @@ def _step_change(values, keys):
                       f"before {keys[split]} and {money(round(mean_after))} from it.")
 
 
-def _balances(groups, canonical, kinds, anchors, accounts):
+def _balances(groups, canonical, kinds, anchors, accounts, by_account=None):
     """Each account's printed balance at its first statement, at each date on the matter and at its last statement,
-    from the statements' own opening and closing balances."""
+    from the statements' own opening and closing balances. ``line``: the last payment on or before the point, so
+    the figure opens on its printed statement page."""
+    by_account = by_account or {}
+
+    def line_at(account, day, first=False):
+        rows = by_account.get(account, [])
+        if first:
+            return rows[0]['key'] if rows and rows[0]['chronology_date'][:7] == day[:7] else None
+        before = [r for r in rows if r['chronology_date'] <= day]
+        return before[-1]['key'] if before else None
     out = []
     for group in groups:
         account = canonical.get(group['account_id'], group['account_id'])
@@ -576,16 +600,19 @@ def _balances(groups, canonical, kinds, anchors, accounts):
         if not periods:
             continue
         points = [dict(at=periods[0]['start'], balance_minor=periods[0]['opening_minor'], basis='opening',
-                       file=periods[0].get('evidence_file_id'), statement=periods[0]['source_document_id'])]
+                       file=periods[0].get('evidence_file_id'), statement=periods[0]['source_document_id'],
+                       line=line_at(account, periods[0]['start'], first=True))]
         for anchor in anchors:
             ended = [p for p in periods if p['end'] < anchor['date']]
             if ended:
                 p = ended[-1]
                 points.append(dict(at=p['end'], balance_minor=p['closing_minor'], basis='closing', anchor=anchor['key'],
-                                   file=p.get('evidence_file_id'), statement=p['source_document_id']))
+                                   file=p.get('evidence_file_id'), statement=p['source_document_id'],
+                                   line=line_at(account, p['end'])))
         last = periods[-1]
         points.append(dict(at=last['end'], balance_minor=last['closing_minor'], basis='closing',
-                           file=last.get('evidence_file_id'), statement=last['source_document_id']))
+                           file=last.get('evidence_file_id'), statement=last['source_document_id'],
+                           line=line_at(account, last['end'])))
         series = [dict(at=p['end'], balance_minor=p['closing_minor']) for p in periods]
         out.append(dict(account_id=account, account_label=accounts.get(account, group.get('label')),
                         kind=kinds.get(account), currency=group['currency'], balance_kind=group['balance_kind'],
