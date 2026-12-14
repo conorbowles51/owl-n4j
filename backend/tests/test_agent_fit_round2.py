@@ -7,7 +7,6 @@ Measured on 81 recorded runs (headless/LX-AGENTFIT-STATUS.md). Each test fails o
 import json
 import os
 import threading
-import time
 import unittest
 from unittest.mock import patch
 
@@ -179,21 +178,23 @@ class ManyAtOnceTests(unittest.TestCase):
 
 class SideBySideTests(unittest.TestCase):
     def test_x_runs_a_steps_calls_together_and_keeps_their_order(self):
+        # All three calls must be running at once to pass the barrier; one by one, the first waits alone and the
+        # barrier breaks. No wall-clock limit: a loaded box slows threads without making them run one by one.
+        together = threading.Barrier(3, timeout=20)
         seen = []
 
         def slow(name):
             def run(query=""):
                 seen.append(threading.current_thread().name)
-                time.sleep(0.3)
+                together.wait()
                 return {"status": "success", "summary": name, "data": {"name": name}}
             return run
         tools = {n: tool(n, slow(n)) for n in ("one", "two", "three")}
         calls = [{"name": n, "args": {}, "id": n} for n in ("one", "two", "three")]
         with on("X"):
-            started = time.perf_counter()
             done = graph._run_side_by_side(calls, tools)
-            wall = time.perf_counter() - started
-        self.assertLess(wall, 0.75)
+        self.assertEqual([done[i][1] for i in (1, 2, 3)], [None, None, None])
+        self.assertEqual(len(set(seen)), 3)
         self.assertEqual([done[i][0]["summary"] for i in (1, 2, 3)], ["one", "two", "three"])
         with on(""):
             self.assertEqual(graph._run_side_by_side(calls, tools), {})
