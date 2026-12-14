@@ -45,6 +45,9 @@ class UsWordingTests(unittest.TestCase):
         self.assertEqual(party('ZELLE TO M STONE RENT'), ('M STONE', 'zelle-party'))
         self.assertEqual(party('WIRE IN ORIG PEBBLE MUTUAL CO REF CLM 11-2233', 'credit'), ('PEBBLE MUTUAL CO', 'wire-party'))
         self.assertEqual(party('WIRE OUT BNF A NOVAK SELLER PROCEEDS'), ('A NOVAK', 'wire-party'))
+        # PAYOFF split by a wrapped line in the stored description
+        self.assertEqual(party('WIRE OUT BNF FIRSTSTATE MORTGAGE PAY OFF'), ('FIRSTSTATE MORTGAGE', 'wire-party'))
+        self.assertEqual(party('WIRE OUT BNF FIRSTSTATE MORTGAGE PAYOFF'), ('FIRSTSTATE MORTGAGE', 'wire-party'))
         self.assertEqual(party('REFUND CORNERSTONE DENTAL OVERPAYMENT'), ('CORNERSTONE DENTAL', 'refund-party'))
         self.assertEqual(party('DEBIT CARD CORNER BAKERY SPRINGVALE'), ('CORNER BAKERY SPRINGVALE', 'debit-card-descriptor'))
         self.assertEqual(party('IOLTA INTEREST REMIT EXAMPLE BAR FOUNDATION'), ('EXAMPLE BAR FOUNDATION', 'iolta-interest-payee'))

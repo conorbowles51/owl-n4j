@@ -916,9 +916,10 @@ def card_line_merchant(raw, *, institution=None):
 
 
 # What a payment is for, printed after the other side's name in common US wording (… LEASE, … LOAN REPAY,
-# … SELLER PROCEEDS). Read only from the end of a name, longest first, and never down to nothing.
+# … SELLER PROCEEDS). Read only from the end of a name, longest first, and never down to nothing. PAY OFF is PAYOFF
+# split where a statement wrapped the line.
 _PURPOSE_TAIL = sorted("""LOAN REPAY|OWNER LOAN|AUTO LOAN|SELLER PROCEEDS|BUYER FUNDS|VEHICLE PURCHASE|INCL LATE FEE|INCLUDING LATE FEE|
-    ESTIMATED TAX|DISTRIBUTION|OVERPAYMENT|RENT|INV|INVOICE|LEASE|PREMIUM|DUES|TUITION|MTG|PAYROLL|LIEN|FEES|PAYOFF|DEPOSIT|
+    ESTIMATED TAX|DISTRIBUTION|OVERPAYMENT|RENT|INV|INVOICE|LEASE|PREMIUM|DUES|TUITION|MTG|PAYROLL|LIEN|FEES|PAYOFF|PAY OFF|DEPOSIT|
     PROCEEDS|NSF|REPAY|REIMB""".replace('\n', '').split('|'), key=len, reverse=True)
 _PURPOSE_TAIL = [' '.join(p.split()) for p in _PURPOSE_TAIL]
 # A memo after a masked account number opens with one of these (TRUST XXXX2201 FEE <client>).
