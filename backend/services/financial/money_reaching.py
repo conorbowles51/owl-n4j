@@ -774,12 +774,15 @@ _BUSINESS = re.compile(r'\b(?:LLC|INC|PLLC|LTD|LLP|LP|CORP|CO|COMPANY|BANK|TRUST
 def whose_money(owners, accounts=None):
     """"Edith's", "Harrow Lane Dental Supply LLC's", or, with no owner named, "the owners'" where the money is held
     for several owners (a pooled account) and "the owner's" otherwise. People give their first name; a business keeps
-    its name. The screen uses the same rule (lib/reaching.ts firstName)."""
+    its name; a description typed for the owner ('her clients') is kept whole ("her clients'"). The screen uses the same rule (lib/reaching.ts firstName)."""
     owner = next((o for o in owners or [] if o), None)
     if not owner:
         pooled = any(a.get('kind') == 'pooled' for a in accounts or [])
         return "the owners'" if pooled else "the owner's"
     clean = ' '.join(re.sub(r'\([^)]*\)', ' ', owner).split())
+    if clean[:1].islower():
+        # A description typed for the owner ('her clients'), not a name: kept whole, "her clients'".
+        return f"{clean}'" if clean.endswith('s') else f"{clean}'s"
     words = clean.split()
     return f"{words[0] if 2 <= len(words) <= 4 and not _BUSINESS.search(clean) else clean}'s"
 

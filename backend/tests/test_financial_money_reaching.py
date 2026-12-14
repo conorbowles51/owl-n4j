@@ -353,6 +353,9 @@ class WhoseMoneyTests(unittest.TestCase):
         self.assertEqual(R.whose_money(['Harrow Lane Dental Supply LLC (synthetic)']), "Harrow Lane Dental Supply LLC's")
         self.assertEqual(R.whose_money([], [dict(account_id='a', kind='pooled')]), "the owners'")
         self.assertEqual(R.whose_money([], [dict(account_id='a', kind='owner')]), "the owner's")
+        # A description typed for the owner on Who's who keeps every word (live case 3 read "her's accounts").
+        self.assertEqual(R.whose_money(['her clients']), "her clients'")
+        self.assertEqual(R.whose_money(['her late husband']), "her late husband's")
 
 
 if __name__ == '__main__':

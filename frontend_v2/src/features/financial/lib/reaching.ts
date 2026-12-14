@@ -121,6 +121,11 @@ export function firstName(name: string) {
  * several owners (a pooled account) and "the owner's" otherwise. The backend's whose_money uses the same rule. */
 export function whoseMoney(data: Pick<Reaching, "owners" | "accounts"> | undefined) {
   const owner = data?.owners.find((o) => o)
-  if (owner) return `${firstName(owner)}'s`
+  if (owner) {
+    // A description typed for the owner ("her clients"), not a name: kept whole, "her clients'".
+    const clean = owner.replace(/\s*\([^)]*\)\s*/g, " ").trim()
+    if (/^[a-z]/.test(clean)) return clean.endsWith("s") ? `${clean}'` : `${clean}'s`
+    return `${firstName(owner)}'s`
+  }
   return data?.accounts.some((a) => a.kind === "pooled") ? "the owners'" : "the owner's"
 }
