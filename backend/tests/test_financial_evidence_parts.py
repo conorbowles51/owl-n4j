@@ -62,6 +62,15 @@ def hit(source_key, words, kind='document'):
                 file_id='x')
 
 
+class QuoteTests(unittest.TestCase):
+    def test_a_reading_quotes_the_page_as_printed(self):
+        page = 'Edith Varga will pay Dale Prentiss $400.00 a month\nfor care visits and errands, from April 2025.'
+        quotes = [r['quote'] for r in E.read_page(page) if r['rule'] == 'doc_agreed_pay']
+        self.assertEqual(quotes, ['Edith Varga will pay Dale Prentiss $400.00 a month for care visits and errands, from April 2025.'])
+        self.assertEqual(E.as_written('Don\u2019t  Tell', "don't tell"), 'Don\u2019t Tell')
+        self.assertEqual(E.as_written('nothing here', 'other words'), 'other words')
+
+
 class GraphSourceTests(unittest.TestCase):
     """A graph fact opens on the document page it was read from; when the graph cannot be read, the user is told."""
 

@@ -935,7 +935,20 @@ def read_page(page_text):
     check = read_check(whole)
     if check:
         out.append(dict(rule='check_image_pair', quote=check['quote'], value=check))
+    for r in out:
+        r['quote'] = as_written(page_text, r['quote'])
     return out
+
+
+def as_written(page_text, folded):
+    """The words of ``folded`` (read in lower case with spaces made one) as the page prints them: its own capitals and
+    quote marks, a line break shown as a space. ``folded`` itself when the page does not hold it."""
+    if not folded:
+        return folded
+    marks = {' ': r'\s+', "'": "['\u2018\u2019]", '"': '["\u201c\u201d]'}
+    pattern = ''.join(marks.get(c) or re.escape(c) for c in folded.strip())
+    m = re.search(pattern, page_text or '', re.I)
+    return ' '.join(m.group(0).split()) if m else folded
 
 
 def _first_date(s):
