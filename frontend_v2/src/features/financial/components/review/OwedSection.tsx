@@ -413,10 +413,12 @@ function OwnersTable({ account, post, canEdit }: { account: OwedAccount; post: P
         <thead>
           <tr className="text-left">
             <th className="pr-2 font-medium">{account.kind === "joint" ? "Holder" : "Owner"}</th>
-            <th className="pr-2 text-right font-medium">Held or received</th>
+            <th className="pr-2 text-right font-medium">{account.kind === "joint" ? "Put in" : "Held or received"}</th>
             <th className="pr-2 text-right font-medium">Fees and costs</th>
             <th className="pr-2 text-right font-medium">Paid to them</th>
-            <th className="pr-2 text-right font-medium">Owed on {dayText(account.last?.date)}</th>
+            <th className="pr-2 text-right font-medium">
+              {account.kind === "joint" ? "Net contribution" : "Owed"} on {dayText(account.last?.date)}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -474,7 +476,7 @@ function OwnersTable({ account, post, canEdit }: { account: OwedAccount; post: P
   )
 }
 
-function Contribution({ account, onOpen }: { account: OwedAccount; onOpen: (id: string) => void }) {
+function Contribution({ account, onOpen, hasLead }: { account: OwedAccount; onOpen: (id: string) => void; hasLead: boolean }) {
   const c = account.contribution
   if (!c) return null
   return (
@@ -501,7 +503,7 @@ function Contribution({ account, onOpen }: { account: OwedAccount; onOpen: (id: 
         </tbody>
       </table>
       <p className="text-xs text-muted-foreground">{c.words}</p>
-      {c.left_for_trusted.count > 0 && (
+      {c.left_for_trusted.count > 0 && !hasLead && (
         <Openable tone={ASK} tour="owed-left-for-trusted" summary={<>Left this account for {c.trusted}: <span className="tabular-nums">{money(c.left_for_trusted.total_minor)}</span> in {c.left_for_trusted.count} lines</>}>
           <Lines lines={c.left_lines} onOpen={onOpen} />
         </Openable>
@@ -560,7 +562,7 @@ function AccountCard({ caseId, account, leads, canEdit, post, onOpen }: { caseId
         </p>
       )}
       {account.owners.length > 0 && <OwnersTable account={account} post={post} canEdit={canEdit} />}
-      <Contribution account={account} onOpen={onOpen} />
+      <Contribution account={account} onOpen={onOpen} hasLead={leads.some((l) => l.kind === "joint_beyond_contribution")} />
       {f.to_trusted_entitled.count > 0 && (
         <Openable tone={EXPLAINED} tour="owed-fees" summary={<>Fees and costs taken, each with its document: <span className="tabular-nums">{money(f.to_trusted_entitled.total_minor)}</span> in {f.to_trusted_entitled.count} lines</>}>
           <Lines lines={account.lines.to_trusted_entitled} onOpen={onOpen} />

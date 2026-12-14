@@ -61,7 +61,8 @@ RULES = [
      "fees and costs, and never more than they are owed."),
     ('lowest_balance', 'Capped at the lowest balance since their money arrived',
      "Each owner's claim is capped at the lowest balance the account reached after their money first arrived, because "
-     "money paid out cannot be refilled by later deposits. What is left is shared in proportion to the capped claims."),
+     "money paid out cannot be refilled by later deposits. Each owner gets their capped claim; where the capped claims "
+     "come to more than is left, it is shared in proportion to them; anything above them goes to no owner under this rule."),
     ('net_loss', 'The same share of each net loss',
      "Each owner still owed gets the same fraction of what they are owed: money held or received for them, less fees, "
      "costs and what was paid to them."),
