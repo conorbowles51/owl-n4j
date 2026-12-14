@@ -167,7 +167,10 @@ export function FileRow({
   const typeCategory = getFileTypeCategory(file.original_filename)
   const displayStatus = getDisplayStatus(file)
   const statusClass = STATUS_STYLES[displayStatus] ?? STATUS_STYLES.unprocessed
-  const kind = evidenceKind(file.original_filename, route)
+  const kind = evidenceKind(file.original_filename, route, {
+    processed: file.status === "processed",
+    inFinancial: provenance?.in_financial,
+  })
   const kindTone = kind ? EVIDENCE_KIND_TONE[kind.kind] : null
 
   // Only the success is announced here. A hold and a failure are both reported
