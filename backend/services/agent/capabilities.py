@@ -184,15 +184,17 @@ DATA_TYPES: list[dict[str, Any]] = [
     },
     {
         "id": "decisions",
-        "label": "Decisions and judgement calls",
-        "description": "Judgement calls a person confirms or corrects, and the recorded decisions on records: who "
-                       "made each, and which were drafted by a model.",
+        "label": "Leads, decisions and judgement calls",
+        "description": "Leads of a matter's review with the proposals a person accepts, judgement calls a person "
+                       "confirms or corrects, and the recorded decisions on records: who made each, and which were "
+                       "drafted by a model.",
         "examples": [
             "How many judgement calls are still open?",
             "Who made the decisions on this account?",
             "Which decisions were drafted by a model?",
+            "Which leads of the matter are still open?",
         ],
-        "tools": ["get_judgement_calls", "get_decisions"],
+        "tools": ["get_judgement_calls", "get_decisions", "get_leads"],
     },
     {
         "id": "reports",

@@ -3,7 +3,7 @@ import { lazySchema } from "@/lib/lazy-schema"
 
 /** What changed (step 4 of the Embezzlement review): backend services/financial/before_after.py. */
 
-const line = z.object({
+const line = lazySchema(() => z.object({
   id: z.string(),
   date: z.string(),
   description: z.string(),
@@ -13,20 +13,20 @@ const line = z.object({
   account_id: z.string(),
   account_label: z.string(),
   proof_class: z.string().nullable().optional(),
-})
+}))
 export type BeforeAfterLine = z.infer<typeof line>
 
-const figure = z.object({
+const figure = lazySchema(() => z.object({
   count: z.number(),
   total_minor: z.string(),
   currency: z.string().nullable(),
   currencies: z.array(z.string()),
   not_counted: z.number(),
   ids: z.array(z.string()),
-})
+}))
 export type Figure = z.infer<typeof figure>
 
-const anchor = z.object({
+const anchor = lazySchema(() => z.object({
   key: z.string(),
   kind: z.enum(["start", "end", "event"]),
   date: z.string(),
@@ -37,10 +37,10 @@ const anchor = z.object({
   set_by: z.string().nullable().optional(),
   used: z.boolean(),
   why_not_used: z.string().nullable().optional(),
-})
+}))
 export type Anchor = z.infer<typeof anchor>
 
-const lead = z.object({
+const lead = lazySchema(() => z.object({
   id: z.string(),
   kind: z.string(),
   check: z.string(),
@@ -53,20 +53,20 @@ const lead = z.object({
   transaction_ids: z.array(z.string()),
   lines: z.array(line),
   new_places: z.array(z.string()).optional(),
-})
+}))
 export type Lead = z.infer<typeof lead>
 
-const kind = z.string().nullable().optional()
-const pattern = z.object({
+const kind = lazySchema(() => z.string().nullable().optional())
+const pattern = lazySchema(() => z.object({
   count: z.number(),
   per_month: z.number(),
   places: z.array(z.object({ place: z.string(), count: z.number() })),
   range: z.object({ smallest_minor: z.string(), largest_minor: z.string() }).nullable(),
   figure,
-})
-const named = z.object({ payee: z.string(), figure, lead: z.string().optional(), first: z.string().optional(),
-  largest_before_minor: z.string().optional() })
-const section = z.object({
+}))
+const named = lazySchema(() => z.object({ payee: z.string(), figure, lead: z.string().optional(), first: z.string().optional(),
+  largest_before_minor: z.string().optional() }))
+const section = lazySchema(() => z.object({
   account_id: z.string(),
   account_label: z.string(),
   kind,
@@ -79,7 +79,7 @@ const section = z.object({
   own_moves: z.object({ figure, words: z.string() }).nullable(),
   largest_uses: z.array(named),
   after_end_lead: z.string().optional(),
-})
+}))
 export type ComparisonSection = z.infer<typeof section>
 
 const response = lazySchema(() =>

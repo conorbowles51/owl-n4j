@@ -3,9 +3,9 @@ import { lazySchema } from "@/lib/lazy-schema"
 
 /** Leads of the Review step (backend services/financial/leads.py). Amounts are integer minor units as strings. */
 
-const source = z.object({ evidence_file_id: z.string(), page: z.number(), file: z.string() }).nullable().optional()
+const source = lazySchema(() => z.object({ evidence_file_id: z.string(), page: z.number(), file: z.string() }).nullable().optional())
 
-const decision = z
+const decision = lazySchema(() => z
   .object({
     id: z.string(),
     decision: z.enum(["explained", "unexplained", "needs_record", "reopened"]),
@@ -18,17 +18,17 @@ const decision = z
     lines_changed: z.boolean().optional(),
     transaction_ids: z.array(z.string()).optional(),
   })
-  .nullable()
+  .nullable())
 
-const proposal = z.object({
+const proposal = lazySchema(() => z.object({
   kind: z.string(),
   label: z.string(),
   words: z.string(),
   authority_id: z.string().nullable().optional(),
   source,
-})
+}))
 
-const line = z.object({
+const line = lazySchema(() => z.object({
   id: z.string(),
   date: z.string().nullable(),
   amount_minor: z.string(),
@@ -43,13 +43,13 @@ const line = z.object({
   arrival: z
     .object({ id: z.string(), date: z.string().nullable(), account_label: z.string().nullable().optional(), description: z.string() })
     .nullable(),
-})
+}))
 export type LeadLine = z.infer<typeof line>
 
-const totals = z.record(z.string(), z.number())
-const counts = z.object({ open: z.number(), explained: z.number(), unexplained: z.number(), needs_record: z.number() })
+const totals = lazySchema(() => z.record(z.string(), z.number()))
+const counts = lazySchema(() => z.object({ open: z.number(), explained: z.number(), unexplained: z.number(), needs_record: z.number() }))
 
-const lead = z.object({
+const lead = lazySchema(() => z.object({
   id: z.string(),
   check: z.string(),
   check_label: z.string(),
@@ -76,10 +76,10 @@ const lead = z.object({
     before_start: z.object({ line_ids: z.array(z.string()), date: z.string().nullable(), source }),
   }),
   lines: z.array(line),
-})
+}))
 export type Lead = z.infer<typeof lead>
 
-const check = z.object({
+const check = lazySchema(() => z.object({
   key: z.string(),
   label: z.string(),
   group: z.enum(["every", "fact"]),
@@ -91,7 +91,7 @@ const check = z.object({
   lead_ids: z.array(z.string()),
   ran: z.boolean(),
   counts,
-})
+}))
 export type LeadCheck = z.infer<typeof check>
 
 export const leadsResponse = lazySchema(() =>
