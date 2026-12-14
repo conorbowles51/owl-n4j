@@ -66,7 +66,11 @@ const lead = z.object({
   lines_changed: z.boolean(),
   counts,
   proposals: z.array(
-    proposal.extend({ line_ids: z.array(z.string()), totals }),
+    proposal.extend({
+      line_ids: z.array(z.string()),
+      totals,
+      sources: z.array(z.object({ authority_id: z.string().nullable().optional(), source, words: z.string() })).optional(),
+    }),
   ),
   marks: z.object({
     before_start: z.object({ line_ids: z.array(z.string()), date: z.string().nullable(), source }),

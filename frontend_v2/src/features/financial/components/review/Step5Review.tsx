@@ -296,6 +296,15 @@ function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matt
             )}
             <DocLink caseId={caseId} source={p.source} />
           </div>
+          {!p.source && (p.sources?.length ?? 0) > 1 && (
+            <ul className="mt-1 space-y-0.5 text-xs">
+              {p.sources!.map((s) => (
+                <li key={s.authority_id ?? s.words}>
+                  {s.words}. <DocLink caseId={caseId} source={s.source} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       ))}
       {canEdit && (

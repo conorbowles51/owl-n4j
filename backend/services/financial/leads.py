@@ -194,9 +194,9 @@ def _payments_to_trusted_leads(kind, rows, ctx, pairs, title_word, explanation):
     leads = []
     for (to_account, before), lines in sorted(by.items(), key=lambda kv: (kv[0][0], kv[0][1])):
         who = ctx['holders'].get(to_account) or ctx['labels'].get(to_account, 'the trusted person')
-        when = (f'before {_fmt_date(ctx["start"])}, when the access began' if before else
-                f'from {_fmt_date(ctx["start"])}' if ctx['start'] else 'in the statements')
-        leads.append(make_lead(kind, f'{title_word} {who}, {when}', lines,
+        when = (f', before {_fmt_date(ctx["start"])}, when the access began' if before else
+                f', from {_fmt_date(ctx["start"])}' if ctx['start'] else '')
+        leads.append(make_lead(kind, f'{title_word} {who} into {ctx["labels"].get(to_account, "an account")}{when}', lines,
                                explanation=explanation, limitation=LIMITATION_PAIR, to_account_ids=[to_account],
                                to_names=[who], before_start=before))
     return leads
@@ -550,7 +550,7 @@ def _add_leads(result, entry, check, leads, seen, index, decided, props, pairs, 
         for l in lines:
             if l['decision'] is None:
                 for p in l['proposals']:
-                    proposal_groups[(p['kind'], p.get('authority_id'))].append(l)
+                    proposal_groups[p['kind']].append((l, p))
         view = dict(lead, check=check['key'], check_label=check['label'], transaction_ids=ids, line_count=len(lines),
                     totals=_sum(lines), proof_totals=_proof_totals(lines), status=status, group=group, group_why=why,
                     lines_changed=any((l['decision'] or {}).get('lines_changed') for l in lines),
@@ -558,10 +558,7 @@ def _add_leads(result, entry, check, leads, seen, index, decided, props, pairs, 
                                 explained=sum(1 for l in lines if (l['decision'] or {}).get('decision') == 'explained'),
                                 unexplained=sum(1 for l in lines if (l['decision'] or {}).get('decision') == 'unexplained'),
                                 needs_record=sum(1 for l in lines if (l['decision'] or {}).get('decision') == 'needs_record')),
-                    proposals=[dict(kind=k[0], authority_id=k[1], label=_first(ls[0], k)['label'],
-                                    words=_first(ls[0], k)['words'], source=_first(ls[0], k).get('source'),
-                                    line_ids=[l['id'] for l in ls], totals=_sum(ls))
-                               for k, ls in proposal_groups.items()],
+                    proposals=[_proposal_group(kind, pairs_) for kind, pairs_ in proposal_groups.items()],
                     marks=dict(before_start=dict(line_ids=[l['id'] for l in lines if 'before_start' in l['marks']],
                                                  date=ctx['start'], source=(ctx['start_item'] or {}).get('source'))),
                     lines_shown=min(len(lines), max_lines), lines=lines[:max_lines])
@@ -592,11 +589,25 @@ def _coverage(session, case_id, matter):
     except (ImportError, AttributeError):
         return dict(available=False, words='How much of the money that left the owner\'s accounts your brief points at '
                                            'is worked out on Follow the money, which is not ready yet.')
-    return dict(available=True, **fn(session, case_id, matter))
+    found = fn(session, case_id, matter)
+    return None if found is None else dict(available=True, **found)
 
 
-def _first(line, key):
-    return next(p for p in line['proposals'] if (p['kind'], p.get('authority_id')) == key)
+def _proposal_group(kind, pairs_):
+    """One proposal box per kind: its payments, and each authority item it rests on with its document. Accepting
+    it records, per payment, the item that payment matched."""
+    items = {}
+    for _, p in pairs_:
+        items.setdefault(p.get('authority_id'), p)
+    first = pairs_[0][1]
+    lines = [l for l, _ in pairs_]
+    words = first['words'] if len(items) == 1 else (
+        f'Each matches one of {len(items)} allowed payments entered from their documents' if kind == 'allowed_pay'
+        else first['words'])
+    return dict(kind=kind, authority_id=first.get('authority_id') if len(items) == 1 else None, label=first['label'],
+                words=words, source=first.get('source') if len(items) == 1 else None,
+                sources=[dict(authority_id=a, source=p.get('source'), words=p['words']) for a, p in items.items()],
+                line_ids=[l['id'] for l in lines], totals=_sum(lines))
 
 
 def lead_lines(session, *, case_id, matter_id, lead_id_, offset=0, limit=MAX_LINES_IN_LIST):
@@ -632,16 +643,24 @@ def decide(session, *, case_id, matter_id, lead_id_, decision, reason='', line_i
         if proposal:
             if decision != 'explained':
                 raise LeadError('A proposal can only be accepted as explained.')
-            without = [i for i in chosen if not any(p['kind'] == proposal and p.get('authority_id') == authority_id
-                                                    for p in by[i]['proposals'])]
+            def carried(i):
+                return next((p for p in by[i]['proposals'] if p['kind'] == proposal
+                             and (authority_id is None or p.get('authority_id') == authority_id)), None)
+            without = [i for i in chosen if carried(i) is None]
             if without:
                 raise LeadError(f'{len(without)} of the payments chosen do not carry that proposal.', 409)
-            p = next(p for p in by[chosen[0]]['proposals'] if p['kind'] == proposal and p.get('authority_id') == authority_id)
-            basis = dict(proposal=proposal, label=p['label'], words=p['words'], authority_id=p.get('authority_id'),
-                         source=p.get('source'), basis_ids=sorted({b for i in chosen for q in by[i]['proposals']
-                                                                   if q['kind'] == proposal for b in q.get('basis_ids') or []}))
+            per = {i: carried(i) for i in chosen}
+            p = per[chosen[0]]
+            items = {q.get('authority_id'): q for q in per.values()}
+            basis = dict(proposal=proposal, label=p['label'],
+                         words=p['words'] if len(items) == 1 else f"{len(items)} allowed payments, each from its document",
+                         authority_id=p.get('authority_id') if len(items) == 1 else None,
+                         source=p.get('source') if len(items) == 1 else None,
+                         per_payment={i: dict(authority_id=q.get('authority_id'), source=q.get('source'), words=q['words'])
+                                      for i, q in per.items()},
+                         basis_ids=sorted({b for q in per.values() for b in q.get('basis_ids') or []}))
             reason_kind = 'proposal'
-            reason = reason or f"Accepted Loupe's proposal: {p['label']}. {p['words']}."
+            reason = reason or f"Accepted Loupe's proposal: {p['label']}. {basis['words']}."
         elif decision == 'explained' and authority_id:
             item = next((a for a in M.matter_view(session, case_id, M._matter(session, case_id, matter_id))['authority']
                          if a['id'] == authority_id), None)

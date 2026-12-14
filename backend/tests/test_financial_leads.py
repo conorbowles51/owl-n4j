@@ -255,6 +255,19 @@ class ReviewTests(ReviewBase):
         self.assertEqual(again['status'], 'open')                       # the larger transfers stay open
         self.assertNotIn('allowed_pay', [p['kind'] for p in again['proposals']])
 
+    def test_several_allowed_payments_make_one_proposal_and_each_payment_keeps_its_document(self):
+        m = matter(pay=False)
+        m['authority'] += [authority('allowed_pay', amount_minor=400_00, currency='USD', cadence='once', date_from='2025-04-01'),
+                           authority('allowed_pay', amount_minor=1500_00, currency='USD', cadence='once', date_from='2025-04-18')]
+        lead = self.lead(self.review(m))
+        boxes = [p for p in lead['proposals'] if p['kind'] == 'allowed_pay']
+        self.assertEqual(len(boxes), 1)
+        self.assertIsNone(boxes[0]['authority_id'])
+        self.assertEqual(len(boxes[0]['sources']), 2)
+        saved = self.decide(lead, 'explained', m=m, proposal='allowed_pay', line_ids=boxes[0]['line_ids'])
+        self.assertEqual(len(saved['basis']['per_payment']), 2)
+        self.assertEqual(len({v['authority_id'] for v in saved['basis']['per_payment'].values()}), 2)
+
     def test_a_proposal_cannot_be_accepted_for_payments_without_it(self):
         lead = self.lead(self.review())
         pay = next(p for p in lead['proposals'] if p['kind'] == 'allowed_pay')
@@ -339,6 +352,18 @@ class ReviewTests(ReviewBase):
         reaching = next(c for c in found['checks'] if c['key'] == 'reaching')
         self.assertIn('not available', reaching['words'])
         self.assertTrue(next(c for c in found['checks'] if c['key'] == 'agreed_pay')['lead_ids'])
+
+    def test_the_coverage_line_is_follow_the_moneys_own(self):
+        import types
+        fake = types.ModuleType('fake_reaching')
+        fake.coverage = lambda session, case_id, matter: dict(points_at_minor=5, left_minor=9, currency='USD', words='w')
+        with unittest.mock.patch.dict('sys.modules', {'fake_reaching': fake}), \
+                unittest.mock.patch.object(L, 'COVERAGE', 'fake_reaching:coverage'):
+            self.assertEqual(L._coverage(None, None, {})['words'], 'w')
+            fake.coverage = lambda session, case_id, matter: None
+            self.assertIsNone(L._coverage(None, None, {}))
+        with unittest.mock.patch.object(L, 'COVERAGE', 'not_a_module_here:coverage'):
+            self.assertFalse(L._coverage(None, None, {})['available'])
 
     def test_a_p3_payment_is_counted_beside_the_total(self):
         self.rows[4]['proof_class'] = 'p3'                             # 1 Apr, to him
