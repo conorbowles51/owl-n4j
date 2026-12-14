@@ -34,5 +34,6 @@ export const LATER_STEPS: Partial<Record<ReviewStepKey, ComponentType<StepProps>
   ),
   review: lazy(() => import("./Step5Review").then((m) => ({ default: m.Step5Review }))),
   total: lazy(() => import("./Step6Total").then((m) => ({ default: m.Step6Total }))),
-  case: null,
+  // Evidence beyond the statements, filed by part (fraud plan U10); U11 builds the four columns around it.
+  case: lazy(() => import("./Step7Evidence").then((m) => ({ default: m.Step7Evidence }))),
 }
