@@ -335,6 +335,9 @@ class ReviewHooksTests(unittest.TestCase):
         again = R.leads_of(R.build(briefed, ACCOUNTS, rows, PERIODS), briefed)
         self.assertEqual(leads, again)
         self.assertTrue(all(l['to_account_ids'] for l in leads))
+        self.assertEqual([l['title'] for l in direct], ['Money reaching Dale Prentiss (synthetic): Direct, before 14 Mar 2025',
+                                                       'Money reaching Dale Prentiss (synthetic): Direct, from 14 Mar 2025'])
+        self.assertTrue(direct[0]['explanation'].startswith("1 payment left Edith's accounts"))
 
     def test_coverage_words(self):
         view = R.build(state(points=BRIEF), ACCOUNTS, ledger(), PERIODS)
@@ -344,13 +347,13 @@ class ReviewHooksTests(unittest.TestCase):
         self.assertIsNone(R.coverage_of(R.build(state(), ACCOUNTS, ledger(), PERIODS)))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class WhoseMoneyTests(unittest.TestCase):
     def test_people_give_first_names_businesses_keep_theirs_and_pooled_money_has_several_owners(self):
         self.assertEqual(R.whose_money(['Edith Varga (synthetic)']), "Edith's")
         self.assertEqual(R.whose_money(['Harrow Lane Dental Supply LLC (synthetic)']), "Harrow Lane Dental Supply LLC's")
         self.assertEqual(R.whose_money([], [dict(account_id='a', kind='pooled')]), "the owners'")
         self.assertEqual(R.whose_money([], [dict(account_id='a', kind='owner')]), "the owner's")
+
+
+if __name__ == '__main__':
+    unittest.main()

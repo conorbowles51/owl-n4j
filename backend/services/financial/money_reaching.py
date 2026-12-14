@@ -816,6 +816,8 @@ def leads_of(view, matter):
     import hashlib
     import json as _json
     start = _authority_start(matter)
+    day = f"{_dt.date.fromisoformat(start[:10]).day} {_dt.date.fromisoformat(start[:10]).strftime('%b %Y')}" if start else ''
+    whose = whose_money(view.get('owners'), view.get('accounts'))
     out = []
     roles = {r.get('id'): r for r in matter.get('roles') or []}
     for person in view['people']:
@@ -833,12 +835,13 @@ def leads_of(view, matter):
                 kind = f"reaching_{route['key']}"
                 sums = totals(outs)['counted']
                 currency = next(iter(sorted(sums)), outs[0]['currency'] if outs else '')
-                when = {'before': f' before {start}', 'after': f' from {start}'}.get(part, '')
+                when = {'before': f', before {day}', 'after': f', from {day}'}.get(part, '')
                 out.append(dict(
                     id=hashlib.sha256(_json.dumps([kind, ids]).encode()).hexdigest(), kind=kind,
-                    title=f"Money reaching {person['name']}: {route['label'].lower()}{when}",
+                    title=f"Money reaching {person['name']}: {route['label']}{when}",
                     transaction_ids=ids, amount_minor=str(sums.get(currency, 0)), currency=currency,
-                    explanation=(f"{len(outs)} payments left the owner's accounts and arrived in accounts of "
+                    explanation=(f"{len(outs)} {'payment' if len(outs) == 1 else 'payments'} left {whose} accounts and "
+                                 "arrived in accounts of "
                                  f"{person['name']}, paired by the same amount within the window shown."),
                     limitation=LIMITATION, party_ids=[party['id']] if party.get('id') else [],
                     to_names=[person['name']], to_account_ids=sorted({l['account_id'] for l in ins if l.get('account_id')}),
