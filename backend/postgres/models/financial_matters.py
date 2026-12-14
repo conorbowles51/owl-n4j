@@ -80,3 +80,38 @@ class FinancialMatterBuild(Base):
     payments: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Why a build read nothing or less than the whole case (too many payments, a ledger that cannot be captured).
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+BRIEF_READING_STATUSES = ('read', 'failed')
+
+
+class FinancialMatterBriefReading(Base):
+    """A model's reading of one version of a matter's brief (fraud plan U1B). It is the model's work, never a person's:
+    each item is a suggestion that counts only once a person confirms or changes it, and that decision is a matter
+    decision in the case decision ledger (part ``brief_points``). The brief's words are copied here so the reading
+    always shows exactly what was read."""
+    __tablename__ = 'financial_matter_brief_readings'
+    __table_args__ = (
+        CheckConstraint(f"status IN {BRIEF_READING_STATUSES}", name='ck_financial_matter_brief_readings_status'),
+        Index('ix_financial_matter_brief_readings_matter', 'matter_id', 'created_at'),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('cases.id', ondelete='CASCADE'), nullable=False)
+    matter_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('financial_matters.id', ondelete='CASCADE'),
+                                                 nullable=False)
+    brief_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    brief_text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # [{id, kind, quote, name, described_as, what, date_text, exact_date, amount_minor, currency, question, why}]
+    items: Mapped[list] = mapped_column(_json(), nullable=False, default=list)
+    # What the model returned that was left out, each with why (its words are not in the brief, an amount the brief
+    # does not state): counted on screen, never dropped silently.
+    left_out: Mapped[list] = mapped_column(_json(), nullable=False, default=list)
+    usage: Mapped[dict | None] = mapped_column(_json(), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    requested_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

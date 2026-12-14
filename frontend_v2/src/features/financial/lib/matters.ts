@@ -35,7 +35,7 @@ export type MatterRole = z.infer<typeof role>
 const accountKind = lazySchema(() =>
   z.object({
   account_id: z.string(),
-  kind: z.enum(["owner", "trusted_own", "trusted_control", "pooled"]),
+  kind: z.enum(["owner", "trusted_own", "trusted_control", "joint", "pooled"]),
   ...stamp(),
 })
 )
@@ -58,14 +58,38 @@ const authority = lazySchema(() =>
 })
 )
 export type MatterAuthority = z.infer<typeof authority>
+const briefPoint = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    reading_id: z.string(),
+    item_id: z.string(),
+    kind: z.string(),
+    decision: z.enum(["confirmed", "changed", "dropped"]),
+    as_written: z.record(z.string(), z.unknown()),
+    value: z.record(z.string(), z.unknown()).nullable(),
+    role_id: z.string().nullable().optional(),
+    ...stamp(),
+  })
+)
+export type BriefPoint = z.infer<typeof briefPoint>
 const test = lazySchema(() =>
   z.object({
   key: z.string(),
   label: z.string(),
-  group: z.enum(["every", "relationship"]),
+  group: z.enum(["every", "fact"]),
+  on: z.boolean(),
   needs: z.array(z.string()),
   missing: z.array(z.string()),
   ready: z.boolean(),
+  switched_by: z.string().nullable(),
+  facts: z.array(
+    z.object({
+      text: z.string(),
+      source: source.nullable().optional(),
+      account_id: z.string().optional(),
+      authority_id: z.string().optional(),
+    })
+  ),
 })
 )
 const matter = lazySchema(() =>
@@ -74,13 +98,21 @@ const matter = lazySchema(() =>
   revision: z.number(),
   title: z.string(),
   created_by: z.string().nullable().optional(),
-  relationship: z.object({ kind: z.string(), ...stamp() }).nullable(),
-  relationship_label: z.string().nullable().optional(),
+  brief: z.object({ text: z.string(), version: z.number(), ...stamp() }).nullable(),
+  brief_versions: z.array(
+    z.object({
+      version: z.number(),
+      text: z.string().nullable(),
+      set_by: z.string().nullable(),
+      set_at: z.string().nullable(),
+    })
+  ),
+  brief_points: z.array(briefPoint),
   roles: z.array(role),
   accounts: z.array(accountKind),
   authority: z.array(authority),
   connections: z.array(z.object({ id: z.string(), rule_id: z.string(), summary: z.string(), ...stamp() })),
-  tests: z.object({ relationship: z.string().nullable(), tests: z.array(test), note: z.string() }),
+  tests: z.object({ tests: z.array(test), note: z.string() }),
   history: z.array(
     z.object({
       id: z.string(),
@@ -106,7 +138,6 @@ export const mattersResponse = lazySchema(() =>
     case_id: z.string(),
     matters: z.array(matter),
     choices: z.object({
-      relationships: z.record(z.string(), z.string()),
       roles: z.record(z.string(), z.string()),
       account_kinds: z.record(z.string(), z.string()),
       authority_kinds: z.record(z.string(), z.string()),
@@ -221,3 +252,64 @@ export function dayText(iso: string | null | undefined) {
   if (Number.isNaN(d.getTime())) return iso
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 }
+
+const briefLine = lazySchema(() => line)
+const briefMatch = lazySchema(() =>
+  z.object({
+    name: z.string(),
+    party_id: z.string().nullable().optional(),
+    accounts: z.array(z.string()),
+    line_count: z.number(),
+    totals: z.record(z.string(), z.number()),
+    lines: z.array(briefLine),
+  })
+)
+export type BriefMatch = z.infer<typeof briefMatch>
+const briefItem = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    kind: z.enum(["owner", "trusted", "beneficiary", "date", "figure", "cannot_answer"]),
+    quote: z.string(),
+    name: z.string().optional(),
+    described_as: z.string().nullable().optional(),
+    what: z.string().nullable().optional(),
+    date_text: z.string().optional(),
+    exact_date: z.string().nullable().optional(),
+    amount_minor: z.number().optional(),
+    currency: z.string().nullable().optional(),
+    question: z.string().optional(),
+    why: z.string().nullable().optional(),
+    matches: z.array(briefMatch).optional(),
+    decision: briefPoint.nullable().optional(),
+  })
+)
+export type BriefItem = z.infer<typeof briefItem>
+export const briefResponse = lazySchema(() =>
+  z.object({
+    matter_id: z.string(),
+    revision: z.number(),
+    brief: z.object({ text: z.string(), version: z.number(), ...stamp() }).nullable(),
+    reading: z
+      .object({
+        id: z.string(),
+        brief_version: z.number(),
+        brief_text: z.string(),
+        status: z.enum(["read", "failed"]),
+        provider: z.string().nullable().optional(),
+        model: z.string().nullable().optional(),
+        items: z.array(briefItem),
+        left_out: z.array(z.object({ item: z.string(), why: z.string() })),
+        error: z.string().nullable().optional(),
+        requested_by: z.string().nullable().optional(),
+        created_at: z.string().nullable(),
+        current: z.boolean(),
+      })
+      .nullable(),
+    readings: z.number(),
+    kind_labels: z.record(z.string(), z.string()),
+    limitation: z.string(),
+    cannot_answer_note: z.string(),
+    matching_note: z.string().nullable().optional(),
+  })
+)
+export type BriefResponse = z.infer<typeof briefResponse>

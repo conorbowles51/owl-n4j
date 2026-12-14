@@ -4,6 +4,7 @@ import { fetchAPI } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { Disclosure } from "./Disclosure"
 import { LedgerSourceDialog } from "./LedgerSourceDialog"
+import { MatterBrief } from "./WhoseMoneyBrief"
 import { useFinancialAccess } from "../hooks/use-financial-access"
 import {
   dayText,
@@ -22,8 +23,9 @@ import {
 } from "../lib/matters"
 
 /**
- * "Whose money" on People & businesses (fraud plan U1): the matter a person records (relationship, roles, account
- * kinds, authority with its documents) and Loupe's suggestions, which count only once a person confirms them.
+ * "Whose money" on People & businesses (fraud plan U1, U1B): the matter a person records (the brief, roles, account
+ * kinds, authority with its documents) and Loupe's suggestions, which count only once a person confirms them. There
+ * is no kind of case: the main checks run on every case and a fact from a document switches on the rest.
  */
 
 export type WhoseMoneyAccount = { id: string; label: string }
@@ -198,8 +200,9 @@ export function WhoseMoney({ caseId }: { caseId: string }) {
         )}
       </div>
       <p className="text-sm text-muted-foreground">
-        Record whose money this was, who was trusted with it, who else benefited and which accounts are whose. Each
-        entry keeps who set it and why. Loupe&apos;s suggestions count only once you confirm them.
+        Start from your brief, or record whose money this was, who was trusted with it, who else benefited and which
+        accounts are whose. Each entry keeps who set it and why. Loupe&apos;s suggestions count only once you confirm
+        them.
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -209,7 +212,7 @@ export function WhoseMoney({ caseId }: { caseId: string }) {
       {matters.isError && <p className="text-sm text-destructive">The matters could not be read. {errorText(matters.error)}</p>}
       {matters.isLoading && <p className="text-sm text-muted-foreground">Reading the matters…</p>}
       {matters.data && !matter && (
-        <StartMatter caseId={caseId} canEdit={canEdit} choices={matters.data.choices} post={post} first />
+        <StartMatter caseId={caseId} canEdit={canEdit} post={post} first />
       )}
       {matters.data && matter && (
         <MatterBody
@@ -222,7 +225,7 @@ export function WhoseMoney({ caseId }: { caseId: string }) {
         />
       )}
       {matters.data && matter && canEdit && (
-        <StartMatter caseId={caseId} canEdit={canEdit} choices={matters.data.choices} post={post} />
+        <StartMatter caseId={caseId} canEdit={canEdit} post={post} />
       )}
       <Suggestions
         caseId={caseId}
@@ -241,32 +244,18 @@ type Post = (path: string, body: unknown) => Promise<unknown>
 
 function StartMatter({
   canEdit,
-  choices,
   post,
   first = false,
 }: {
   caseId: string
   canEdit: boolean
-  choices: MattersResponse["choices"]
   post: Post
   first?: boolean
 }) {
-  const [relationship, setRelationship] = useState("")
   const [title, setTitle] = useState("")
   if (!canEdit) return first ? <p className="text-sm text-muted-foreground">No matter is recorded for this case yet.</p> : null
   const form = (
     <div className="flex flex-wrap items-end gap-2">
-      <label className="grid gap-1 text-sm">
-        Whose money was it?
-        <select aria-label="Relationship" className={field} value={relationship} onChange={(e) => setRelationship(e.target.value)}>
-          <option value="">Choose later</option>
-          {Object.entries(choices.relationships).map(([key, label]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
       <label className="grid gap-1 text-sm">
         Name (optional)
         <input className={field} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Matter 1" />
@@ -275,7 +264,6 @@ function StartMatter({
         size="sm"
         onClick={() =>
           post("", {
-            ...(relationship ? { relationship } : {}),
             ...(title.trim() ? { title: title.trim() } : {}),
             reason: "Started a matter",
           }).catch(() => undefined)
@@ -307,38 +295,15 @@ function MatterBody({
   const change = (body: Record<string, unknown>, reason: string) =>
     post(`/${matter.id}/changes`, { expected_revision: matter.revision, reason, ...body })
   const kinds = new Map(matter.accounts.map((a) => [a.account_id, a]))
-  const [relationship, setRelationship] = useState("")
+  const every = matter.tests.tests.filter((t) => t.group === "every")
+  const byFact = matter.tests.tests.filter((t) => t.group === "fact")
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-semibold">{matter.title}</span>
-        <span>·</span>
-        <span>{matter.relationship_label ?? "Relationship not chosen"}</span>
-        {matter.relationship && setBy(matter.relationship)}
-        {canEdit && (
-          <>
-            <select
-              aria-label="Change relationship"
-              className={field}
-              value={relationship}
-              onChange={(e) => setRelationship(e.target.value)}
-            >
-              <option value="">Change relationship…</option>
-              {Object.entries(choices.relationships).map(([key, label]) => (
-                <option key={key} value={key} disabled={key === matter.relationship?.kind}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            {relationship && (
-              <WithReason
-                label="Save relationship"
-                onSave={(reason) => change({ relationship }, reason).then(() => setRelationship(""))}
-              />
-            )}
-          </>
-        )}
       </div>
+
+      <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">People</h3>
@@ -358,6 +323,7 @@ function MatterBody({
                     </span>
                   )}
                   {r.basis === "suggestion" && <span className="text-xs">from Loupe&apos;s suggestion, confirmed</span>}
+                  {r.basis === "brief" && <span className="text-xs">from your brief, confirmed</span>}
                   {r.sources.map((s) => (
                     <span key={`${s.evidence_file_id}-${s.page}`} className="text-xs">
                       {sourceText(caseId, s, false)}
@@ -392,10 +358,10 @@ function MatterBody({
             Showing the first {accountList.shown} of {accountList.total} accounts.
           </p>
         )}
-        {matter.accounts.some((a) => a.kind === "pooled") && (
+        {matter.accounts.some((a) => a.kind === "pooled" || a.kind === "joint") && (
           <p className="text-xs text-muted-foreground">
-            Money in an account that holds several owners&apos; money stays the owners&apos; until it leaves for the
-            trusted person. Each owner&apos;s contribution decides a share; that is not a ruling on ownership.
+            Money in an account that holds several people&apos;s money stays theirs until it leaves for the trusted
+            person. Each holder&apos;s contribution decides a share; that is not a ruling on ownership.
           </p>
         )}
       </div>
@@ -439,16 +405,37 @@ function MatterBody({
       )}
 
       <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Tests for this relationship</h3>
+        <h3 className="text-sm font-semibold">Checks on every case</h3>
         <p className="text-xs text-muted-foreground">{matter.tests.note}</p>
         <ul className="grid gap-1 text-sm md:grid-cols-2">
-          {matter.tests.tests.map((t) => (
-            <li key={`${t.group}-${t.key}`} className="rounded border px-2 py-1">
+          {every.map((t) => (
+            <li key={`every-${t.key}`} className="rounded border px-2 py-1">
               <div>{t.label}</div>
               <div className={t.ready ? "text-xs text-status-success" : "text-xs text-muted-foreground"}>
                 {t.ready ? "Has what it needs" : `Needs ${t.missing.join(", ")}`}
-                {t.group === "relationship" ? " · for this relationship" : ""}
               </div>
+            </li>
+          ))}
+        </ul>
+        <h3 className="pt-2 text-sm font-semibold">Checks a fact switches on</h3>
+        <ul className="grid gap-1 text-sm md:grid-cols-2">
+          {byFact.map((t) => (
+            <li key={`fact-${t.key}`} className="rounded border px-2 py-1" data-check={t.key} data-on={t.on ? "yes" : "no"}>
+              <div>{t.label}</div>
+              {t.on ? (
+                <ul className="text-xs">
+                  {t.facts.map((f, i) => (
+                    <li key={`${t.key}-${i}`} className="text-status-success">
+                      On: {f.text}
+                      {f.source && <> ({sourceText(caseId, f.source, false)})</>}
+                      {!f.source && f.account_id && <> (account kind you set)</>}
+                    </li>
+                  ))}
+                  {t.missing.length > 0 && <li className="text-muted-foreground">Also needs {t.missing.join(", ")}</li>}
+                </ul>
+              ) : (
+                <div className="text-xs text-muted-foreground">Off: {t.switched_by}, none in the documents</div>
+              )}
             </li>
           ))}
         </ul>
@@ -469,7 +456,9 @@ function MatterBody({
 
 const PART_LABEL: Record<string, string> = {
   title: "Name",
-  relationship: "Relationship",
+  relationship: "Kind of case (no longer used)",
+  brief: "Brief",
+  brief_points: "Brief points",
   roles: "People",
   accounts: "Accounts",
   authority: "Authority",

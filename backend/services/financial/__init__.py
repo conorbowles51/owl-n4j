@@ -2424,3 +2424,6 @@ __all__ += ["read_statement_compare_facts"]
 from services.financial.matters import MatterError, change_matter, create_matter, list_matters
 from services.financial.matter_suggestions import SuggestionError, suggestions_view
 __all__ += ["MatterError", "change_matter", "create_matter", "list_matters", "SuggestionError", "suggestions_view"]
+
+from services.financial.matter_brief import BriefError, brief_view, read_brief
+__all__ += ["BriefError", "brief_view", "read_brief"]

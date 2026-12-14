@@ -196,8 +196,8 @@ from postgres.models.phone_derived import PhoneDerivedText
 __all__ += ["PhoneDerivedText"]
 from postgres.models.pattern_places import PolPlaceCluster
 __all__ += ["PolPlaceCluster"]
-from postgres.models.financial_matters import FinancialMatter, FinancialMatterSuggestion, FinancialMatterBuild
-__all__ += ["FinancialMatter", "FinancialMatterSuggestion", "FinancialMatterBuild"]
+from postgres.models.financial_matters import FinancialMatter, FinancialMatterSuggestion, FinancialMatterBuild, FinancialMatterBriefReading
+__all__ += ["FinancialMatter", "FinancialMatterSuggestion", "FinancialMatterBuild", "FinancialMatterBriefReading"]
 from postgres.models.agent_proposals import AgentProposalSourceOpen, ProceedsCalculation
 __all__ += ["AgentProposalSourceOpen", "ProceedsCalculation"]
 from postgres.models.agent_evidence import CaseGlossaryTerm, PhoneMonitoringAppEntry

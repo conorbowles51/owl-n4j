@@ -16,6 +16,7 @@ from routers.users import get_current_db_user
 from services.financial.quarantine_row import ActorError, actor_from_user
 from services.financial import matters as M
 from services.financial import matter_suggestions as S
+from services.financial import matter_brief as B
 
 logger = logging.getLogger(__name__)
 
@@ -125,4 +126,34 @@ def post_reopen(suggestion_id: UUID, body: SuggestionDecision, case_id: UUID = Q
     try:
         return S.reopen(db, case_id=case_id, suggestion_id=suggestion_id, actor=actor_from_user(current_user), reason=body.reason)
     except (S.SuggestionError, M.MatterError, ActorError) as exc:
+        _fail(exc)
+
+
+@router.get('/{matter_id}/brief')
+def get_brief(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """The matter's brief, its versions, the latest reading by the model with each point's decision, and the names in
+    the production that match each person."""
+    try:
+        return B.brief_view(db, case_id=case_id, matter_id=matter_id)
+    except (B.BriefError, M.MatterError) as exc:
+        _fail(exc)
+
+
+@router.post('/{matter_id}/brief/read')
+def post_brief_read(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                    current_user=Depends(get_current_db_user)):
+    """Ask the model to read the current brief. Its reading is stored as suggestions; nothing in the matter changes."""
+    try:
+        return B.read_brief(db, case_id=case_id, matter_id=matter_id, actor=actor_from_user(current_user))
+    except (B.BriefError, M.MatterError, ActorError) as exc:
+        _fail(exc)
+
+
+@router.post('/{matter_id}/brief/items')
+def post_brief_item(matter_id: UUID, body: B.ItemDecision, case_id: UUID = Query(...), db: Session = Depends(get_db),
+                    current_user=Depends(get_current_db_user)):
+    """A person's Confirm, Change or Drop on one point of the reading."""
+    try:
+        return B.decide(db, case_id=case_id, matter_id=matter_id, request=body, actor=actor_from_user(current_user))
+    except (B.BriefError, M.MatterError, ActorError) as exc:
         _fail(exc)

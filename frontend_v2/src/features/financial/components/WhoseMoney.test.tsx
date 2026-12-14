@@ -4,9 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { WhoseMoney } from "./WhoseMoney"
 import { minorText, parseMinor } from "../lib/matters"
 
-const calls = vi.hoisted(() => ({ list: [] as { url: string; body?: unknown }[], matters: [] as unknown[] }))
+const calls = vi.hoisted(() => ({ list: [] as { url: string; body?: unknown }[], matters: [] as unknown[], brief: null as unknown }))
 const choices = {
-  relationships: { care: "An elderly or vulnerable person (power of attorney, guardian, carer or payee)", other: "Other" },
   roles: { owner: "Whose money it was", trusted: "Trusted with it", beneficiary: "Who else benefited" },
   account_kinds: { owner: "The owner's account", pooled: "Holds several owners' money" },
   authority_kinds: { dates: "Dates of authority", allowed_gifts: "Gifts allowed" },
@@ -39,6 +38,7 @@ vi.mock("@/lib/api-client", () => ({
     }
     if (url.includes("/files")) return { files: [], total: 0, shown: 0 }
     if (url.includes("/parties")) return { case_id: "c", parties: [] }
+    if (url.includes("/brief")) return calls.brief
     return {
       case_id: "c",
       matters: calls.matters,
@@ -53,6 +53,7 @@ afterEach(() => {
   cleanup()
   calls.list = []
   calls.matters = []
+  calls.brief = null
 })
 
 function draw() {
@@ -74,11 +75,12 @@ it("shows a suggestion as Loupe's, with its lines, and cannot confirm it before 
   expect(screen.getByText("Showing the first 1 of 2 lines.")).toBeTruthy()
 })
 
-it("starts a matter with the chosen relationship", async () => {
+it("starts a matter with no kind of case to choose", async () => {
   draw()
-  fireEvent.change(await screen.findByLabelText("Relationship"), { target: { value: "care" } })
-  fireEvent.click(screen.getByRole("button", { name: "Start a matter" }))
-  await vi.waitFor(() => expect(calls.list.some((c) => c.body && (c.body as { relationship?: string }).relationship === "care")).toBe(true))
+  fireEvent.click(await screen.findByRole("button", { name: "Start a matter" }))
+  await vi.waitFor(() => expect(calls.list.some((c) => c.body && (c.body as { reason?: string }).reason === "Started a matter")).toBe(true))
+  expect(screen.queryByLabelText("Relationship")).toBeNull()
+  expect(calls.list.some((c) => c.body && "relationship" in (c.body as object))).toBe(false)
 })
 
 it("shows an authority item with no document as not in the production, and what each test needs", async () => {
@@ -87,16 +89,21 @@ it("shows an authority item with no document as not in the production, and what 
       id: "m1",
       revision: 2,
       title: "Matter 1",
-      relationship: { kind: "care", set_by: "Investigator", set_at: "2026-12-13T10:00:00Z" },
-      relationship_label: choices.relationships.care,
+      brief: null,
+      brief_versions: [],
+      brief_points: [],
       roles: [],
       accounts: [],
       authority: [{ id: "x", kind: "allowed_gifts", habit_before_date: true, not_in_production: true, set_by: "Investigator" }],
       connections: [],
       tests: {
-        relationship: "care",
-        note: "Each test lists what it needs from this matter.",
-        tests: [{ key: "gifts", label: "Gifts against the owner's habit before the date", group: "relationship", needs: [], missing: ["the gifts allowed"], ready: false }],
+        note: "The checks on every case run whatever the brief says.",
+        tests: [
+          { key: "cash", label: "Cash taken out of the owner's accounts", group: "every", on: true, needs: ["the owner's accounts"], missing: ["the owner's accounts"], ready: false, facts: [], switched_by: null },
+          { key: "gifts", label: "Gifts against the owner's habit before the date", group: "fact", on: false, needs: [], missing: [], ready: false, facts: [], switched_by: "the gifts allowed" },
+          { key: "under_limit", label: "Payments just under the approval limit, and split payments", group: "fact", on: true, needs: [], missing: [], ready: true, switched_by: "an approval limit",
+            facts: [{ text: "Approval limit 2,500.00", source: { evidence_file_id: "f1", page: 2, file: "policy.pdf" }, authority_id: "y" }] },
+        ],
       },
       history: [],
     },
@@ -104,12 +111,87 @@ it("shows an authority item with no document as not in the production, and what 
   draw()
   const marks = await screen.findAllByText("Not in the production")
   expect(marks.some((e) => e.tagName === "SPAN")).toBe(true)
-  expect(screen.getByText(/Needs the gifts allowed/)).toBeTruthy()
+  expect(screen.getByText("Checks on every case")).toBeTruthy()
+  expect(screen.getByText("Checks a fact switches on")).toBeTruthy()
+  expect(screen.getByText(/Needs the owner's accounts/)).toBeTruthy()
+  expect(screen.getByText("Off: the gifts allowed, none in the documents")).toBeTruthy()
+  expect(screen.getByText(/On: Approval limit 2,500.00/)).toBeTruthy()
+  expect(screen.getByText("policy.pdf, page 2")).toBeTruthy()
   expect((screen.getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled).toBe(false)
   // The case's accounts come with the matters, so each can be given a kind before any profile is opened.
   expect(screen.getByText("Ruth Lowe · Example Bank · 1111")).toBeTruthy()
   // The people list is not read with the page.
   expect(calls.list.some((c) => c.url.includes("/parties"))).toBe(false)
+})
+
+const briefMatter = {
+  id: "m2",
+  revision: 3,
+  title: "Matter 1",
+  brief: { text: "Ruth Lowe's nephew Tom has her power of attorney since March. About $120,000 is gone.", version: 2, set_by: "Investigator", set_at: "2026-12-14T09:00:00Z" },
+  brief_versions: [
+    { version: 1, text: "Ruth Lowe's nephew Tom.", set_by: "Investigator", set_at: "2026-12-14T08:00:00Z" },
+    { version: 2, text: "Ruth Lowe's nephew Tom has her power of attorney since March. About $120,000 is gone.", set_by: "Investigator", set_at: "2026-12-14T09:00:00Z" },
+  ],
+  brief_points: [],
+  roles: [],
+  accounts: [],
+  authority: [],
+  connections: [],
+  tests: { note: "n", tests: [] },
+  history: [],
+}
+const briefView = {
+  matter_id: "m2",
+  revision: 3,
+  brief: briefMatter.brief,
+  readings: 1,
+  kind_labels: { owner: "Whose money it was", trusted: "Trusted with it", figure: "A figure to test", date: "A date to fix from a document" },
+  limitation: "Read by the model from your brief, not confirmed.",
+  cannot_answer_note: "Statements show where money went.",
+  matching_note: "Names were matched against 3 account holders.",
+  reading: {
+    id: "r1",
+    brief_version: 2,
+    brief_text: briefMatter.brief.text,
+    status: "read",
+    model: "stand-in",
+    items: [
+      { id: "i2", kind: "trusted", quote: "Ruth Lowe's nephew Tom", name: "Tom", described_as: "nephew",
+        matches: [
+          { name: "Tom Hale", party_id: null, accounts: ["Example Bank 4321"], line_count: 21, totals: { USD: 2820000 }, lines: [] },
+          { name: "Tom Byrd", party_id: "p1", accounts: [], line_count: 1, totals: { USD: 9000 }, lines: [] },
+        ] },
+      { id: "i3", kind: "date", quote: "since March", what: "power of attorney began", date_text: "since March", exact_date: null },
+      { id: "i4", kind: "figure", quote: "About $120,000", what: "gone", amount_minor: 12000000, currency: "USD" },
+    ],
+    left_out: [{ item: "{}", why: "Its words are not in the brief." }],
+    created_at: "2026-12-14T09:01:00Z",
+    current: true,
+  },
+}
+
+it("shows the model's reading of the brief as suggestions and applies none without a click", async () => {
+  calls.matters = [briefMatter]
+  calls.brief = briefView
+  draw()
+  expect(await screen.findByText(/Read by the model \(stand-in\) from version 2/)).toBeTruthy()
+  expect(screen.getByText("3 points read, 3 waiting for you.")).toBeTruthy()
+  expect(screen.getByText("2 names in the production match:")).toBeTruthy()
+  expect(screen.getByText(/21 statement lines print this name/)).toBeTruthy()
+  expect(screen.getByText("120,000.00 USD", { exact: false })).toBeTruthy()
+  expect(screen.getByText(/The brief gives no exact day/)).toBeTruthy()
+  expect(screen.getByText("Earlier versions (1)")).toBeTruthy()
+  expect(screen.getByText("Left out of the reading (1)")).toBeTruthy()
+  const confirms = screen.getAllByRole("button", { name: "Confirm" }) as HTMLButtonElement[]
+  expect(confirms[0].disabled).toBe(true) // two names match: the person must choose with Change
+  expect(calls.list.some((c) => c.url.includes("/brief/items"))).toBe(false)
+  fireEvent.click(confirms[2])
+  await vi.waitFor(() =>
+    expect(calls.list.find((c) => c.url.includes("/brief/items"))?.body).toEqual({
+      reading_id: "r1", item_id: "i4", decision: "confirm", expected_revision: 3,
+    })
+  )
 })
 
 it("reads and prints money as whole minor units", () => {

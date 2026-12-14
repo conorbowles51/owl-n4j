@@ -131,11 +131,11 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(found[0]['evidence']['line_count'], 1)
         self.assertIn('T VOSS', found[0]['summary'])
 
-    def test_a_joint_account_is_suggested_as_several_owners_money(self):
+    def test_a_joint_account_is_suggested_as_held_in_several_names(self):
         found = self.run_rules([account(A, 'Ann Byrd and Tom Hale'), account(B, 'Ann Byrd'),
                                 account(C, 'Kestrel Power and Light Co')])
         self.assertEqual([s['rule_id'] for s in found], ['joint_holders'])
-        self.assertEqual(found[0]['evidence']['proposal'], dict(kind='account_kind', account_id=A, account_kind='pooled'))
+        self.assertEqual(found[0]['evidence']['proposal'], dict(kind='account_kind', account_id=A, account_kind='joint'))
         self.assertTrue(any('Ann Byrd also holds' in r for r in found[0]['evidence']['reasons']))
 
     def test_client_money_wording_is_suggested_and_a_trust_bank_is_not(self):
@@ -171,8 +171,8 @@ class MatterBase(DuplicateTestCase):
         self.db.add_all([self.file, self.other_file])
         self.db.commit()
 
-    def new(self, relationship='care'):
-        return M.create_matter(self.db, case_id=self.case.id, request=M.NewMatter(relationship=relationship), actor=self.actor)
+    def new(self):
+        return M.create_matter(self.db, case_id=self.case.id, request=M.NewMatter(), actor=self.actor)
 
     def change(self, matter, actor=None, **kw):
         return M.change_matter(self.db, case_id=self.case.id, matter_id=uuid.UUID(matter['id']),
@@ -188,16 +188,16 @@ class MatterBase(DuplicateTestCase):
 class MatterTests(MatterBase):
     def test_a_matter_is_built_from_decisions_and_keeps_its_history(self):
         matter = self.new()
-        self.assertEqual(matter['relationship']['kind'], 'care')
+        self.assertNotIn('relationship', matter)
         matter = self.change(matter, add_role=M.RoleInput(role='owner', party=M.PartyChoice(name='Ruth Lowe')))
         matter = self.change(matter, add_role=M.RoleInput(role='trusted', party=M.PartyChoice(name='Tom Hale'), label='agent'))
         role = next(r for r in matter['roles'] if r['role'] == 'trusted')
         self.assertEqual((role['set_by'], role['basis']), ('Investigator', 'investigator_knowledge'))
         matter = self.change(matter, remove_role=uuid.UUID(role['id']))
         self.assertEqual([r['party']['name'] for r in matter['roles']], ['Ruth Lowe'])
-        self.assertEqual([e.decision for e in self.events()], ['set_matter'] * 4)
-        self.assertEqual(len(matter['history']), 4)
-        self.assertEqual(matter['history'][2]['after'][-1]['party']['name'], 'Tom Hale')  # the removed role stays in history
+        self.assertEqual([e.decision for e in self.events()], ['set_matter'] * 3)
+        self.assertEqual(len(matter['history']), 3)
+        self.assertEqual(matter['history'][1]['after'][-1]['party']['name'], 'Tom Hale')  # the removed role stays in history
         listed = M.list_matters(self.db, case_id=self.case.id)['matters']
         self.assertEqual(listed[0]['roles'], matter['roles'])
 
@@ -236,15 +236,80 @@ class MatterTests(MatterBase):
             self.change(matter, actor=model, title='Set by a model')
         self.assertEqual(caught.exception.status_code, 403)
 
-    def test_tests_list_what_each_needs_and_a_missing_document_does_not_count(self):
+    def check(self, matter, key):
+        return next(t for t in matter['tests']['tests'] if t['key'] == key)
+
+    def test_a_fact_switches_its_check_on_and_removing_it_switches_it_off(self):
         matter = self.new()
-        gifts = next(t for t in matter['tests']['tests'] if t['key'] == 'gifts')
-        self.assertFalse(gifts['ready'])
-        self.assertIn('the gifts allowed', gifts['missing'])
-        matter = self.change(matter, add_authority=M.AuthorityInput(kind='allowed_gifts', habit_before_date=True, not_in_production=True))
-        gifts = next(t for t in matter['tests']['tests'] if t['key'] == 'gifts')
-        self.assertIn('the gifts allowed', gifts['missing'])
-        self.assertTrue(all(t['group'] == 'every' for t in self.new('other')['tests']['tests']))
+        self.assertTrue(all(t['on'] for t in matter['tests']['tests'] if t['group'] == 'every'))
+        self.assertFalse(any(t['on'] for t in matter['tests']['tests'] if t['group'] == 'fact'))
+        limit = self.check(matter, 'under_limit')
+        self.assertEqual((limit['on'], limit['facts'], limit['switched_by']), (False, [], 'an approval limit'))
+        matter = self.change(matter, add_authority=M.AuthorityInput(kind='approval_limit', amount_minor=250000, currency='USD',
+                                                                    source=M.PageSource(evidence_file_id=self.file.id, page=2)))
+        limit = self.check(matter, 'under_limit')
+        self.assertTrue(limit['on'])
+        self.assertEqual(limit['facts'][0]['text'], 'Approval limit 2,500.00')
+        self.assertEqual((limit['facts'][0]['source']['file'], limit['facts'][0]['source']['page']), ('power-of-attorney.pdf', 2))
+        matter = self.change(matter, remove_authority=uuid.UUID(matter['authority'][0]['id']))
+        self.assertFalse(self.check(matter, 'under_limit')['on'])
+
+    def test_a_fact_marked_not_in_the_production_switches_nothing_on(self):
+        matter = self.change(self.new(), add_authority=M.AuthorityInput(kind='allowed_gifts', habit_before_date=True,
+                                                                        not_in_production=True))
+        self.assertFalse(self.check(matter, 'gifts')['on'])
+
+    def test_account_facts_switch_on_the_joint_and_several_owners_checks(self):
+        matter = self.new()
+        matter = self.change(matter, account_kind=M.AccountKindInput(account_id=self.account.id, kind='joint'))
+        self.assertTrue(self.check(matter, 'contribution')['on'])
+        self.assertFalse(self.check(matter, 'owed')['on'])
+        self.assertIn('held in several names', self.check(matter, 'contribution')['facts'][0]['text'])
+        matter = self.change(matter, account_kind=M.AccountKindInput(account_id=self.account.id, kind='pooled'))
+        self.assertEqual((self.check(matter, 'contribution')['on'], self.check(matter, 'owed')['on']), (False, True))
+        matter = self.change(matter, account_kind=M.AccountKindInput(account_id=self.account.id, kind=None))
+        self.assertFalse(self.check(matter, 'owed')['on'])
+
+    def test_a_dates_item_switches_after_end_on_only_with_an_end_date(self):
+        matter = self.change(self.new(), add_authority=M.AuthorityInput(
+            kind='dates', date_from=date(2025, 3, 14), source=M.PageSource(evidence_file_id=self.file.id, page=1)))
+        self.assertFalse(self.check(matter, 'after_end')['on'])
+        self.assertEqual(self.check(matter, 'before_after')['missing'], ["the owner's accounts"])
+        matter = self.change(matter, add_authority=M.AuthorityInput(
+            kind='dates', date_to=date(2025, 11, 1), source=M.PageSource(evidence_file_id=self.file.id, page=3)))
+        self.assertTrue(self.check(matter, 'after_end')['on'])
+
+    def test_a_relationship_is_no_longer_accepted(self):
+        with self.assertRaises(ValidationError):
+            M.NewMatter(relationship='care')
+        with self.assertRaises(ValidationError):
+            M.MatterChange(expected_revision=0, reason='x', relationship='employer')
+        self.assertNotIn('relationships', M.list_matters(self.db, case_id=self.case.id)['choices'])
+
+    def test_no_code_path_reads_the_relationship(self):
+        """A matter that stored a relationship before it was removed keeps it in its history; its checks are exactly
+        those of the same matter without one."""
+        from services.financial.decisions import record
+        plain = self.new()
+        old = self.new()
+        matter_row = self.db.get(FinancialMatter, uuid.UUID(old['id']))
+        record(self.db, case_id=self.case.id, subject=matter_row, subject_type=M.AdjudicationSubject.matter,
+               decision=M.AdjudicationDecision.set_matter, reason='Started a matter', actor=self.actor,
+               before={'relationship': None}, after={'relationship': dict(kind='employer', set_by='Investigator')})
+        self.db.commit()
+        listed = {m['id']: m for m in M.list_matters(self.db, case_id=self.case.id)['matters']}
+        self.assertEqual(listed[old['id']]['tests'], listed[plain['id']]['tests'])
+        self.assertNotIn('relationship', listed[old['id']])
+        self.assertEqual(listed[old['id']]['history'][0]['after']['kind'], 'employer')  # kept in history
+        # No module reads a matter's relationship: only the replay names the part, to keep the history whole.
+        root = Path(M.__file__).resolve().parents[2]
+        readers = []
+        for path in list((root / 'services').rglob('*.py')) + list((root / 'routers').rglob('*.py')):
+            text = path.read_text(errors='replace')
+            if re.search(r"\[['\"]relationship['\"]\]|\.get\(['\"]relationship['\"]|relationship_label|RELATIONSHIP_TESTS", text):
+                if path.name in ('matters.py', 'matter_brief.py', 'matter_suggestions.py', 'financial_matters.py'):
+                    readers.append(path.name)
+        self.assertEqual(readers, [])
 
     def test_account_kinds_are_recorded_per_account(self):
         matter = self.new()
@@ -303,7 +368,7 @@ class SuggestionStorageTests(MatterBase):
         S.confirm(self.db, case_id=self.case.id, suggestion_id=built['joint_holders'].id,
                   matter_id=uuid.UUID(matter['id']), actor=self.actor)
         matter = M.list_matters(self.db, case_id=self.case.id)['matters'][0]
-        self.assertEqual([(a['account_id'], a['kind']) for a in matter['accounts']], [(C, 'pooled')])
+        self.assertEqual([(a['account_id'], a['kind']) for a in matter['accounts']], [(C, 'joint')])
         with self.assertRaises(S.SuggestionError):
             S.confirm(self.db, case_id=self.case.id, suggestion_id=built['joint_holders'].id,
                       matter_id=uuid.UUID(matter['id']), actor=self.actor)

@@ -2,13 +2,17 @@
 
 A matter records, as a person's entries:
 
-* the kind of relationship (an employer; an elderly or vulnerable person; a trust or an estate; a lawyer's or
-  adviser's clients; a club, church, union or charity; partners and family; the public; other);
+* the investigator's brief, every version kept (services.financial.matter_brief reads it into suggestions);
 * roles: whose money it was (owner), who was trusted with it (trusted), who else benefited (beneficiary);
-* a kind per account (the owner's; the trusted person's own; under the trusted person's control; holds several
-  owners' money);
+* a kind per account (the owner's; the trusted person's own; under the trusted person's control; held in several
+  names; holds several people's money);
 * authority items entered from a produced document with its file and page, or marked "not in the production";
-* connections a person confirmed from Loupe's suggestions (a shared address, a name on credit lines).
+* connections a person confirmed from Loupe's suggestions (a shared address, a name on credit lines);
+* the points of the brief a person confirmed, changed or dropped.
+
+There is no kind of case. The main checks run on every case; a fact entered from a document (agreed pay, allowed
+gifts, an approval limit, the date access ended, an event in the owner's life) or an account kind a person set (held
+in several names, holds several people's money) switches on the rest (``case_checks``).
 
 Each change is one ``adjudications`` row on the matter (decision ``set_matter``) holding the part before and after,
 written before anything else; the state is their replay, so nothing is overwritten and the history is the ledger.
@@ -17,7 +21,7 @@ role or authority item exists that a person did not set. Loupe's suggestions liv
 services.financial.matter_suggestions and enter a matter only through ``confirm_suggestion`` here.
 
 Later units (leads, money reaching the trusted circle, paid for the trusted person, before and after, several
-owners' money) read ``matter_view`` and ``RELATIONSHIP_TESTS``; nothing here computes a lead or a total.
+owners' money) read ``matter_view`` and ``case_checks``; nothing here computes a lead or a total.
 """
 from __future__ import annotations
 
@@ -31,20 +35,16 @@ from sqlalchemy import func, select
 from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
 from postgres.models.financial_matters import FinancialMatter
 
-PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections')
+PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections', 'brief', 'brief_points')
+# Parts kept only as history: replayed so the history stays whole, never shown as state or read by a check.
+HISTORY_ONLY = ('relationship',)
 LIMIT_ITEMS = 200
 LIMIT_EVENTS = 5000
+BRIEF_MAX = 20000
 
-RELATIONSHIPS = {
-    'employer': 'An employer',
-    'care': 'An elderly or vulnerable person (power of attorney, guardian, carer or payee)',
-    'trust_estate': 'A trust or an estate',
-    'client_money': "A lawyer's or adviser's clients",
-    'organisation': 'A club, church, union or charity',
-    'family': 'Partners and family',
-    'public': 'The public',
-    'other': 'Other',
-}
+# A relationship (kind of case) was chosen per matter until 14 Dec 2026. It is gone: the main checks run on every
+# case and a fact from a document switches on the rest. Matters that stored one keep it in their history; nothing
+# reads it (test_financial_matters: test_no_code_path_reads_the_relationship).
 ROLES = {
     'owner': 'Whose money it was',
     'trusted': 'Trusted with it',
@@ -54,7 +54,8 @@ ACCOUNT_KINDS = {
     'owner': "The owner's account",
     'trusted_own': "The trusted person's own account",
     'trusted_control': "Under the trusted person's control",
-    'pooled': "Holds several owners' money",
+    'joint': 'Held in several names',
+    'pooled': "Holds several people's money",
 }
 AUTHORITY_KINDS = {
     'dates': 'Dates of authority',
@@ -72,67 +73,45 @@ LIFE_EVENTS = {
 CADENCES = {'once': 'once', 'weekly': 'a week', 'fortnightly': 'every two weeks', 'monthly': 'a month', 'quarterly': 'a quarter',
             'yearly': 'a year'}
 
-# What each test needs from the matter. A test is listed for a relationship when the plan's section 2.5 (every
-# relationship) or 2.6 (one relationship) names it; ``needs`` are the parts of the matter without which it cannot
-# run. Nothing here says a test has run: the screen shows only what each needs.
+# What each check needs from the matter. The main checks run on every case; ``needs`` are the parts of the matter
+# without which a check has nothing to read. Nothing here says a check has run or found anything.
 NEEDS = {
     'owner': 'whose money it was',
     'trusted': 'who was trusted with it',
     'owner_account': "the owner's accounts",
     'trusted_account': "the trusted person's own accounts",
-    'pooled_account': "an account that holds several owners' money",
-    'dates': 'the dates of authority',
-    'allowed_pay': 'the agreed pay',
-    'allowed_gifts': 'the gifts allowed',
-    'approval_limit': 'the approval limit',
-    'life_event': "the event in the owner's life",
-    'owed': 'what is owed to each owner',
-    'receipts': 'the expected receipts',
+    'dates': 'the date the access began',
+    'owed': 'what is owed to each person',
 }
 CORE_TESTS = [
     ('reaching', 'Money reaching the trusted person and others who benefited', ('owner', 'trusted', 'owner_account')),
     ('paid_for', 'Payments from the owner that paid for the trusted person', ('owner_account', 'trusted_account')),
-    ('before_after', 'Before and after the date of authority', ('owner_account', 'dates')),
-    ('cash', 'Cash taken out of the owner\'s accounts', ('owner_account',)),
+    ('before_after', 'Before and after the date the access began', ('owner_account', 'dates')),
+    ('cash', "Cash taken out of the owner's accounts", ('owner_account',)),
     ('no_source', "Deposits into the trusted person's accounts with no source in the records", ('trusted_account',)),
     ('balances', "The owner's balance beside the trusted person's", ('owner_account', 'trusted_account')),
+    ('other_names', "Credits paid under another person's name", ('owner_account',)),
     ('counted_once', 'Each sum counted once', ('owner_account',)),
-    ('explained', 'Payments explained by the authority', ('trusted', 'allowed_pay')),
 ]
-RELATIONSHIP_TESTS_ONLY = {
-    'employer': [
-        ('under_limit', 'Payments just under the approval limit, and split payments', ('owner_account', 'approval_limit')),
-        ('payroll_names', 'Payroll paid under another name', ('owner_account', 'trusted_account')),
-        ('personal_spending', 'Personal spending on the business account', ('owner_account',)),
-    ],
-    'care': [
-        ('gifts', "Gifts against the owner's habit before the date", ('owner_account', 'allowed_gifts', 'dates')),
-        ('agreed_pay', 'Payments to the trusted person against the agreed pay', ('trusted', 'allowed_pay')),
-        ('after_event', "Spending and cash after the event in the owner's life", ('owner_account', 'life_event')),
-        ('after_end', 'Activity after the authority ended', ('owner_account', 'dates')),
-    ],
-    'trust_estate': [
-        ('trustee_pay', 'Payments to the trustee or executor against what the instrument allows', ('trusted', 'allowed_pay')),
-        ('outside_dates', 'Activity before the appointment or after it ended', ('owner_account', 'dates')),
-    ],
-    'client_money': [
-        ('owed', "What is owed to each client, and any shortfall", ('pooled_account', 'owed')),
-        ('firm_transfers', 'Transfers to the firm not tied to a fee', ('pooled_account', 'trusted', 'allowed_pay')),
-    ],
-    'organisation': [
-        ('collections', 'Collections against deposits', ('owner_account', 'receipts')),
-        ('officer_pay', 'Payments to officers against agreed pay', ('trusted', 'allowed_pay')),
-        ('under_limit', 'Payments just under the approval limit, and split payments', ('owner_account', 'approval_limit')),
-    ],
-    'public': [
-        ('collections', 'Collections against deposits', ('owner_account', 'receipts')),
-        ('under_limit', 'Payments just under the approval limit, and split payments', ('owner_account', 'approval_limit')),
-    ],
-    'family': [
-        ('contribution', "Each partner's net contribution to a joint account", ('pooled_account',)),
-        ('before_separation', 'Joint to sole transfers before the separation date', ('pooled_account', 'dates')),
-    ],
-    'other': [],
+# Checks a fact switches on: (key, label, what switches it on, needs). A fact is an authority item entered from a
+# document (an item marked "not in the production" is no fact) or an account kind a person set.
+FACT_TESTS = [
+    ('under_limit', 'Payments just under the approval limit, and split payments', ('authority', 'approval_limit'), ('owner_account',)),
+    ('agreed_pay', 'Payments to the trusted person against the agreed pay', ('authority', 'allowed_pay'), ('trusted',)),
+    ('gifts', "Gifts against the owner's habit before the date", ('authority', 'allowed_gifts'), ('owner_account', 'dates')),
+    ('after_end', 'Activity after the access ended', ('authority_end', 'dates'), ('owner_account',)),
+    ('after_event', "Spending and cash after the event in the owner's life", ('authority', 'life_event'), ('owner_account',)),
+    ('contribution', "Each holder's net contribution to an account held in several names", ('account', 'joint'), ()),
+    ('owed', "What is owed to each person whose money an account holds, and any shortfall", ('account', 'pooled'), ('owed',)),
+]
+FACT_WORDS = {
+    ('authority', 'approval_limit'): 'an approval limit',
+    ('authority', 'allowed_pay'): 'agreed pay',
+    ('authority', 'allowed_gifts'): 'the gifts allowed',
+    ('authority_end', 'dates'): 'the date the access ended',
+    ('authority', 'life_event'): "an event in the owner's life",
+    ('account', 'joint'): 'an account held in several names',
+    ('account', 'pooled'): "an account that holds several people's money",
 }
 
 
@@ -185,7 +164,7 @@ class RoleInput(BaseModel):
 class AccountKindInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     account_id: uuid.UUID
-    kind: Literal['owner', 'trusted_own', 'trusted_control', 'pooled'] | None
+    kind: Literal['owner', 'trusted_own', 'trusted_control', 'joint', 'pooled'] | None
 
 
 class AuthorityInput(BaseModel):
@@ -239,7 +218,7 @@ class MatterChange(BaseModel):
     expected_revision: int = Field(ge=0, strict=True)
     reason: str = Field(min_length=1, max_length=4000)
     title: str | None = Field(default=None, min_length=1, max_length=200)
-    relationship: Literal['employer', 'care', 'trust_estate', 'client_money', 'organisation', 'family', 'public', 'other'] | None = None
+    brief: str | None = Field(default=None, min_length=1, max_length=BRIEF_MAX)
     add_role: RoleInput | None = None
     remove_role: uuid.UUID | None = None
     account_kind: AccountKindInput | None = None
@@ -249,7 +228,7 @@ class MatterChange(BaseModel):
 
     @model_validator(mode='after')
     def one_change(self):
-        chosen = [k for k in ('title', 'relationship', 'add_role', 'remove_role', 'account_kind', 'add_authority',
+        chosen = [k for k in ('title', 'brief', 'add_role', 'remove_role', 'account_kind', 'add_authority',
                               'remove_authority', 'remove_connection') if getattr(self, k) is not None]
         if len(chosen) != 1:
             raise ValueError('Make one change at a time.')
@@ -261,7 +240,6 @@ class MatterChange(BaseModel):
 class NewMatter(BaseModel):
     model_config = ConfigDict(extra='forbid')
     title: str | None = Field(default=None, min_length=1, max_length=200)
-    relationship: Literal['employer', 'care', 'trust_estate', 'client_money', 'organisation', 'family', 'public', 'other'] | None = None
     reason: str = Field(default='Started a matter', min_length=1, max_length=4000)
 
 
@@ -270,7 +248,8 @@ class NewMatter(BaseModel):
 # ---------------------------------------------------------------------------
 
 def _empty(matter):
-    return dict(title=matter.title, relationship=None, roles=[], accounts=[], authority=[], connections=[])
+    return dict(title=matter.title, relationship=None, roles=[], accounts=[], authority=[], connections=[], brief=None,
+                brief_points=[])
 
 
 def _events(session, case_id, matter_ids):
@@ -397,37 +376,86 @@ def _write(session, *, case_id, matter, part, before, after, actor, reason, reas
 def _needs_met(state):
     kinds = {a['kind'] for a in state['accounts']}
     roles = {r['role'] for r in state['roles']}
-    authority = {a['kind'] for a in state['authority'] if not a.get('not_in_production')}
+    starts = [a for a in state['authority'] if a['kind'] == 'dates' and a.get('date_from') and not a.get('not_in_production')]
     return dict(owner='owner' in roles, trusted='trusted' in roles, owner_account='owner' in kinds,
-                trusted_account='trusted_own' in kinds, pooled_account='pooled' in kinds,
-                dates='dates' in authority, allowed_pay='allowed_pay' in authority,
-                allowed_gifts='allowed_gifts' in authority, approval_limit='approval_limit' in authority,
-                life_event='life_event' in authority, owed=False, receipts=False)
+                trusted_account='trusted_own' in kinds, dates=bool(starts), owed=False)
 
 
-def relationship_tests(state):
-    """The tests the relationship turns on, each with what it still needs. ``owed`` and ``receipts`` are never met
-    here: what is owed to each owner and the expected receipts are entered in later units."""
-    kind = state.get('relationship') and state['relationship']['kind']
+def _authority_fact(item, kind):
+    """The words for one authority item a check reads, with its document."""
+    money = lambda m: _money_text(m, item.get('currency'))
+    if kind == 'approval_limit':
+        text = 'Approval limit ' + money(item.get('amount_minor'))
+    elif kind == 'allowed_pay':
+        text = f"Agreed pay {money(item.get('amount_minor'))} {CADENCES.get(item.get('cadence') or '', '')}".strip()
+    elif kind == 'allowed_gifts':
+        parts = []
+        if item.get('amount_minor') is not None:
+            parts.append('up to ' + money(item['amount_minor']))
+        if item.get('habit_before_date'):
+            parts.append('of the kind the owner made before the date')
+        text = 'Gifts allowed ' + ', '.join(parts)
+    elif kind == 'dates':
+        text = f"Access ended {item.get('date_to')}" + (f" ({item['what']})" if item.get('what') else '')
+    else:
+        text = f"{LIFE_EVENTS.get(item.get('event') or '', 'Event')} on {item.get('date_from')}"
+    return dict(text=text, source=item.get('source'), authority_id=item.get('id'))
+
+
+def _money_text(minor, currency):
+    if minor is None:
+        return ''
+    from services.financial.judgements import money
+    return money(int(minor), currency or '')
+
+
+def _facts(state, switch, accounts=None):
+    """The facts in the matter that switch a check on: entered from a document, or an account kind a person set."""
+    where, kind = switch
+    if where in ('authority', 'authority_end'):
+        found = [a for a in state['authority'] if a['kind'] == kind and not a.get('not_in_production')
+                 and (where == 'authority' or a.get('date_to'))]
+        return [_authority_fact(a, kind) for a in found]
+    labels = {a['id']: a['label'] for a in (accounts or [])}
+    return [dict(text=f"{labels.get(a['account_id'], 'An account')}: {ACCOUNT_KINDS[kind].lower()}", source=None,
+                 account_id=a['account_id'], set_by=a.get('set_by'))
+            for a in state['accounts'] if a['kind'] == kind]
+
+
+def case_checks(state, accounts=None):
+    """The checks on every case, and the checks a fact switches on, each with the fact and its document or "none in
+    the documents". Only the matter's facts decide; a brief never adds or removes a check."""
     met = _needs_met(state)
-    out = []
-    for group, tests in (('every', CORE_TESTS), ('relationship', RELATIONSHIP_TESTS_ONLY.get(kind or '', []))):
-        for key, label, needs in tests:
-            missing = [NEEDS[n] for n in needs if not met.get(n)]
-            out.append(dict(key=key, label=label, group=group, needs=[NEEDS[n] for n in needs], missing=missing,
-                            ready=not missing))
-    return dict(relationship=kind, tests=out,
-                note='Each test lists what it needs from this matter. A test with everything it needs can run; '
-                     'nothing on this list is a finding.')
+    every = []
+    for key, label, needs in CORE_TESTS:
+        missing = [NEEDS[n] for n in needs if not met.get(n)]
+        every.append(dict(key=key, label=label, group='every', on=True, needs=[NEEDS[n] for n in needs],
+                          missing=missing, ready=not missing, facts=[], switched_by=None))
+    by_fact = []
+    for key, label, switch, needs in FACT_TESTS:
+        facts = _facts(state, switch, accounts)
+        missing = [NEEDS[n] for n in needs if not met.get(n)]
+        by_fact.append(dict(key=key, label=label, group='fact', on=bool(facts), needs=[NEEDS[n] for n in needs],
+                            missing=missing, ready=bool(facts) and not missing, facts=facts,
+                            switched_by=FACT_WORDS[switch]))
+    return dict(tests=every + by_fact,
+                note='The checks on every case run whatever the brief says. A check below the line switches on only '
+                     'from a fact entered from a document or an account kind you set. Nothing on this list is a finding.')
 
 
-def matter_view(session, case_id, matter, events=None):
+def matter_view(session, case_id, matter, events=None, accounts=None):
     events = _events(session, case_id, [matter.id]) if events is None else events
     state, history, revision = _replay(matter, events)
+    for part in HISTORY_ONLY:
+        state.pop(part, None)
+    if accounts is None:
+        accounts = case_accounts(session, case_id)['accounts']
+    versions = [dict(version=i + 1, text=(h['after'] or {}).get('text'), set_by=h['actor'], set_by_email=h['actor_email'],
+                     set_at=h['recorded_at'], reason=h['reason'])
+                for i, h in enumerate(x for x in history if x['part'] == 'brief' and x['after'])]
     return dict(id=str(matter.id), case_id=str(case_id), revision=revision, created_at=matter.created_at.isoformat()
                 if matter.created_at else None, created_by=matter.created_by_name, **state,
-                relationship_label=RELATIONSHIPS.get((state['relationship'] or {}).get('kind'), None),
-                tests=relationship_tests(state), history=history)
+                brief_versions=versions, tests=case_checks(state, accounts), history=history)
 
 
 def list_matters(session, *, case_id):
@@ -439,9 +467,11 @@ def list_matters(session, *, case_id):
     by = {}
     for event in events:
         by.setdefault(event.subject_id, []).append(event)
-    return dict(case_id=str(case_id), matters=[matter_view(session, case_id, m, by.get(m.id, [])) for m in matters],
-                case_accounts=case_accounts(session, case_id),
-                choices=dict(relationships=RELATIONSHIPS, roles=ROLES, account_kinds=ACCOUNT_KINDS,
+    listed = case_accounts(session, case_id)
+    return dict(case_id=str(case_id), matters=[matter_view(session, case_id, m, by.get(m.id, []), listed['accounts'])
+                                               for m in matters],
+                case_accounts=listed,
+                choices=dict(roles=ROLES, account_kinds=ACCOUNT_KINDS,
                              authority_kinds=AUTHORITY_KINDS, life_events=LIFE_EVENTS, cadences=CADENCES))
 
 
@@ -475,10 +505,6 @@ def create_matter(session, *, case_id, request: NewMatter, actor):
                                  created_by_name=actor.name, created_by_email=actor.email)
         session.add(matter)
         session.flush()
-        if request.relationship:
-            _write(session, case_id=case_id, matter=matter, part='relationship', before=None,
-                   after=dict(kind=request.relationship, **_stamp(actor)), actor=actor, reason=request.reason)
-        session.flush()
         view = matter_view(session, case_id, matter)
         session.commit()
         return view
@@ -511,10 +537,12 @@ def _apply(session, case_id, state, request, actor):
     stamp = _stamp(actor)
     if request.title is not None:
         return 'title', request.title.strip()
-    if request.relationship is not None:
-        if (state['relationship'] or {}).get('kind') == request.relationship:
-            raise MatterError('The matter already has that relationship.')
-        return 'relationship', dict(kind=request.relationship, **stamp)
+    if request.brief is not None:
+        text = request.brief.strip()
+        if state['brief'] and state['brief'].get('text') == text:
+            raise MatterError('The brief is unchanged.')
+        version = (state['brief'] or {}).get('version', 0) + 1
+        return 'brief', dict(text=text, version=version, **stamp)
     if request.add_role is not None:
         role = request.add_role
         if role.party.party_id is not None:

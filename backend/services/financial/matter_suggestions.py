@@ -527,11 +527,10 @@ def rule_joint(accounts, statements, holders):
                       period=' to '.join(x for x in (s.get('period_start'), s.get('period_end')) if x))
                  for s in statements if s.get('account_id') == account_id][:1]
         out.append(dict(rule_id='joint_holders', key=_key('joint', account_id),
-                        summary=f"{account_label(account)} is held in more than one name ({' and '.join(people)}): "
-                                f"it may hold several owners' money.",
+                        summary=f"{account_label(account)} is held in more than one name ({' and '.join(people)}).",
                         evidence=dict(reasons=reasons, pages=pages, lines=[], line_count=0, totals={},
                                       accounts=[dict(id=account_id, label=account_label(account))],
-                                      proposal=dict(kind='account_kind', account_id=account_id, account_kind='pooled'))))
+                                      proposal=dict(kind='account_kind', account_id=account_id, account_kind='joint'))))
     return out
 
 
