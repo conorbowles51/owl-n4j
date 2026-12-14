@@ -365,8 +365,8 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
             </h3>
             <p className="text-xs text-muted-foreground">
               Two lines are paired when the amount is the same to the cent: transfers within {data.rules.transfer_window_days} days,
-              checks within {data.rules.check_window_days} days before or after. Each sum is counted once, where it left {owner}
-              money. Every figure opens into its statement lines.
+              checks within {data.rules.check_window_days} days before or after. Each sum is counted once, where it left {owner} money.
+              Every figure opens into its statement lines.
             </p>
           </div>
           {data.unmarked_accounts.length > 0 && (

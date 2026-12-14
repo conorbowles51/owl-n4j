@@ -60,6 +60,7 @@ describe("Follow the money (step 3)", () => {
     expect(await screen.findByText(/Money reaching Dale Prentiss/)).toBeTruthy()
     expect(fetchAPI).toHaveBeenCalledWith("/api/financial/reaching/m1?case_id=c1")
     expect(screen.getByText(/in 1 payment left Edith's money for Dale/)).toBeTruthy()
+    expect(screen.getByText(/where it left Edith's money\. Every figure/)).toBeTruthy()
     expect(screen.getByText(/kept apart, not in the figure above/)).toBeTruthy()
     expect(screen.getByText(/Not counted until you say whose they are/)).toBeTruthy()
     expect(screen.getByText(/Moved between Edith's own accounts/)).toBeTruthy()
