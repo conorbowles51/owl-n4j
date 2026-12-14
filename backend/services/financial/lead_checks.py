@@ -48,6 +48,25 @@ CHECKS = [
          run='services.financial.before_after:check_no_source'),
     dict(key='balances', label="The owner's balance beside the trusted person's: returned bills, fees, income that stops",
          run='services.financial.before_after:check_balances'),
+    # U6 employer and organisation checks (services.financial.screening_checks). Officers' pay against minuted pay is
+    # agreed_pay above (an officer is a trusted person; minuted pay is allowed pay entered from the minutes). A new payee
+    # after the start is What changed's "New after" lead (before_after above).
+    dict(key='under_limit', label='Payments just under the approval limit, and split payments',
+         run='services.financial.screening_checks:check_under_limit'),
+    dict(key='collections', label='Collections against deposits', run='services.financial.screening_checks:check_collections'),
+    dict(key='other_names', label="Credits under another person's name; a business at the trusted person's address",
+         run='services.financial.screening_checks:check_other_names'),
+    dict(key='round_amounts', label='Round amounts to people', run='services.financial.screening_checks:check_round_amounts'),
+    dict(key='same_amount', label='The same payee paid the same amount within days',
+         run='services.financial.screening_checks:check_same_amount'),
+    dict(key='check_numbers', label='Check numbers: repeated, outside the run, or missing',
+         run='services.financial.screening_checks:check_check_numbers'),
+    dict(key='weekend', label='Weekend card spending on a business or organisation account',
+         run='services.financial.screening_checks:check_weekend'),
+    dict(key='personal_type', label='Personal-type spending on a business or organisation account',
+         run='services.financial.screening_checks:check_personal_type'),
+    dict(key='cash_share', label='Cash share of deposits before, during and after the access',
+         run='services.financial.screening_checks:check_cash_share'),
 ]
 
 

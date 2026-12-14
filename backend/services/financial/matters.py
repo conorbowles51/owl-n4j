@@ -62,6 +62,7 @@ AUTHORITY_KINDS = {
     'allowed_pay': 'Agreed pay to the trusted person',
     'allowed_gifts': 'Gifts allowed',
     'approval_limit': 'Approval limit',
+    'expected_receipts': 'Expected receipts (dues, fees)',
     'life_event': "An event in the owner's life",
 }
 LIFE_EVENTS = {
@@ -92,6 +93,14 @@ CORE_TESTS = [
     ('balances', "The owner's balance beside the trusted person's", ('owner_account', 'trusted_account')),
     ('other_names', "Credits paid under another person's name", ('owner_account',)),
     ('counted_once', 'Each sum counted once', ('owner_account',)),
+    # U6 screening checks (services.financial.screening_checks): no fact needed; weekend and personal-type spending read
+    # only accounts whose printed holder names a business or organisation, and say so when there is none.
+    ('round_amounts', 'Round amounts to people', ('owner_account',)),
+    ('same_amount', 'The same payee paid the same amount within days', ('owner_account',)),
+    ('check_numbers', 'Check numbers: repeated, outside the run, or missing', ('owner_account',)),
+    ('weekend', 'Weekend card spending on a business or organisation account', ('owner_account',)),
+    ('personal_type', 'Personal-type spending on a business or organisation account', ('owner_account',)),
+    ('cash_share', 'Cash share of deposits before, during and after the access', ('owner_account', 'dates')),
 ]
 # Checks a fact switches on: (key, label, what switches it on, needs). A fact is an authority item entered from a
 # document (an item marked "not in the production" is no fact) or an account kind a person set.
@@ -99,6 +108,7 @@ FACT_TESTS = [
     ('under_limit', 'Payments just under the approval limit, and split payments', ('authority', 'approval_limit'), ('owner_account',)),
     ('agreed_pay', 'Payments to the trusted person against the agreed pay', ('authority', 'allowed_pay'), ('trusted',)),
     ('gifts', "Gifts against the owner's habit before the date", ('authority', 'allowed_gifts'), ('owner_account', 'dates')),
+    ('collections', 'Collections against deposits', ('authority', 'expected_receipts'), ('owner_account',)),
     ('after_end', 'Activity after the access ended', ('authority_end', 'dates'), ('owner_account',)),
     ('after_event', "Spending and cash after the event in the owner's life", ('authority', 'life_event'), ('owner_account',)),
     ('contribution', "Each holder's net contribution to an account held in several names", ('account', 'joint'), ()),
@@ -107,6 +117,7 @@ FACT_TESTS = [
 FACT_WORDS = {
     ('authority', 'approval_limit'): 'an approval limit',
     ('authority', 'allowed_pay'): 'agreed pay',
+    ('authority', 'expected_receipts'): 'expected receipts',
     ('authority', 'allowed_gifts'): 'the gifts allowed',
     ('authority_end', 'dates'): 'the date the access ended',
     ('authority', 'life_event'): "an event in the owner's life",
@@ -170,7 +181,7 @@ class AccountKindInput(BaseModel):
 class AuthorityInput(BaseModel):
     """One authority item. Every item names its document page, or says the document is not in the production."""
     model_config = ConfigDict(extra='forbid')
-    kind: Literal['dates', 'allowed_pay', 'allowed_gifts', 'approval_limit', 'life_event']
+    kind: Literal['dates', 'allowed_pay', 'allowed_gifts', 'approval_limit', 'life_event', 'expected_receipts']
     source: PageSource | None = None
     not_in_production: bool = False
     note: str | None = Field(default=None, max_length=2000)
@@ -198,9 +209,13 @@ class AuthorityInput(BaseModel):
                 raise ValueError('Enter the date the authority began, ended, or both.')
             if self.date_from and self.date_to and self.date_from > self.date_to:
                 raise ValueError('The end date must follow the start date.')
-        if self.kind in ('allowed_pay', 'approval_limit'):
+        if self.kind in ('allowed_pay', 'approval_limit', 'expected_receipts'):
             if self.amount_minor is None or not self.currency:
                 raise ValueError('Enter the amount and its currency.')
+        if self.kind == 'expected_receipts' and self.cadence not in ('monthly', 'quarterly', 'yearly'):
+            raise ValueError('Say whether the receipts are expected each month, quarter or year.')
+        if self.kind == 'expected_receipts' and self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError('The end date must follow the start date.')
         if self.kind == 'allowed_pay' and not self.cadence:
             raise ValueError('Say how often the pay is due.')
         if self.kind == 'allowed_gifts' and self.amount_minor is None and not self.habit_before_date:
@@ -386,6 +401,9 @@ def _authority_fact(item, kind):
     money = lambda m: _money_text(m, item.get('currency'))
     if kind == 'approval_limit':
         text = 'Approval limit ' + money(item.get('amount_minor'))
+    elif kind == 'expected_receipts':
+        text = (f"Expected receipts {money(item.get('amount_minor'))} {CADENCES.get(item.get('cadence') or '', '')}".strip()
+                + (f" ({item['what']})" if item.get('what') else ''))
     elif kind == 'allowed_pay':
         text = f"Agreed pay {money(item.get('amount_minor'))} {CADENCES.get(item.get('cadence') or '', '')}".strip()
     elif kind == 'allowed_gifts':

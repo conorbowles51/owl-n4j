@@ -8,9 +8,9 @@ const calls = vi.hoisted(() => ({ list: [] as { url: string; body?: unknown }[],
 const choices = {
   roles: { owner: "Whose money it was", trusted: "Trusted with it", beneficiary: "Who else benefited" },
   account_kinds: { owner: "The owner's account", pooled: "Holds several owners' money" },
-  authority_kinds: { dates: "Dates of authority", allowed_gifts: "Gifts allowed" },
+  authority_kinds: { dates: "Dates of authority", allowed_gifts: "Gifts allowed", expected_receipts: "Expected receipts (dues, fees)" },
   life_events: { moved_into_care: "Moved into care" },
-  cadences: { monthly: "a month" },
+  cadences: { monthly: "a month", quarterly: "a quarter", yearly: "a year" },
 }
 const suggestion = {
   id: "s1",
@@ -223,4 +223,24 @@ it("reads and prints money as whole minor units", () => {
   expect(parseMinor("4.001")).toBeNull()
   expect(minorText(120050, "USD")).toBe("1,200.50 USD")
   expect(minorText(-5)).toBe("-0.05")
+})
+
+it("enters expected receipts with how often and what comes in, and shows them on the matter", async () => {
+  calls.matters = [
+    {
+      ...briefMatter,
+      brief: null,
+      brief_versions: [],
+      authority: [{ id: "e1", kind: "expected_receipts", amount_minor: 210000, currency: "USD", cadence: "monthly", what: "dues, 140 members at 15.00",
+        source: { evidence_file_id: "f1", page: 2, file: "minutes.pdf" }, not_in_production: false, set_by: "Investigator" }],
+    },
+  ]
+  draw()
+  expect(await screen.findByText(/2,100.00 USD a month \(dues, 140 members at 15.00\)/)).toBeTruthy()
+  fireEvent.click(screen.getByText("Add an authority item"))
+  fireEvent.change(screen.getByDisplayValue("Dates of authority"), { target: { value: "expected_receipts" } })
+  const what = document.querySelector('[data-guide="embezzlement-expected-receipts"]') as HTMLInputElement
+  expect(what).toBeTruthy()
+  const often = screen.getAllByRole("combobox").find((e) => (e as HTMLSelectElement).value === "monthly") as HTMLSelectElement
+  expect([...often.options].map((o) => o.value)).toEqual(["monthly", "quarterly", "yearly"])
 })

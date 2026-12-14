@@ -145,6 +145,15 @@ function authorityText(item: MatterAuthority, choices: MattersResponse["choices"
         .join(", ")
     case "approval_limit":
       return money(item.amount_minor)
+    case "expected_receipts":
+      return [
+        `${money(item.amount_minor)} ${choices.cadences[item.cadence ?? ""] ?? ""}`.trim(),
+        item.what ? `(${item.what})` : null,
+        item.date_from ? `from ${dayText(item.date_from)}` : null,
+        item.date_to ? `to ${dayText(item.date_to)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" ")
     case "life_event":
       return `${choices.life_events[item.event ?? ""] ?? item.event} on ${dayText(item.date_from)}`
   }
@@ -621,6 +630,7 @@ function AddAuthority({
   const [amount, setAmount] = useState("")
   const [currency, setCurrency] = useState("USD")
   const [cadence, setCadence] = useState("monthly")
+  const [receiptCadence, setReceiptCadence] = useState("monthly")
   const [habit, setHabit] = useState(false)
   const [event, setEvent] = useState("moved_into_care")
   const [search, setSearch] = useState("")
@@ -644,11 +654,19 @@ function AddAuthority({
     if (kind === "dates") Object.assign(out, from ? { date_from: from } : {}, to ? { date_to: to } : {}, what.trim() ? { what: what.trim() } : {})
     if (kind === "allowed_pay") Object.assign(out, { amount_minor: minor, currency, cadence })
     if (kind === "approval_limit") Object.assign(out, { amount_minor: minor, currency })
+    if (kind === "expected_receipts")
+      Object.assign(
+        out,
+        { amount_minor: minor, currency, cadence: receiptCadence },
+        what.trim() ? { what: what.trim() } : {},
+        from ? { date_from: from } : {},
+        to ? { date_to: to } : {}
+      )
     if (kind === "allowed_gifts") Object.assign(out, minor != null ? { amount_minor: minor, currency } : {}, { habit_before_date: habit })
     if (kind === "life_event") Object.assign(out, { event, date_from: from })
     return out
-  }, [kind, note, missing, fileId, page, from, to, what, minor, currency, cadence, habit, event])
-  const needsAmount = kind === "allowed_pay" || kind === "approval_limit"
+  }, [kind, note, missing, fileId, page, from, to, what, minor, currency, cadence, receiptCadence, habit, event])
+  const needsAmount = kind === "allowed_pay" || kind === "approval_limit" || kind === "expected_receipts"
   const ready =
     reason.trim() &&
     (missing || fileId) &&
@@ -676,6 +694,18 @@ function AddAuthority({
               <input className={field} placeholder="power of attorney signed" value={what} onChange={(e) => setWhat(e.target.value)} />
             </label>
           )}
+          {kind === "expected_receipts" && (
+            <label className="grid gap-1">
+              What comes in
+              <input
+                className={field}
+                placeholder="dues, 140 members at 15.00"
+                value={what}
+                onChange={(e) => setWhat(e.target.value)}
+                data-guide="embezzlement-expected-receipts"
+              />
+            </label>
+          )}
           {kind === "life_event" && (
             <label className="grid gap-1">
               Event
@@ -688,15 +718,15 @@ function AddAuthority({
               </select>
             </label>
           )}
-          {(kind === "dates" || kind === "life_event") && (
+          {(kind === "dates" || kind === "life_event" || kind === "expected_receipts") && (
             <label className="grid gap-1">
-              {kind === "dates" ? "From" : "Date"}
+              {kind === "life_event" ? "Date" : kind === "expected_receipts" ? "From (optional)" : "From"}
               <input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} />
             </label>
           )}
-          {kind === "dates" && (
+          {(kind === "dates" || kind === "expected_receipts") && (
             <label className="grid gap-1">
-              To
+              {kind === "expected_receipts" ? "To (optional)" : "To"}
               <input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} />
             </label>
           )}
@@ -719,6 +749,18 @@ function AddAuthority({
                 {Object.entries(choices.cadences).map(([key, text]) => (
                   <option key={key} value={key}>
                     {text}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === "expected_receipts" && (
+            <label className="grid gap-1">
+              How often
+              <select className={field} value={receiptCadence} onChange={(e) => setReceiptCadence(e.target.value)}>
+                {["monthly", "quarterly", "yearly"].map((key) => (
+                  <option key={key} value={key}>
+                    {choices.cadences[key] ?? key}
                   </option>
                 ))}
               </select>

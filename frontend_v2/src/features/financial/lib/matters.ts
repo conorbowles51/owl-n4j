@@ -44,7 +44,7 @@ const accountKind = lazySchema(() =>
 const authority = lazySchema(() =>
   z.object({
   id: z.string(),
-  kind: z.enum(["dates", "allowed_pay", "allowed_gifts", "approval_limit", "life_event"]),
+  kind: z.enum(["dates", "allowed_pay", "allowed_gifts", "approval_limit", "life_event", "expected_receipts"]),
   source: source.nullable().optional(),
   not_in_production: z.boolean().default(false),
   note: z.string().nullable().optional(),
