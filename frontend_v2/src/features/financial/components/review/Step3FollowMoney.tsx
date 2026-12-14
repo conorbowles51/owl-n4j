@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { fetchAPI } from "@/lib/api-client"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
+import { PaidForSection } from "./PaidForSection"
 import { dayText, minorText, type Matter } from "../../lib/matters"
 import {
   firstName,
@@ -271,6 +272,14 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
           )}
         </div>
       )
+    case "paid_for":
+      return (
+        <Openable tone={ASK} summary={<>Paid for someone in the circle from {owner}&apos;s money: {plural(item.count, "payment", "payments")}, <Figure totals={item} /> · the reasons are on What changed</>}>
+          <Lines lines={item.lines ?? []} onOpen={onOpen} />
+        </Openable>
+      )
+    case "paid_for_missing":
+      return <p className="rounded border p-2 text-sm text-muted-foreground">{item.words}</p>
     case "before_date":
       return (
         <Openable tone={ASK} summary={<>Reached {firstName(item.name ?? "")} before {dayText(item.date)}, the date in your brief: {plural(item.count, "payment", "payments")}, <Figure totals={item} /></>}>
@@ -409,6 +418,7 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
               <PairList pairs={data.unassigned.pairs} onOpen={setLine} />
             </Openable>
           )}
+          {!data.brief && <PaidForSection caseId={caseId} part="money" matterId={matter.id} />}
           <p className="text-xs text-muted-foreground">{data.limitation}</p>
         </>
       )}

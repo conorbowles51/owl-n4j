@@ -242,6 +242,20 @@ class BriefGroupsTests(unittest.TestCase):
         self.assertEqual(outside['cash']['counted'], {'USD': 8000})
         self.assertEqual(outside['rest']['counted'], {'USD': 685000})
 
+    def test_payments_for_him_sit_outside_once(self):
+        care = next(r for r in self.rows if 'WILLOWMERE' in r['description'])
+        view = R.build(state(points=BRIEF), ACCOUNTS, self.rows, PERIODS, paid_for_ids={care['key']})
+        outside = {o['kind']: o for o in view['brief']['outside']}
+        self.assertEqual(outside['paid_for']['counted'], {'USD': 685000})
+        self.assertEqual(outside['rest']['counted'], {})
+
+    def test_points_on_an_earlier_brief_are_history(self):
+        old = [dict(p, brief_version=1) for p in BRIEF]
+        matter = dict(state(points=old), brief_versions=[dict(version=1), dict(version=2)])
+        self.assertIsNone(R.build(matter, ACCOUNTS, self.rows, PERIODS)['brief'])
+        matter['brief_versions'] = [dict(version=1)]
+        self.assertIsNotNone(R.build(matter, ACCOUNTS, self.rows, PERIODS)['brief'])
+
     def test_a_dropped_point_is_no_brief(self):
         dropped = [dict(p, decision='dropped') for p in BRIEF]
         self.assertIsNone(R.build(state(points=dropped), ACCOUNTS, self.rows, PERIODS)['brief'])

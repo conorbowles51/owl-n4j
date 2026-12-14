@@ -445,8 +445,12 @@ _MONTHS = {m: i for i, m in enumerate(['january', 'february', 'march', 'april', 
 
 
 def brief_points(state):
-    """The points of the brief a person confirmed or changed (dropped points and unread suggestions are left out)."""
-    return [p for p in state.get('brief_points') or [] if p.get('decision') in ('confirmed', 'changed')]
+    """The points of the current brief a person confirmed or changed. Dropped points, and points on an earlier version
+    of the brief, are history (the Review step reads the same: services.financial.leads)."""
+    versions = state.get('brief_versions') or []
+    current = versions[-1].get('version') if versions else None
+    return [p for p in state.get('brief_points') or [] if p.get('decision') in ('confirmed', 'changed')
+            and (current is None or p.get('brief_version') in (None, current))]
 
 
 def _named_by_brief(person, points):
@@ -499,7 +503,7 @@ def _payee(description):
     return ' '.join(text.split()[:6]) or 'No description'
 
 
-def groups(base, state, periods):
+def groups(base, state, periods, paid_for_ids=None, paid_for_words=None):
     """The three groups and the coverage line, or None when the matter has no confirmed brief points. Every sum of
     money sits in exactly one group; a test of a figure cites lines and adds no money."""
     points = brief_points(state)
@@ -557,7 +561,16 @@ def groups(base, state, periods):
     if cash:
         outside.append(dict(kind='cash', **_shown(cash)))
     cash_ids = {l['id'] for l in cash}
-    rest = [l for l in base['left'] if l['id'] not in route_ids | joint_ids | cash_ids]
+    # Payments for the trusted person (What changed and Follow the money share that check): the owner's and the joint
+    # account's lines its leads name, each once.
+    paid = [_line(r) for r in base['rows'] if r['key'] in (paid_for_ids or set()) and r.get('direction') == 'debit'
+            and r['account_id'] in set(owner_side) | set(base['joint_accounts']) and r['key'] not in route_ids | cash_ids]
+    if paid:
+        outside.append(dict(kind='paid_for', **_shown(paid)))
+    elif paid_for_words:
+        outside.append(dict(kind='paid_for_missing', words=paid_for_words, count=0, counted={}, p3=dict(count=0, totals={})))
+    paid_ids = {l['id'] for l in paid}
+    rest = [l for l in base['left'] if l['id'] not in route_ids | joint_ids | cash_ids | paid_ids]
     by_payee = defaultdict(list)
     for l in rest:
         by_payee[_payee(l['description'])].append(l)
@@ -593,7 +606,7 @@ def _account_words(label, account_type=None):
 # The whole answer, and the database
 # ---------------------------------------------------------------------------
 
-def build(state, accounts, rows, periods):
+def build(state, accounts, rows, periods, paid_for_ids=None, paid_for_words=None):
     base = routes(state, accounts, rows, periods)
     marked = base['accounts']
     unmarked = [dict(account_id=a['id'], label=a.get('label')) for a in accounts if a['id'] not in marked]
@@ -613,7 +626,7 @@ def build(state, accounts, rows, periods):
         left=totals(base['left']),
         limitation=LIMITATION,
     )
-    view['brief'] = groups(base, state, periods)
+    view['brief'] = groups(base, state, periods, paid_for_ids, paid_for_words)
     return view
 
 
@@ -651,9 +664,24 @@ def reaching_view(session, *, case_id, matter_id):
     from services.financial import matters as M
     from services.financial.matter_suggestions import current_payments
     matter = M._matter(session, case_id, matter_id)
-    state = M._replay(matter, M._events(session, case_id, [matter.id]))[0]
-    view = build(state, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id))
+    state = M.matter_view(session, case_id, matter)
+    paid_ids, paid_words = None, None
+    if brief_points(state):
+        paid_ids, paid_words = _paid_for(session, case_id, state)
+    view = build(state, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id),
+                 paid_ids, paid_words)
     return dict(case_id=str(case_id), matter_id=str(matter.id), **view)
+
+
+def _paid_for(session, case_id, matter):
+    """(payment ids, words): the lines the paid-for check's leads name, read only when the brief's groups are shown."""
+    try:
+        from services.financial.paid_for import registry_leads
+    except ImportError:
+        return None, 'Payments that paid for the trusted person are not in this build.'
+    result = registry_leads(session, case_id, matter)
+    ids = {i for lead in result.get('leads') or [] for i in lead.get('transaction_ids') or []}
+    return ids, result.get('words')
 
 
 # ---------------------------------------------------------------------------
@@ -692,7 +720,8 @@ def coverage(session, case_id, matter):
 
 
 def _authority_start(matter):
-    days = [a.get('date_from') for a in matter.get('authority') or [] if a.get('kind') == 'dates' and a.get('date_from')]
+    days = [a.get('date_from') for a in matter.get('authority') or [] if a.get('kind') == 'dates' and a.get('date_from')
+            and not a.get('not_in_production')]
     return min(days) if days else None
 
 

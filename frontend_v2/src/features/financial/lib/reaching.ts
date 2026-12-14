@@ -57,7 +57,7 @@ export type Balance = {
 }
 export type PayeeGroup = Totals & { payee: string; lines: ReachLine[] }
 export type GroupItem = Totals & {
-  kind: "person" | "into_joint" | "cash" | "rest" | "before_date" | "date_not_tested" | "figure" | "own_moves"
+  kind: "person" | "into_joint" | "cash" | "paid_for" | "paid_for_missing" | "rest" | "before_date" | "date_not_tested" | "figure" | "own_moves"
   name?: string
   role?: string
   routes?: Route[]

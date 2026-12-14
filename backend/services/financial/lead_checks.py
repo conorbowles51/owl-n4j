@@ -33,7 +33,10 @@ CHECKS = [
     # purchase, a payee both pay).
     dict(key='paid_for', label='Payments from the owner that paid for the trusted person',
          run='services.financial.paid_for:registry_leads'),
-    # Other units add their line here (U3 money reaching).
+    # U3: money reaching the trusted person and others who benefited, one lead per person and route, split at the
+    # date access began.
+    dict(key='reaching', label='Money reaching the trusted person and others who benefited',
+         run='services.financial.money_reaching:reaching_leads'),
     # U5 What changed (services.financial.before_after).
     dict(key='before_after', label='Before and after the date the access began',
          run='services.financial.before_after:check_before_after'),

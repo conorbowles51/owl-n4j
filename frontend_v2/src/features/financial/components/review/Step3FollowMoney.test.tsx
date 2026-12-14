@@ -9,6 +9,7 @@ import type { Matter } from "../../lib/matters"
 
 const fetchAPI = vi.fn()
 vi.mock("@/lib/api-client", () => ({ fetchAPI: (...args: unknown[]) => fetchAPI(...args) }))
+vi.mock("./PaidForSection", () => ({ PaidForSection: () => <div>paid for section</div> }))
 vi.mock("../LedgerSourceDialog", () => ({
   LedgerSourceDialog: ({ transactionId }: { transactionId: string }) => <div role="dialog">statement line {transactionId}</div>,
 }))
