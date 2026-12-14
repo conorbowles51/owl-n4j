@@ -126,3 +126,18 @@ it("shows three groups of equal weight with the coverage line, and explained lea
   fireEvent.click(screen.getByText("Show explained leads (1)"))
   expect(within(screen.getByRole("region", { name: "Found outside your brief" })).getAllByTestId("lead-card")).toHaveLength(2)
 })
+
+it("inside the review it uses the matter the review chose and offers no picker of its own", async () => {
+  calls.matters = [matter, { ...matter, id: "m2", title: "Second" }]
+  calls.leads = response([lead("L1", null)])
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <Step5Review caseId="c" matter={{ id: "m2" }} />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText("Checks on every case")).toBeTruthy()
+  expect(screen.queryByLabelText("Matter")).toBeNull()
+  expect(calls.list.some((c) => c.url.includes("/matters/m2/leads"))).toBe(true)
+  expect(calls.list.some((c) => c.url.includes("/matters/m1/"))).toBe(false)
+})

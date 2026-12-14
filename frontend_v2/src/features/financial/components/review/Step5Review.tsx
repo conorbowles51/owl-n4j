@@ -57,7 +57,14 @@ function edge(lead: Lead) {
   return "border-l-4 border-l-red-600"
 }
 
-export function Step5Review({ caseId }: { caseId: string }) {
+/** Step 5 of the Embezzlement review. Inside the review the shell passes its chosen matter and this step shows no
+ * picker of its own; alone it reads the case's matters and offers one when there are several. */
+export function Step5Review({ caseId, matter: given }: { caseId: string; matter?: { id: string } }) {
+  if (given) return <ReviewBody caseId={caseId} matterId={given.id} />
+  return <Step5Matters caseId={caseId} />
+}
+
+function Step5Matters({ caseId }: { caseId: string }) {
   const matters = useQuery({
     queryKey: ["financial-matters", caseId],
     queryFn: async () => mattersResponse.parse(await fetchAPI(mattersUrl(caseId))) as MattersResponse,
