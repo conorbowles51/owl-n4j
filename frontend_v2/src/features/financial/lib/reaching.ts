@@ -116,3 +116,11 @@ export function firstName(name: string) {
   if (words.length >= 2 && words.length <= 4 && !business.test(clean)) return words[0]
   return clean
 }
+
+/** "Edith's", "Harrow Lane Dental Supply LLC's", or with no owner named "the owners'" where the money is held for
+ * several owners (a pooled account) and "the owner's" otherwise. The backend's whose_money uses the same rule. */
+export function whoseMoney(data: Pick<Reaching, "owners" | "accounts"> | undefined) {
+  const owner = data?.owners.find((o) => o)
+  if (owner) return `${firstName(owner)}'s`
+  return data?.accounts.some((a) => a.kind === "pooled") ? "the owners'" : "the owner's"
+}

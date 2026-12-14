@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { Step3FollowMoney } from "./Step3FollowMoney"
 import { StepBar } from "./StepBar"
-import { firstName, type Reaching } from "../../lib/reaching"
+import { firstName, whoseMoney, type Reaching } from "../../lib/reaching"
 import type { Matter } from "../../lib/matters"
 
 const fetchAPI = vi.fn()
@@ -107,5 +107,10 @@ describe("the step bar", () => {
   it("uses first names for people and keeps businesses whole", () => {
     expect(firstName("Dale Prentiss (synthetic)")).toBe("Dale")
     expect(firstName("LMS Consulting LLC (synthetic)")).toBe("LMS Consulting LLC")
+    expect(whoseMoney({ owners: ["Edith Varga (synthetic)"], accounts: [] })).toBe("Edith's")
+    expect(whoseMoney({ owners: ["Harrow Lane Dental Supply LLC (synthetic)"], accounts: [] })).toBe("Harrow Lane Dental Supply LLC's")
+    const pooled = [{ account_id: "a", kind: "pooled", person: null, basis: null, label: "Trust 2201" }]
+    expect(whoseMoney({ owners: [], accounts: pooled })).toBe("the owners'")
+    expect(whoseMoney({ owners: [], accounts: [] })).toBe("the owner's")
   })
 })

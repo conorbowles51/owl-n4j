@@ -346,3 +346,11 @@ class ReviewHooksTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WhoseMoneyTests(unittest.TestCase):
+    def test_people_give_first_names_businesses_keep_theirs_and_pooled_money_has_several_owners(self):
+        self.assertEqual(R.whose_money(['Edith Varga (synthetic)']), "Edith's")
+        self.assertEqual(R.whose_money(['Harrow Lane Dental Supply LLC (synthetic)']), "Harrow Lane Dental Supply LLC's")
+        self.assertEqual(R.whose_money([], [dict(account_id='a', kind='pooled')]), "the owners'")
+        self.assertEqual(R.whose_money([], [dict(account_id='a', kind='owner')]), "the owner's")

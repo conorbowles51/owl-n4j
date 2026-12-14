@@ -6,6 +6,7 @@ import { PaidForSection } from "./PaidForSection"
 import { dayText, minorText, type Matter } from "../../lib/matters"
 import {
   firstName,
+  whoseMoney,
   reachingUrl,
   type GroupItem,
   type Reaching,
@@ -117,7 +118,7 @@ function RouteBlock({ route, onOpen, owner }: { route: Route; onOpen: (id: strin
       summary={
         <>
           <span className="font-medium">{route.label}</span> · {plural(route.count, "payment", "payments")} ·{" "}
-          <Figure totals={route} /> left {owner}&apos;s money
+          <Figure totals={route} /> left {owner} money
           {ownPay && <span className="text-muted-foreground"> · kept apart, not in the figure above</span>}
           {!!route.not_seen_arriving && (
             <span className="text-muted-foreground"> · {route.not_seen_arriving} not seen arriving</span>
@@ -135,7 +136,7 @@ function RouteBlock({ route, onOpen, owner }: { route: Route; onOpen: (id: strin
             <p className="text-muted-foreground">{t.tracing.stopped}</p>
           ) : t.tracing.rules?.length ? (
             <>
-              <p>How much of {owner}&apos;s money went on to them depends on the tracing rule. Each rule is shown; none is chosen.</p>
+              <p>How much of {owner} money went on to them depends on the tracing rule. Each rule is shown; none is chosen.</p>
               <table className="w-full max-w-md text-left">
                 <tbody>
                   {t.tracing.rules.map((r) => (
@@ -181,9 +182,9 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
         <span className="font-normal text-muted-foreground"> · {person.role === "trusted" ? "trusted with it" : "who else benefited"}</span>
       </h4>
       <p className="text-sm">
-        <Figure totals={total} /> in {plural(total.count, "payment", "payments")} left {owner}&apos;s money for {name}.
+        <Figure totals={total} /> in {plural(total.count, "payment", "payments")} left {owner} money for {name}.
       </p>
-      {shown.length === 0 && <p className="text-sm text-muted-foreground">No payment from {owner}&apos;s accounts reaches {name}&apos;s accounts.</p>}
+      {shown.length === 0 && <p className="text-sm text-muted-foreground">No payment from {owner} accounts reaches {name}&apos;s accounts.</p>}
       {shown.map((r) => (
         <RouteBlock key={r.key} route={r} onOpen={onOpen} owner={owner} />
       ))}
@@ -207,7 +208,7 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
             <>
               Other transfers out of an account under {name}&apos;s control to someone in the circle:{" "}
               {plural(person.other_from_control.count, "payment", "payments")},{" "}
-              <Figure totals={person.other_from_control} /> · not counted; the tracing rules above say how much was {owner}&apos;s
+              <Figure totals={person.other_from_control} /> · not counted; the tracing rules above say how much was {owner}
             </>
           }
         >
@@ -219,7 +220,7 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
           tone={NOT_COUNTED}
           summary={
             <>
-              Paid back into {owner}&apos;s accounts by {name}: {plural(person.returned.count, "payment", "payments")}, <Figure totals={person.returned} /> ·
+              Paid back into {owner} accounts by {name}: {plural(person.returned.count, "payment", "payments")}, <Figure totals={person.returned} /> ·
               shown, never subtracted
             </>
           }
@@ -245,7 +246,7 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
       )
     case "into_joint":
       return (
-        <Openable tone={NOT_COUNTED} summary={<>Moved into an account held in several names ({(item.accounts ?? []).join(", ")}): <Figure totals={item} /> · still {owner}&apos;s money there; only what leaves it for someone is counted</>}>
+        <Openable tone={NOT_COUNTED} summary={<>Moved into an account held in several names ({(item.accounts ?? []).join(", ")}): <Figure totals={item} /> · still {owner} money there; only what leaves it for someone is counted</>}>
           <PairList pairs={item.pairs ?? []} onOpen={onOpen} />
         </Openable>
       )
@@ -264,7 +265,7 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
       )
     case "paid_for":
       return (
-        <Openable tone={ASK} summary={<>Paid for someone in the circle from {owner}&apos;s money: {plural(item.count, "payment", "payments")}, <Figure totals={item} /> · the reasons are listed below the three groups</>}>
+        <Openable tone={ASK} summary={<>Paid for someone in the circle from {owner} money: {plural(item.count, "payment", "payments")}, <Figure totals={item} /> · the reasons are listed below the three groups</>}>
           <Lines lines={item.lines ?? []} onOpen={onOpen} />
         </Openable>
       )
@@ -308,7 +309,7 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
       )
     case "own_moves":
       return (
-        <Openable tone={NOT_COUNTED} summary={<>Moved between {owner}&apos;s own accounts: <Figure totals={item} /> · stayed {owner}&apos;s money, not counted</>}>
+        <Openable tone={NOT_COUNTED} summary={<>Moved between {owner} own accounts: <Figure totals={item} /> · stayed {owner} money, not counted</>}>
           <PairList pairs={item.pairs ?? []} onOpen={onOpen} />
         </Openable>
       )
@@ -338,7 +339,7 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
   })
   const [line, setLine] = useState<string | null>(null)
   const data = reaching.data
-  const owner = data?.owners[0] ? firstName(data.owners[0]) : "the owner"
+  const owner = whoseMoney(data)
   return (
     <div data-guide="embezzlement-reaching" className="space-y-3">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="What the colours mean">
@@ -357,14 +358,14 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
         <>
           <div className="space-y-1 text-sm">
             <h3 className="text-base font-semibold">
-              Follow the money · {owner}&apos;s money
+              Follow the money · {owner} money
               {data.period.start && (
                 <span className="font-normal text-muted-foreground"> · {dayText(data.period.start)} to {dayText(data.period.end)}</span>
               )}
             </h3>
             <p className="text-xs text-muted-foreground">
               Two lines are paired when the amount is the same to the cent: transfers within {data.rules.transfer_window_days} days,
-              checks within {data.rules.check_window_days} days before or after. Each sum is counted once, where it left {owner}&apos;s
+              checks within {data.rules.check_window_days} days before or after. Each sum is counted once, where it left {owner}
               money. Every figure opens into its statement lines.
             </p>
           </div>
@@ -384,7 +385,7 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
               <p className="rounded border bg-card p-3 text-sm font-medium" data-guide="embezzlement-coverage">
                 Your brief points at <Figure totals={{ count: 0, counted: data.brief.coverage.named, p3: { count: 0, totals: {} } }} /> of
                 the <Figure totals={{ count: data.brief.coverage.left_count, counted: data.brief.coverage.left, p3: data.brief.coverage.left_p3 }} /> that
-                left {owner}&apos;s accounts (moves between them left out). The rest is shown.
+                left {owner} accounts (moves between them left out). The rest is shown.
               </p>
               <div className="grid gap-3 lg:grid-cols-3">
                 <Group title="From your brief" items={data.brief.from_brief} owner={owner} onOpen={setLine} empty="Nobody your brief names is marked in the matter." />

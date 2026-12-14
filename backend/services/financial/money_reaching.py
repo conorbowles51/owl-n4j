@@ -767,6 +767,23 @@ def _money_words(values):
     return ' and '.join(money(v, k) for k, v in sorted(values.items())) or '0.00'
 
 
+_BUSINESS = re.compile(r'\b(?:LLC|INC|PLLC|LTD|LLP|LP|CORP|CO|COMPANY|BANK|TRUST|LAW|CONSULTING|SUPPLY|FUND|CLUB|CHURCH|UNION)\b',
+                       re.I)
+
+
+def whose_money(owners, accounts=None):
+    """"Edith's", "Harrow Lane Dental Supply LLC's", or, with no owner named, "the owners'" where the money is held
+    for several owners (a pooled account) and "the owner's" otherwise. People give their first name; a business keeps
+    its name. The screen uses the same rule (lib/reaching.ts firstName)."""
+    owner = next((o for o in owners or [] if o), None)
+    if not owner:
+        pooled = any(a.get('kind') == 'pooled' for a in accounts or [])
+        return "the owners'" if pooled else "the owner's"
+    clean = ' '.join(re.sub(r'\([^)]*\)', ' ', owner).split())
+    words = clean.split()
+    return f"{words[0] if 2 <= len(words) <= 4 and not _BUSINESS.search(clean) else clean}'s"
+
+
 def coverage_of(view, owners=None):
     """The coverage line from a built view, or None without confirmed brief points."""
     brief = view.get('brief')
@@ -774,8 +791,7 @@ def coverage_of(view, owners=None):
         return None
     cov = brief['coverage']
     currency = next(iter(sorted(cov['left'])), None) or next(iter(sorted(cov['named'])), None)
-    owner = (owners or view.get('owners') or [None])[0]
-    whose = f"{_plain(owner).title().split()[0]}'s" if owner and len(_plain(owner).split()) in (2, 3, 4) else "the owner's"
+    whose = whose_money(owners or view.get('owners'), view.get('accounts'))
     words = (f"Your brief points at {_money_words(cov['named'])} of the {_money_words(cov['left'])} that left {whose} "
              'accounts (moves between them left out). The rest is shown.')
     return dict(points_at_minor=cov['named'].get(currency, 0) if currency else 0,
