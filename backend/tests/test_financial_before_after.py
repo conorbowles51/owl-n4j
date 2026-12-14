@@ -1,10 +1,12 @@
-import hashlib
 import json
-from types import SimpleNamespace
+import uuid
 from unittest import TestCase
 
+from sqlalchemy import select
+
+from postgres.models.enums import TransactionDirection
+
 from services.financial.before_after import analyse, anchors_from_matter, place_of, short_name
-from services.financial.ledger_timeline import ledger_timeline
 
 OWNER, TRUSTED, CONTROL, POOLED, JOINT = 'acct-owner', 'acct-trusted', 'acct-control', 'acct-pooled', 'acct-joint'
 LABELS = {OWNER: 'Edith Varga · 0451', TRUSTED: 'Dale Prentiss · 8812', CONTROL: 'Firm · 2207',
@@ -201,31 +203,42 @@ class BeforeAfterTests(TestCase):
         self.assertEqual(short_name('Harrow Lane Dental Supply LLC (synthetic)'), 'Harrow Lane Dental Supply LLC')
 
 
-class CorrectedValuesTests(TestCase):
-    """The checks read the ledger through the timeline, which drops superseded readings and uses the replacement."""
+from tests.test_financial_matters import MatterBase  # noqa: E402
 
-    def capture(self, readings):
-        ledger = dict(case_id='case', account_id=None, start_date=None, end_date=None, history_captured=True, readings=readings)
-        content = json.dumps(dict(export_ready=True, ledger=ledger))
-        return SimpleNamespace(snapshot=SimpleNamespace(content=content, sha256=hashlib.sha256(content.encode()).hexdigest()))
 
-    def reading(self, key, amount, *, reason=None, superseded_by=None):
-        return dict(included=reason is None, exclusion_reason=reason, account=dict(label=LABELS[OWNER]),
-                    row=dict(key=key, account_id=OWNER, ordering_date='2025-07-08', transaction_date='2025-07-08',
-                             description='ATM WITHDRAWAL TALLOWMERE FCU HADLEY 07', amount_minor=str(amount),
-                             direction='debit', currency='USD', proof_class='p2', category='Cash withdrawals',
-                             superseded_by_id=superseded_by))
+class CorrectedValuesTests(MatterBase):
+    """The checks read the case's current payments: a corrected payment's replacement, never the original, which
+    stays in the ledger (and on its source panel) as superseded."""
+
+    def cash_row(self, period, document, amount):
+        row = self.add_row(period, document, amount=amount, direction=TransactionDirection.debit,
+                           content_hash=uuid.uuid4().hex * 2)
+        row.description = 'ATM WITHDRAWAL TALLOWMERE FCU HADLEY 07'
+        self.db.commit()
+        return row
+
+    def lead(self):
+        from services.financial.before_after import current_rows
+        rows, labels = current_rows(self.db, self.case.id)
+        event = dict(id='e', kind='life_event', event='moved_into_care', date_from='2026-01-01', source=DOC)
+        [lead] = leads_of(analyse(rows, matter=matter(authority=[event], accounts={}), accounts=labels), 'cash_after_event')
+        return lead
 
     def test_a_correction_moves_the_lead_by_exactly_the_correction(self):
-        base = [self.reading('a', 40000), self.reading('b', 30000)]
-        rows = ledger_timeline(self.capture(base), whole_case=True)['rows']
-        [before] = leads_of(analyse(rows, matter=matter(authority=[CARE])), 'cash_after_event')
-        corrected = [self.reading('a', 40000, reason='superseded', superseded_by='a2'), self.reading('a2', 4000),
-                     self.reading('b', 30000)]
-        rows = ledger_timeline(self.capture(corrected), whole_case=True)['rows']
-        [after] = leads_of(analyse(rows, matter=matter(authority=[CARE])), 'cash_after_event')
-        self.assertEqual(int(before['figure']['total_minor']) - int(after['figure']['total_minor']), 36000)
-        self.assertEqual(sorted(after['transaction_ids']), ['a2', 'b'])
+        from postgres.models.financial import FinancialStatementPeriod
+        document = self.make_copy(rows=())
+        period = self.db.scalar(select(FinancialStatementPeriod).where(FinancialStatementPeriod.source_document_id == document.id))
+        original = self.cash_row(period, document, 400_00)
+        self.cash_row(period, document, 300_00)
+        before = self.lead()
+        replacement = self.cash_row(period, document, 40_00)
+        original.ledger_status, original.superseded_by_id = 'superseded', replacement.id
+        self.db.commit()
+        after = self.lead()
+        self.assertEqual(int(before['figure']['total_minor']) - int(after['figure']['total_minor']), 360_00)
+        self.assertNotIn(str(original.id), after['transaction_ids'])
+        self.assertIn(str(replacement.id), after['transaction_ids'])
+        self.assertEqual(self.db.get(type(original), original.id).amount_minor, 400_00)  # the original stays
 
 
 class BalanceTests(TestCase):
@@ -286,3 +299,14 @@ class ReviewLeadsTests(TestCase):
         self.assertIn('new_payee_after_date', seen['before_after'])
         every = [k for kinds in seen.values() for k in kinds]
         self.assertEqual(len(every), len(result['leads']))  # each lead in exactly one check
+
+
+class PairTests(TestCase):
+    def test_equal_amounts_in_two_accounts_within_seven_days_pair_and_the_same_account_never_does(self):
+        from services.financial.before_after import exact_pairs
+        out_ = row(OWNER, '2025-07-01', 'ONLINE TRANSFER TO D PRENTISS', 250000, key='o')
+        in_ = row(TRUSTED, '2025-07-03', 'ONLINE TRANSFER FROM E VARGA', 250000, 'credit', key='i')
+        late = row(TRUSTED, '2025-07-20', 'DEPOSIT', 250000, 'credit', key='late')
+        same = row(OWNER, '2025-07-02', 'REFUND', 250000, 'credit', key='same')
+        self.assertEqual(exact_pairs([out_, in_, late, same], {}), [dict(debit_id='o', credit_id='i')])
+        self.assertEqual(exact_pairs([out_, in_], {TRUSTED: OWNER}), [])  # one account after consolidation

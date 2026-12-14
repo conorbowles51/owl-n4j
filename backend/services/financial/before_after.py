@@ -600,9 +600,16 @@ def _balances(groups, canonical, kinds, anchors, accounts, by_account=None):
             return rows[0]['key'] if rows and rows[0]['chronology_date'][:7] == day[:7] else None
         before = [r for r in rows if r['chronology_date'] <= day]
         return before[-1]['key'] if before else None
-    out = []
+    merged = {}
     for group in groups:
         account = canonical.get(group['account_id'], group['account_id'])
+        key = (account, group['currency'], group['balance_kind'])
+        if key not in merged:
+            merged[key] = dict(group, account_id=account, periods=[])
+        merged[key]['periods'].extend(group['periods'])
+    out = []
+    for group in merged.values():
+        account = group['account_id']
         periods = sorted([p for p in group['periods'] if p.get('start') and p.get('end')], key=lambda p: p['start'])
         if not periods:
             continue
@@ -632,12 +639,13 @@ def _balances(groups, canonical, kinds, anchors, accounts, by_account=None):
 # ---------------------------------------------------------------------------
 
 def before_after(session, *, case_id, matter_id=None):
-    """Read the case's current payments, its matter and its statements' balances, then analyse them."""
-    from services.financial.ledger_snapshot import capture_ledger_scope
-    from services.financial.ledger_timeline import ledger_timeline
-    from services.financial.ledger_transfers import ledger_transfer_candidates
+    """Read the case's current payments, its matter and its statements' balances, then analyse them.
+
+    The payments are read in one query as the working ledger counts them (a corrected payment's replacement, never
+    the original; a set-aside payment or a removed statement left out), with a person's saved names and categories
+    over Loupe's reading of each line. The full ledger capture took 151 s and the account history 284 s on a
+    10,846-payment case at load 15-20 (measured 14 Dec 2026), too slow for a screen."""
     from services.financial.matters import list_matters
-    from services.financial.account_history import account_history
     from services.financial.account_consolidation import canonical_map
     matters = list_matters(session, case_id=case_id)['matters']
     matter = None
@@ -647,16 +655,109 @@ def before_after(session, *, case_id, matter_id=None):
             raise BeforeAfterError('That matter is not in this case.', 404)
     elif matters:
         matter = matters[0]
-    capture = capture_ledger_scope(session.get_bind(), case_id=case_id)
-    timeline = ledger_timeline(capture, whole_case=True)
-    pairs = ledger_transfer_candidates(capture, tolerance_days=7, whole_case=True)['candidates']
     canonical = {str(k): str(v) for k, v in canonical_map(session, case_id).items()}
-    history = account_history(session, case_id=case_id)['groups']
-    result = analyse(timeline['rows'], matter=matter, canonical=canonical, transfer_pairs=pairs, balances=history,
-                     address_suggestions=_address_suggestions(session, case_id))
+    rows, labels = current_rows(session, case_id)
+    result = analyse(rows, matter=matter, accounts=labels, canonical=canonical, transfer_pairs=exact_pairs(rows, canonical),
+                     balances=statement_balances(session, case_id), address_suggestions=_address_suggestions(session, case_id))
     result.update(case_id=str(case_id), matter_id=matter and matter['id'], matter_title=matter and matter.get('title'),
-                  matters=[dict(id=m['id'], title=m.get('title')) for m in matters], excluded_rows=timeline['excluded_rows'])
+                  matters=[dict(id=m['id'], title=m.get('title')) for m in matters])
     return result
+
+
+def _account_label(holder, institution, identifier):
+    return ' \u00b7 '.join(x for x in (' '.join((holder or '').split()), institution, identifier) if x) or 'Account details missing'
+
+
+def current_rows(session, case_id):
+    """(rows, {account id: label}): the case's current payments with what the checks read."""
+    from sqlalchemy import select
+    from postgres.models.financial import FinancialAccount as A, FinancialSourceDocument as D, FinancialTransaction as T
+    from services.financial.payment_labels import _inferred_labels
+    from services.financial.payment_categories import stored_for
+    saved = T.metadata_['investigation_labels']
+    query = (select(T.id, T.account_id, T.description, T.amount_minor, T.currency, T.direction, T.transaction_date,
+                    T.posted_date, T.value_date, T.effective_date, T.ordering_date, T.proof_class, T.counterparty_raw,
+                    saved['from_name'].as_string(), saved['to_name'].as_string(), T.provenance['date_basis'].as_string(),
+                    A.holder_name, A.institution_name, A.identifier_as_printed, A.account_type)
+             .join(D, D.id == T.source_document_id).join(A, A.id == T.account_id)
+             .where(T.case_id == case_id, D.case_id == case_id, A.case_id == case_id, T.ledger_status == 'admitted',
+                    D.status == 'admitted', T.superseded_by_id.is_(None))
+             .order_by(T.ordering_date, T.id))
+    rows, labels, ids = [], {}, []
+    for r in session.execute(query):
+        (pid, account, description, amount, currency, direction, tdate, pdate, vdate, edate, odate, proof, raw,
+         saved_from, saved_to, basis, holder, institution, identifier, account_type) = r
+        direction = getattr(direction, 'value', direction)
+        undated = basis == 'statement_end_ordering_only'
+        day = odate if undated else next((d for d in (vdate, tdate, pdate, edate, odate) if d), None)
+        label = labels.setdefault(str(account), _account_label(holder, institution, identifier))
+        inferred = _inferred_labels(description or '', direction, account_type, institution)
+        side = 'to_name' if direction == 'debit' else 'from_name'
+        person = saved_to if direction == 'debit' else saved_from
+        reading = (inferred.get('counterparty') or {}).get('value')
+        row = dict(key=str(pid), account_id=str(account), description=description or '', amount_minor=str(int(amount or 0)),
+                   currency=currency or '', direction=direction, chronology_date=day.isoformat() if day else None,
+                   chronology_basis='statement_end_ordering_only' if undated or not day else 'transaction_date',
+                   proof_class=getattr(proof, 'value', proof), account_label=label,
+                   counterparty_raw=raw if raw and raw.strip() else None,
+                   category=(inferred.get('category') or {}).get('value'))
+        row[side] = person if person and person.strip() else reading
+        rows.append(row)
+        ids.append(pid)
+    by_key = {row['key']: row for row in rows}
+    for pid, record in stored_for(session, ids).items():
+        if record.category and str(pid) in by_key:
+            by_key[str(pid)]['category'] = record.category
+    return rows, labels
+
+
+def exact_pairs(rows, canonical, days=7):
+    """Possible transfers between two accounts of the case: a debit and a credit of the same amount and currency in
+    different accounts, at most ``days`` apart. Every possible partner is kept; a pairing is a reading, never a
+    tracing of the same money."""
+    from collections import defaultdict as _dd
+    debits = _dd(list)
+    for row in rows:
+        if row['direction'] == 'debit' and row.get('chronology_basis') != 'statement_end_ordering_only':
+            debits[(row['currency'], row['amount_minor'])].append(row)
+    pairs = []
+    for row in rows:
+        if row['direction'] != 'credit' or row.get('chronology_basis') == 'statement_end_ordering_only':
+            continue
+        when = date.fromisoformat(row['chronology_date'])
+        mine = canonical.get(row['account_id'], row['account_id'])
+        for debit in debits.get((row['currency'], row['amount_minor']), []):
+            if canonical.get(debit['account_id'], debit['account_id']) == mine:
+                continue
+            if abs((date.fromisoformat(debit['chronology_date']) - when).days) <= days:
+                pairs.append(dict(debit_id=debit['key'], credit_id=row['key']))
+    return pairs
+
+
+def statement_balances(session, case_id):
+    """Each account's statements with their printed opening and closing balances, in the account history's shape
+    (a credit card's balance is what is owed, shown with its sign turned as the account history shows it)."""
+    from sqlalchemy import select
+    from postgres.models.financial import FinancialAccount as A, FinancialSourceDocument as D, FinancialStatementPeriod as P
+    query = (select(P.account_id, P.currency, P.period_start, P.period_end, P.opening_balance_minor, P.closing_balance_minor,
+                    D.id, D.evidence_file_id, A.account_type, A.holder_name, A.institution_name, A.identifier_as_printed)
+             .join(D, D.id == P.source_document_id).join(A, A.id == P.account_id)
+             .where(P.case_id == case_id, D.case_id == case_id, A.case_id == case_id, D.status == 'admitted')
+             .order_by(P.account_id, P.period_start, P.id))
+    groups = {}
+    for (account, currency, start, end, opening, closing, document, file, account_type, holder, institution,
+         identifier) in session.execute(query):
+        liability = account_type == 'credit_card'
+        sign = -1 if liability else 1
+        key = f'{account}:{currency}:{"liability" if liability else "asset"}'
+        group = groups.setdefault(key, dict(key=key, account_id=str(account), currency=currency,
+                                            balance_kind='liability' if liability else 'asset',
+                                            label=_account_label(holder, institution, identifier), periods=[]))
+        group['periods'].append(dict(source_document_id=str(document), evidence_file_id=str(file) if file else None,
+                                     start=start.isoformat() if start else None, end=end.isoformat() if end else None,
+                                     opening_minor=str(sign * opening) if opening is not None else None,
+                                     closing_minor=str(sign * closing) if closing is not None else None))
+    return list(groups.values())
 
 
 def _address_suggestions(session, case_id):
