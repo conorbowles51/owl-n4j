@@ -167,6 +167,32 @@ class PlacingTests(unittest.TestCase):
         self.assertEqual(L.place(dict(to_account_ids=[JNT], to_names=[], last_date='2025-07-08', amount_minor='1', currency='USD'), ctx)[0], 'outside')
         self.assertEqual(L.place(dict(to_account_ids=[], to_names=['OTHER TOWN WATER'], last_date='2025-07-08', amount_minor='1', currency='USD'), ctx)[0], 'outside')
 
+    def test_an_account_under_the_trusted_persons_control_reaches_her_whatever_its_statements_print(self):
+        m = matter(points=[dict(decision='confirmed', kind='trusted', value=dict(party=dict(name='Corinne Abelard')))])
+        m['accounts'].append(dict(account_id='firm', kind='trusted_control'))
+        accounts = ACCOUNTS + [dict(id='firm', holder='Abelard Law PLLC', label='Granite Ridge Bank 2207')]
+        lead = dict(to_account_ids=['firm'], to_names=[], last_date='2025-05-01', amount_minor='1', currency='USD')
+        self.assertEqual(L.place(lead, L.context(m, accounts))[0], 'outside')      # nobody on Who's who yet
+        m['roles'] = [dict(role='trusted', party=dict(name='Corinne Abelard (synthetic)'))]
+        self.assertEqual(L.place(lead, L.context(m, accounts)), ('from', 'Money reached Corinne Abelard, whom your brief names'))
+        m['roles'] = [dict(role='beneficiary', party=dict(name='Corinne Abelard'))]
+        self.assertEqual(L.place(lead, L.context(m, accounts))[0], 'outside')      # only a trusted person controls it
+
+    def test_only_a_date_that_says_when_the_access_began_puts_earlier_money_against_the_brief(self):
+        def date_point(day, what, quote):
+            return dict(decision='confirmed', kind='date', value=dict(date=day, date_text=day),
+                        as_written=dict(what=what, quote=quote, date_text=day))
+        who = dict(decision='confirmed', kind='trusted', value=dict(party=dict(name='Tom Hale')))
+        lead = dict(to_account_ids=[HIS], to_names=[], last_date='2025-02-21', amount_minor='1', currency='USD')
+        measured = date_point('2025-12-31', 'the trust was short', 'how much the trust was short on 31 December 2025')
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, measured]), ACCOUNTS))[0], 'from')
+        event = date_point('2025-06-01', 'moved into a care home', 'moved into a care home on 1 June 2025')
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, event]), ACCOUNTS))[0], 'from')
+        began = date_point('2025-03-14', 'gave power of attorney', 'She gave her nephew power of attorney on 14 March 2025')
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, began]), ACCOUNTS))[0], 'against')
+        since = date_point('2025-05-01', 'paid personal bills', 'paid personal bills starting in May 2025')
+        self.assertEqual(L.place(lead, L.context(matter(points=[who, since]), ACCOUNTS))[0], 'against')
+
     def test_only_the_current_version_of_the_brief_places_leads(self):
         old = dict(decision='confirmed', kind='trusted', brief_version=1, value=dict(party=dict(name='Tom Hale')))
         m = matter(points=[old])

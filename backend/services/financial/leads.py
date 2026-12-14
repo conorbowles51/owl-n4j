@@ -105,6 +105,26 @@ def names_match(brief_name, printed):
     return bool(want) and want <= have
 
 
+# A brief's date contradicts money that arrived before it only when it says when the access began ("power of attorney
+# on 14 March 2025", "since May 2025", "took over the books in 2023"). A date the brief measures at ("how much the
+# trust was short on 31 December 2025") or an event ("moved into a care home in June") says nothing about money
+# before it. The reading gives each date what it marks; these words pick out the start of access.
+_ACCESS_WORDS = re.compile(r'\b(power of attorney|attorney in fact|access|took over|taken over|in charge|handled|handles|'
+                           r'handling|appointed|named (?:as )?(?:her|his|their)? ?(?:agent|trustee|executor|guardian)|'
+                           r'trustee|guardian|conservator|bookkeeper|signatory|signer)\b', re.I)
+_START_WORDS = re.compile(r'\b(since|starting|started|began|beginning)\b', re.I)
+_START_OF_DATE = re.compile(r'(since|starting|from|after)\b', re.I)     # "since May 2025", "from 1 March"
+
+
+def _marks_access_start(point):
+    written = point.get('as_written') or {}
+    what = written.get('what') or ''
+    quote = written.get('quote') or ''
+    date_text = written.get('date_text') or (point.get('value') or {}).get('date_text') or ''
+    return bool(_ACCESS_WORDS.search(what) or _ACCESS_WORDS.search(quote)
+                or _START_OF_DATE.match(date_text.strip()) or _START_WORDS.search(quote))
+
+
 def context(matter, accounts):
     """What the checks and proposals read from the matter: account kinds, holders, the date the access began, the
     allowed payments and gifts (each with its document), and the confirmed points of the brief."""
@@ -121,11 +141,15 @@ def context(matter, accounts):
     people = [p['value']['party']['name'] for p in points
               if p['kind'] in ('trusted', 'beneficiary') and (p.get('value') or {}).get('party')]
     brief_dates = [dict(date=p['value']['date'], text=(p.get('as_written') or {}).get('date_text') or p['value'].get('date_text'))
-                   for p in points if p['kind'] == 'date' and (p.get('value') or {}).get('date')]
+                   for p in points if p['kind'] == 'date' and (p.get('value') or {}).get('date') and _marks_access_start(p)]
     figures = [dict(amount_minor=int(p['value']['amount_minor']), currency=p['value'].get('currency'))
                for p in points if p['kind'] == 'figure' and (p.get('value') or {}).get('amount_minor') is not None]
+    # The people Who's who records as trusted: an account marked as theirs or under their control reaches them,
+    # whatever name its statements print (a firm's operating account under the lawyer's control).
+    trusted_names = [r['party']['name'] for r in matter.get('roles') or []
+                     if r.get('role') == 'trusted' and (r.get('party') or {}).get('name')]
     return dict(
-        kinds=kinds, holders=holders, labels=labels,
+        kinds=kinds, holders=holders, labels=labels, trusted_names=trusted_names,
         owner={k for k, v in kinds.items() if v in ('owner', 'pooled')},
         joint={k for k, v in kinds.items() if v == 'joint'},
         trusted={k for k, v in kinds.items() if v in ('trusted_own', 'trusted_control')},
@@ -350,7 +374,10 @@ def place(lead, ctx):
     if not brief['active']:
         return None, None
     reached = [a for a in lead.get('to_account_ids') or [] if ctx['kinds'].get(a) not in ('owner', 'pooled', 'joint')]
-    named = [p for p in brief['people'] for a in reached if names_match(p, ctx['holders'].get(a))]
+    named = [p for p in brief['people'] for a in reached
+             if names_match(p, ctx['holders'].get(a))
+             or (ctx['kinds'].get(a) in ('trusted_own', 'trusted_control')
+                 and any(names_match(p, t) for t in ctx.get('trusted_names') or []))]
     named += [p for p in brief['people'] for n in lead.get('to_names') or [] if names_match(p, n)]
     if named and lead.get('last_date'):
         for d in brief['dates']:
