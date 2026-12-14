@@ -178,8 +178,8 @@ it("offers one account split by two spellings of its bank, with its own merge re
       return {
         case_id: "case",
         accounts: [
-          { account_id: "a1", label: "Operating A", institution: "Granite Ridge Bank (synthetic)", account_type: "checking", statement_count: 5, card_signals: [], suggested_type: null, flagged_rows: 0 },
-          { account_id: "a2", label: "Operating B", institution: "Granite Ridge Bank", account_type: "checking", statement_count: 1, card_signals: [], suggested_type: null, flagged_rows: 0 },
+          { account_id: "a1", label: "Operating · 2207", institution: "Granite Ridge Bank (synthetic)", account_type: "checking", statement_count: 5, card_signals: [], suggested_type: null, flagged_rows: 0 },
+          { account_id: "a2", label: "Operating · 2207", institution: "Granite Ridge Bank", account_type: "checking", statement_count: 1, card_signals: [], suggested_type: null, flagged_rows: 0 },
         ],
         same_card: [{ account_ids: ["a1", "a2"], kind: "account", reason: "The same full account number and holder are printed for these accounts by the same bank." }],
       } as never
@@ -187,7 +187,10 @@ it("offers one account split by two spellings of its bank, with its own merge re
   })
   mount(<AccountTypeReview caseId="case" />)
   expect(
-    await screen.findByText(/One account recorded as 2 accounts: Operating A and Operating B/)
+    await screen.findByText(
+      "One account recorded as 2 accounts: Operating · 2207 (Granite Ridge Bank (synthetic), 5 statements) and Operating · 2207 (Granite Ridge Bank, 1 statement).",
+      { exact: false }
+    )
   ).toBeVisible()
   fireEvent.click(screen.getByRole("button", { name: "Merge into one account" }))
   expect(await screen.findByText(/Accounts merged/)).toBeVisible()

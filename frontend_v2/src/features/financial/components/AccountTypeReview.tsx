@@ -111,6 +111,17 @@ export function AccountTypeReview({
   const label = (id: string) =>
     query.data.accounts.find((account) => account.account_id === id)?.label ??
     id.slice(0, 8)
+  // Records of one account often share a label: name what differs (the bank as printed, the statements).
+  const groupLabels = (ids: string[]) => {
+    const labels = ids.map(label)
+    return ids.map((id, index) => {
+      if (labels.filter((text) => text === labels[index]).length < 2) return labels[index]
+      const account = query.data.accounts.find((item) => item.account_id === id)
+      if (!account) return labels[index]
+      const count = `${account.statement_count} statement${account.statement_count === 1 ? "" : "s"}`
+      return `${labels[index]} (${[account.institution, count].filter(Boolean).join(", ")})`
+    })
+  }
   const attention = query.data.accounts.filter(
     (account) => account.suggested_type || account.flagged_rows
   )
@@ -129,7 +140,7 @@ export function AccountTypeReview({
           <p>
             One {group.kind === "account" ? "account" : "card"} recorded as{" "}
             {group.account_ids.length} accounts:{" "}
-            {group.account_ids.map(label).join(" and ")}. {group.reason}
+            {groupLabels(group.account_ids).join(" and ")}. {group.reason}
           </p>
           {canEdit && (
             <Button
