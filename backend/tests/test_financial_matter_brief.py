@@ -245,6 +245,18 @@ class BriefTests(BriefBase):
         self.assertEqual(view['reading']['status'], 'failed')
         self.assertIn('no answer in 180 s', view['reading']['error'])
 
+    def test_the_reading_cost_is_the_cases_and_the_persons(self):
+        from services.ai_costs_service import get_current_ai_cost_context
+        self.write_brief()
+        seen = []
+
+        def reader(text):
+            seen.append(get_current_ai_cost_context())
+            return GOOD, dict(provider='test', model='stand-in', usage={'prompt_tokens': 1})
+        B.read_brief(self.db, case_id=self.case.id, matter_id=uuid.UUID(self.matter['id']), actor=self.actor, reader=reader)
+        [context] = seen
+        self.assertEqual((context.case_id, context.user_id, context.meter_calls), (self.case.id, self.user.id, True))
+
     def test_a_new_version_marks_the_old_reading(self):
         self.write_brief()
         self.read()

@@ -394,8 +394,13 @@ def read_brief(session, *, case_id, matter_id, actor, reader=None):
         raise BriefError(f'This version of the brief has been read {done} times. Change the brief to read it again.', 429)
     row = FinancialMatterBriefReading(id=uuid.uuid4(), case_id=case_id, matter_id=matter.id, brief_version=brief['version'],
                                       brief_text=brief['text'], requested_by_name=actor.name, requested_by_email=actor.email)
+    from postgres.models.cost_record import CostJobType
+    from services.ai_costs_service import ai_cost_context
     try:
-        answer, meta = reader(brief['text']) if reader else model_read(brief['text'], session)
+        # The call's cost is this case's (the AI costs page and any per-case limit count it), asked for by this person.
+        with ai_cost_context(job_type=CostJobType.AI_ASSISTANT, case_id=case_id, user_id=actor.user_id,
+                             description='Reading of the brief', meter_calls=True):
+            answer, meta = reader(brief['text']) if reader else model_read(brief['text'], session)
         items, left = clean_items(brief['text'], answer)
         row.status, row.items, row.left_out = 'read', items, left
         row.provider, row.model, row.usage = meta.get('provider'), meta.get('model'), meta.get('usage')
