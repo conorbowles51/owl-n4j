@@ -11,6 +11,7 @@ import { useUIStore } from "@/stores/ui.store"
 import { CaseSidePanelRail, CaseSidePanelContent } from "./CaseSidePanel"
 import { LazyPanel } from "@/components/ui/lazy-panel"
 import { useMediaQuery } from "@/hooks/use-media-query"
+import { useNarrowPanelStartsCollapsed } from "./narrow-panel-entry"
 import { phoneScreen } from "@/lib/phone-screen"
 import { NarrowCaseBar } from "@/features/phones/common/NarrowCaseBar"
 import { useMenuToolsSlot, useNarrowPhoneShell } from "@/features/phones/common/narrow-shell"
@@ -66,6 +67,7 @@ export function CaseLayout() {
   const phoneShell = useNarrowPhoneShell()
   const location = useLocation()
   const screen = phoneScreen(location.pathname)
+  useNarrowPanelStartsCollapsed(location.pathname, narrowViewport)
   const searchWanted = useSearchWanted(!!(location.state as { caseSearch?: unknown } | null)?.caseSearch)
 
   // Graph and Agent routes manage their own full-width workspaces.

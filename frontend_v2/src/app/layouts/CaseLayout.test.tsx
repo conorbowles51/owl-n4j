@@ -12,6 +12,7 @@ vi.mock("@/components/ui/resizable", () => ({
   ResizableHandle: () => <div />,
 }))
 const state = vi.hoisted(() => ({ narrow: false, collapsed: true, path: "/cases/case/workspace" }))
+vi.mock("./narrow-panel-entry", () => ({ useNarrowPanelStartsCollapsed: () => {} }))
 vi.mock("@/hooks/use-media-query", () => ({
   useMediaQuery: () => state.narrow,
 }))
