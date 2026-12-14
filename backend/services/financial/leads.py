@@ -209,6 +209,8 @@ def check_agreed_pay(session, case_id, matter, *, rows=None, accounts=None):
         return dict(leads=[], words="Set the owner's accounts and the trusted person's own accounts on Who's who; "
                                      'this check reads payments from one to the other.')
     pay = '; '.join(M._authority_fact(a, 'allowed_pay')['text'] for a in ctx['pay']) or 'none entered'
+    if len(ctx['pay']) > 3:     # seven fees read as one long line; each is listed with its document in the check table
+        pay = f'{len(ctx["pay"])} allowed payments, each listed with its document under the checks'
     leads = _payments_to_trusted_leads(
         'agreed_pay', rows, ctx, pairs_to_trusted(rows, ctx), 'Payments to',
         f'Every payment from the owner\'s money that arrived in the trusted person\'s account, set against the agreed '

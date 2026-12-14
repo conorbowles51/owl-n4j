@@ -425,3 +425,15 @@ class ReadOnceTests(unittest.TestCase):
             self.assertEqual((b[0]['amount_minor'], b[0]['locator']['page']), (5, 1))
             MS.current_payments('s', 'c')
             self.assertEqual(reads, ['c', 'other', 'c'])     # nothing kept after the block
+
+
+class WordingTests(unittest.TestCase):
+    def test_many_allowed_payments_are_counted_not_listed_in_the_lead(self):
+        items = [dict(id=f'a{i}', kind='allowed_pay', amount_minor=100 * (i + 1), currency='USD', cadence='once',
+                      date_from='2025-01-0%d' % (i + 1), source=None) for i in range(5)]
+        ctx = dict(pay=items, trusted={'t'}, owner={'o'}, joint=set())
+        with unittest.mock.patch.object(L, 'context', return_value=ctx), \
+                unittest.mock.patch.object(L, '_payments_to_trusted_leads', side_effect=lambda *a: [a[5]]), \
+                unittest.mock.patch.object(L, 'pairs_to_trusted', return_value={}):
+            words = L.check_agreed_pay(None, 'c', {}, rows=[], accounts=[])['leads'][0]
+        self.assertIn('5 allowed payments, each listed with its document under the checks', words)
