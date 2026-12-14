@@ -263,3 +263,53 @@ class SameCardMergeTests(TestCase):
             with self.assertRaises(AccountPartyError):
                 preview_consolidation(db, case_id=self.f.case.id, request=ConsolidationRequest(request_id=uuid4(),
                     expected_revision=state['revision'], account_ids=ids, retained_id=ids[0], reason='Same printed card'))
+
+
+class SameAccountNumberMergeTests(TestCase):
+    """One checking account split by two spellings of its bank is offered for the reversible merge (case 3, 14 Dec)."""
+    setUp = AccountTypeChangeTests.setUp
+    tearDown = AccountTypeChangeTests.tearDown
+
+    def _accounts(self, second_bank='Granite Ridge Bank', second_holder='Abelard Law PLLC (synthetic)',
+                  second_number='331866042207'):
+        with self.f.SessionLocal() as db:
+            ids = []
+            for bank, holder, number in (('Granite Ridge Bank (synthetic)', 'Abelard Law PLLC (synthetic)', '331866042207'),
+                                         (second_bank, second_holder, second_number)):
+                account = FinancialAccount(id=uuid4(), case_id=self.f.case.id,
+                    identity_key='institution_account\x1f' + bank.lower() + '\x1f' + number,
+                    institution_name=bank, identifier_as_printed=number, holder_name=holder, currency='USD',
+                    account_type='checking', metadata_=dict(display_label=holder + ' · ' + number))
+                db.add(account); ids.append(account.id)
+            db.commit()
+        return ids
+
+    def _preview(self, db, ids):
+        from services.financial.account_consolidation import consolidation_state, preview_consolidation, ConsolidationRequest
+        state = consolidation_state(db, self.f.case.id)
+        return preview_consolidation(db, case_id=self.f.case.id, request=ConsolidationRequest(request_id=uuid4(),
+            expected_revision=state['revision'], account_ids=ids, retained_id=ids[0], reason='Same account'))
+
+    def _groups(self, db):
+        return [g for g in service.account_type_review(db, case_id=self.f.case.id)['same_card'] if g.get('kind') == 'account']
+
+    def test_same_number_and_holder_with_a_bracketed_bank_qualifier_is_offered_and_previews(self):
+        ids = self._accounts()
+        with self.f.SessionLocal() as db:
+            self.assertEqual([sorted(g['account_ids']) for g in self._groups(db)], [sorted(map(str, ids))])
+            self.assertEqual(len(self._preview(db, ids)['accounts']), 2)
+
+    def test_other_holder_other_number_or_other_bank_is_not_offered_and_other_bank_refuses(self):
+        from services.financial.account_parties import AccountPartyError
+        for kwargs in (dict(second_holder='Corinne Abelard'), dict(second_number='331866042201'),
+                       dict(second_bank='Lakemont Credit Union')):
+            with self.subTest(**kwargs):
+                ids = self._accounts(**kwargs)
+                with self.f.SessionLocal() as db:
+                    self.assertEqual([g for g in self._groups(db) if set(g['account_ids']) & set(map(str, ids))], [])
+                    if 'second_bank' in kwargs:
+                        with self.assertRaises(AccountPartyError):
+                            self._preview(db, ids)
+                    for id in ids:
+                        db.delete(db.get(FinancialAccount, id))
+                    db.commit()

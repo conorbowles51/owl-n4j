@@ -166,3 +166,33 @@ it("offers one card recorded as two accounts for the reversible merge", async ()
     "GET /api/financial/statement-import/account-types",
   ])
 })
+
+it("offers one account split by two spellings of its bank, with its own merge reason", async () => {
+  const bodies: unknown[] = []
+  vi.mocked(fetchAPI).mockImplementation(async (url, options) => {
+    if (options?.body)
+      bodies.push(
+        typeof options.body === "string" ? JSON.parse(options.body) : options.body
+      )
+    if (url.includes("/account-types"))
+      return {
+        case_id: "case",
+        accounts: [
+          { account_id: "a1", label: "Operating A", institution: "Granite Ridge Bank (synthetic)", account_type: "checking", statement_count: 5, card_signals: [], suggested_type: null, flagged_rows: 0 },
+          { account_id: "a2", label: "Operating B", institution: "Granite Ridge Bank", account_type: "checking", statement_count: 1, card_signals: [], suggested_type: null, flagged_rows: 0 },
+        ],
+        same_card: [{ account_ids: ["a1", "a2"], kind: "account", reason: "The same full account number and holder are printed for these accounts by the same bank." }],
+      } as never
+    return { case_id: "case", revision: "c".repeat(64) } as never
+  })
+  mount(<AccountTypeReview caseId="case" />)
+  expect(
+    await screen.findByText(/One account recorded as 2 accounts: Operating A and Operating B/)
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Merge into one account" }))
+  expect(await screen.findByText(/Accounts merged/)).toBeVisible()
+  expect((bodies[0] as { reason: string }).reason).toBe(
+    "Same printed account number and holder from the same bank, recorded as two accounts."
+  )
+  expect((bodies[0] as { retained_id: string }).retained_id).toBe("a1")
+})

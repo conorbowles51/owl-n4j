@@ -23,12 +23,19 @@ const review = lazySchema(() => z.object({
     })
   ),
   same_card: z.array(
-    z.object({ account_ids: z.array(z.string()), reason: z.string() })
+    z.object({
+      account_ids: z.array(z.string()),
+      reason: z.string(),
+      kind: z.enum(["card", "account"]).optional(),
+    })
   ),
 }))
 const consolidation = lazySchema(() => z.object({ case_id: z.string(), revision: z.string() }))
-const MERGE_REASON =
-  "Same printed card number from the same bank, recorded as two accounts."
+const MERGE_REASON = {
+  card: "Same printed card number from the same bank, recorded as two accounts.",
+  account:
+    "Same printed account number and holder from the same bank, recorded as two accounts.",
+}
 
 /**
  * Account types to check in Review accounts: accounts whose statements print
@@ -63,7 +70,13 @@ export function AccountTypeReview({
   })
   const merge = useMutation({
     retry: false,
-    mutationFn: async (accountIds: string[]) => {
+    mutationFn: async ({
+      accountIds,
+      kind,
+    }: {
+      accountIds: string[]
+      kind: "card" | "account"
+    }) => {
       const current = consolidation.parse(
         await fetchAPI(
           `/api/financial/account-consolidations?case_id=${encodeURIComponent(caseId)}`
@@ -74,7 +87,7 @@ export function AccountTypeReview({
         expected_revision: current.revision,
         account_ids: accountIds,
         retained_id: accountIds[0],
-        reason: MERGE_REASON,
+        reason: MERGE_REASON[kind],
       }
       const checked = consolidation.parse(
         await fetchAPI(
@@ -114,7 +127,8 @@ export function AccountTypeReview({
           className="space-y-1 rounded border p-2 text-sm"
         >
           <p>
-            One card recorded as {group.account_ids.length} accounts:{" "}
+            One {group.kind === "account" ? "account" : "card"} recorded as{" "}
+            {group.account_ids.length} accounts:{" "}
             {group.account_ids.map(label).join(" and ")}. {group.reason}
           </p>
           {canEdit && (
@@ -122,7 +136,12 @@ export function AccountTypeReview({
               type="button"
               size="sm"
               disabled={merge.isPending}
-              onClick={() => merge.mutate(group.account_ids)}
+              onClick={() =>
+                merge.mutate({
+                  accountIds: group.account_ids,
+                  kind: group.kind ?? "card",
+                })
+              }
             >
               {merge.isPending ? "Merging…" : "Merge into one account"}
             </Button>

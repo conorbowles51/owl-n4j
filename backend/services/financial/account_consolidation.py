@@ -113,11 +113,12 @@ def preview_consolidation(session, *, case_id, request):
     if len(banks) > 1:
         # "<bank> card" and "<bank>" printed with the same full card number are
         # one card read twice (an issuer's product name is not another bank).
-        from services.financial.account_type_change import bank_root, full_card_number
+        # So are one account's statements where one names its bank 'Granite Ridge Bank (synthetic)' and another
+        # 'Granite Ridge Bank' with the same full number and holder.
+        from services.financial.account_type_change import same_printed_number
         rows = [session.get(FinancialAccount, UUID(a['id'])) for a in chosen]
-        numbers = {full_card_number(row.identifier_as_printed) if not (row.metadata_ or {}).get('identity_provisional') else None for row in rows}
-        if len(numbers) == 1 and None not in numbers and len({bank_root(a['institution']) for a in chosen if a['institution']}) == 1:
-            banks = {bank_root(a['institution']) for a in chosen if a['institution']}
+        if same_printed_number(rows):
+            banks = {'same printed number'}
     if len(banks) > 1:
         raise AccountPartyError('These accounts name different banks. Correct incorrect statement details, or link their common owner instead.')
     identifiers = {}

@@ -364,6 +364,42 @@ def bank_root(value):
     return ' '.join(words)
 
 
+def bank_stem(value):
+    """bank_root without bracketed qualifiers: 'Granite Ridge Bank (synthetic)' and 'Granite Ridge Bank'
+    (one statement's header and a person's typed bank name) compare equal. Used only to offer and allow
+    the reversible merge of accounts that also print the same full number."""
+    return ' '.join(bank_root(re.sub(r'\([^)]*\)', ' ', value or '')).split())
+
+
+def full_account_number(value):
+    """The digits of a complete printed account number (6+ digits, not masked), or None."""
+    if not value or re.search(r'[xX*•]', value):
+        return None
+    digits = re.sub(r'\D', '', value)
+    return digits if len(digits) >= 6 and not re.search(r'[A-Za-z]', value) else None
+
+
+def _holder_key(value):
+    return ' '.join(re.sub(r'\([^)]*\)', ' ', value or '').casefold().split())
+
+
+def same_printed_number(accounts):
+    """'card' or 'account' when every account prints one full number at one bank (bracketed qualifiers aside)
+    and, for a non-card account, names one holder; otherwise None. Masked or provisional numbers never match."""
+    if len(accounts) < 2 or any((a.metadata_ or {}).get('identity_provisional') for a in accounts):
+        return None
+    if len({bank_stem(a.institution_name) for a in accounts if a.institution_name}) != 1:
+        return None
+    cards = {full_card_number(a.identifier_as_printed) for a in accounts}
+    if len(cards) == 1 and None not in cards:
+        return 'card'
+    numbers = {full_account_number(a.identifier_as_printed) for a in accounts}
+    holders = {_holder_key(a.holder_name) for a in accounts}
+    if len(numbers) == 1 and None not in numbers and len(holders) == 1 and '' not in holders:
+        return 'account'
+    return None
+
+
 def account_type_review(session, *, case_id):
     """Suggestions for Review accounts: card wording on non-card accounts, and
     accounts that are the same printed card (offered for the reversible merge)."""
@@ -383,12 +419,20 @@ def account_type_review(session, *, case_id):
             institution=account.institution_name or '', account_type=account.account_type or '',
             statement_count=len(pairs), card_signals=signals,
             suggested_type='credit_card' if len(signals) >= 2 else None, flagged_rows=flagged))
-        number = full_card_number(account.identifier_as_printed) if not (account.metadata_ or {}).get('identity_provisional') else None
-        if number:
-            groups.setdefault((bank_root(account.institution_name), number, account.currency), []).append(account)
+        provisional = (account.metadata_ or {}).get('identity_provisional')
+        card = full_card_number(account.identifier_as_printed) if not provisional else None
+        number = full_account_number(account.identifier_as_printed) if not provisional else None
+        if card:
+            groups.setdefault(('card', bank_stem(account.institution_name), card, account.currency), []).append(account)
+        elif number and bank_stem(account.institution_name) and _holder_key(account.holder_name):
+            # One account split by two spellings of its bank (2026-12-14, case 3: 331866042207 as
+            # 'Granite Ridge Bank (synthetic)' with 174 payments and 'Granite Ridge Bank' with 17).
+            groups.setdefault(('account', bank_stem(account.institution_name), number, account.currency,
+                               account.account_type, _holder_key(account.holder_name)), []).append(account)
     same_card = []
-    for (_, _, _), members in groups.items():
+    for key, members in groups.items():
         if len(members) > 1 and len({mapping.get(member.id, member.id) for member in members}) > 1:
-            same_card.append(dict(account_ids=[str(member.id) for member in members],
-                reason='The same full card number is printed for these accounts by the same bank.'))
+            same_card.append(dict(account_ids=[str(member.id) for member in members], kind=key[0],
+                reason='The same full card number is printed for these accounts by the same bank.' if key[0] == 'card'
+                else 'The same full account number and holder are printed for these accounts by the same bank.'))
     return dict(case_id=str(case_id), accounts=rows, same_card=same_card)
