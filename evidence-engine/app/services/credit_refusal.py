@@ -68,7 +68,10 @@ def credit_refusal_provider(exc: BaseException | None) -> str | None:
         provider = _PROVIDERS.get(host, "")
         if status == 402:
             return provider or "The AI service"
-        body = (getattr(item, "code", None) or "", str(item))
+        code = getattr(item, "code", None)
+        # Some errors (chromadb's ChromaError) have code() as a method: only a text code counts, so the
+        # real error is never replaced by a TypeError raised here.
+        body = (code if isinstance(code, str) else "", str(item))
         if "insufficient_quota" in body[0] or "insufficient_quota" in body[1] or "Insufficient Balance" in body[1]:
             return provider or ("OpenAI" if "quota" in body[1] else "DeepSeek")
     return None

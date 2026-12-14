@@ -37,6 +37,19 @@ def openai_no_quota() -> openai.RateLimitError:
                                  body={"code": "insufficient_quota"})
 
 
+class _CodeMethodError(Exception):
+    """Like chromadb's ChromaError: code is a method, not a text field."""
+
+    def code(self) -> int:
+        return 500
+
+
+def test_an_error_whose_code_is_a_method_is_not_a_refusal_and_does_not_raise() -> None:
+    # Live 14 Dec: a ChromaError 'pool timed out' was hidden behind "argument of type 'method' is not iterable".
+    assert credit_refusal_provider(_CodeMethodError("Database error: pool timed out")) is None
+    reraise_if_credit(_CodeMethodError("Database error: pool timed out"))
+
+
 def test_only_running_out_of_credit_counts() -> None:
     assert credit_refusal_provider(payment_required()) == "DeepSeek"
     assert credit_refusal_provider(openai_no_quota()) == "OpenAI"
