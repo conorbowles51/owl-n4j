@@ -2436,3 +2436,6 @@ __all__ += ["registered_lead_checks", "LeadError", "lead_review"]
 
 from services.financial.money_reaching import reaching_view
 __all__ += ["reaching_view"]
+
+from services.financial.evidence_parts import EvidencePartsError, evidence_view
+__all__ += ["EvidencePartsError", "evidence_view"]
