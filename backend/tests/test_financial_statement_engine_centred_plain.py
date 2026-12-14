@@ -66,7 +66,8 @@ class LoneCentredEntryTest(unittest.TestCase):
         self.assertFalse(any(text == 'DEPOSIT' for _, text in got))
 
     def test_other_one_line_entries_read_as_before(self):
-        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False):
+        # BARE_DATED_CENTRED reads this entry too (its dated line prints no words): both off is the old reading.
+        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False), mock.patch.object(E, 'BARE_DATED_CENTRED', False):
             [old] = read_statements(sources('tallowmere_8812_2025_05'))
         E._LIVE_READINGS.clear()
         E._READINGS.clear()
@@ -80,7 +81,7 @@ class LoneCentredEntryTest(unittest.TestCase):
         [on] = read_statements(sources('riverbend_2025_08'))
         E._LIVE_READINGS.clear()
         E._READINGS.clear()
-        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False):
+        with mock.patch.object(E, 'LONE_CENTRED_ENTRIES', False), mock.patch.object(E, 'BARE_DATED_CENTRED', False):
             [off] = read_statements(sources('riverbend_2025_08'))
         self.assertEqual(payments(on), payments(off))
 
@@ -104,3 +105,37 @@ class JointHoldersTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BareDatedCentredTest(unittest.TestCase):
+    """Fraud scenario 3 (synthetic), Granite Ridge trust 2201, Jul 2025: one-line entries print their description on
+    the dated line; two-line entries print one line above a dated line with no words and one below it."""
+
+    def setUp(self):
+        E._LIVE_READINGS.clear()
+        E._READINGS.clear()
+
+    tearDown = setUp
+
+    @staticmethod
+    def trust():
+        with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'financial_engine_fraud_scenario_3.json')) as handle:
+            return json.load(handle)['trust_2201_2025_07']
+
+    def test_each_entry_keeps_the_lines_printed_around_its_bare_dated_line(self):
+        [statement] = read_statements(self.trust())
+        self.assertTrue(statement['engine']['proved'])
+        self.assertEqual(payments(statement), [
+            ('120000', 'ACH DEBIT ASHGROVE COUNTRY CLUB DUES'),
+            ('733300', 'TRANSFER TO OPERATING XXXX2207 FEE BRANDT'),
+            ('197500', 'TRANSFER TO OPERATING XXXX2207 INV MERROW'),
+            ('1466700', 'CHECK 5014'),
+            ('750000', 'TRANSFER TO OPERATING XXXX2207'),
+            ('5776', 'INTEREST CREDIT'),
+            ('5776', 'IOLTA INTEREST REMIT LARKFIELD BAR FOUNDATION'),
+        ])
+
+    def test_switch_off_reads_as_before(self):
+        with mock.patch.object(E, 'BARE_DATED_CENTRED', False):
+            [statement] = read_statements(self.trust())
+        self.assertEqual(payments(statement)[1], ('733300', 'BRANDT TRANSFER TO OPERATING XXXX2207 INV'))

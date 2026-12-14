@@ -4845,6 +4845,8 @@ def _reading(rows, statement, style, exponent, liability, period):
             unplaced.append(row)
     if entry_blocks and loose:
         _entry_blocks(rows, movements, loose)
+    if BARE_DATED_CENTRED:
+        _bare_dated_centred(movements)
     if LONE_CENTRED_ENTRIES:
         _lone_centred_entries(movements)
     result['first_row'] = (rows[0]['page'], rows[0]['source']['table_index'], rows[0]['raw']['row_index']) if rows else ''
@@ -5254,6 +5256,14 @@ ENTRY_BLOCKS_PLAIN = _switch('LOUPE_FINANCIAL_ENTRY_BLOCKS_PLAIN')
 # the block and the entry above, and no further line of the entry. Only text lines of the entry above that
 # print no amount, in the dated line's description band, move. Off: as before.
 LONE_CENTRED_ENTRIES = _switch('LOUPE_FINANCIAL_LONE_CENTRED_ENTRIES')
+# (E10, entries with a bare dated line) A table can print one-line entries with their description on the dated line
+# and two-line entries centred: one description line above the dated line, one below, the dated line printing only
+# its date and amounts (Granite Ridge trust 2201, Jul 2025: 'TRANSFER TO OPERATING XXXX2207 FEE' above the 3 Jul
+# 7,333.00 line, 'BRANDT' below it). The plain reading gave the line above to the entry before it. A dated line with
+# no words of its own proves its entry's lines are around it; the page is read so only when every such entry on it
+# then has as many lines above as below, each in its description band with no amount, and every line between two
+# dated lines is taken. Off: as before.
+BARE_DATED_CENTRED = _switch('LOUPE_FINANCIAL_BARE_DATED_CENTRED')
 
 
 def _line_gap(above, below):
@@ -5444,6 +5454,60 @@ def _lone_centred_entries(movements):
             continue
         above['continuation'] = kept
         move['lead'], move['block'], move['reference'] = tail, True, []
+
+
+def _bare_dated_centred(movements):
+    """(E10; BARE_DATED_CENTRED) Give an entry whose dated line prints no words its description lines printed around
+    it: as many right above it (which the plain reading gave to the entry before it) as right below it."""
+    by_page = {}
+    for move in movements:
+        if move['row']['y0'] is not None and move['date_tokens'] and move['money']:
+            by_page.setdefault(move['row']['page'], []).append(move)
+    for page, moves in by_page.items():
+        moves.sort(key=lambda m: m['row']['_index'])
+        bare = [not move['description'] and not move.get('block') for move in moves]
+        if not any(bare) or any(move.get('block') for move in moves):
+            continue
+        plan, need, ok = {}, 0, True
+        for number, move in enumerate(moves):
+            # The lines printed right below this dated line, up to the next dated line (or the entry's last line).
+            after = [row for row in move['continuation'] if row['page'] == page]
+            if any(row['_index'] != move['row']['_index'] + n + 1 or row['y0'] is None for n, row in enumerate(after)):
+                ok = False
+                break
+            following = moves[number + 1] if number + 1 < len(moves) else None
+            if following is not None and after and after[-1]['_index'] + 1 != following['row']['_index']:
+                ok = False  # a line between the two dated lines that neither entry took
+                break
+            if not bare[number]:
+                need = 0
+            if need > len(after) or any(not _block_line(row, move) for row in after[:need]):
+                ok = False
+                break
+            own, rest = after[:need], after[need:]
+            if rest and (following is None or not bare[number + 1]):
+                if bare[number]:
+                    ok = False  # a centred entry with more lines below it than above
+                    break
+                own, rest = after, []
+            if rest and (any(not _block_line(row, following) for row in rest)
+                         or any(t is m for row in rest for t in row['tokens'] for m in move['money'])):
+                ok = False
+                break
+            plan[id(move)] = own
+            if following is not None and bare[number + 1]:
+                plan.setdefault('lead', {})[id(following)] = rest
+                need = len(rest)
+                if not need:
+                    ok = False  # a bare dated line with nothing above it is not this layout
+                    break
+        if not ok or not any(plan.get('lead', {}).values()):
+            continue
+        for number, move in enumerate(moves):
+            move['continuation'] = plan[id(move)] + [row for row in move['continuation'] if row['page'] != page]
+            lead = plan.get('lead', {}).get(id(move))
+            if lead:
+                move['lead'], move['block'], move['reference'] = list(lead), True, []
 
 
 def _mark_reference(rows, moves):
