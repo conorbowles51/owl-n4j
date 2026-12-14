@@ -168,3 +168,14 @@ def get_paid_for(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depe
         return P.paid_for_view(db, case_id=case_id, matter_id=matter_id)
     except P.PaidForError as exc:
         _fail(exc)
+
+
+@router.get('/{matter_id}/owed')
+def get_owed(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """Accounts holding several owners' money (fraud plan U7): what is owed to each owner against the bank balance,
+    the shortfall, the leads, each joint holder's contribution and the tracing rules. Read-only."""
+    from services.financial import several_owners as S
+    try:
+        return S.owed_view(db, case_id=case_id, matter_id=matter_id)
+    except S.SeveralOwnersError as exc:
+        _fail(exc)

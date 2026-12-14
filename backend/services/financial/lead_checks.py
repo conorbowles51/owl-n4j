@@ -67,6 +67,11 @@ CHECKS = [
          run='services.financial.screening_checks:check_personal_type'),
     dict(key='cash_share', label='Cash share of deposits before, during and after the access',
          run='services.financial.screening_checks:check_cash_share'),
+    # U7: accounts holding several owners' money (services.financial.several_owners).
+    dict(key='owed', label="What is owed to each person whose money an account holds, and any shortfall",
+         run='services.financial.several_owners:check_owed'),
+    dict(key='contribution', label="Each holder's net contribution to an account held in several names",
+         run='services.financial.several_owners:check_contribution'),
 ]
 
 

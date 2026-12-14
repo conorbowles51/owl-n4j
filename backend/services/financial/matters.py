@@ -35,7 +35,7 @@ from sqlalchemy import func, select
 from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
 from postgres.models.financial_matters import FinancialMatter
 
-PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections', 'brief', 'brief_points')
+PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections', 'brief', 'brief_points', 'owed')
 # Parts kept only as history: replayed so the history stays whole, never shown as state or read by a check.
 HISTORY_ONLY = ('relationship',)
 LIMIT_ITEMS = 200
@@ -227,6 +227,52 @@ class AuthorityInput(BaseModel):
         return self
 
 
+OWED_KINDS = ('owner', 'opening', 'entitlement', 'line')
+ENTITLEMENT_WHAT = {'fee': 'Fee', 'costs': 'Costs repaid', 'other': 'Other entitlement'}
+
+
+class OwedInput(BaseModel):
+    """One entry of what is owed on an account holding several people's money or held in several names (fraud plan
+    U7): an owner, an amount held for an owner at a date, a fee or cost from a document, or a statement line
+    attributed to an owner. Amounts are integer minor units, never a float."""
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['owner', 'opening', 'entitlement', 'line']
+    account_id: uuid.UUID
+    owner_id: uuid.UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    reference: str | None = Field(default=None, max_length=200)
+    amount_minor: int | None = Field(default=None, gt=0, le=10 ** 15, strict=True)
+    currency: str | None = Field(default=None, pattern=r'^[A-Z]{3}$')
+    date: _dt.date | None = None
+    what: Literal['fee', 'costs', 'other'] | None = None
+    transaction_id: uuid.UUID | None = None
+    role: Literal['received', 'paid'] | None = None
+    source: PageSource | None = None
+    not_in_production: bool = False
+    note: str | None = Field(default=None, max_length=2000)
+    suggestion_id: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode='after')
+    def complete(self):
+        if self.source is not None and self.not_in_production:
+            raise ValueError('Choose a document page or "not in the production", not both.')
+        if self.kind == 'owner':
+            if not (self.name and self.name.strip()):
+                raise ValueError('Enter the owner\'s name.')
+        elif self.owner_id is None:
+            raise ValueError('Choose the owner.')
+        if self.kind in ('opening', 'entitlement'):
+            if self.amount_minor is None or not self.currency or self.date is None:
+                raise ValueError('Enter the amount, its currency and its date.')
+            if self.source is None and not self.not_in_production:
+                raise ValueError('Name the document and page this comes from, or mark it as not in the production.')
+        if self.kind == 'entitlement' and not self.what:
+            raise ValueError('Say whether this is a fee, costs repaid or another entitlement.')
+        if self.kind == 'line' and (self.transaction_id is None or self.role is None):
+            raise ValueError('Choose the statement line and whether it was received for the owner or paid to them.')
+        return self
+
+
 class MatterChange(BaseModel):
     """One change to one part of a matter, against the revision the person saw."""
     model_config = ConfigDict(extra='forbid')
@@ -240,11 +286,18 @@ class MatterChange(BaseModel):
     add_authority: AuthorityInput | None = None
     remove_authority: uuid.UUID | None = None
     remove_connection: uuid.UUID | None = None
+    # What is owed on an account holding several people's money (fraud plan U7). ``add_owed_many`` writes several
+    # entries as one decision (a person confirming several of Loupe's suggestions at once).
+    add_owed: OwedInput | None = None
+    add_owed_many: list[OwedInput] | None = Field(default=None, min_length=1, max_length=200)
+    remove_owed: uuid.UUID | None = None
+    link_owed: tuple[uuid.UUID, uuid.UUID] | None = None  # (entitlement entry, the payment that took it)
 
     @model_validator(mode='after')
     def one_change(self):
         chosen = [k for k in ('title', 'brief', 'add_role', 'remove_role', 'account_kind', 'add_authority',
-                              'remove_authority', 'remove_connection') if getattr(self, k) is not None]
+                              'remove_authority', 'remove_connection', 'add_owed', 'add_owed_many', 'remove_owed',
+                              'link_owed') if getattr(self, k) is not None]
         if len(chosen) != 1:
             raise ValueError('Make one change at a time.')
         if not self.reason.strip():
@@ -264,7 +317,7 @@ class NewMatter(BaseModel):
 
 def _empty(matter):
     return dict(title=matter.title, relationship=None, roles=[], accounts=[], authority=[], connections=[], brief=None,
-                brief_points=[])
+                brief_points=[], owed=[])
 
 
 def _events(session, case_id, matter_ids):
@@ -392,8 +445,9 @@ def _needs_met(state):
     kinds = {a['kind'] for a in state['accounts']}
     roles = {r['role'] for r in state['roles']}
     starts = [a for a in state['authority'] if a['kind'] == 'dates' and a.get('date_from') and not a.get('not_in_production')]
+    owed = any(o.get('kind') == 'owner' for o in state.get('owed') or [])
     return dict(owner='owner' in roles, trusted='trusted' in roles, owner_account=bool(kinds & {'owner', 'joint', 'pooled'}),
-                trusted_account='trusted_own' in kinds, dates=bool(starts), owed=False)
+                trusted_account='trusted_own' in kinds, dates=bool(starts), owed=owed)
 
 
 def _authority_fact(item, kind):
@@ -561,7 +615,12 @@ def change_matter(session, *, case_id, matter_id, request: MatterChange, actor):
         state, _, revision = _replay(matter, _events(session, case_id, [matter.id]))
         if revision != request.expected_revision:
             raise MatterError('This matter changed. Reload before saving.', 409)
-        part, after = _apply(session, case_id, state, request, actor)
+        suggestions = None
+        items = request.add_owed_many or ([request.add_owed] if request.add_owed is not None else [])
+        if any(i.suggestion_id for i in items):
+            from services.financial.several_owners import suggestions_now
+            suggestions = suggestions_now(session, case_id, matter_view(session, case_id, matter))
+        part, after = _apply(session, case_id, state, request, actor, suggestions=suggestions)
         _write(session, case_id=case_id, matter=matter, part=part, before=state[part], after=after, actor=actor,
                reason=request.reason)
         # The row keeps the title it was started with; the current title is the replay (so the history replays).
@@ -574,7 +633,7 @@ def change_matter(session, *, case_id, matter_id, request: MatterChange, actor):
         raise
 
 
-def _apply(session, case_id, state, request, actor):
+def _apply(session, case_id, state, request, actor, suggestions=None):
     stamp = _stamp(actor)
     if request.title is not None:
         return 'title', request.title.strip()
@@ -627,6 +686,26 @@ def _apply(session, case_id, state, request, actor):
         data = item.model_dump(mode='json', exclude={'source'})
         data = {k: v for k, v in data.items() if v not in (None, False) or k == 'not_in_production'}
         return 'authority', state['authority'] + [dict(id=str(uuid.uuid4()), source=source, **data, **stamp)]
+    if request.add_owed is not None or request.add_owed_many is not None:
+        return 'owed', _add_owed(session, case_id, state, request.add_owed_many or [request.add_owed], stamp,
+                                 suggestions or {})
+    if request.remove_owed is not None:
+        target = str(request.remove_owed)
+        if not any(o['id'] == target for o in state['owed']):
+            raise MatterError('That entry is no longer recorded.', 409)
+        if any(o.get('owner_id') == target for o in state['owed']):
+            raise MatterError('Remove the amounts and lines of this owner first.', 409)
+        return 'owed', [o for o in state['owed'] if o['id'] != target]
+    if request.link_owed is not None:
+        entitlement, payment = (str(x) for x in request.link_owed)
+        found = next((o for o in state['owed'] if o['id'] == entitlement and o['kind'] == 'entitlement'), None)
+        if found is None:
+            raise MatterError('That fee or cost is no longer recorded.', 409)
+        _check_payment(session, case_id, request.link_owed[1])
+        if any(o.get('transaction_id') == payment and o['id'] != entitlement for o in state['owed']):
+            raise MatterError('That payment is already linked or attributed. Remove that entry first.', 409)
+        return 'owed', [dict(o, transaction_id=payment, linked_by=stamp['set_by'], linked_at=stamp['set_at'])
+                        if o['id'] == entitlement else o for o in state['owed']]
     if request.remove_authority is not None:
         kept = [a for a in state['authority'] if a['id'] != str(request.remove_authority)]
         if len(kept) == len(state['authority']):
@@ -636,6 +715,69 @@ def _apply(session, case_id, state, request, actor):
     if len(kept) == len(state['connections']):
         raise MatterError('That connection is no longer recorded.', 409)
     return 'connections', kept
+
+
+def _check_payment(session, case_id, payment_id):
+    from postgres.models.financial import FinancialTransaction
+    found = session.scalar(select(FinancialTransaction.id).where(FinancialTransaction.id == payment_id,
+                                                                 FinancialTransaction.case_id == case_id))
+    if found is None:
+        raise MatterError('That statement line is not in this case.', 404)
+
+
+def _add_owed(session, case_id, state, items, stamp, suggestions):
+    """New entries of what is owed, checked against the matter: the account holds several people's money or is
+    held in several names, an owner belongs to that account, a line is attributed once."""
+    from services.financial.account_consolidation import canonical_map
+    canonical = {str(k): str(v) for k, v in canonical_map(session, case_id).items()}
+    same = lambda a: canonical.get(str(a), str(a))
+    marked = {same(a['account_id']) for a in state['accounts'] if a['kind'] in ('pooled', 'joint')}
+    owed = list(state['owed'])
+    for item in items:
+        account = str(item.account_id)
+        if same(account) not in marked:
+            raise MatterError("Mark the account as holding several people's money or held in several names first.")
+        entry = dict(id=str(uuid.uuid4()), kind=item.kind, account_id=account, **stamp)
+        if item.suggestion_id:
+            # Confirming Loupe's suggestion: it must be one Loupe still makes for this line and owner, and its reason
+            # is kept with the person's decision.
+            found = suggestions.get(item.suggestion_id)
+            if (found is None or found['line']['id'] != str(item.transaction_id) or found['owner_id'] != str(item.owner_id)
+                    or found.get('role') != item.role):
+                raise MatterError("Loupe no longer makes that suggestion. Reload to see the current ones.", 409)
+            entry.update(basis='suggestion', loupe_suggestion_id=item.suggestion_id, suggestion_reason=found['reason'])
+        else:
+            entry['basis'] = 'person'
+        if item.kind == 'owner':
+            name = ' '.join(item.name.split())
+            if any(o['kind'] == 'owner' and same(o['account_id']) == same(account) and o['name'].casefold() == name.casefold()
+                   for o in owed):
+                raise MatterError(f'{name} is already an owner of this account.')
+            entry.update(name=name, reference=' '.join((item.reference or '').split()) or None)
+        else:
+            owner = next((o for o in owed if o['id'] == str(item.owner_id) and o['kind'] == 'owner'), None)
+            if owner is None or same(owner['account_id']) != same(account):
+                raise MatterError('That owner is not recorded for this account.', 404)
+            entry['owner_id'] = owner['id']
+        if item.kind in ('opening', 'entitlement'):
+            entry.update(amount_minor=item.amount_minor, currency=item.currency, date=item.date.isoformat(),
+                         source=_check_source(session, case_id, item.source), not_in_production=item.not_in_production)
+            if item.kind == 'entitlement':
+                entry['what'] = item.what
+        if item.transaction_id is not None:
+            payment = str(item.transaction_id)
+            _check_payment(session, case_id, item.transaction_id)
+            if any(o.get('transaction_id') == payment for o in owed):
+                raise MatterError('That statement line is already attributed or linked. Remove that entry first.', 409)
+            entry['transaction_id'] = payment
+        if item.kind == 'line':
+            entry['role'] = item.role
+            if item.source is not None:
+                entry['source'] = _check_source(session, case_id, item.source)
+        if item.note and item.note.strip():
+            entry['note'] = item.note.strip()
+        owed.append(entry)
+    return owed
 
 
 def apply_suggestion(session, *, case_id, matter, suggestion, choice, actor, reason):
