@@ -4,6 +4,7 @@ import { fetchAPI } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
+import { PaidForSection } from "./PaidForSection"
 import {
   beforeAfterResponse,
   beforeAfterUrl,
@@ -44,7 +45,14 @@ export function Step4WhatChanged({ caseId, matterId }: { caseId: string; matterI
         <Button size="sm" variant="outline" onClick={() => query.refetch()}>Try again</Button>
       </div>
     )
-  return <WhatChanged caseId={caseId} data={query.data} />
+  return (
+    <>
+      <WhatChanged caseId={caseId} data={query.data} />
+      <div className="p-3 sm:p-4">
+        <PaidForSection caseId={caseId} part="changed" matterId={matterId ?? undefined} />
+      </div>
+    </>
+  )
 }
 
 type Opened = { title: string; ids: string[]; lead?: Lead } | null
