@@ -270,6 +270,15 @@ class MatterTests(MatterBase):
         matter = self.change(matter, account_kind=M.AccountKindInput(account_id=self.account.id, kind=None))
         self.assertFalse(self.check(matter, 'owed')['on'])
 
+    def test_a_joint_or_pooled_account_holds_the_owners_money_for_every_check(self):
+        """Plan rule 6: money in a joint account, or an account holding several people's money, stays the owner's.
+        A case whose owner money sits only in such an account (a client trust account) needs no other owner account."""
+        for kind in ('joint', 'pooled', 'owner'):
+            matter = self.change(self.new(), account_kind=M.AccountKindInput(account_id=self.account.id, kind=kind))
+            self.assertNotIn("the owner's accounts", self.check(matter, 'cash')['missing'], kind)
+        matter = self.change(self.new(), account_kind=M.AccountKindInput(account_id=self.account.id, kind='trusted_own'))
+        self.assertIn("the owner's accounts", self.check(matter, 'cash')['missing'])
+
     def test_a_dates_item_switches_after_end_on_only_with_an_end_date(self):
         matter = self.change(self.new(), add_authority=M.AuthorityInput(
             kind='dates', date_from=date(2025, 3, 14), source=M.PageSource(evidence_file_id=self.file.id, page=1)))

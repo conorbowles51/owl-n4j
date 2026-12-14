@@ -377,7 +377,7 @@ def _needs_met(state):
     kinds = {a['kind'] for a in state['accounts']}
     roles = {r['role'] for r in state['roles']}
     starts = [a for a in state['authority'] if a['kind'] == 'dates' and a.get('date_from') and not a.get('not_in_production')]
-    return dict(owner='owner' in roles, trusted='trusted' in roles, owner_account='owner' in kinds,
+    return dict(owner='owner' in roles, trusted='trusted' in roles, owner_account=bool(kinds & {'owner', 'joint', 'pooled'}),
                 trusted_account='trusted_own' in kinds, dates=bool(starts), owed=False)
 
 
