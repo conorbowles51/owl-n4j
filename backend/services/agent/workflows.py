@@ -75,6 +75,8 @@ class Workflow:
     requirement_met_by: tuple[str, ...] = ()  # tools / modules in this build that meet it
     not_modelled: str | None = None  # data the ledger or phones do not model at all
     extra: bool = False
+    # Slots filled from the case's matter on Who's who (slot, role): the names a person recorded, never guessed.
+    slots_from_matter: tuple[tuple[str, str], ...] = ()
 
     @property
     def tools(self) -> list[str]:
@@ -153,6 +155,9 @@ WORKFLOWS: tuple[Workflow, ...] = (
         starting_question=("Which transfers from {person}'s accounts went to {other} or their associates, which phone "
                            "received each alert and code, and where was {other}'s phone at the time?"),
         steps=(
+            S("get_leads", "the case's matter of trusted money (whose money it was, who was trusted with it, read from "
+                           "Who's who) and its Review leads, with what a person has decided on each", ("ledger",),
+              optional=True),
             S("get_money_between", "money from the account holder to the carer and associates", ("ledger",)),
             S("get_contact_and_money_between", "contact between the two beside the money", ("phones", "ledger"),
               optional=True),
@@ -174,6 +179,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
         rules=("A gift claim in the messages is shown with equal prominence to the evidence against it.",
                "The stated purpose of each transfer is a model reading until a person confirms it."),
         needs=("ledger", "phones"), min_phones=1,
+        slots_from_matter=(("person", "owner"), ("other", "trusted")),
     ),
     Workflow(
         id="procurement-kickbacks", number=4, title="Procurement kickbacks",
@@ -687,8 +693,28 @@ def assess(w: Workflow, counts: dict[str, int], tools: Iterable[str] | None = No
             "steps": steps}
 
 
-def catalogue(counts: dict[str, int] | None = None, tools: Iterable[str] | None = None) -> dict[str, Any]:
-    """Every workflow for the picker, each with its readiness on ``counts`` when given."""
+def matter_roles(session, case_id) -> dict[str, list[str]]:
+    """{role: [names]} from the case's matters on Who's who, as a person recorded them. Empty when there is none or
+    it cannot be read (the picker then asks for the names as before)."""
+    try:
+        from services.financial.matters import list_matters
+        found = list_matters(session, case_id=case_id)
+    except Exception:  # noqa: BLE001 - a picker never fails for want of a matter
+        logger.warning("Workflow picker could not read the matters of case %s", case_id, exc_info=True)
+        return {}
+    roles: dict[str, list[str]] = {}
+    for matter in found.get("matters") or []:
+        for role in matter.get("roles") or []:
+            name = (role.get("party") or {}).get("name")
+            if name and name not in roles.setdefault(role["role"], []):
+                roles[role["role"]].append(name)
+    return roles
+
+
+def catalogue(counts: dict[str, int] | None = None, tools: Iterable[str] | None = None,
+              roles: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    """Every workflow for the picker, each with its readiness on ``counts`` when given, and with ``roles`` (from
+    ``matter_roles``) the slots a matter fills: one name per role fills its slot; several are offered, none chosen."""
     items = []
     for w in WORKFLOWS:
         item = {"id": w.id, "number": w.number, "title": w.title, "question": w.question,
@@ -698,5 +724,7 @@ def catalogue(counts: dict[str, int] | None = None, tools: Iterable[str] | None 
                 "requirement_met_by": list(w.requirement_met_by)}
         if counts is not None:
             item["readiness"] = assess(w, counts, tools)
+        if roles is not None and w.slots_from_matter:
+            item["from_matter"] = {slot: roles.get(role, []) for slot, role in w.slots_from_matter if roles.get(role)}
         items.append(item)
     return {"schema": SCHEMA, "counts": counts, "workflows": items, "total": len(items)}

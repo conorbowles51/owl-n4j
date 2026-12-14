@@ -334,6 +334,8 @@ export interface AgentWorkflow {
   adds_requirement: string | null
   requirement_met_by: string[]
   readiness?: AgentWorkflowReadiness
+  /** Slot -> names recorded for its role on Who's who (the carer workflow's owner and trusted person). */
+  from_matter?: Record<string, string[]>
 }
 
 export interface AgentWorkflowCatalogue {

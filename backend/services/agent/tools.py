@@ -348,6 +348,13 @@ class MoneyBetweenArgs(BaseModel):
     limit: int = Field(25, ge=1, le=100)
 
 
+class LeadsArgs(BaseModel):
+    matter_id: str | None = Field(None, description="The matter's id; omit when the case has one matter.")
+    status: Literal["open", "explained", "unexplained", "needs_record"] | None = None
+    offset: int = Field(0, ge=0)
+    limit: int = Field(25, ge=1, le=100)
+
+
 class JudgementCallsArgs(BaseModel):
     subject: str | None = Field(None, description="payment:<id>, statement:<source_document_id>, period:<id> or "
                                 "account:<id>; omit for the whole case.")
@@ -3918,6 +3925,16 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
                 "entity:<key>), never by printed name. Says how many open judgement calls the figure rests on. "
                 "Use this, never summed graph TRANSFERRED_TO amounts, for any total between two parties."),
             args_schema=MoneyBetweenArgs,
+        ),
+        wrap(
+            lambda **kw: read_ledger_extra("get_leads", "get_leads", **kw),
+            name="get_leads",
+            description=("The Review step's leads for a matter of trusted money (whose money it was, who was trusted "
+                "with it): each lead's check, reason, limitation, total (p0 to p2, p3 beside), status (open, "
+                "explained, unexplained, needs a record), the decisions a person recorded with who and why, Loupe's "
+                "proposals (never applied), its place against the investigator's brief, and its payments as "
+                "txn://<id>. Read only. A lead is a reason to look, never a finding."),
+            args_schema=LeadsArgs,
         ),
         wrap(
             lambda **kw: read_ledger_extra("get_trades", "get_trades", **kw),

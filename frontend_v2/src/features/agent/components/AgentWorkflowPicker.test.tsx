@@ -66,3 +66,24 @@ it("shows the case's counts, readiness from the server, and starts a workflow wi
   fireEvent.click(screen.getByText("Show 1 more workflows"))
   expect(screen.getByText(/County lines/)).toBeTruthy()
 })
+
+it("fills the carer workflow's names from Who's who when one name is recorded per role, and offers several", async () => {
+  const carer = wf({
+    id: "carer-abuse", number: 3, title: "Carer", starting_question: "Which transfers from {person}'s accounts went to {other}?",
+    from_matter: { person: ["Ruth Lowe"], other: ["Tom Hale", "Tim Hale"] },
+    readiness: { id: "carer-abuse", number: 3, title: "Carer", status: "ready", reasons: [], tools_missing: [], steps_that_run: 1, steps: [step("get_leads")] },
+  })
+  vi.spyOn(agentAPI, "listWorkflows").mockResolvedValue({ ...catalogue, total: 1, workflows: [carer] })
+  const onStart = vi.fn()
+  render(<AgentWorkflowPicker caseId="case-1" disabled={false} onStart={onStart} />)
+  await waitFor(() => expect(screen.getByLabelText("Use workflow Carer")).toBeTruthy())
+  fireEvent.click(screen.getByLabelText("Use workflow Carer"))
+  expect(screen.getByText(/Names filled from Who's who/)).toBeTruthy()
+  expect((screen.getByLabelText("Carer: Person") as HTMLInputElement).value).toBe("Ruth Lowe")
+  const other = screen.getByLabelText("Carer: Other person") as HTMLInputElement
+  expect(other.value).toBe("")  // two names recorded: none chosen
+  expect(document.querySelectorAll("datalist option")).toHaveLength(3)
+  fireEvent.change(other, { target: { value: "Tom Hale" } })
+  fireEvent.click(screen.getByLabelText("Start workflow Carer"))
+  expect(onStart).toHaveBeenCalledWith("carer-abuse", "Which transfers from Ruth Lowe's accounts went to Tom Hale?")
+})

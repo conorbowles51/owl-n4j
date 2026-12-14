@@ -282,6 +282,7 @@ _INTERNAL_TOOL_MARKERS = (
     "analyze_financial_transactions",
     "get_financial_coverage",
     "get_money_between",
+    "get_leads",
     "get_judgement_calls",
     "get_trades",
     "get_decisions",
@@ -717,6 +718,9 @@ def activity_for_tool_call(name: str | None, args: dict[str, Any] | None, call_i
     elif safe_name == "get_money_between":
         title = "Read the money between two parties"
         detail = "I'm reading payments between the two parties by reviewed identity, per currency, with unverified ones stated apart."
+    elif safe_name == "get_leads":
+        title = "Read the leads of the review"
+        detail = "I'm reading each lead with its payments, the decisions a person recorded and Loupe's proposals."
     elif safe_name == "get_trades":
         title = "Read trades and holdings"
         detail = "I'm reading securities bought, sold and held from the brokerage statements, each with its printed line."

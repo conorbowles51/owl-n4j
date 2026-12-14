@@ -2429,3 +2429,7 @@ from services.financial.matter_brief import BriefError, brief_view, read_brief
 __all__ += ["BriefError", "brief_view", "read_brief"]
 from services.financial.paid_for import PaidForError, paid_for_view
 __all__ += ["PaidForError", "paid_for_view"]
+
+from services.financial.lead_checks import registered_lead_checks
+from services.financial.leads import LeadError, review as lead_review
+__all__ += ["registered_lead_checks", "LeadError", "lead_review"]

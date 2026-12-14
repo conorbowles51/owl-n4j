@@ -35,7 +35,14 @@ function WorkflowRow({
   onStart: (workflowId: string, question: string) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>({})
+  // A name Who's who records for the slot's role fills it; several are offered, none chosen.
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      Object.entries(workflow.from_matter ?? {})
+        .filter(([, names]) => names.length === 1)
+        .map(([slot, names]) => [slot, names[0]]),
+    ),
+  )
   const slots = useMemo(() => workflowSlots(workflow.starting_question), [workflow.starting_question])
   const r = workflow.readiness
   const status = statusWords(workflow)
@@ -93,6 +100,9 @@ function WorkflowRow({
             Results come back as proposals for you to confirm ({workflow.person_confirms}), never as conclusions.
             {notRun.length > 0 && ` ${notRun.length} step${notRun.length === 1 ? "" : "s"} will be listed as not examined.`}
           </div>
+          {workflow.from_matter && Object.keys(workflow.from_matter).length > 0 && (
+            <div className="text-xs text-muted-foreground">Names filled from Who's who, as recorded there. Change them if you need to.</div>
+          )}
           {slots.map((slot) => (
             <label key={slot} className="flex items-center gap-2 text-xs">
               <span className="w-24 shrink-0 text-muted-foreground">{SLOTS[slot]}</span>
@@ -102,7 +112,15 @@ function WorkflowRow({
                 className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-amber-400"
                 placeholder={SLOT_HINTS[slot] ?? "A name as it appears on People"}
                 aria-label={`${workflow.title}: ${SLOTS[slot]}`}
+                list={workflow.from_matter?.[slot]?.length ? `${workflow.id}-${slot}-names` : undefined}
               />
+              {workflow.from_matter?.[slot]?.length ? (
+                <datalist id={`${workflow.id}-${slot}-names`}>
+                  {workflow.from_matter[slot].map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              ) : null}
             </label>
           ))}
           <div className="rounded-md bg-muted/50 px-2 py-1.5 text-xs text-foreground">{question}</div>

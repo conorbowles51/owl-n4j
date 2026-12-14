@@ -641,7 +641,8 @@ class AgentService:
         if case_id is None:
             return workflows.catalogue()
         check_case_access(db, case_id, user, required_permission=("case", "view"))
-        return workflows.catalogue(workflows.case_counts(db.connection(), case_id))
+        return workflows.catalogue(workflows.case_counts(db.connection(), case_id),
+                                   roles=workflows.matter_roles(db, case_id))
 
     def get_thread(self, *, db: Session, user: User, thread_id: UUID) -> AgentThreadDetail:
         return storage.get_thread_detail(db, thread_id=thread_id, user=user)

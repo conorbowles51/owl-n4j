@@ -646,3 +646,66 @@ def timeline_additions(session, *, case_id, start_date=None, end_date=None, even
     if left_out is not None:
         left_out.update(skipped)
     return out
+
+
+LEADS_SCHEMA = "loupe.agent.leads/1"
+
+
+def get_leads(session, *, case_id, matter_id=None, status=None, offset=0, limit=25):
+    """The Review step's leads for a matter (services.financial.leads.review, the screen's own read): each lead with
+    its check, reason, limitation, total, status, the decisions a person recorded and Loupe's proposals (never
+    applied), and its payments cited as txn://<id>. Read only. With no matter id, the case's matters are listed with
+    their roles; with one matter, it is used."""
+    from postgres.models.financial_matters import FinancialMatter
+    from services.financial import leads as L
+    from services.financial import matters as M
+    from sqlalchemy import select as _select
+    case_id = _uuid(case_id, "case identifier")
+    offset, limit = _page(offset, limit)
+    if status not in (None, "", "open", "explained", "unexplained", "needs_record"):
+        raise LedgerReadingError("Status is open, explained, unexplained or needs_record.")
+    matters = list(session.scalars(_select(FinancialMatter).where(FinancialMatter.case_id == case_id)
+                                   .order_by(FinancialMatter.created_at).limit(101)))
+    if not matters:
+        return _unavailable(LEADS_SCHEMA, case_id, "This case has no matter yet: on Financial, Who's who records whose "
+                            "money it was and who was trusted with it.", code="no_matter")
+    if matter_id is None:
+        if len(matters) > 1:
+            listed = [dict(matter_id=str(m.id), title=m.title,
+                           roles=[dict(role=r["role"], name=r["party"]["name"])
+                                  for r in M.matter_view(session, case_id, m)["roles"]]) for m in matters]
+            return _unavailable(LEADS_SCHEMA, case_id, "This case has %d matters; call again with matter_id: %s"
+                                % (len(matters), json.dumps(listed)), code="choose_matter")
+        matter_id = matters[0].id
+    matter_id = _uuid(matter_id, "matter identifier")
+    try:
+        found = L.review(session, case_id=case_id, matter_id=matter_id)
+    except (L.LeadError, M.MatterError) as exc:
+        raise LedgerReadingError(str(exc)) from exc
+    items = []
+    for lead in found["leads"]:
+        if status and lead["status"] != status:
+            continue
+        items.append(dict(
+            lead_id=lead["id"], check=lead["check_label"], title=lead["title"], status=lead["status"],
+            group=lead.get("group"), group_why=lead.get("group_why"), explanation=lead["explanation"],
+            limitation=lead["limitation"], totals=lead["totals"], proof_totals=lead["proof_totals"],
+            payments=lead["line_count"], counts=lead["counts"], lines_changed=lead["lines_changed"],
+            proposals=[dict(label=p["label"], words=p["words"], payments=len(p["line_ids"]), totals=p["totals"],
+                            not_applied="Loupe's proposal; a person has not accepted it")
+                       for p in lead["proposals"]],
+            lines=[dict(citation="txn://%s" % l["id"], date=l["date"], amount_minor=l["amount_minor"],
+                        currency=l["currency"], direction=l["direction"], description=l["description"],
+                        account=l["account_label"], decision=(l["decision"] or {}).get("label"),
+                        decided_by=(l["decision"] or {}).get("set_by"), reason=(l["decision"] or {}).get("reason"),
+                        href=payment_href(case_id, l["id"])) for l in lead["lines"][:25]],
+            lines_listed=min(25, len(lead["lines"]))))
+    checks = [dict(check=c["label"], on=c["on"], why=c["words"], facts=[f["text"] for f in c["facts"]],
+                   counts=c["counts"]) for c in found["checks"]]
+    return _paged(LEADS_SCHEMA, case_id, items, offset, limit,
+                  _revision([[i["lead_id"], i["status"], i["counts"]] for i in items]),
+                  matter_id=str(matter_id), checks=checks, groups=found["groups"], coverage=found["coverage"],
+                  payments_checked=found["payments_checked"],
+                  note="A lead is a reason to look, never a finding: never call it theft, fraud or a loss. Cite each "
+                       "payment as its txn:// link. A proposal is Loupe's, not a person's decision. Totals of "
+                       "overlapping leads are never added together.")

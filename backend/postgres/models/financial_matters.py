@@ -115,3 +115,38 @@ class FinancialMatterBriefReading(Base):
     requested_by_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     requested_by_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+LEAD_DECISIONS = ('explained', 'unexplained', 'needs_record', 'reopened')
+
+
+class FinancialLeadDecision(Base):
+    """A person's decision on payments listed by a lead of the Review step (fraud plan U2): explained (with its
+    reason and, where it rests on one, the authority item), unexplained, or needs a record (which one). Rows are only
+    ever added: a later decision on a payment replaces the earlier one on screen and both stay in the history.
+    'reopened' puts the payments back on the open list. A decision is about payments, so it follows a corrected
+    payment to its replacement and the lead then says its lines changed since the decision."""
+    __tablename__ = 'financial_lead_decisions'
+    __table_args__ = (
+        CheckConstraint(f"decision IN {LEAD_DECISIONS}", name='ck_financial_lead_decisions_decision'),
+        CheckConstraint("length(trim(reason)) BETWEEN 1 AND 4000", name='ck_financial_lead_decisions_reason'),
+        Index('ix_financial_lead_decisions_matter', 'matter_id', 'recorded_at'),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    case_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('cases.id', ondelete='CASCADE'), nullable=False)
+    matter_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey('financial_matters.id', ondelete='CASCADE'),
+                                                 nullable=False)
+    lead_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    check_key: Mapped[str] = mapped_column(String(48), nullable=False)
+    transaction_ids: Mapped[list] = mapped_column(_json(), nullable=False, default=list)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    # 'typed' (the person's words) or 'proposal' (the person accepted Loupe's proposal, kept in ``basis``).
+    reason_kind: Mapped[str] = mapped_column(String(16), nullable=False, default='typed')
+    # {proposal, authority_id, authority_text, source} for an explanation; {record} for "needs a record".
+    basis: Mapped[dict | None] = mapped_column(_json(), nullable=True)
+    actor_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    actor_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

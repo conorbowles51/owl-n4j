@@ -24,7 +24,7 @@ GROUPS: tuple[dict[str, Any], ...] = (
      "words": r"money|pa(y|id)|payments?|transfers?|ledger|statements? of account|bank|accounts?|deposits?|"
               r"withdraw\w*|cash|funds?|wire|cheques?|checks?|trades?|holdings?|usd|eur|gbp|\$|£|€|amounts?|"
               r"totals?|spent|received|sent|owed?|loan|invoice",
-     "tools": ("get_money_between", "get_trades", "get_judgement_calls", "get_decisions", "get_statement_continuity",
+     "tools": ("get_money_between", "get_leads", "get_trades", "get_judgement_calls", "get_decisions", "get_statement_continuity",
                "get_account_mentions", "find_connected_payments", "get_financial_transactions",
                "analyze_financial_transactions", "get_financial_coverage", "get_transfer_pairs",
                "get_payment_other_legs", "draft_payment_purpose", "get_reports")},
