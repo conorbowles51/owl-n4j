@@ -88,6 +88,7 @@ describe("Follow the money (step 3)", () => {
     }
     expect(screen.getByText(/about \$120,000/)).toBeTruthy()
     expect(screen.getByText("92,003.32")).toBeTruthy()
+    expect(screen.getByText("paid for section")).toBeTruthy()
   })
 })
 

@@ -264,7 +264,7 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
       )
     case "paid_for":
       return (
-        <Openable tone={ASK} summary={<>Paid for someone in the circle from {owner}&apos;s money: {plural(item.count, "payment", "payments")}, <Figure totals={item} /> · the reasons are on What changed</>}>
+        <Openable tone={ASK} summary={<>Paid for someone in the circle from {owner}&apos;s money: {plural(item.count, "payment", "payments")}, <Figure totals={item} /> · the reasons are listed below the three groups</>}>
           <Lines lines={item.lines ?? []} onOpen={onOpen} />
         </Openable>
       )
@@ -408,7 +408,7 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
               <PairList pairs={data.unassigned.pairs} onOpen={setLine} />
             </Openable>
           )}
-          {!data.brief && <PaidForSection caseId={caseId} part="money" matterId={matter.id} />}
+          <PaidForSection caseId={caseId} part="money" matterId={matter.id} />
           <p className="text-xs text-muted-foreground">{data.limitation}</p>
         </>
       )}
