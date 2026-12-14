@@ -12,6 +12,7 @@ export interface SortColumn {
 export const financialMainViews = [
   "overview",
   "follow-money",
+  "embezzlement",
   "findings",
   "patterns",
   "case-context",

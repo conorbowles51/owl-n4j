@@ -22,6 +22,7 @@ const primary: [FinancialMainView, string][] = [
   ["transactions", "Transactions"],
   ["counterparties", "People & businesses"],
   ["follow-money", "Follow money"],
+  ["embezzlement", "Embezzlement review"],
   ["trends", "Trends"],
   ["findings", "Findings & Observations"],
 ]

@@ -654,3 +654,92 @@ def reaching_view(session, *, case_id, matter_id):
     state = M._replay(matter, M._events(session, case_id, [matter.id]))[0]
     view = build(state, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id))
     return dict(case_id=str(case_id), matter_id=str(matter.id), **view)
+
+
+# ---------------------------------------------------------------------------
+# For the Review step (fraud plan U2): the coverage line and the routes as leads
+# ---------------------------------------------------------------------------
+
+def _load(session, case_id, matter):
+    from services.financial.matter_suggestions import current_payments
+    return build(matter, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id))
+
+
+def _money_words(values):
+    from services.financial.judgements import money
+    return ' and '.join(money(v, k) for k, v in sorted(values.items())) or '0.00'
+
+
+def coverage_of(view, owners=None):
+    """The coverage line from a built view, or None without confirmed brief points."""
+    brief = view.get('brief')
+    if not brief:
+        return None
+    cov = brief['coverage']
+    currency = next(iter(sorted(cov['left'])), None) or next(iter(sorted(cov['named'])), None)
+    owner = (owners or view.get('owners') or [None])[0]
+    whose = f"{_plain(owner).title().split()[0]}'s" if owner and len(_plain(owner).split()) in (2, 3, 4) else "the owner's"
+    words = (f"Your brief points at {_money_words(cov['named'])} of the {_money_words(cov['left'])} that left {whose} "
+             'accounts (moves between them left out). The rest is shown.')
+    return dict(points_at_minor=cov['named'].get(currency, 0) if currency else 0,
+                left_minor=cov['left'].get(currency, 0) if currency else 0, currency=currency, words=words,
+                points_at=cov['named'], left=cov['left'])
+
+
+def coverage(session, case_id, matter):
+    """U2's Review shows the same coverage line as Follow the money. ``matter``: matter_view output."""
+    return coverage_of(_load(session, case_id, matter))
+
+
+def _authority_start(matter):
+    days = [a.get('date_from') for a in matter.get('authority') or [] if a.get('kind') == 'dates' and a.get('date_from')]
+    return min(days) if days else None
+
+
+def leads_of(view, matter):
+    """One lead per person and route, split at the date access began (the matter's dates of authority, when
+    entered), so lines before it form their own lead. Leads never read the brief."""
+    import hashlib
+    import json as _json
+    start = _authority_start(matter)
+    out = []
+    roles = {r.get('id'): r for r in matter.get('roles') or []}
+    for person in view['people']:
+        party = ((roles.get(person['role_id']) or {}).get('party') or {})
+        for route in person['routes']:
+            parts = [(None, route['pairs'])]
+            if start:
+                before = [x for x in route['pairs'] if (x['out']['date'] or '')[:10] < start]
+                after = [x for x in route['pairs'] if x not in before]
+                parts = [(p, xs) for p, xs in (('before', before), ('after', after)) if xs]
+            for part, pairs in parts:
+                outs = [x['out'] for x in pairs]
+                ins = [x['into'] for x in pairs if x['into']]
+                ids = sorted({l['id'] for l in outs + ins})
+                kind = f"reaching_{route['key']}"
+                sums = totals(outs)['counted']
+                currency = next(iter(sorted(sums)), outs[0]['currency'] if outs else '')
+                when = {'before': f' before {start}', 'after': f' from {start}'}.get(part, '')
+                out.append(dict(
+                    id=hashlib.sha256(_json.dumps([kind, ids]).encode()).hexdigest(), kind=kind,
+                    title=f"Money reaching {person['name']}: {route['label'].lower()}{when}",
+                    transaction_ids=ids, amount_minor=str(sums.get(currency, 0)), currency=currency,
+                    explanation=(f"{len(outs)} payments left the owner's accounts and arrived in accounts of "
+                                 f"{person['name']}, paired by the same amount within the window shown."),
+                    limitation=LIMITATION, party_ids=[party['id']] if party.get('id') else [],
+                    to_names=[person['name']], to_account_ids=sorted({l['account_id'] for l in ins if l.get('account_id')}),
+                    account_ids=sorted({l['account_id'] for l in outs if l.get('account_id')}),
+                    first_date=min((l['date'] or '')[:10] for l in outs), last_date=max((l['date'] or '')[:10] for l in outs),
+                    route=route['key'], before_authority=part == 'before'))
+    return out
+
+
+def reaching_leads(session, case_id, matter):
+    """U2's lead registry: run(session, case_id, matter) -> dict(leads, words)."""
+    view = _load(session, case_id, matter)
+    words = None
+    if not view['people']:
+        words = 'Nobody is marked as trusted with the money or as someone else who benefited.'
+    elif not view['accounts']:
+        words = "No account has a kind yet, so no route can be followed."
+    return dict(leads=leads_of(view, matter), words=words)

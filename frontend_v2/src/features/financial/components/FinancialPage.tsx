@@ -58,6 +58,8 @@ import { JudgementCallsLabel, JudgementCallsPanel } from "./JudgementCallsPanel"
 import { JUDGEMENT_KEYS } from "../lib/judgements"
 import { CaseReviewStatus } from "./CaseReviewStatus"
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -121,6 +123,10 @@ import type {
   LedgerTransaction,
   Transaction,
 } from "../api"
+// The Embezzlement review loads only when its tab opens, so it adds nothing to the case page's first load.
+const EmbezzlementReview = lazy(() =>
+  import("./review/EmbezzlementReview").then((m) => ({ default: m.EmbezzlementReview }))
+)
 
 // The views that show the statement payments / other records switch (the access notice sits on its line).
 const RECORDS_SWITCH_VIEWS = new Set<string>(["transactions", "counterparties", "trends"])
@@ -786,6 +792,17 @@ function FinancialPageContent() {
         >
           <ErrorBoundary level="section">
             {caseId && <InvestigatorOverview caseId={caseId} active={store.mainView === "overview"} />}
+          </ErrorBoundary>
+        </RetainedFinancialTab>
+        <RetainedFinancialTab
+          value="embezzlement"
+          active={store.mainView === "embezzlement"}
+          className="min-h-0 flex-1 overflow-auto"
+        >
+          <ErrorBoundary level="section">
+            <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading the review…</p>}>
+              {caseId && <EmbezzlementReview caseId={caseId} />}
+            </Suspense>
           </ErrorBoundary>
         </RetainedFinancialTab>
         <RetainedFinancialTab

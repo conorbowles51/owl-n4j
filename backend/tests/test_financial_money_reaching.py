@@ -247,5 +247,26 @@ class BriefGroupsTests(unittest.TestCase):
         self.assertIsNone(R.build(state(points=dropped), ACCOUNTS, self.rows, PERIODS)['brief'])
 
 
+class ReviewHooksTests(unittest.TestCase):
+    def test_leads_split_at_the_date_access_began_and_never_read_the_brief(self):
+        matter = state()
+        matter['authority'] = [dict(kind='dates', date_from='2025-03-14')]
+        rows = ledger()
+        leads = R.leads_of(R.build(matter, ACCOUNTS, rows, PERIODS), matter)
+        direct = [l for l in leads if l['kind'] == 'reaching_direct']
+        self.assertEqual([(l['before_authority'], l['amount_minor']) for l in direct], [(True, '30000'), (False, '150000')])
+        briefed = dict(matter, brief_points=BRIEF)
+        again = R.leads_of(R.build(briefed, ACCOUNTS, rows, PERIODS), briefed)
+        self.assertEqual(leads, again)
+        self.assertTrue(all(l['to_account_ids'] for l in leads))
+
+    def test_coverage_words(self):
+        view = R.build(state(points=BRIEF), ACCOUNTS, ledger(), PERIODS)
+        cov = R.coverage_of(view)
+        self.assertEqual(cov['points_at_minor'], 180000 + 240000 + 600000 + 245000)
+        self.assertIn("left Edith's accounts", cov['words'])
+        self.assertIsNone(R.coverage_of(R.build(state(), ACCOUNTS, ledger(), PERIODS)))
+
+
 if __name__ == '__main__':
     unittest.main()
