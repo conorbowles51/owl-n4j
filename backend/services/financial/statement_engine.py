@@ -5264,6 +5264,29 @@ LONE_CENTRED_ENTRIES = _switch('LOUPE_FINANCIAL_LONE_CENTRED_ENTRIES')
 # then has as many lines above as below, each in its description band with no amount, and every line between two
 # dated lines is taken. Off: as before.
 BARE_DATED_CENTRED = _switch('LOUPE_FINANCIAL_BARE_DATED_CENTRED')
+# (E10, wrapped words) A description line can end in a word broken at its hyphen, the rest of the word starting the
+# next printed line (Granite Ridge trust 2201, 5 Mar 2025: 'INV RUIZ-' then 'TAN', printed name RUIZ-TAN). The two
+# parts are one word: no space is put between them. Only a word of two or more letters ending in '-' at the end of
+# a printed line, followed by a line starting with a letter, joins; the hyphen stays. Off: a space between them.
+HYPHEN_WRAP_JOIN = _switch('LOUPE_FINANCIAL_HYPHEN_WRAP_JOIN')
+_WRAPPED_HYPHEN = re.compile(r'[^\W\d_]{2,}-$')
+
+
+def _description_words(lines):
+    """The words of an entry's printed lines, in order: ``lines`` holds (line key, tokens) pairs. A word broken at
+    its hyphen across two printed lines is one word (HYPHEN_WRAP_JOIN)."""
+    words, last = [], None
+    for key, tokens in lines:
+        for token in tokens:
+            here = (key, token.get('line'))
+            word = token['t']
+            if (HYPHEN_WRAP_JOIN and words and last is not None and here != last and word[:1].isalpha()
+                    and _WRAPPED_HYPHEN.search(words[-1])):
+                words[-1] += word
+            else:
+                words.append(word)
+            last = here
+    return ' '.join(' '.join(words).split())
 
 
 def _line_gap(above, below):
@@ -6263,26 +6286,26 @@ def _rows(rows, moves, resolved, chosen, controls, column_totals, statement, sty
         for move, value in zip(moves, chosen['values']):
             item = items[move['row']['_index']]
             fields = item['fields']
-            description = ' '.join(t['t'] for t in move['description'])
+            lines = [(id(move['row']), move['description'])]
             reference = []
             if move.get('block'):
                 # (E10) The entry block's lines in printed order; the dated line's words in the block's text band
                 # in their place, the reference printed beside the block (Referencia column) after them.
                 reference = move.get('reference') or []
-                description = ' '.join([t['t'] for extra in move['lead'] for t in extra['tokens']]
-                                       + [t['t'] for t in move['description'] if not any(t is r for r in reference)])
+                lines = [(id(extra), extra['tokens']) for extra in move['lead']] + [
+                    (id(move['row']), [t for t in move['description'] if not any(t is r for r in reference)])]
                 for extra in move['lead']:
                     item.setdefault('continuation_sources', []).append(dict(
                         page_number=extra['page'], table_index=extra['source']['table_index'],
                         row_index=extra['raw']['row_index'], source_cells=extra['raw']['cells']))
                     items[extra['_index']]['fields']['parent_transaction_id'] = item['id']
             for extra in move['continuation']:
-                description += ' ' + ' '.join(t['t'] for t in extra['tokens']
-                                              if not any(t is m for m in move['money']))
+                lines.append((id(extra), [t for t in extra['tokens'] if not any(t is m for m in move['money'])]))
                 item.setdefault('continuation_sources', []).append(dict(
                     page_number=extra['page'], table_index=extra['source']['table_index'],
                     row_index=extra['raw']['row_index'], source_cells=extra['raw']['cells']))
                 items[extra['_index']]['fields']['parent_transaction_id'] = item['id']
+            description = _description_words(lines)
             if reference:
                 description += ' ' + ' '.join(t['t'] for t in reference)
             fields['description'] = ' '.join(description.split())

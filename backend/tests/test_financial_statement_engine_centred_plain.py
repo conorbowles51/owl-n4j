@@ -139,3 +139,37 @@ class BareDatedCentredTest(unittest.TestCase):
         with mock.patch.object(E, 'BARE_DATED_CENTRED', False):
             [statement] = read_statements(self.trust())
         self.assertEqual(payments(statement)[1], ('733300', 'BRANDT TRANSFER TO OPERATING XXXX2207 INV'))
+
+
+class HyphenWrapTest(unittest.TestCase):
+    """Fraud scenario 3 (synthetic), Granite Ridge trust 2201, Mar 2025: the 5 Mar entry prints 'INV RUIZ-' above its
+    bare dated line and 'TAN' below it; the printed name is RUIZ-TAN."""
+
+    def setUp(self):
+        E._LIVE_READINGS.clear()
+        E._READINGS.clear()
+
+    tearDown = setUp
+
+    @staticmethod
+    def trust():
+        with open(os.path.join(os.path.dirname(__file__), 'fixtures', 'financial_engine_fraud_scenario_3.json')) as handle:
+            return json.load(handle)['trust_2201_2025_03']
+
+    def test_a_word_broken_at_its_hyphen_reads_as_one_word(self):
+        [statement] = read_statements(self.trust())
+        self.assertIn(('140000', 'TRANSFER TO OPERATING XXXX2207 INV RUIZ-TAN'), payments(statement))
+
+    def test_switch_off_reads_as_before(self):
+        with mock.patch.object(E, 'HYPHEN_WRAP_JOIN', False):
+            [statement] = read_statements(self.trust())
+        self.assertIn(('140000', 'TRANSFER TO OPERATING XXXX2207 INV RUIZ- TAN'), payments(statement))
+
+    def test_only_a_letter_word_at_a_line_end_joins_a_line_starting_with_a_letter(self):
+        def line(*words):
+            return [dict(t=w, line=0) for w in words]
+        self.assertEqual(E._description_words([(1, line('INV', 'RUIZ-')), (2, line('TAN'))]), 'INV RUIZ-TAN')
+        self.assertEqual(E._description_words([(1, line('RUIZ-', 'TAN'))]), 'RUIZ- TAN')
+        self.assertEqual(E._description_words([(1, line('REF', '12-')), (2, line('AB'))]), 'REF 12- AB')
+        self.assertEqual(E._description_words([(1, line('PAY', '-')), (2, line('AB'))]), 'PAY - AB')
+        self.assertEqual(E._description_words([(1, line('INV', 'CO-')), (2, line('42'))]), 'INV CO- 42')
