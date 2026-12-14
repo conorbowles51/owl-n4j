@@ -38,6 +38,7 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import json
+import logging
 import re
 import string
 import time
@@ -165,6 +166,8 @@ READING_RULES = {
 }
 READING_LIMITATION = ("Loupe's reading of the document's words, not confirmed. It counts nowhere until you confirm it, "
                       "and it does not say anyone did anything wrong.")
+
+logger = logging.getLogger(__name__)
 
 
 class EvidencePartsError(ValueError):
@@ -617,7 +620,8 @@ def _records(conn, case_id, searches, stats):
                     kind=kind, source_key=f'{kind}:{r.id}', title=r.title or KINDS[kind], page=None,
                     cite=_record_cite(case_id, kind, r.link), opens='the ' + KINDS[kind].lower(),
                     words=_window(body, start, end), file_words=body, form=form, how=how, record_label=None, deleted=False,
-                    read_by='Read by a model, not confirmed by a person' if kind == 'phone_text' else None, file_id=None))
+                    read_by='Read by a model, not confirmed by a person' if kind in ('phone_text', 'graph') else None,
+                    file_id=None, graph_key=str(r.id) if kind == 'graph' else None))
     return out
 
 
@@ -633,6 +637,53 @@ def _record_cite(case_id, kind, link):
         extraction, file_uid = (str(link or '') + '|').split('|')[:2]
         return f'/cases/{c}/phones/{extraction}/records/media?file={file_uid}'
     return link or None
+
+
+def _graph_sources(conn, case_id, hits):
+    """Point each graph fact shown at the document page it was read from (the fact's stored source location), in
+    place. Returns a note when the graph could not be read, so the facts open the graph page instead."""
+    keys = sorted({h['graph_key'] for h in hits if h.get('graph_key')})
+    if not keys:
+        return None
+    try:
+        from services.neo4j.driver import driver
+        with driver.session(default_access_mode='READ') as session:
+            rows = list(session.run("UNWIND $ids AS i MATCH ()-[r]->() WHERE elementId(r) = i "
+                                    "RETURN elementId(r) AS id, r.source_locations AS loc", ids=keys))
+    except Exception as exc:  # the graph store is down or slow: the facts still open the graph page
+        logger.warning('evidence_parts: graph sources not read: %s', exc)
+        return 'Graph facts open the graph page: the pages they were read from could not be looked up just now.'
+    from services.graph_evidence import parse_locations
+    found = {}
+    for row in rows:
+        loc = next((x for x in parse_locations(row['loc']) if x.get('source_document_id')), None)
+        if loc:
+            found[row['id']] = loc
+    files = sorted({str(loc['source_document_id']) for loc in found.values()})
+    spans = {}
+    if files:
+        for r in conn.execute(text("SELECT t.evidence_file_id, t.source_locations FROM evidence_document_texts t "
+                                   "JOIN evidence_files f ON f.id = t.evidence_file_id WHERE f.case_id = :c "
+                                   "AND CAST(t.evidence_file_id AS text) = ANY(:ids)"), dict(c=str(case_id), ids=files)):
+            spans[str(r[0])] = r[1] or []
+    for h in hits:
+        loc = found.get(h.get('graph_key'))
+        fid = str(loc['source_document_id']) if loc else None
+        if not fid or fid not in spans:
+            continue
+        page = loc.get('page_start') if isinstance(loc.get('page_start'), int) else None
+        at = loc.get('quote_start_char')
+        if isinstance(at, int):
+            for span in spans[fid]:
+                if isinstance(span, dict) and span.get('start_char', 0) <= at < span.get('end_char', -1) \
+                        and isinstance(span.get('page_number'), int):
+                    page = span['page_number']
+                    break
+        name = loc.get('source_file') or 'the document'
+        h['cite'] = f'doc://{fid}/{page}' if page else f'doc://{fid}'
+        h['page'] = page
+        h['opens'] = f'the page it was read from ({name}, page {page})' if page else f'the document it was read from ({name})'
+    return None
 
 
 def gather(conn, case_id, searches):
@@ -668,7 +719,7 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
                 rules = file_hit(item.get('file_words') or item['words'], deleted=item.get('deleted'))
                 hit = dict(id=hid, kind=item['kind'], kind_label=KINDS[item['kind']], title=item['title'], page=item['page'],
                            cite=item['cite'], opens=item['opens'], words=item['words'], record_label=item['record_label'],
-                           read_by=item['read_by'], parts=sorted({p for _, p, _ in rules}),
+                           read_by=item['read_by'], graph_key=item.get('graph_key'), parts=sorted({p for _, p, _ in rules}),
                            rules=[dict(rule=rid, part=p, label=label) for rid, p, label in rules], matched=[])
                 hits[hid] = hit
             if not any(m['search_id'] == search['id'] for m in hit['matched']):
@@ -766,6 +817,12 @@ def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAG
     conn = session.connection()
     found, stats = gather(conn, case_id, searches)
     view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)), limit=max(1, min(int(limit or PAGE), 200)))
+    shown = [h for p in view['parts'] for h in p['hits']] + view['not_filed']['hits']
+    why = _graph_sources(conn, case_id, shown)
+    if why:
+        notes.append(why)
+    for h in shown:
+        h.pop('graph_key', None)
     readings = readings_view(session, case_id, conn=conn)
     if stats.get('archives'):
         notes.append(f"{stats['archives']} archive files (phone extractions and the like) are searched through what "

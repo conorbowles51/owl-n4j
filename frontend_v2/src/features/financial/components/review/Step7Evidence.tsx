@@ -192,7 +192,7 @@ function HitList({ caseId, matterId, first, part }: { caseId: string; matterId: 
 function HitCard({ caseId, hit }: { caseId: string; hit: EvidenceHit }) {
   const href = hrefFor(caseId, hit.cite)
   return (
-    <li className="min-w-0 rounded border p-2 text-sm" data-testid="evidence-hit">
+    <li className={`min-w-0 rounded p-2 text-sm ${hit.read_by ? "border border-dashed border-status-model" : "border"}`} data-testid="evidence-hit">
       <div className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
         <span className="rounded bg-muted px-1">{hit.kind_label}</span>
         <span className="break-all">
@@ -268,7 +268,7 @@ function ReadingCard({ caseId, matterId, reading: r, canEdit }: { caseId: string
   const open = r.status === "open"
   return (
     <li
-      className={`min-w-0 rounded p-2 text-sm ${open ? "border-2 border-dashed border-violet-500" : "border"}`}
+      className={`min-w-0 rounded p-2 text-sm ${open ? "border-2 border-dashed border-status-model" : "border"}`}
       data-testid="evidence-reading"
     >
       <div className="text-xs text-violet-700 dark:text-violet-300">

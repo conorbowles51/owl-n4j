@@ -22,7 +22,7 @@ const view: EvidenceView = {
   parts: [
     { part: 1, heading: "Trusted with it", ...page([both]) },
     { part: 2, heading: "Belonged to someone else", ...page([]), empty: "Nothing found for this part. No phones in this case." },
-    { part: 3, heading: "Taken as their own", ...page([hit("h3", [3], "paid invoice 1")], 3) },
+    { part: 3, heading: "Taken as their own", ...page([{ ...hit("h3", [3], "paid invoice 1"), kind: "graph", kind_label: "Graph fact", read_by: "Read by a model, not confirmed by a person" }], 3) },
     { part: 4, heading: "Without permission and on purpose", ...page([both]) },
   ],
   not_filed: page([hit("h9", [], "Tomas Hale came to lunch.")]),
@@ -72,6 +72,14 @@ describe("Step7Evidence", () => {
     const link = within(one).getByText("Open the document, page 2").closest("a")
     expect(link?.getAttribute("href")).toBe("/cases/case-1/evidence?file=file-1&page=2")
     expect(within(screen.getByTestId("evidence-part-2")).getByText(/No phones in this case/)).toBeTruthy()
+  })
+
+  it("shows an item read by a model dashed, with who read it", async () => {
+    show()
+    const three = await screen.findByTestId("evidence-part-3")
+    const card = within(three).getByText("Read by a model, not confirmed by a person").closest("li") as HTMLElement
+    expect(card.className).toContain("border-dashed")
+    expect(within(screen.getByTestId("evidence-part-1")).getAllByTestId("evidence-hit")[0].className).not.toContain("border-dashed")
   })
 
   it("counts what is not filed, pages a part, and lists what was not read", async () => {

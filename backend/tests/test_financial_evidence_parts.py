@@ -62,6 +62,35 @@ def hit(source_key, words, kind='document'):
                 file_id='x')
 
 
+class GraphSourceTests(unittest.TestCase):
+    """A graph fact opens on the document page it was read from; when the graph cannot be read, the user is told."""
+
+    def hit(self):
+        return dict(kind='graph', graph_key='5:x:1', cite='/cases/c/graph', opens='the graph fact', page=None)
+
+    def test_a_graph_fact_opens_on_its_page(self):
+        loc = '[{"source_document_id": "f1", "source_file": "poa.pdf", "page_start": 1, "page_end": 2, "quote_start_char": 120}]'
+        session = mock.MagicMock()
+        session.__enter__.return_value.run.return_value = [dict(id='5:x:1', loc=loc)]
+        conn = mock.MagicMock()
+        conn.execute.return_value = [('f1', [dict(page_number=1, start_char=0, end_char=100),
+                                             dict(page_number=2, start_char=100, end_char=200)])]
+        hit = self.hit()
+        with mock.patch('services.neo4j.driver.driver') as driver:
+            driver.session.return_value = session
+            self.assertIsNone(E._graph_sources(conn, 'c', [hit]))
+        self.assertEqual((hit['cite'], hit['page']), ('doc://f1/2', 2))
+        self.assertEqual(hit['opens'], 'the page it was read from (poa.pdf, page 2)')
+
+    def test_an_unreadable_graph_keeps_the_graph_link_and_says_so(self):
+        hit = self.hit()
+        with mock.patch('services.neo4j.driver.driver') as driver:
+            driver.session.side_effect = RuntimeError('graph store down')
+            why = E._graph_sources(mock.MagicMock(), 'c', [hit])
+        self.assertIn('could not be looked up', why)
+        self.assertEqual(hit['cite'], '/cases/c/graph')
+
+
 class AssembleTests(unittest.TestCase):
     search = dict(id='person:1', origin='person', label='Ruth Lowe', forms=[dict(form='ruth lowe', how='full name')])
 
