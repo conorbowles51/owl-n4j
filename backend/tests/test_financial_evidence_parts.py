@@ -131,6 +131,22 @@ class AssembleTests(unittest.TestCase):
         graph = next(k for k in view['kinds'] if k['kind'] == 'graph')
         self.assertEqual((graph['matched'], graph['grouped']), (2, 1))
 
+    def test_a_page_printing_the_trusted_persons_home_address_is_filed_under_part_four(self):
+        # 4edc2ba8: the LMS Consulting invoice prints 14 Alder Court, the address on Lee Marsh's own statements
+        address = dict(key='14 ALDER CT', accounts=["Northgate 5521: the trusted person's own account"])
+        searches = [s for s in E.build_searches(dict(roles=[], accounts=[]), [], addresses=[address]) if s['origin'] == 'address']
+        self.assertEqual([(s['label'], sorted(f['form'] for f in s['forms'])) for s in searches],
+                         [('14 Alder Ct', ['14 alder court', '14 alder ct'])])
+        self.assertIn("Northgate 5521", searches[0]['why'])
+        page = dict(hit('page:inv:1', 'LMS Consulting LLC, 14 Alder Court. Invoice 1007.'), form='14 alder court',
+                    how='street address')
+        view = E.assemble(searches, {searches[0]['id']: [page]}, {})
+        filed = view['parts'][3]['hits']
+        self.assertEqual(len(filed), 1)
+        self.assertEqual(filed[0]['rules'][-1]['rule'], 'trusted_address')
+        self.assertEqual(view['not_filed']['count'], 0)
+        self.assertEqual(E._address_forms('PO BOX 12'), [])
+
     def test_a_hit_in_two_parts_is_one_item_with_one_id(self):
         found = {'person:1': [hit('a', 'Ruth Lowe was appointed and gifts are allowed.')]}
         view = E.assemble([dict(self.search)], found, {})

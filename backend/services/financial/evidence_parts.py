@@ -119,6 +119,11 @@ FILING_RULES = [
      r"(?:cards?|checkbooks?)"),
 ]
 _COMPILED = [(rid, part, label, re.compile(pattern)) for rid, part, label, pattern in FILING_RULES]
+# Filed by what found it, not by its words: a page that prints the street address the trusted person's statements go
+# to (an invoice from a vendor at the trusted person's home, 4edc2ba8 LMS Consulting at 14 Alder Court).
+# Only the trusted person's own accounts: a business they control prints its own address on its own letters.
+ADDRESS_RULE = ('trusted_address', 4, "Prints the address on the trusted person's own statements")
+ADDRESS_KINDS = {'trusted_own': "the trusted person's own account"}
 
 KINDS = {
     'document': 'Document',
@@ -246,7 +251,39 @@ def _search(origin, label, forms, why, part=None):
                 part=part)
 
 
-def build_searches(matter, accounts, leads=(), *, brief=True):
+def _address_forms(key):
+    """Every printed spelling of a street address key ("14 ALDER CT" -> 14 alder ct, 14 alder court)."""
+    from services.financial.matter_suggestions import _STREET_TYPES
+    words = key.split()
+    if len(words) < 3 or key.startswith('PO BOX'):
+        return []
+    head, kind = ' '.join(words[:-1]), words[-1]
+    return [(f'{head} {spelling}', 'street address') for spelling, short in _STREET_TYPES.items() if short == kind]
+
+
+def trusted_addresses(session, case_id, matter, accounts):
+    """The street addresses printed on the statements of the trusted person's own accounts: key and the accounts
+    that print it."""
+    from services.financial import matter_suggestions as S
+    kinds = {str(i.get('account_id')): i.get('kind') for i in matter.get('accounts') or [] if i.get('kind') in ADDRESS_KINDS}
+    if not kinds:
+        return []
+    labels = {str(a['id']): a['label'] for a in accounts or []}
+    out = {}
+    statements = [x for x in S.statement_headers(session, case_id) if x.get('account_id') in kinds]
+    for account_id, items in sorted(S._addresses(statements).items()):
+        for item in items:
+            address = item.get('address')
+            if not address or address['key'].startswith('PO BOX'):
+                continue
+            entry = out.setdefault(address['key'], dict(key=address['key'], accounts=[]))
+            label = f"{labels.get(account_id) or 'An account'}: {ADDRESS_KINDS[kinds[account_id]]}"
+            if label not in entry['accounts']:
+                entry['accounts'].append(label)
+    return list(out.values())
+
+
+def build_searches(matter, accounts, leads=(), *, brief=True, addresses=()):
     """The fixed list of searches for one matter (pure). ``matter`` is ``matters.matter_view``; ``accounts`` the case's
     accounts (id, label, number); ``leads`` the review's leads (amount, title). ``brief``: add the brief's confirmed
     points (names, dates, figures). The searches from the matter and the checks are the same with or without it."""
@@ -275,6 +312,9 @@ def build_searches(matter, accounts, leads=(), *, brief=True):
             forms.insert(0, (digits, 'account number'))
         add(_search('account', f'Account ending {digits[-4:]}', forms,
                     f"{(account or {}).get('label') or 'An account'}: {kind_words.get(item.get('kind'), 'an account')}"))
+    for address in addresses or ():
+        add(_search('address', address['key'].title(), _address_forms(address['key']),
+                    'The address on the statements of ' + '; '.join(address['accounts'])))
     for item in matter.get('authority') or []:
         if item.get('not_in_production'):
             continue
@@ -725,6 +765,11 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
             if not any(m['search_id'] == search['id'] for m in hit['matched']):
                 hit['matched'].append(dict(search_id=search['id'], search=search['label'], origin=search['origin'],
                                            form=item['form'], how=item['how']))
+    for hit in hits.values():
+        if any(m['origin'] == 'address' for m in hit['matched']) and \
+                not any(r['rule'] == ADDRESS_RULE[0] for r in hit['rules']):
+            hit['rules'].append(dict(rule=ADDRESS_RULE[0], part=ADDRESS_RULE[1], label=ADDRESS_RULE[2]))
+            hit['parts'] = sorted(set(hit['parts']) | {ADDRESS_RULE[1]})
     grouped = _group_graph_facts(hits)
     ordered = sorted(hits.values(), key=lambda h: (h['kind'], h['title'], h['page'] or 0, h['words']))
     for search in searches:
@@ -762,7 +807,8 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
     nf = page(not_filed) if part in (None, 0) else dict(count=len(not_filed), shown=0, offset=0, hits=[],
                                                         by_kind=_by_kind(not_filed))
     return dict(parts=parts, not_filed=nf, total=len(ordered), kinds=kinds, clipped=clipped,
-                rules=[dict(rule=rid, part=p, label=label) for rid, p, label, _ in FILING_RULES])
+                rules=[dict(rule=rid, part=p, label=label) for rid, p, label, _ in FILING_RULES]
+                + [dict(rule=ADDRESS_RULE[0], part=ADDRESS_RULE[1], label=ADDRESS_RULE[2])])
 
 
 def _group_graph_facts(hits):
@@ -843,7 +889,15 @@ def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAG
         leads, why = _leads(session, case_id, matter_row.id)
         if why:
             notes.append(why)
-    searches = build_searches(matter, accounts, leads)
+    try:
+        with session.begin_nested():
+            addresses = trusted_addresses(session, case_id, matter, accounts)
+    except Exception as exc:  # noqa: BLE001 - the other searches still run; the screen says why
+        logger.warning('evidence_parts: trusted addresses not read: %s', exc)
+        addresses = []
+        notes.append("The addresses on the trusted person's statements could not be read just now, so they were "
+                      'not searched.')
+    searches = build_searches(matter, accounts, leads, addresses=addresses)
     conn = session.connection()
     found, stats = gather(conn, case_id, searches)
     # every graph fact found is pointed at its page before filing, so one read from a listed page is shown under it

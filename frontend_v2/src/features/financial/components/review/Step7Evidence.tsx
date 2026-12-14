@@ -65,6 +65,7 @@ export type EvidenceView = {
 const ORIGIN_WORDS: Record<string, string> = {
   person: "People",
   account: "Accounts",
+  address: "Addresses",
   date: "Dates",
   amount: "Amounts",
   part: "Words of each part",
