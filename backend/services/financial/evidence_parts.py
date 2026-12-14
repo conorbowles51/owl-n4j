@@ -388,10 +388,12 @@ def _sql_pattern(form):
     return '[[:space:]]+'.join(word(p) for p in form.split(' ') if p)
 
 
-def _sql_match(column, search):
-    """(SQL condition, params) true when ``column`` holds any form of ``search``."""
-    conds = ' OR '.join(f'lower({column}) ~ :f{i}' for i in range(len(search['forms'])))
-    return conds, {f'f{i}': _sql_pattern(f['form']) for i, f in enumerate(search['forms'])}
+def _sql_match(column, search, *, prefix='f', lowered=False):
+    """(SQL condition, params) true when ``column`` holds any form of ``search`` (``column`` already lower case when
+    ``lowered``)."""
+    col = column if lowered else f'lower({column})'
+    conds = ' OR '.join(f'{col} ~ :{prefix}{i}' for i in range(len(search['forms']))) or 'false'
+    return conds, {f'{prefix}{i}': _sql_pattern(f['form']) for i, f in enumerate(search['forms'])}
 
 
 def _doc_kind(location, source_type, name):
@@ -457,15 +459,25 @@ def _documents(conn, case_id, searches, skip_files, stats):
     readable = [fid for fid, r in files.items() if r.has_text]
     if not readable or not searches:
         return {}
-    found = {}
-    for search in searches:
-        conds, params = _sql_match('t.content', search)
-        ids = [str(r[0]) for r in conn.execute(text(
-            f"SELECT t.evidence_file_id FROM evidence_document_texts t JOIN evidence_files f ON f.id = t.evidence_file_id "
-            f"WHERE f.case_id = :c AND f.deleted_at IS NULL AND ({conds}) ORDER BY lower(f.original_filename), f.id"),
-            dict(params, c=str(case_id)))]
-        ids = [i for i in ids if i in files]
-        found[search['id']] = ids
+    found = {search['id']: [] for search in searches}
+    # One pass over this case's text only, every search a column. The text index spans every case, so a search for a
+    # common word through it reads other cases' documents first (measured: over 280 s on a 445-file case).
+    columns, params = [], dict(c=str(case_id))
+    for n, search in enumerate(searches):
+        conds, ps = _sql_match('m.l', search, prefix=f's{n}_', lowered=True)
+        columns.append(f'({conds}) AS s{n}')
+        params.update(ps)
+    rows = conn.execute(text(
+        "WITH m AS MATERIALIZED (SELECT t.evidence_file_id AS id, lower(f.original_filename) AS name, "
+        "lower(t.content) AS l FROM evidence_document_texts t JOIN evidence_files f ON f.id = t.evidence_file_id "
+        "WHERE f.case_id = :c AND f.deleted_at IS NULL) "
+        f"SELECT m.id, {', '.join(columns)} FROM m ORDER BY m.name, m.id"), params).fetchall()
+    for r in rows:
+        if str(r[0]) not in files:
+            continue
+        for n, search in enumerate(searches):
+            if r[n + 1]:
+                found[search['id']].append(str(r[0]))
     # Phone conversations are large: the words of a part are read only in conversations that name one of the
     # matter's people (as any search of a person found them), never across every phone (plan U10 known traps).
     named = {i for s in searches if s['origin'] in ('person', 'brief') for i in found.get(s['id']) or []}
