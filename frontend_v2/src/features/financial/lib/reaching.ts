@@ -12,7 +12,7 @@ export type ReachLine = {
   page?: number | null
   proof_class?: string | null
 }
-export type ReachPair = { out: ReachLine; into: ReachLine | null; days: number | null; account?: string; paid_in?: ReachLine }
+export type ReachPair = { out: ReachLine; into: ReachLine | null; days: number | null; account?: string; paid_in?: ReachLine; to?: string }
 export type Totals = { count: number; counted: Record<string, number>; p3: { count: number; totals: Record<string, number> } }
 export type TraceRule = { rule: string; label: string; reached_minor: number; currency: string; notes: string[] }
 export type Through = {
@@ -71,6 +71,7 @@ export type GroupItem = Totals & {
   balances?: Balance[]
   reached_named?: Totals
   payees?: PayeeGroup[]
+  places?: (Totals & { place: string; lines: ReachLine[] })[]
   more_payees?: number
   more?: Totals & { lines: ReachLine[] }
 }

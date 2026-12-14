@@ -340,9 +340,12 @@ def routes(state, accounts, rows, periods):
             route = _route(d, c, kind_of[s], kind_of[t], people[p])
             per[p]['routes'][route].append(pair)
         elif s in control and t in own:
-            p = person_of.get(t)
+            # The next step belongs with the account it leaves, so tracing through that account sees it even when
+            # the account is tied to someone else in the circle (a company named in its own right).
+            p = person_of.get(s) if person_of.get(s) is not None else person_of.get(t)
             if p is not None:
-                per[p]['hops'].append(pair)
+                to = person_of.get(t)
+                per[p]['hops'].append(dict(pair, to=people[to]['name'] if to is not None else accts[t]['label']))
             else:
                 unassigned.append(dict(pair, account=accts[t]['label']))
             continue
@@ -464,6 +467,19 @@ def _named_by_brief(person, points):
     return False
 
 
+_START_WORDS = re.compile(r'\b(?:since|from|starting|started|start|began|begun|begin|beginning|gave|given|signed|appointed|'
+                          r'hired|took over|power of attorney|access)\b', re.I)
+
+
+def is_start(point):
+    """Whether a date point says when the access began ("since March", "gave her nephew power of attorney on 14
+    March"). Any other date ("short on 31 December") is shown and not tested against the payments."""
+    written = point.get('as_written') or {}
+    value = point.get('value') or {}
+    words = ' '.join(str(x or '') for x in (written.get('quote'), written.get('what'), written.get('date_text'), value.get('date_text')))
+    return bool(_START_WORDS.search(words))
+
+
 def _date_of(point, period):
     """(date or None, words): the date a confirmed date point gives. A month the brief writes without a year is read
     as the first of that month only when the owner's statements hold a single year, and the words say so."""
@@ -472,8 +488,12 @@ def _date_of(point, period):
         return _dt.date.fromisoformat(value['date'][:10]), None
     text = (value.get('date_text') or (point.get('as_written') or {}).get('date_text') or '').strip()
     month = next((n for m, n in _MONTHS.items() if re.search(rf'\b{m}\b', text, re.I)), None)
+    year = re.search(r'\b(\d{4})\b', text)
+    if month and year:
+        day = _dt.date(int(year.group(1)), month, 1)
+        return day, f'"{text}" is read as from {day.day} {day.strftime("%B %Y")}, the first day the words allow'
     years = {d[:4] for d in (period.get('start'), period.get('end')) if d}
-    if month and len(years) == 1 and not re.search(r'\b\d{4}\b', text):
+    if month and len(years) == 1:
         day = _dt.date(int(years.pop()), month, 1)
         return day, f'"{text}" is read as from {day.day} {day.strftime("%B %Y")}, the only {day.strftime("%B")} in the statements'
     return None, f'"{text}" gives no full date, so nothing was tested against it. Change the point to a date to test it.'
@@ -497,6 +517,14 @@ def _balances(periods, account_ids, labels, types=None):
     return out
 
 
+def _cash_place(description):
+    """Where a cash withdrawal was taken, as the line prints it ("ATM WITHDRAWAL HADLEY PIKE ST" -> "HADLEY PIKE
+    ST"); "Place not printed" when the line names none."""
+    text = re.sub(r'\b(?:ATM|CASH|WITHDRAWALS?|WITHDRWL|WDL|W/D|AT|NON|BANK|FEE)\b', ' ', _plain(description))
+    text = re.sub(r'\b(?:X{2,}\d+|\d[\d/ :-]*)\b', ' ', text)
+    return ' '.join(text.split()[:4]) or 'Place not printed'
+
+
 def _payee(description):
     text = _plain(description)
     text = re.sub(r'\b(?:X{2,}\d+|\d[\d/ -]*)\b', ' ', text)
@@ -516,6 +544,12 @@ def groups(base, state, periods, paid_for_ids=None, paid_for_words=None):
     date_points = [p for p in points if p.get('kind') == 'date']
     tested_dates = []
     for point in date_points:
+        if not is_start(point):
+            written = point.get('as_written') or {}
+            tested_dates.append(dict(point_id=point.get('id'), as_written=written, date=None, words=(
+                f'"{written.get("quote") or written.get("date_text") or ""}" does not say when the access began, so no '
+                'payment was tested against it.')))
+            continue
         day, words = _date_of(point, base['period'])
         tested_dates.append(dict(point_id=point.get('id'), as_written=point.get('as_written') or {}, date=day, words=words))
     first_date = min((t['date'] for t in tested_dates if t['date']), default=None)
@@ -525,7 +559,9 @@ def groups(base, state, periods, paid_for_ids=None, paid_for_words=None):
     for person in named:
         early, later_routes = [], []
         for route in person['routes']:
-            keep = [x for x in route['pairs'] if not (first_date and x['out']['date'] and x['out']['date'][:10] < first_date.isoformat())]
+            # Their own pay is kept as its own group whatever the date; any other route before the start goes against.
+            keep = [x for x in route['pairs'] if route['key'] == 'own_pay'
+                    or not (first_date and x['out']['date'] and x['out']['date'][:10] < first_date.isoformat())]
             gone = [x for x in route['pairs'] if x not in keep]
             early += gone
             reached_named += [x['out'] for x in route['pairs']]
@@ -559,7 +595,12 @@ def groups(base, state, periods, paid_for_ids=None, paid_for_words=None):
     cash += [_line(r) for r in base['rows'] if r.get('direction') == 'debit' and r['account_id'] in base['joint_accounts']
              and _CASH.search(_plain(r['description'])) and r['key'] not in route_ids]
     if cash:
-        outside.append(dict(kind='cash', **_shown(cash)))
+        places = defaultdict(list)
+        for l in cash:
+            places[_cash_place(l['description'])].append(l)
+        outside.append(dict(kind='cash', places=[dict(place=k, **_shown(v)) for k, v in
+                                                 sorted(places.items(), key=lambda kv: (-sum(l['amount_minor'] for l in kv[1]), kv[0]))],
+                            **_shown(cash)))
     cash_ids = {l['id'] for l in cash}
     # Payments for the trusted person (What changed and Follow the money share that check): the owner's and the joint
     # account's lines its leads name, each once.
@@ -660,16 +701,45 @@ def _periods(session, case_id):
             for a, s, e, o, c, cur, doc in session.execute(query) if s and e]
 
 
+def consolidate(state, accounts, rows, periods, mapping):
+    """Read accounts a person consolidated (services.financial.account_consolidation) as one account: rows, periods
+    and kinds move to the retained record; holders are joined. A kind set on the retained record wins; otherwise
+    the first kind set on any of its records. Returns (state, accounts, rows, periods), copies."""
+    root = {str(k): str(v) for k, v in (mapping or {}).items()}
+    if all(k == v for k, v in root.items()):
+        return state, accounts, rows, periods
+    to = lambda a: root.get(str(a), str(a)) if a else a
+    merged = {}
+    for a in sorted(accounts, key=lambda a: (to(a['id']) != a['id'], a['id'])):
+        r = to(a['id'])
+        if r not in merged:
+            merged[r] = dict(a, id=r, holders=list(a.get('holders') or []))
+        else:
+            merged[r]['holders'] += [h for h in a.get('holders') or [] if h not in merged[r]['holders']]
+    kinds = {}
+    for item in sorted(state.get('accounts') or [], key=lambda x: to(x['account_id']) != str(x['account_id'])):
+        kinds.setdefault(to(item['account_id']), dict(item, account_id=to(item['account_id'])))
+    state = dict(state, accounts=list(kinds.values()))
+    rows = [dict(r, account_id=to(r['account_id'])) for r in rows]
+    periods = [dict(p, account_id=to(p['account_id'])) for p in periods]
+    return state, list(merged.values()), rows, periods
+
+
+def _inputs(session, case_id, state):
+    from services.financial.account_consolidation import canonical_map
+    from services.financial.matter_suggestions import current_payments
+    return consolidate(state, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id),
+                       canonical_map(session, case_id))
+
+
 def reaching_view(session, *, case_id, matter_id):
     from services.financial import matters as M
-    from services.financial.matter_suggestions import current_payments
     matter = M._matter(session, case_id, matter_id)
     state = M.matter_view(session, case_id, matter)
     paid_ids, paid_words = None, None
     if brief_points(state):
         paid_ids, paid_words = _paid_for(session, case_id, state)
-    view = build(state, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id),
-                 paid_ids, paid_words)
+    view = build(*_inputs(session, case_id, state), paid_ids, paid_words)
     return dict(case_id=str(case_id), matter_id=str(matter.id), **view)
 
 
@@ -689,8 +759,7 @@ def _paid_for(session, case_id, matter):
 # ---------------------------------------------------------------------------
 
 def _load(session, case_id, matter):
-    from services.financial.matter_suggestions import current_payments
-    return build(matter, _accounts(session, case_id), current_payments(session, case_id), _periods(session, case_id))
+    return build(*_inputs(session, case_id, matter))
 
 
 def _money_words(values):

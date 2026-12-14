@@ -124,6 +124,32 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual(rules['last_in_first_out'], 240000)
         self.assertNotIn('chosen', str(through))
 
+    def test_the_onward_step_stays_with_a_company_named_in_its_own_right(self):
+        rows = [dict(r, description='ACH DEBIT DP CONSULTING LLC') if 'INV' in r['description'] else r for r in self.rows]
+        matter = state()
+        matter['roles'].append(dict(id='r-dp', role='beneficiary', party=dict(id=None, name='DP Consulting LLC')))
+        view = R.build(matter, ACCOUNTS, rows, PERIODS)
+        company = person(view, 'DP Consulting')
+        through = next(r for r in company['routes'] if r['key'] == 'control')['through'][0]
+        rules = {r['rule']: r['reached_minor'] for r in through['tracing']['rules']}
+        self.assertEqual(rules['last_in_first_out'], 240000)
+        self.assertEqual(company['other_from_control']['pairs'][0]['to'], 'Dale Prentiss (synthetic)')
+        self.assertIsNone(route(view, 'control'))  # Dale's own routes no longer hold the company's
+
+    def test_consolidated_accounts_are_read_as_one(self):
+        # SHELL is also read as a second record, SHELL2, holding its May statement; a person consolidated them.
+        rows = [dict(r, description='ACH DEBIT DP CONSULTING LLC') if 'INV' in r['description'] else r for r in self.rows]
+        rows = [dict(r, account_id='a-shell2') if r['account_id'] == SHELL and r['chronology_date'] >= '2025-03-09' else r for r in rows]
+        periods = [p for p in PERIODS if p['account_id'] != SHELL] + [period(SHELL, '2025-01-01', '2025-03-08', 10000, 255000),
+                                                                      period('a-shell2', '2025-03-09', '2025-12-31', 255000, 15000)]
+        accounts = ACCOUNTS + [dict(id='a-shell2', label='Tallowmere 2290', account_type=None, holders=['DP Consulting LLC'])]
+        split = route(R.build(state(), accounts, rows, periods), 'control')
+        self.assertEqual(split['through'][0]['tracing']['rules'][0]['reached_minor'], 0)  # the onward step is on the other record
+        view = R.build(*R.consolidate(state(), accounts, rows, periods, {'a-shell2': SHELL, SHELL: SHELL}))
+        through = route(view, 'control')['through']
+        self.assertEqual(len(through), 1)
+        self.assertEqual({r['rule']: r['reached_minor'] for r in through[0]['tracing']['rules']}['last_in_first_out'], 240000)
+
     def test_a_missing_month_stops_the_trace(self):
         rows = [dict(r, description='ACH DEBIT DP CONSULTING LLC') if 'INV' in r['description'] else r for r in self.rows]
         gap = [p for p in PERIODS if p['account_id'] != SHELL] + [period(SHELL, '2025-01-01', '2025-03-31', 10000, 15000),
@@ -218,6 +244,42 @@ class BriefGroupsTests(unittest.TestCase):
         self.assertEqual(against['before_date']['counted'], {'USD': 30000})
         self.assertEqual(against['before_date']['date'], '2025-03-01')
         self.assertIn('the only March in the statements', against['before_date']['words'])
+
+    def test_a_month_and_year_is_read_from_the_first_of_the_month(self):
+        points = [dict(p, value=dict(date=None, date_text='starting in September 2025')) if p['kind'] == 'date' else p for p in BRIEF]
+        against = {a['kind']: a for a in R.build(state(points=points), ACCOUNTS, self.rows, PERIODS)['brief']['against']}
+        self.assertEqual(against['before_date']['date'], '2025-09-01')
+        self.assertIn('the first day the words allow', against['before_date']['words'])
+
+    def test_a_date_that_is_not_a_start_is_shown_and_not_tested(self):
+        points = [dict(p, as_written=dict(quote='how much the trust was short on 31 December 2025'),
+                       value=dict(date='2025-12-31', date_text='31 December 2025')) if p['kind'] == 'date' else p for p in BRIEF]
+        groups = R.build(state(points=points), ACCOUNTS, self.rows, PERIODS)['brief']
+        kinds = [a['kind'] for a in groups['against']]
+        self.assertNotIn('before_date', kinds)
+        self.assertIn('does not say when the access began', next(a for a in groups['against'] if a['kind'] == 'date_not_tested')['words'])
+        self.assertEqual(groups['from_brief'][0]['counted'], {'USD': 180000 + 240000 + 600000 + 245000})
+
+    def test_own_pay_before_the_start_stays_with_the_brief(self):
+        rows = self.rows + [row(OWNER, '2025-01-03', -161240, 'ACH PAYROLL D PRENTISS'),
+                            row(OWN, '2025-01-03', 161240, 'ACH CREDIT PAYROLL INDN D PRENTISS')]
+        groups = R.build(state(points=BRIEF), ACCOUNTS, rows, PERIODS)['brief']
+        before = next(a for a in groups['against'] if a['kind'] == 'before_date')
+        self.assertEqual(before['counted'], {'USD': 30000})
+        own = next(r for r in groups['from_brief'][0]['routes'] if r['key'] == 'own_pay')
+        self.assertEqual(own['counted'], {'USD': 161240})
+
+    def test_cash_is_shown_by_the_place_the_line_prints(self):
+        rows = self.rows + [row(OWNER, '2025-01-06', -8000, 'ATM WITHDRAWAL RIVERBEND MAIN ST')]
+        outside = {o['kind']: o for o in R.build(state(points=BRIEF), ACCOUNTS, rows, PERIODS)['brief']['outside']}
+        self.assertEqual([(p['place'], p['counted']) for p in outside['cash']['places']],
+                         [('HADLEY', {'USD': 8000}), ('RIVERBEND MAIN ST', {'USD': 8000})])
+
+    def test_a_year_alone_is_not_tested_and_says_so(self):
+        points = [dict(p, value=dict(date=None, date_text='since 2023')) if p['kind'] == 'date' else p for p in BRIEF]
+        against = {a['kind']: a for a in R.build(state(points=points), ACCOUNTS, self.rows, PERIODS)['brief']['against']}
+        self.assertNotIn('before_date', against)
+        self.assertIn('gives no full date', against['date_not_tested']['words'])
 
     def test_a_wrong_figure_stays_as_written_beside_the_ledger(self):
         figure = next(a for a in self.briefed['brief']['against'] if a['kind'] == 'figure')

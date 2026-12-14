@@ -70,7 +70,7 @@ function PairList({ pairs, onOpen }: { pairs: ReachPair[]; onOpen: (id: string) 
           {p.into ? (
             <div className="pl-3">
               <span className="text-muted-foreground">
-                arrived {p.days === 0 ? "the same day" : p.days && p.days < 0 ? `${-p.days} ${-p.days === 1 ? "day" : "days"} before` : `${p.days} ${p.days === 1 ? "day" : "days"} later`}:
+                arrived{p.to ? ` with ${p.to}` : ""} {p.days === 0 ? "the same day" : p.days && p.days < 0 ? `${-p.days} ${-p.days === 1 ? "day" : "days"} before` : `${p.days} ${p.days === 1 ? "day" : "days"} later`}:
               </span>
               <LineButton line={p.into} onOpen={onOpen} />
             </div>
@@ -192,8 +192,8 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
           tone={NOT_COUNTED}
           summary={
             <>
-              The same money passed on to {name}: {plural(person.next_step.count, "payment", "payments")}, <Figure totals={person.next_step} />{" "}
-              · not counted again
+              The same money passed on from an account under {name}&apos;s control: {plural(person.next_step.count, "payment", "payments")},{" "}
+              <Figure totals={person.next_step} /> · not counted again
             </>
           }
         >
@@ -205,7 +205,8 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
           tone={NOT_COUNTED}
           summary={
             <>
-              Other transfers to {name} from an account under their control: {plural(person.other_from_control.count, "payment", "payments")},{" "}
+              Other transfers out of an account under {name}&apos;s control to someone in the circle:{" "}
+              {plural(person.other_from_control.count, "payment", "payments")},{" "}
               <Figure totals={person.other_from_control} /> · not counted; the tracing rules above say how much was {owner}&apos;s
             </>
           }
@@ -250,26 +251,15 @@ function GroupEntry({ item, owner, onOpen }: { item: GroupItem; owner: string; o
       )
     case "cash":
       return (
-        <Openable tone={ASK} summary={<>Cash taken out: {plural(item.count, "withdrawal", "withdrawals")}, <Figure totals={item} /></>}>
-          <Lines lines={item.lines ?? []} onOpen={onOpen} />
-        </Openable>
-      )
-    case "rest":
-      return (
-        <div className="space-y-1">
+        <div className={`space-y-1 rounded border p-2 ${ASK}`}>
           <p className="text-sm">
-            Everything else that left {owner}&apos;s accounts: <Figure totals={item} />, by payee as the line prints it.
+            Cash taken out: {plural(item.count, "withdrawal", "withdrawals")}, <Figure totals={item} />, by the place the line prints.
           </p>
-          {(item.payees ?? []).map((p) => (
-            <Openable key={p.payee} summary={<>{p.payee}: {plural(p.count, "payment", "payments")}, <Figure totals={p} /></>}>
+          {(item.places ?? []).map((p) => (
+            <Openable key={p.place} summary={<>{p.place}: {plural(p.count, "withdrawal", "withdrawals")}, <Figure totals={p} /></>}>
               <Lines lines={p.lines} onOpen={onOpen} />
             </Openable>
           ))}
-          {!!item.more_payees && item.more && (
-            <Openable summary={<>{plural(item.more_payees, "other payee", "other payees")}: <Figure totals={item.more} /></>}>
-              <Lines lines={item.more.lines} onOpen={onOpen} />
-            </Openable>
-          )}
         </div>
       )
     case "paid_for":
