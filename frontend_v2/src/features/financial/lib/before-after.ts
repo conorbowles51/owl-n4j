@@ -159,7 +159,10 @@ export const KIND_WORDS: Record<string, string> = {
   trusted_control: "under the trusted person's control",
 }
 
-/** Deposit classes that are not income for the bank deposits method: money from another produced account, and refunds. */
+/**
+ * Deposit classes that are not income for the bank deposits method: money from the trusted person's other produced
+ * accounts, and refunds. Money from the owner's accounts, or from an account with no role on Who's who, stays in.
+ */
 const NOT_INCOME = new Set(["own_account", "refund"])
 
 export type DepositFill = { term: "deposits" | "nonincome"; amount: string; basis: string }

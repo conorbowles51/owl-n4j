@@ -106,10 +106,34 @@ class BeforeAfterTests(TestCase):
         result = analyse(case_rows(), matter=matter(), transfer_pairs=PAIRS)
         [entry] = result['deposits']
         classes = {c['key']: c['figure']['count'] for c in entry['classes']}
-        self.assertEqual(classes, dict(own_account=1, pay=12, refund=1, bank=0, cash=2, other=1))
+        self.assertEqual(classes, dict(from_owner=1, own_account=0, other_account=0, pay=12, refund=1, bank=0, cash=2, other=1))
         [lead] = leads_of(result, 'deposit_no_source')
         self.assertEqual(lead['figure']['total_minor'], str(60000 + 50000 + 120000))
         self.assertEqual(entry['no_source']['count'], 3)
+
+    def test_money_from_the_owner_is_never_read_as_his_own_transfer(self):
+        """The bank deposits worksheet subtracts only money from his other accounts: money from her accounts, or from
+        an account with no role, stays in his deposits for a person to judge."""
+        rows = [row(OWNER, '2025-03-01', 'TRANSFER TO D PRENTISS', 40000, key='o-out'),
+                row(TRUSTED, '2025-03-01', 'TRANSFER IN', 40000, 'credit', key='o-in'),
+                row(CONTROL, '2025-04-01', 'TRANSFER TO DALE', 30000, key='c-out'),
+                row(TRUSTED, '2025-04-01', 'TRANSFER IN', 30000, 'credit', key='c-in'),
+                row(POOLED, '2025-05-01', 'TRANSFER OUT', 20000, key='u-out'),
+                row(TRUSTED, '2025-05-01', 'TRANSFER IN', 20000, 'credit', key='u-in'),
+                # Both her account and his other account could be the source: her money wins.
+                row(OWNER, '2025-06-01', 'TRANSFER OUT', 10000, key='b-out1'),
+                row(CONTROL, '2025-06-02', 'TRANSFER OUT', 10000, key='b-out2'),
+                row(TRUSTED, '2025-06-02', 'TRANSFER IN', 10000, 'credit', key='b-in')]
+        pairs = [dict(debit_id=d, credit_id=c) for d, c in
+                 [('o-out', 'o-in'), ('c-out', 'c-in'), ('u-out', 'u-in'), ('b-out1', 'b-in'), ('b-out2', 'b-in')]]
+        result = analyse(rows, matter=matter(accounts={OWNER: 'owner', TRUSTED: 'trusted_own', CONTROL: 'trusted_control'}),
+                         transfer_pairs=pairs)
+        entry = next(d for d in result['deposits'] if d['account_id'] == TRUSTED)
+        classes = {c['key']: c['figure']['ids'] for c in entry['classes']}
+        self.assertEqual(classes['from_owner'], ['o-in', 'b-in'])
+        self.assertEqual(classes['own_account'], ['c-in'])
+        self.assertEqual(classes['other_account'], ['u-in'])
+        self.assertEqual(leads_of(result, 'deposit_no_source'), [])
 
     def test_an_account_under_their_control_lists_its_deposits_without_a_lead(self):
         rows = [row(CONTROL, '2025-01-05', 'MOBILE DEPOSIT', 90000, 'credit'),

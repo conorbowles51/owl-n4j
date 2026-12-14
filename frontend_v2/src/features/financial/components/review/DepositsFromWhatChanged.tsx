@@ -53,7 +53,9 @@ export function DepositsFromWhatChanged({ caseId, currency, start, end, onUse }:
         </p>
       )}
       <p className="text-muted-foreground">
-        Loans or gifts a person has recorded are not in these figures: add them to the non-income amount yourself.
+        Non-income here is only money from their own other accounts and refunds. Money from the owner&apos;s accounts,
+        or from an account with no role on Who&apos;s who, stays in the deposits. Loans or gifts a person has recorded
+        are not in these figures: add them to the non-income amount yourself.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" disabled={!t.all.count}
@@ -62,8 +64,8 @@ export function DepositsFromWhatChanged({ caseId, currency, start, end, onUse }:
         </Button>
         <Button size="sm" variant="outline" disabled={!t.notIncome.count}
           onClick={() => onUse({ term: "nonincome", amount: plain(t.notIncome.minor, currency),
-            basis: basis("deposits from their other produced accounts or refunds", t.notIncome.count) })}>
-          Fill transfers and refunds as non-income ({plain(t.notIncome.minor, currency)})
+            basis: basis("deposits from their own other accounts or refunds", t.notIncome.count) })}>
+          Fill transfers from their other accounts and refunds as non-income ({plain(t.notIncome.minor, currency)})
         </Button>
       </div>
     </div>

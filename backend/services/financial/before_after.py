@@ -516,7 +516,9 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
 
 
 DEPOSIT_CLASSES = {
-    'own_account': 'From another account in the case',
+    'from_owner': "From the owner's accounts",
+    'own_account': 'From their other accounts in the case',
+    'other_account': 'From another account in the case, with no role on Who\'s who',
     'pay': 'Pay, a pension or a benefit from a named payer',
     'refund': 'A refund or reversal',
     'bank': 'Interest from the bank',
@@ -529,8 +531,16 @@ def _deposit_class(row, partner, kinds):
     text = _upper(row)
     if is_cash_in(row):
         return 'cash'
-    if partner.get(row['key']):
-        return 'own_account'
+    partners = partner.get(row['key'])
+    if partners:
+        # Every possible partner is kept; the owner's money wins, so money that may have come from the owner is
+        # never read as the trusted person moving their own money.
+        partner_kinds = {kinds.get(p['_account']) for p in partners}
+        if partner_kinds & set(OWNERS_MONEY):
+            return 'from_owner'
+        if partner_kinds & set(TRUSTED_SIDE):
+            return 'own_account'
+        return 'other_account'
     payer = row.get('counterparty_raw') or row.get('from_name')
     if _PAY.search(text) or (row.get('category') in ('Payroll', 'Social security', 'Income') and payer):
         return 'pay'
