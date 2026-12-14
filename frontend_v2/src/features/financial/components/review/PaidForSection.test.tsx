@@ -96,6 +96,20 @@ it("shows a bill that moved as a question to ask, and opens its printed lines", 
   expect(document.querySelector('[data-guide="embezzlement-paid-for"]')).toBeTruthy()
 })
 
+it("counts only the leads on this step, by their own reason or a further one", async () => {
+  // The server counts 4 shared-payee leads, one of them a place lead on What changed; step 3 shows 2 of them.
+  const checks = result([]).checks.map((c) => (c.key === "same_payee" ? { ...c, leads: 4 } : c))
+  state.result = result(
+    [lead({}), lead({ id: "l3", kind: "same_payee", label: "A payee Tom's own account pays", title: "KESTON TELECOM", also: [] }),
+     lead({ id: "l4", kind: "place", label: "Places tied to Tom", title: "IRONHILL FITNESS" })],
+    { checks },
+  )
+  draw("money")
+  expect(await screen.findByText("A payee Tom's own account pays: 2 leads")).toBeTruthy()
+  expect(screen.getByText("A bill that moved accounts: 1 lead")).toBeTruthy()
+  expect(screen.getByText("A card or loan tied to Tom: 0 leads")).toBeTruthy()
+})
+
 it("says why a check could not run instead of hiding it", async () => {
   state.result = result([])
   draw("changed")

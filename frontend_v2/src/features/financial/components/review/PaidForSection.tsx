@@ -137,7 +137,7 @@ function Body({
       <ul className="space-y-0.5 text-xs">
         {checks.map((c) => (
           <li key={c.key} className={c.ran ? "" : "text-muted-foreground"}>
-            {c.label}: {c.ran ? `${c.leads} ${c.leads === 1 ? "lead" : "leads"}` : c.why}
+            {c.label}: {c.ran ? countText(leads, c.key) : c.why}
           </li>
         ))}
       </ul>
@@ -182,6 +182,13 @@ function Lead({ lead, him, onOpen }: { lead: PaidForLead; him: string; onOpen: (
       </Disclosure>
     </li>
   )
+}
+
+/** The leads on this screen a check found, as their own reason or a further one, so the count matches what is shown
+ * above it. The server's count also covers leads shown on the other step. */
+function countText(leads: PaidForLead[], key: PaidForLead["kind"]) {
+  const n = leads.filter((l) => l.kind === key || l.also.includes(key)).length
+  return `${n} ${n === 1 ? "lead" : "leads"}`
 }
 
 function alsoWords(kind: string) {
