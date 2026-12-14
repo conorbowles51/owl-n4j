@@ -642,6 +642,41 @@ def paid_for_view(session, *, case_id, matter_id):
     matter = next((m for m in matters if m['id'] == str(matter_id)), None)
     if matter is None:
         raise PaidForError('That matter is not in this case.', 404)
+    return _view(session, case_id, matter)
+
+
+def registry_leads(session, case_id, matter):
+    """The leads in the shape the Review step lists (services.financial.lead_checks): one per lead and currency, the
+    amount counting each payment once. ``matter`` is services.financial.matters.matter_view output."""
+    result = _view(session, case_id, matter)
+    if result['missing']:
+        return dict(leads=[], words='Set ' + ' and '.join(result['missing']) + " on Who's who.")
+    out = []
+    for lead in result['leads']:
+        by_currency = defaultdict(list)
+        for line in lead['lines']:
+            by_currency[line['currency']].append(line)
+        for currency, lines in sorted(by_currency.items()):
+            ids = sorted(l['id'] for l in lines)
+            counted = [l for l in lines if (l.get('proof_class') or 'p2') in COUNTED_PROOF]
+            dates = sorted(l['date'] for l in lines if l['date'])
+            names = sorted({lead['payee']} if lead.get('payee') else {m['name'] for m in lead.get('merchants') or []})
+            explanation = lead['detail'] + (f" {lead['not_counted_why']}" if lead.get('not_counted_why') else '')
+            out.append(dict(
+                id=hashlib.sha256(json.dumps(['paid_for', lead['kind'], ids]).encode()).hexdigest(),
+                kind=lead['kind'], check_label=lead['label'], title=lead['title'], transaction_ids=ids,
+                amount_minor=str(sum(l['amount_minor'] for l in counted)), currency=currency,
+                explanation=explanation, limitation=lead['limitation'], to_account_ids=[], to_names=names,
+                account_ids=sorted({l['account_id'] for l in lines if l.get('account_id')}),
+                first_date=dates[0] if dates else None, last_date=dates[-1] if dates else None,
+                group_key=lead['group_key'],
+                before_start=bool(result['reference_date'] and result['reference_basis']
+                                  and result['reference_basis'].startswith('the date of authority')
+                                  and dates and dates[-1] < result['reference_date'])))
+    return dict(leads=out, words=None)
+
+
+def _view(session, case_id, matter):
     accounts = _accounts(session, case_id)
     rows = current_payments(session, case_id)
     s = sides(matter, accounts)
@@ -653,5 +688,5 @@ def paid_for_view(session, *, case_id, matter_id):
         r['saved_name'], r['counterparty_raw'] = saved, raw
     statements = [st for st in statement_headers(session, case_id) if st.get('account_id') in wanted]
     result = compute(accounts, statements, rows, matter, reference=reference_date(matter))
-    result.update(case_id=str(case_id), matter_id=str(matter_id), matter_title=matter.get('title'))
+    result.update(case_id=str(case_id), matter_id=str(matter['id']), matter_title=matter.get('title'))
     return result

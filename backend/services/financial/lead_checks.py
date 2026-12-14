@@ -29,7 +29,11 @@ CHECKS = [
          run='services.financial.leads:check_agreed_pay'),
     dict(key='gifts', label="Gifts against the owner's habit before the date",
          run='services.financial.leads:check_gifts'),
-    # Other units add their line here (U3 money reaching, U4 paid for, U5 before and after).
+    # U4: the owner's money paying for the trusted person (a bill that moved, a card or loan, places, a one-off
+    # purchase, a payee both pay).
+    dict(key='paid_for', label='Payments from the owner that paid for the trusted person',
+         run='services.financial.paid_for:registry_leads'),
+    # Other units add their line here (U3 money reaching, U5 before and after).
 ]
 
 

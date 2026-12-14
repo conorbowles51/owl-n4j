@@ -255,6 +255,36 @@ class WholeResultTests(unittest.TestCase):
         self.assertNotRegex(source, r'(?i)import[^\n]*brief|brief\w*\(')
 
 
+class RegistryTests(unittest.TestCase):
+    def test_the_review_list_gets_each_lead_once_with_its_current_payments(self):
+        from unittest import mock
+        from services.financial import lead_checks
+        rows = (months(HIS, 'ACH DEBIT OAKHAM MUNICIPAL WATER', 6821, [1, 2, 3])
+                + months(OWN, 'ACH DEBIT OAKHAM MUNICIPAL WATER', 7979, [4, 5])
+                + [row(OWN, 'ACH DEBIT OAKHAM MUNICIPAL WATER', 9999, '2025-06-11', proof='p3')])
+        for r in rows:
+            r['account_label'] = 'acct'
+        computed = run(rows)
+        with mock.patch.object(P, '_view', return_value=computed):
+            out = P.registry_leads(None, 'c', matter())
+        self.assertIsNone(out['words'])
+        [lead] = out['leads']
+        self.assertEqual(lead['amount_minor'], str(2 * 7979))  # the p3 line is listed, not added
+        self.assertEqual(len(lead['transaction_ids']), 3)
+        self.assertEqual(lead['to_names'], ['OAKHAM MUNICIPAL WATER'])
+        self.assertTrue({'id', 'kind', 'title', 'currency', 'explanation', 'limitation', 'to_account_ids',
+                         'first_date', 'last_date'} <= set(lead))
+        entry = next(c for c in lead_checks.registered_lead_checks() if c['key'] == 'paid_for')
+        self.assertEqual(entry['run'], 'services.financial.paid_for:registry_leads')
+
+    def test_the_review_list_says_what_is_missing(self):
+        from unittest import mock
+        with mock.patch.object(P, '_view', return_value=run([], kinds={})):
+            out = P.registry_leads(None, 'c', matter({}))
+        self.assertEqual(out['leads'], [])
+        self.assertIn("Who's who", out['words'])
+
+
 class CorrectedValuesTests(unittest.TestCase):
     """Only corrected values count, read through the working ledger (database test)."""
 
