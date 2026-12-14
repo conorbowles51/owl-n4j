@@ -26,6 +26,8 @@ rebuild never changes a suggestion a person confirmed or rejected; an open sugge
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import datetime as _dt
 import hashlib
 import json
@@ -198,11 +200,36 @@ def statement_headers(session, case_id):
     return out
 
 
+_READ_ONCE = contextvars.ContextVar('current_payments_read_once', default=None)
+
+
+@contextlib.contextmanager
+def payments_read_once():
+    """Inside this block, current_payments reads each case once per session and hands every later caller a copy of
+    each row. The Review step runs several checks that each read the whole case; on the largest case each read took
+    18.6 s at load (measured 14 Dec 2026). Nothing is kept after the block ends."""
+    token = _READ_ONCE.set({})
+    try:
+        yield
+    finally:
+        _READ_ONCE.reset(token)
+
+
 def current_payments(session, case_id):
     """The case's current payments, as the working ledger counts them: the row admitted (a corrected row is
     superseded and its replacement is read instead; a set-aside row is out) and its saved statement admitted. One
     query, so a case of 28,000 payments is read in seconds; the full ledger capture took 161 s on it at load
     (measured 13 Dec 2026), too slow for a screen."""
+    memo = _READ_ONCE.get()
+    if memo is not None:
+        key = (id(session), str(case_id))
+        if key not in memo:
+            memo[key] = _read_current_payments(session, case_id)
+        return [dict(r, locator=dict(r['locator']) if r['locator'] else r['locator']) for r in memo[key]]
+    return _read_current_payments(session, case_id)
+
+
+def _read_current_payments(session, case_id):
     from postgres.models.financial import FinancialAccount as A, FinancialSourceDocument as D, FinancialTransaction as T
     from services.financial.transaction_query import LOCATOR_PROVENANCE_KEY
     query = (select(T.id, T.account_id, T.description, T.amount_minor, T.currency, T.direction, T.transaction_date,

@@ -477,7 +477,15 @@ def _sum(lines):
 def review(session, *, case_id, matter_id, rows=None, accounts=None, checks=None, coverage=None,
            max_lines=MAX_LINES_IN_LIST):
     """The Review step for one matter: every check with its counts, every lead with its payments, proposals and
-    decisions, the three groups when the brief has confirmed points, and the coverage line from Follow the money."""
+    decisions, the three groups when the brief has confirmed points, and the coverage line from Follow the money.
+    The case's payments are read once for every check (matter_suggestions.payments_read_once)."""
+    from services.financial.matter_suggestions import payments_read_once
+    with payments_read_once():
+        return _review(session, case_id=case_id, matter_id=matter_id, rows=rows, accounts=accounts, checks=checks,
+                       coverage=coverage, max_lines=max_lines)
+
+
+def _review(session, *, case_id, matter_id, rows, accounts, checks, coverage, max_lines):
     started = time.monotonic()
     matter_row = M._matter(session, case_id, matter_id)
     matter = M.matter_view(session, case_id, matter_row)

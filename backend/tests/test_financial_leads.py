@@ -405,3 +405,23 @@ import unittest.mock  # noqa: E402
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ReadOnceTests(unittest.TestCase):
+    def test_inside_the_block_the_case_is_read_once_and_each_caller_gets_its_own_rows(self):
+        from services.financial import matter_suggestions as MS
+        reads = []
+        def fake(session, case_id):
+            reads.append(case_id)
+            return [dict(key='t1', amount_minor=5, locator={'page': 1})]
+        with unittest.mock.patch.object(MS, '_read_current_payments', fake):
+            with MS.payments_read_once():
+                a = MS.current_payments('s', 'c')
+                a[0]['amount_minor'] = 99
+                a[0]['locator']['page'] = 7
+                b = MS.current_payments('s', 'c')
+                MS.current_payments('s', 'other')
+            self.assertEqual(reads, ['c', 'other'])
+            self.assertEqual((b[0]['amount_minor'], b[0]['locator']['page']), (5, 1))
+            MS.current_payments('s', 'c')
+            self.assertEqual(reads, ['c', 'other', 'c'])     # nothing kept after the block
