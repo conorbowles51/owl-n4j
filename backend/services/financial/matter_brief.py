@@ -248,8 +248,10 @@ def clean_items(brief, raw):
         items.append(out)
     owner_item = next((i for i in items if i['kind'] == 'owner'), None)
     trusted_item = next((i for i in items if i['kind'] == 'trusted'), None)
-    owner = owner_item['name'] if owner_item else 'the owner'
-    trusted = trusted_item['name'] if trusted_item else 'the trusted person'
+    # A name the brief writes in lower case is a description ("paralegal", "clients"): it reads as "the paralegal".
+    called = lambda item, default: default if not item else (item['name'] if item['name'][:1].isupper() else 'the ' + item['name'])
+    owner = called(owner_item, 'the owner')
+    trusted = called(trusted_item, 'the trusted person')
     # Every brief about trusted money turns on permission and agreement, which statements never show: Loupe adds those
     # two questions itself (marked as Loupe's, not the model's) when the model did not list them.
     topics = {i['topic'] for i in items if i['kind'] == 'cannot_answer'}

@@ -83,6 +83,13 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual([l['why'] for l in left], ['Statements can show this: the money checks answer it.',
                                                     'The same question as point i3.'])
 
+    def test_a_described_person_reads_with_the(self):
+        text = 'A paralegal moved money out of the clients\' account.'
+        items, _ = B.clean_items(text, answer(dict(kind='trusted', name='paralegal', quote='A paralegal'),
+                                              dict(kind='owner', name='clients', quote="the clients'")))
+        self.assertEqual(sorted(i['question'] for i in items if i['kind'] == 'cannot_answer'),
+                         ['Did the clients agree to how the money was used?', 'Was each use of the money by the paralegal allowed?'])
+
     def test_an_answer_without_a_list_says_so(self):
         self.assertEqual(B.clean_items(BRIEF, {'answer': 'none'})[1][0]['why'], 'The answer held no list of items.')
 
