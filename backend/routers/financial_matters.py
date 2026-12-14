@@ -157,3 +157,14 @@ def post_brief_item(matter_id: UUID, body: B.ItemDecision, case_id: UUID = Query
         return B.decide(db, case_id=case_id, matter_id=matter_id, request=body, actor=actor_from_user(current_user))
     except (B.BriefError, M.MatterError, ActorError) as exc:
         _fail(exc)
+
+
+@router.get('/{matter_id}/paid-for')
+def get_paid_for(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """Paid for the trusted person (fraud plan U4): payments from the owner's money to payees tied to the trusted
+    person, as leads with their statement lines. Runs on every payment of the accounts the matter marks."""
+    from services.financial import paid_for as P
+    try:
+        return P.paid_for_view(db, case_id=case_id, matter_id=matter_id)
+    except P.PaidForError as exc:
+        _fail(exc)

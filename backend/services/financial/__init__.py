@@ -2427,3 +2427,5 @@ __all__ += ["MatterError", "change_matter", "create_matter", "list_matters", "Su
 
 from services.financial.matter_brief import BriefError, brief_view, read_brief
 __all__ += ["BriefError", "brief_view", "read_brief"]
+from services.financial.paid_for import PaidForError, paid_for_view
+__all__ += ["PaidForError", "paid_for_view"]
