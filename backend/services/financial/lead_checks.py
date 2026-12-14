@@ -33,7 +33,18 @@ CHECKS = [
     # purchase, a payee both pay).
     dict(key='paid_for', label='Payments from the owner that paid for the trusted person',
          run='services.financial.paid_for:registry_leads'),
-    # Other units add their line here (U3 money reaching, U5 before and after).
+    # Other units add their line here (U3 money reaching).
+    # U5 What changed (services.financial.before_after).
+    dict(key='before_after', label='Before and after the date the access began',
+         run='services.financial.before_after:check_before_after'),
+    dict(key='cash', label="Cash taken out of the owner's accounts", run='services.financial.before_after:check_cash'),
+    dict(key='after_event', label="Spending and cash after the event in the owner's life",
+         run='services.financial.before_after:check_after_event'),
+    dict(key='after_end', label='Activity after the access ended', run='services.financial.before_after:check_after_end'),
+    dict(key='no_source', label="Deposits into the trusted person's accounts with no source in the records",
+         run='services.financial.before_after:check_no_source'),
+    dict(key='balances', label="The owner's balance beside the trusted person's: returned bills, fees, income that stops",
+         run='services.financial.before_after:check_balances'),
 ]
 
 

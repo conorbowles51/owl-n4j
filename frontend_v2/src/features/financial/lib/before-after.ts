@@ -35,6 +35,8 @@ const anchor = z.object({
   not_in_production: z.boolean().optional(),
   note: z.string().nullable().optional(),
   set_by: z.string().nullable().optional(),
+  used: z.boolean(),
+  why_not_used: z.string().nullable().optional(),
 })
 export type Anchor = z.infer<typeof anchor>
 

@@ -14,7 +14,8 @@ const line = (id: string, date: string, description: string, amount: string, dir
   id, date, description, amount_minor: amount, direction, currency: "USD", account_id: "a1",
   account_label: "Edith Varga · 0451", proof_class: "p2",
 })
-const anchor = { key: "event:1", kind: "event" as const, date: "2025-06-01", label: "moved into care", not_in_production: true }
+const anchor = { key: "event:1", kind: "event" as const, date: "2025-06-01", label: "moved into care", source: { file: "admission-letter.pdf", page: 1 }, used: true }
+const undocumented = { key: "start:2", kind: "start" as const, date: "2025-03-14", label: "Power of attorney signed", not_in_production: true, used: false, why_not_used: "Not used: no document is cited for this date." }
 const pattern = (ids: string[], total: string) => ({ count: ids.length, per_month: 2, places: [{ place: "RIVERBEND MAIN ST", count: ids.length }],
   range: { smallest_minor: "6000", largest_minor: "8000" }, figure: fig(ids, total) })
 const lines = {
@@ -26,7 +27,7 @@ const lines = {
 const data: BeforeAfter = beforeAfterResponse.parse({
   case_id: "case", matter_id: "m", matter_title: "Matter 1",
   people: { owner: ["Edith"], trusted: ["Dale"] },
-  anchors: [anchor],
+  anchors: [undocumented, anchor],
   accounts: [{ account_id: "a1", account_label: "Edith Varga · 0451", kind: "owner", payments: 4 }],
   comparisons: [{ anchor, accounts: [{
     account_id: "a1", account_label: "Edith Varga · 0451", kind: "owner",
@@ -75,7 +76,11 @@ describe("What changed", () => {
     expect(screen.getByRole("button", { name: /300\.00 USD/ }).className).toContain("text-muted-foreground")
     expect(screen.getByText("Loupe suggests a date to ask about: cash deposits fall.").className).toContain("border-dashed")
     expect(screen.getByText(/From June 2025 the statements go/).className).toContain("border-dashed")
-    expect(screen.getByText("Document not in the production")).toBeTruthy()
+    expect(screen.getByText("From admission-letter.pdf, page 1")).toBeTruthy()
+    const grey = screen.getByText("Not used: no document is cited for this date.").parentElement as HTMLElement
+    expect(grey.className).toContain("text-muted-foreground")
+    expect(grey.tagName).toBe("DIV")
+    expect(document.querySelector('[data-guide="embezzlement-before-after"]')).not.toBeNull()
   })
 
   it("says what to enter when no date is recorded, and still shows the other checks", () => {

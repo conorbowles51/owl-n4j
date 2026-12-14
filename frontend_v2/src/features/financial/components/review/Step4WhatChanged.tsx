@@ -51,7 +51,7 @@ type Opened = { title: string; ids: string[]; lead?: Lead } | null
 
 export function WhatChanged({ caseId, data }: { caseId: string; data: BeforeAfter }) {
   const [opened, setOpened] = useState<Opened>(null)
-  const [anchorKey, setAnchorKey] = useState<string | null>(data.anchors[0]?.key ?? null)
+  const [anchorKey, setAnchorKey] = useState<string | null>(data.anchors.find((a) => a.used)?.key ?? null)
   const leads = useMemo(() => new Map(data.leads.map((l) => [l.id, l])), [data.leads])
   const owner = joinNames(data.people.owner) || "the owner"
   const trusted = joinNames(data.people.trusted) || "the trusted person"
@@ -82,24 +82,31 @@ export function WhatChanged({ caseId, data }: { caseId: string; data: BeforeAfte
           </p>
         ) : (
           <div className="flex flex-wrap gap-2" role="group" aria-label="Date to compare around">
-            {data.anchors.map((a) => (
-              <button
-                key={a.key}
-                type="button"
-                aria-pressed={a.key === anchorKey}
-                onClick={() => setAnchorKey(a.key)}
-                className={`rounded-md px-3 py-1.5 text-left text-sm ${a.key === anchorKey ? "bg-primary/10 ring-1 ring-primary" : "border border-border"}`}
-              >
-                <span className="font-medium">{dayWords(a.date)}</span>: {a.label}
-                <span className="block text-xs text-muted-foreground">{anchorSource(a)}</span>
-              </button>
-            ))}
+            {data.anchors.map((a) =>
+              a.used ? (
+                <button
+                  key={a.key}
+                  type="button"
+                  aria-pressed={a.key === anchorKey}
+                  onClick={() => setAnchorKey(a.key)}
+                  className={`rounded-md px-3 py-1.5 text-left text-sm ${a.key === anchorKey ? "bg-primary/10 ring-1 ring-primary" : "border border-border"}`}
+                >
+                  <span className="font-medium">{dayWords(a.date)}</span>: {a.label}
+                  <span className="block text-xs text-muted-foreground">{anchorSource(a)}</span>
+                </button>
+              ) : (
+                <div key={a.key} className={`max-w-sm rounded-md px-3 py-1.5 text-sm ${TONE.grey}`}>
+                  <span className="font-medium">{dayWords(a.date)}</span>: {a.label}
+                  <span className="block text-xs">{a.why_not_used}</span>
+                </div>
+              )
+            )}
           </div>
         )}
       </Section>
 
       {comparison && (
-        <Section title={`Before and after ${dayWords(comparison.anchor.date)} (${comparison.anchor.label})`}>
+        <Section guide="embezzlement-before-after" title={`Before and after ${dayWords(comparison.anchor.date)} (${comparison.anchor.label})`}>
           {comparison.accounts.length === 0 && (
             <p className="text-sm text-muted-foreground">No payments in {possessive(owner)} accounts after this date.</p>
           )}
@@ -441,9 +448,9 @@ function Legend() {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, guide }: { title: string; children: ReactNode; guide?: string }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-3" data-guide={guide}>
       <h3 className="text-base font-semibold">{title}</h3>
       {children}
     </section>

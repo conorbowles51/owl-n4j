@@ -189,7 +189,7 @@ def anchors_from_matter(matter):
     for role in matter.get('roles') or []:
         if role.get('role') != 'trusted':
             continue
-        source = dict(source=(role.get('sources') or [None])[0], not_in_production=not role.get('sources'),
+        source = dict(source=(role.get('sources') or [None])[0], not_in_production=False,
                       note=None, set_by=role.get('set_by'), set_at=role.get('set_at'))
         name = short_name((role.get('party') or {}).get('name'))
         if role.get('effective_from'):
@@ -198,10 +198,17 @@ def anchors_from_matter(matter):
         if role.get('effective_to'):
             found.append(dict(key=f"end:role:{role['id']}", kind='end', date=role['effective_to'],
                               label=f"{name}'s access ended", **source))
+    # As on Who's who, a date is a fact only when it cites a produced document: one marked "not in the production"
+    # is shown, in grey with the reason, and compares nothing.
+    for anchor in found:
+        anchor['used'] = bool(anchor['source']) and not anchor['not_in_production']
+        anchor['why_not_used'] = None if anchor['used'] else (
+            'Not used: no document is cited for this date. Cite the page it comes from on Who\'s who to compare '
+            'before and after it.')
     unique = {}
-    for anchor in sorted(found, key=lambda a: (a['date'], a['kind'], a['key'])):
+    for anchor in sorted(found, key=lambda a: (not a['used'], a['date'], a['kind'], a['key'])):
         unique.setdefault((anchor['kind'], anchor['date']), anchor)
-    return list(unique.values())
+    return sorted(unique.values(), key=lambda a: (a['date'], a['kind'], a['key']))
 
 
 def account_kinds(matter, canonical):
@@ -271,7 +278,7 @@ def analyse(rows, *, matter=None, accounts=None, canonical=None, transfer_pairs=
 
     # A. and B. Before and after each date: cash, new payees, larger payments, new categories.
     comparisons = []
-    for anchor in anchors:
+    for anchor in [a for a in anchors if a['used']]:
         at = date.fromisoformat(anchor['date'])
         sections = []
         for account in owner_side:
@@ -662,3 +669,70 @@ def _address_suggestions(session, case_id):
     return [dict(id=str(s.id), status=s.status, summary=s.summary, evidence=s.evidence,
                  resolved_by=s.resolved_by, resolved_at=s.resolved_at.isoformat() if s.resolved_at else None)
             for s in rows[:200]]
+
+
+# ---------------------------------------------------------------------------
+# Leads for the Review step (services.financial.lead_checks)
+# ---------------------------------------------------------------------------
+
+_MEMO = {}
+LEAD_CHECK = {
+    'before_after': lambda l: l['kind'] in ('new_payee_after_date', 'larger_after_date') and l['anchor']['key'].startswith('start:'),
+    'cash': lambda l: l['kind'] == 'cash_after_start',
+    'after_event': lambda l: l['kind'] == 'cash_after_event' or (
+        l['kind'] in ('new_payee_after_date', 'larger_after_date') and l['anchor']['key'].startswith('event:')),
+    'after_end': lambda l: l['kind'] in ('after_end', 'cash_after_end') or (
+        l['kind'] in ('new_payee_after_date', 'larger_after_date') and l['anchor']['key'].startswith('end:')),
+    'no_source': lambda l: l['kind'] in ('deposit_no_source', 'own_money_into_pooled'),
+    'balances': lambda l: l['kind'] in ('returned_or_fee', 'income_stopped'),
+}
+
+
+def _for_review(session, case_id, matter):
+    """One reading per request: the Review step asks each of these checks in turn on the same session."""
+    key = (id(session), str(case_id), matter.get('id'), matter.get('revision'))
+    if key not in _MEMO:
+        _MEMO.clear()
+        _MEMO[key] = before_after(session, case_id=case_id, matter_id=matter.get('id'))
+    return _MEMO[key]
+
+
+def review_leads(check):
+    """``run`` for one check key: the leads of that check in the Review step's shape."""
+    def run(session, case_id, matter):
+        from services.financial.ledger_summary import LedgerSummaryError
+        try:
+            result = _for_review(session, case_id, matter)
+        except (LedgerSummaryError, BeforeAfterError) as exc:
+            # Said on the check, never a silent empty list: the ledger could not be read as a whole.
+            return dict(leads=[], words=f'This check could not read the ledger: {exc}')
+        leads = []
+        for lead in result['leads']:
+            if not LEAD_CHECK[check](lead):
+                continue
+            lines = lead['lines']
+            payee = lead.get('payee')
+            arrive = [lead['account_id']] if lead['kind'] in ('deposit_no_source', 'own_money_into_pooled') else []
+            leads.append(dict(id=lead['id'], kind=lead['kind'], title=lead['title'], transaction_ids=lead['transaction_ids'],
+                              amount_minor=lead['figure']['total_minor'], currency=lead['figure']['currency'],
+                              explanation=lead['reason'], limitation=lead['limitation'],
+                              to_account_ids=arrive, to_names=[payee] if payee else [],
+                              account_ids=[lead['account_id']] if lead['account_id'] else [],
+                              first_date=lines[0]['date'] if lines else None, last_date=lines[-1]['date'] if lines else None))
+        words = None
+        if check in ('before_after', 'after_event', 'after_end', 'cash'):
+            unused = [a for a in result['anchors'] if not a['used']]
+            if not any(a['used'] for a in result['anchors']) and check != 'cash':
+                words = 'No date with a cited document is recorded, so nothing is compared before and after.'
+            elif unused:
+                words = f'{len(unused)} recorded date{"s" if len(unused) > 1 else ""} with no cited document not used.'
+        return dict(leads=leads, words=words)
+    return run
+
+
+check_before_after = review_leads('before_after')
+check_cash = review_leads('cash')
+check_after_event = review_leads('after_event')
+check_after_end = review_leads('after_end')
+check_no_source = review_leads('no_source')
+check_balances = review_leads('balances')

@@ -27,8 +27,9 @@ def matter(*, authority=(), accounts=None, roles=None, **more):
         accounts=[dict(account_id=a, kind=k) for a, k in accounts.items()], authority=list(authority), **more)
 
 
-START = dict(id='a1', kind='dates', date_from='2025-03-14', what='Power of attorney signed', not_in_production=True)
-CARE = dict(id='a2', kind='life_event', event='moved_into_care', date_from='2025-06-01', not_in_production=True)
+DOC = dict(evidence_file_id='poa', page=1, file='power-of-attorney.pdf')
+START = dict(id='a1', kind='dates', date_from='2025-03-14', what='Power of attorney signed', source=DOC)
+CARE = dict(id='a2', kind='life_event', event='moved_into_care', date_from='2025-06-01', source=dict(DOC, file='admission.pdf'))
 
 
 def case_rows():
@@ -174,12 +175,21 @@ class BeforeAfterTests(TestCase):
                                                                          source=dict(evidence_file_id='f', page=2))]))
         self.assertEqual([(a['kind'], a['date']) for a in anchors],
                          [('start', '2025-03-14'), ('event', '2025-06-01'), ('end', '2025-11-30')])
-        self.assertTrue(anchors[0]['not_in_production'])
+        self.assertTrue(all(a['used'] for a in anchors))
         self.assertEqual(anchors[2]['source'], dict(evidence_file_id='f', page=2))
         self.assertEqual(anchors[1]['label'], 'moved into care')
 
+    def test_a_date_with_no_document_is_shown_grey_and_compares_nothing(self):
+        undocumented = dict(START, source=None, not_in_production=True)
+        result = analyse(case_rows(), matter=matter(authority=[undocumented]), transfer_pairs=PAIRS)
+        [anchor] = result['anchors']
+        self.assertFalse(anchor['used'])
+        self.assertIn('no document is cited', anchor['why_not_used'])
+        self.assertEqual(result['comparisons'], [])
+        self.assertEqual([l for l in result['leads'] if l['anchor']], [])
+
     def test_activity_after_the_authority_ended_is_listed(self):
-        end = dict(id='a3', kind='dates', date_to='2025-11-01', not_in_production=True)
+        end = dict(id='a3', kind='dates', date_to='2025-11-01', source=DOC)
         [lead] = leads_of(analyse(case_rows(), matter=matter(authority=[end]), transfer_pairs=PAIRS), 'after_end')
         self.assertTrue(all(l['date'] >= '2025-11-01' and l['direction'] == 'debit' for l in lead['lines']))
         self.assertEqual(lead['figure']['count'], 8)
@@ -241,3 +251,38 @@ class BalanceTests(TestCase):
         for entry in result['deposits']:
             for c in entry['classes']:
                 self.assertTrue(set(c['figure']['ids']) <= set(result['lines']))
+
+
+class ReviewLeadsTests(TestCase):
+    """The Review step lists these leads through services.financial.lead_checks; each check gets its own."""
+
+    def test_each_check_returns_its_leads_in_the_review_shape(self):
+        from unittest.mock import patch
+        import services.financial.before_after as ba
+        from services.financial.lead_checks import registered_lead_checks
+        result = analyse(case_rows(), matter=matter(authority=[START, CARE]), transfer_pairs=PAIRS)
+        calls = []
+
+        def fake(session, *, case_id, matter_id=None):
+            calls.append(matter_id)
+            return result
+        mine = {e['key']: e['run'].split(':')[1] for e in registered_lead_checks() if e['run'].startswith('services.financial.before_after:')}
+        self.assertEqual(set(mine), {'before_after', 'cash', 'after_event', 'after_end', 'no_source', 'balances'})
+        seen = {}
+        with patch.object(ba, 'before_after', fake):
+            ba._MEMO.clear()
+            session = object()
+            for key, name in mine.items():
+                out = getattr(ba, name)(session, 'case', dict(id='m', revision=3))
+                seen[key] = [l['kind'] for l in out['leads']]
+                for lead in out['leads']:
+                    self.assertTrue({'id', 'kind', 'title', 'transaction_ids', 'amount_minor', 'currency', 'explanation',
+                                     'limitation', 'to_account_ids', 'to_names'} <= set(lead))
+        self.assertEqual(calls, ['m'])  # one reading per request
+        self.assertEqual(seen['cash'], ['cash_after_start'])
+        self.assertIn('cash_after_event', seen['after_event'])
+        self.assertEqual(seen['no_source'], ['deposit_no_source'])
+        self.assertEqual(seen['balances'], ['returned_or_fee'])
+        self.assertIn('new_payee_after_date', seen['before_after'])
+        every = [k for kinds in seen.values() for k in kinds]
+        self.assertEqual(len(every), len(result['leads']))  # each lead in exactly one check
