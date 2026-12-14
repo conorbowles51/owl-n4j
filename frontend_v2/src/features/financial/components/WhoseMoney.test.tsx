@@ -183,6 +183,10 @@ it("shows the model's reading of the brief as suggestions and applies none witho
   expect(screen.getByText(/The brief gives no exact day/)).toBeTruthy()
   expect(screen.getByText("Earlier versions (1)")).toBeTruthy()
   expect(screen.getByText("Left out of the reading (1)")).toBeTruthy()
+  // The guide's Embezzlement review tour points at these two places.
+  expect(document.querySelector('[data-guide="embezzlement-brief"]')?.textContent).toContain("Your brief")
+  const whosWho = document.querySelector('[data-guide="embezzlement-whos-who"]')?.textContent ?? ""
+  for (const part of ["People", "Accounts", "Authority"]) expect(whosWho).toContain(part)
   const parts = [...document.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part"))
   expect(parts).toEqual(["Trusted with it", "Belonged to someone else", "Taken as their own", "Without permission and on purpose"])
   expect(document.querySelector('[data-part="Trusted with it"]')!.querySelectorAll("[data-kind]").length).toBe(2)

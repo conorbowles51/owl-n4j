@@ -77,7 +77,7 @@ export function MatterBrief({
   }
   const earlier = matter.brief_versions.slice(0, -1).reverse()
   return (
-    <div className="space-y-2 rounded border p-3" data-testid="matter-brief">
+    <div className="space-y-2 rounded border p-3" data-testid="matter-brief" data-guide="embezzlement-brief">
       <h3 className="text-sm font-semibold">Your brief</h3>
       <p className="text-xs text-muted-foreground">
         Say in your own words what this investigation is about: whose money, who had access to it, when, and what is

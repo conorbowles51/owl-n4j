@@ -305,88 +305,90 @@ function MatterBody({
 
       <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />
 
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">People</h3>
-        {matter.roles.length === 0 && <p className="text-sm text-muted-foreground">No one is recorded yet.</p>}
-        <ul className="space-y-1 text-sm">
-          {ROLE_ORDER.flatMap((role) =>
-            matter.roles
-              .filter((r) => r.role === role)
-              .map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-2">
-                  <span className="w-40 shrink-0 text-muted-foreground">{choices.roles[r.role]}</span>
-                  <span className="font-medium">{r.party.name}</span>
-                  {r.label && <span>({r.label})</span>}
-                  {(r.effective_from || r.effective_to) && (
-                    <span>
-                      {r.effective_from ? `from ${dayText(r.effective_from)}` : ""} {r.effective_to ? `to ${dayText(r.effective_to)}` : ""}
-                    </span>
-                  )}
-                  {r.basis === "suggestion" && <span className="text-xs">from Loupe&apos;s suggestion, confirmed</span>}
-                  {r.basis === "brief" && <span className="text-xs">from your brief, confirmed</span>}
-                  {r.sources.map((s) => (
-                    <span key={`${s.evidence_file_id}-${s.page}`} className="text-xs">
-                      {sourceText(caseId, s, false)}
-                    </span>
-                  ))}
-                  {setBy(r)}
-                  {canEdit && <WithReason label="Remove" onSave={(reason) => change({ remove_role: r.id }, reason)} />}
-                </li>
-              ))
+      <div className="space-y-4" data-guide="embezzlement-whos-who">
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">People</h3>
+          {matter.roles.length === 0 && <p className="text-sm text-muted-foreground">No one is recorded yet.</p>}
+          <ul className="space-y-1 text-sm">
+            {ROLE_ORDER.flatMap((role) =>
+              matter.roles
+                .filter((r) => r.role === role)
+                .map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center gap-2">
+                    <span className="w-40 shrink-0 text-muted-foreground">{choices.roles[r.role]}</span>
+                    <span className="font-medium">{r.party.name}</span>
+                    {r.label && <span>({r.label})</span>}
+                    {(r.effective_from || r.effective_to) && (
+                      <span>
+                        {r.effective_from ? `from ${dayText(r.effective_from)}` : ""} {r.effective_to ? `to ${dayText(r.effective_to)}` : ""}
+                      </span>
+                    )}
+                    {r.basis === "suggestion" && <span className="text-xs">from Loupe&apos;s suggestion, confirmed</span>}
+                    {r.basis === "brief" && <span className="text-xs">from your brief, confirmed</span>}
+                    {r.sources.map((s) => (
+                      <span key={`${s.evidence_file_id}-${s.page}`} className="text-xs">
+                        {sourceText(caseId, s, false)}
+                      </span>
+                    ))}
+                    {setBy(r)}
+                    {canEdit && <WithReason label="Remove" onSave={(reason) => change({ remove_role: r.id }, reason)} />}
+                  </li>
+                ))
+            )}
+          </ul>
+          {canEdit && <AddRole caseId={caseId} choices={choices} onSave={(body, reason) => change({ add_role: body }, reason)} />}
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Accounts</h3>
+          {accounts.length === 0 && <p className="text-sm text-muted-foreground">No accounts are saved in this case.</p>}
+          <ul className="space-y-1 text-sm">
+            {accounts.map((a) => (
+              <AccountRow
+                key={a.id}
+                account={a}
+                kind={kinds.get(a.id)}
+                choices={choices}
+                canEdit={canEdit}
+                onSave={(kind, reason) => change({ account_kind: { account_id: a.id, kind } }, reason)}
+              />
+            ))}
+          </ul>
+          {accountList.shown < accountList.total && (
+            <p className="text-xs text-muted-foreground">
+              Showing the first {accountList.shown} of {accountList.total} accounts.
+            </p>
           )}
-        </ul>
-        {canEdit && <AddRole caseId={caseId} choices={choices} onSave={(body, reason) => change({ add_role: body }, reason)} />}
-      </div>
+          {matter.accounts.some((a) => a.kind === "pooled" || a.kind === "joint") && (
+            <p className="text-xs text-muted-foreground">
+              Money in an account that holds several people&apos;s money stays theirs until it leaves for the trusted
+              person. Each holder&apos;s contribution decides a share; that is not a ruling on ownership.
+            </p>
+          )}
+        </div>
 
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Accounts</h3>
-        {accounts.length === 0 && <p className="text-sm text-muted-foreground">No accounts are saved in this case.</p>}
-        <ul className="space-y-1 text-sm">
-          {accounts.map((a) => (
-            <AccountRow
-              key={a.id}
-              account={a}
-              kind={kinds.get(a.id)}
-              choices={choices}
-              canEdit={canEdit}
-              onSave={(kind, reason) => change({ account_kind: { account_id: a.id, kind } }, reason)}
-            />
-          ))}
-        </ul>
-        {accountList.shown < accountList.total && (
-          <p className="text-xs text-muted-foreground">
-            Showing the first {accountList.shown} of {accountList.total} accounts.
-          </p>
-        )}
-        {matter.accounts.some((a) => a.kind === "pooled" || a.kind === "joint") && (
-          <p className="text-xs text-muted-foreground">
-            Money in an account that holds several people&apos;s money stays theirs until it leaves for the trusted
-            person. Each holder&apos;s contribution decides a share; that is not a ruling on ownership.
-          </p>
-        )}
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Authority</h3>
-        {matter.authority.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No authority is recorded. Enter dates, agreed pay, allowed gifts, an approval limit or an event in the
-            owner&apos;s life from the document that sets it.
-          </p>
-        )}
-        <ul className="space-y-1 text-sm">
-          {matter.authority.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center gap-2">
-              <span className="w-40 shrink-0 text-muted-foreground">{choices.authority_kinds[item.kind]}</span>
-              <span>{authorityText(item, choices)}</span>
-              <span>({sourceText(caseId, item.source, item.not_in_production)})</span>
-              {item.note && <span className="text-xs text-muted-foreground">{item.note}</span>}
-              {setBy(item)}
-              {canEdit && <WithReason label="Remove" onSave={(reason) => change({ remove_authority: item.id }, reason)} />}
-            </li>
-          ))}
-        </ul>
-        {canEdit && <AddAuthority caseId={caseId} choices={choices} onSave={(body, reason) => change({ add_authority: body }, reason)} />}
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">Authority</h3>
+          {matter.authority.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No authority is recorded. Enter dates, agreed pay, allowed gifts, an approval limit or an event in the
+              owner&apos;s life from the document that sets it.
+            </p>
+          )}
+          <ul className="space-y-1 text-sm">
+            {matter.authority.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-2">
+                <span className="w-40 shrink-0 text-muted-foreground">{choices.authority_kinds[item.kind]}</span>
+                <span>{authorityText(item, choices)}</span>
+                <span>({sourceText(caseId, item.source, item.not_in_production)})</span>
+                {item.note && <span className="text-xs text-muted-foreground">{item.note}</span>}
+                {setBy(item)}
+                {canEdit && <WithReason label="Remove" onSave={(reason) => change({ remove_authority: item.id }, reason)} />}
+              </li>
+            ))}
+          </ul>
+          {canEdit && <AddAuthority caseId={caseId} choices={choices} onSave={(body, reason) => change({ add_authority: body }, reason)} />}
+        </div>
       </div>
 
       {matter.connections.length > 0 && (
