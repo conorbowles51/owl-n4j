@@ -283,7 +283,7 @@ function ItemCard({
   return (
     <li className="space-y-1 rounded border p-2 text-sm" data-kind={item.kind}>
       <div className="text-xs text-muted-foreground">
-        {label} · your brief: &ldquo;{item.quote}&rdquo;
+        {item.added_by === "loupe" ? "Loupe asks this of every brief" : label} · your brief: &ldquo;{item.quote}&rdquo;
       </div>
       <div className="font-medium">{readingText(item)}</div>
       {item.kind === "date" && (

@@ -279,6 +279,8 @@ const briefItem = lazySchema(() =>
     currency: z.string().nullable().optional(),
     question: z.string().optional(),
     why: z.string().nullable().optional(),
+    topic: z.string().optional(),
+    added_by: z.string().optional(),
     matches: z.array(briefMatch).optional(),
     decision: briefPoint.nullable().optional(),
   })

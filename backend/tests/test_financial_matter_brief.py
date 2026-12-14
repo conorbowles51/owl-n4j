@@ -33,8 +33,7 @@ GOOD = answer(
     dict(kind='date', what='power of attorney began', date_text='since March',
          quote='has had her power of attorney since March'),
     dict(kind='figure', what='savings gone', amount='120000.00', currency='USD', quote='about $120,000'),
-    dict(kind='cannot_answer', question='Did Ruth Lowe agree to the payments?', why='The power of attorney and witnesses',
-         quote='Find out whether he took it.'),
+    dict(kind='cannot_answer', topic='permission', why='The power of attorney', quote='Find out whether he took it.'),
 )
 
 
@@ -42,7 +41,10 @@ class CleaningTests(unittest.TestCase):
     def test_an_accurate_reading_is_kept_as_the_brief_says_it(self):
         items, left = B.clean_items(BRIEF, GOOD)
         self.assertEqual(left, [])
-        self.assertEqual([i['kind'] for i in items], ['owner', 'trusted', 'date', 'figure', 'cannot_answer'])
+        self.assertEqual([i['kind'] for i in items], ['owner', 'trusted', 'date', 'figure', 'cannot_answer', 'cannot_answer'])
+        added = items[-1]
+        self.assertEqual((added['topic'], added['added_by'], added['question'], added['quote']),
+                         ('consent', 'loupe', 'Did Ruth Lowe agree to how the money was used?', "Ruth Lowe's nephew Tom"))
         figure = items[3]
         self.assertEqual((figure['amount_minor'], figure['currency']), (12000000, 'USD'))
         date = items[2]
@@ -67,13 +69,27 @@ class CleaningTests(unittest.TestCase):
             'Its words are not in the brief.', 'The date is not written so in the brief.',
             'Not a kind of point Loupe reads from a brief.', 'Not an item.'])
 
+    def test_statements_cannot_answer_only_consent_permission_capacity_or_intent(self):
+        items, left = B.clean_items(BRIEF, answer(
+            dict(kind='owner', name='Ruth Lowe', quote="Ruth Lowe's"),
+            dict(kind='trusted', name='Tom', quote='nephew Tom'),
+            dict(kind='cannot_answer', topic='permission', quote='power of attorney'),
+            dict(kind='cannot_answer', topic='consent', why='Ruth Lowe herself', quote='whether he took it'),
+            dict(kind='cannot_answer', question='How much reached him?', quote='whether he took it'),
+            dict(kind='cannot_answer', topic='permission', quote='whether he took it')))
+        questions = [(i['question'], i['why']) for i in items if i['kind'] == 'cannot_answer']
+        self.assertEqual(questions, [('Was each use of the money by Tom allowed?', B.TOPICS['permission'][1]),
+                                     ('Did Ruth Lowe agree to how the money was used?', 'Ruth Lowe herself')])
+        self.assertEqual([l['why'] for l in left], ['Statements can show this: the money checks answer it.',
+                                                    'The same question as point i3.'])
+
     def test_an_answer_without_a_list_says_so(self):
         self.assertEqual(B.clean_items(BRIEF, {'answer': 'none'})[1][0]['why'], 'The answer held no list of items.')
 
     def test_the_same_person_twice_is_kept_once_and_counted(self):
         items, left = B.clean_items(BRIEF, answer(dict(kind='trusted', name='Tom', quote='nephew Tom'),
                                                   dict(kind='trusted', name='tom', quote='Tom')))
-        self.assertEqual(len(items), 1)
+        self.assertEqual([i['kind'] for i in items], ['trusted', 'cannot_answer'])  # Loupe adds the permission question
         self.assertEqual(left[0]['why'], 'The same person as point i1.')
 
     def test_stated_amounts_and_exact_dates(self):
@@ -146,7 +162,7 @@ class BriefTests(BriefBase):
         view = self.read()
         after = M.list_matters(self.db, case_id=self.case.id)['matters'][0]
         self.assertEqual((after['revision'], after['roles'], after['brief_points']), (before['revision'], [], []))
-        self.assertEqual(len(view['reading']['items']), 5)
+        self.assertEqual(len(view['reading']['items']), 6)
         self.assertTrue(all(i['decision'] is None for i in view['reading']['items']))
         self.assertEqual((view['reading']['model'], view['reading']['requested_by']), ('stand-in', 'Investigator'))
         self.assertIn('not confirmed', view['limitation'])

@@ -56,20 +56,32 @@ READING_RULES = (
     "fields:\n"
     "- \"owner\": whose money it was. \"name\"; \"described_as\" if the brief says (aunt, employer, client).\n"
     "- \"trusted\": who was trusted with the money or had access to it. \"name\"; \"described_as\".\n"
-    "- \"beneficiary\": anyone else the brief says gained from it. \"name\"; \"described_as\".\n"
+    "- \"beneficiary\": any other person or business the brief says gained from the money, or that money went to "
+    "or through (a firm, a company, a relative). \"name\"; \"described_as\".\n"
     "- \"date\": a date or period the brief states. \"what\": what happened then; \"date_text\": the brief's words "
     "for the date.\n"
     "- \"figure\": an amount of money the brief states. \"what\": what the amount is; \"amount\": digits with a "
     "decimal point, such as \"120000.00\"; \"currency\": three letters, USD when the brief writes $.\n"
-    "- \"cannot_answer\": a question the brief turns on that bank statements cannot answer, such as whether the owner "
-    "agreed, whether a payment was allowed, or whether the owner could decide for themselves. \"question\"; \"why\": "
-    "what could answer it (a document or a witness).\n"
+    "- \"cannot_answer\": something the brief turns on that bank statements cannot show. \"topic\" is one of "
+    "\"consent\" (did the owner agree), \"permission\" (was a use allowed by a power of attorney, an agreement, a "
+    "policy or a court), \"capacity\" (could the owner decide for themselves), \"intent\" (what the trusted person "
+    "meant to do); \"quote\": the words that raise it; \"why\": the document or witness that could answer it. Never "
+    "use it for where money went, how much or when: statements show those.\n"
     "Give each person once. Leave out anything the brief does not say."
 )
 LIMITATION = ("Read by the model from your brief, not confirmed. Nothing here counts until you confirm or change it, "
               "and your brief never narrows the checks: every check runs on the whole production.")
 CANNOT_ANSWER_NOTE = ("Statements show where money went. They never show whether the owner agreed, whether a use was "
                       "allowed, or whether the owner could decide; those need documents or witnesses.")
+
+
+TOPICS = {
+    'consent': ('Did {owner} agree to how the money was used?', 'The owner, or witnesses'),
+    'permission': ('Was each use of the money by {trusted} allowed?',
+                   'The document that sets what was allowed: a power of attorney, an agreement, a policy or a court order'),
+    'capacity': ('Could {owner} decide for themselves at the time?', 'Medical records or witnesses'),
+    'intent': ('What did {trusted} mean to do with the money?', 'Messages, interviews or witnesses'),
+}
 
 
 class BriefError(ValueError):
@@ -220,27 +232,52 @@ def clean_items(brief, raw):
                 currency = 'USD' if '$' in quote else None
             out.update(what=_norm(item.get('what')) or None, amount_minor=minor, currency=currency)
         else:
-            question = _norm(item.get('question'))
-            if not question:
-                left.append(dict(item=shown, why='No question was given.'))
+            topic = str(item.get('topic') or '').strip().lower()
+            if topic not in TOPICS:
+                left.append(dict(item=shown, why='Statements can show this: the money checks answer it.'))
                 continue
-            out.update(question=question, why=_norm(item.get('why')) or None)
+            same = ('topic', topic)
+            if same in seen:
+                left.append(dict(item=shown, why=f'The same question as point {seen[same]}.'))
+                continue
+            seen[same] = out['id']
+            out.update(topic=topic, why=_norm(item.get('why')) or TOPICS[topic][1])
         if len(items) >= MAX_ITEMS:
             left.append(dict(item=shown, why=f'More than {MAX_ITEMS} points; the rest were not kept.'))
             continue
         items.append(out)
+    owner_item = next((i for i in items if i['kind'] == 'owner'), None)
+    trusted_item = next((i for i in items if i['kind'] == 'trusted'), None)
+    owner = owner_item['name'] if owner_item else 'the owner'
+    trusted = trusted_item['name'] if trusted_item else 'the trusted person'
+    # Every brief about trusted money turns on permission and agreement, which statements never show: Loupe adds those
+    # two questions itself (marked as Loupe's, not the model's) when the model did not list them.
+    topics = {i['topic'] for i in items if i['kind'] == 'cannot_answer'}
+    for topic, anchor in (('permission', trusted_item), ('consent', owner_item)):
+        if topic not in topics and anchor:
+            items.append(dict(id=f'l{topic[0]}', kind='cannot_answer', quote=anchor['quote'], topic=topic,
+                              why=TOPICS[topic][1], added_by='loupe'))
+    for i in items:
+        if i['kind'] == 'cannot_answer':
+            i['question'] = TOPICS[i['topic']][0].format(owner=owner, trusted=trusted)
     return items, left
 
 
-def model_read(brief):
-    """(answer, meta): the model's reading of the brief's words alone, through the configured model path with Loupe's
-    writing standard. The call's cost is recorded by the model path."""
+WORKLOAD = 'chat'
+
+
+def model_read(brief, session):
+    """(answer, meta): the model's reading of the brief's words alone, through the model policy's chat workload (the
+    model chat and Ask use) with Loupe's writing standard. The call's cost is recorded by the model path."""
     from services import writing_standard
-    from services.llm_service import LLMService
-    context = LLMService().create_context()
+    from services.ai_model_policy import get_workload_model
+    from services.ai_provider_credentials import get_provider_api_key
+    from services.llm_service import LLMExecutionContext
+    provider, model_id = get_workload_model(session, WORKLOAD)
+    context = LLMExecutionContext(provider, model_id, api_key=get_provider_api_key(session, provider))
     context.system_context = writing_standard.system_prompt(READING_RULES, 'data')
     raw = context.call('Brief:\n' + brief, temperature=0, json_mode=True, timeout=MODEL_TIMEOUT_S)
-    return json.loads(raw), dict(provider=context.provider, model=context.model_id, usage=context.last_usage)
+    return json.loads(raw), dict(provider=provider, model=model_id, usage=context.last_usage)
 
 
 # ---------------------------------------------------------------------------
@@ -356,7 +393,7 @@ def read_brief(session, *, case_id, matter_id, actor, reader=None):
     row = FinancialMatterBriefReading(id=uuid.uuid4(), case_id=case_id, matter_id=matter.id, brief_version=brief['version'],
                                       brief_text=brief['text'], requested_by_name=actor.name, requested_by_email=actor.email)
     try:
-        answer, meta = (reader or model_read)(brief['text'])
+        answer, meta = reader(brief['text']) if reader else model_read(brief['text'], session)
         items, left = clean_items(brief['text'], answer)
         row.status, row.items, row.left_out = 'read', items, left
         row.provider, row.model, row.usage = meta.get('provider'), meta.get('model'), meta.get('usage')
