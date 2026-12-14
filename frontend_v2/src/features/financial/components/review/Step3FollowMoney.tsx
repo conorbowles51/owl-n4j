@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { fetchAPI } from "@/lib/api-client"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
 import { PaidForSection } from "./PaidForSection"
+import { OwedSection } from "./OwedSection"
 import { dayText, minorText, type Matter } from "../../lib/matters"
 import {
   firstName,
@@ -332,7 +333,7 @@ function Group({ title, items, owner, onOpen, empty }: { title: string; items: G
 
 /** Follow the money (step 3): every route by which money left the owner's accounts for a trusted person or someone
  * else who benefited, each sum counted once, and with a brief, the three groups and the coverage line. */
-export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: Matter; canEdit?: boolean }) {
+export function Step3FollowMoney({ caseId, matter, canEdit = false }: { caseId: string; matter: Matter; canEdit?: boolean }) {
   const reaching = useQuery({
     queryKey: ["financial-matters", caseId, "reaching", matter.id, matter.revision],
     queryFn: async () => (await fetchAPI(reachingUrl(caseId, matter.id))) as Reaching,
@@ -410,6 +411,7 @@ export function Step3FollowMoney({ caseId, matter }: { caseId: string; matter: M
             </Openable>
           )}
           <PaidForSection caseId={caseId} part="money" matterId={matter.id} />
+          <OwedSection caseId={caseId} matter={matter} canEdit={canEdit} />
           <p className="text-xs text-muted-foreground">{data.limitation}</p>
         </>
       )}

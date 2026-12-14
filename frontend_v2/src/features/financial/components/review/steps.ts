@@ -33,6 +33,6 @@ export const LATER_STEPS: Partial<Record<ReviewStepKey, ComponentType<StepProps>
     }))
   ),
   review: lazy(() => import("./Step5Review").then((m) => ({ default: m.Step5Review }))),
-  total: null,
+  total: lazy(() => import("./Step6Total").then((m) => ({ default: m.Step6Total }))),
   case: null,
 }
