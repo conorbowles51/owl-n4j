@@ -113,7 +113,11 @@ def context(matter, accounts):
     labels = {a['id']: a.get('label') or 'An account' for a in accounts}
     authority = [a for a in matter.get('authority') or [] if not a.get('not_in_production')]
     starts = sorted(a['date_from'] for a in authority if a['kind'] == 'dates' and a.get('date_from'))
-    points = [p for p in matter.get('brief_points') or [] if p.get('decision') in ('confirmed', 'changed')]
+    # Only the current version of the brief places leads: points confirmed on an earlier version are history.
+    versions = matter.get('brief_versions') or []
+    current = versions[-1]['version'] if versions else None
+    points = [p for p in matter.get('brief_points') or [] if p.get('decision') in ('confirmed', 'changed')
+              and (current is None or p.get('brief_version') in (None, current))]
     people = [p['value']['party']['name'] for p in points
               if p['kind'] in ('trusted', 'beneficiary') and (p.get('value') or {}).get('party')]
     brief_dates = [dict(date=p['value']['date'], text=(p.get('as_written') or {}).get('date_text') or p['value'].get('date_text'))

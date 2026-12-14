@@ -167,6 +167,14 @@ class PlacingTests(unittest.TestCase):
         self.assertEqual(L.place(dict(to_account_ids=[JNT], to_names=[], last_date='2025-07-08', amount_minor='1', currency='USD'), ctx)[0], 'outside')
         self.assertEqual(L.place(dict(to_account_ids=[], to_names=['OTHER TOWN WATER'], last_date='2025-07-08', amount_minor='1', currency='USD'), ctx)[0], 'outside')
 
+    def test_only_the_current_version_of_the_brief_places_leads(self):
+        old = dict(decision='confirmed', kind='trusted', brief_version=1, value=dict(party=dict(name='Tom Hale')))
+        m = matter(points=[old])
+        m['brief_versions'] = [dict(version=1), dict(version=2)]
+        self.assertFalse(L.context(m, ACCOUNTS)['brief']['active'])
+        m['brief_points'].append(dict(old, brief_version=2, value=dict(party=dict(name='Ann Byrd'))))
+        self.assertEqual(L.context(m, ACCOUNTS)['brief']['people'], ['Ann Byrd'])
+
     def test_a_first_name_matches_the_holder_and_a_dropped_point_counts_for_nothing(self):
         dropped = dict(decision='dropped', kind='trusted', value=None)
         ctx = L.context(matter(points=[dict(decision='confirmed', kind='trusted', value=dict(party=dict(name='Tom'))), dropped]), ACCOUNTS)
