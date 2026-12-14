@@ -93,6 +93,14 @@ def _first_name(printed):
     return ' '.join(re.sub(r'\([^)]*\)', ' ', str(printed or '')).split()) or None
 
 
+def _possessive(name):
+    """'Edith' -> "Edith's"; a description a person typed for the owner, such as 'her clients', -> "her clients'"."""
+    name = str(name or '')
+    if name.endswith('s') and name[:1].islower():
+        return f"{name}'"
+    return f"{name}'s"
+
+
 def _payee_key(name):
     return plain(name) or None
 
@@ -204,8 +212,9 @@ def sides(matter, accounts):
                      owner_accounts='the accounts holding it', owner_for='the owners')
     else:
         owner = ' and '.join(filter(None, (_first_name(n) for n in owner_names)))
-        words = (dict(owner_money=f"{owner}'s money", owner_statements=f"{owner}'s statements",
-                      owner_accounts=f"{owner}'s accounts", owner_for=owner) if owner else
+        of = _possessive(owner)
+        words = (dict(owner_money=f"{of} money", owner_statements=f"{of} statements",
+                      owner_accounts=f"{of} accounts", owner_for=owner) if owner else
                  dict(owner_money="the owner's money", owner_statements="the owner's statements",
                       owner_accounts="the owner's accounts", owner_for='the owner'))
     # An account of the owner's money that is also in the trusted person's name (a joint account, or one they opened

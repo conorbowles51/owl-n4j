@@ -234,6 +234,17 @@ class WholeResultTests(unittest.TestCase):
         self.assertEqual((result['him'], result['owner_money']), ('Tom', 'the money held for several owners'))
         self.assertEqual(run([])['owner_money'], "Ruth's money")
 
+    def test_an_owner_described_in_words_takes_a_plain_possessive(self):
+        # Case 3's owner on Who's who is 'her clients': the title must read "her clients' money", not "clients's".
+        m = matter()
+        m['roles'].append(dict(role='owner', party=dict(id=None, name='her clients')))
+        result = P.compute([dict(a) for a in ACCOUNTS], STATEMENTS, [], m, reference=P.reference_date(m))
+        self.assertEqual(result['owner_money'], "her clients' money")
+        self.assertNotIn("s's", repr(result))
+        m['roles'][-1]['party']['name'] = 'James Pike'
+        result = P.compute([dict(a) for a in ACCOUNTS], STATEMENTS, [], m, reference=P.reference_date(m))
+        self.assertEqual(result['owner_money'], "James's money")
+
     def test_no_screen_word_calls_a_lead_a_finding(self):
         rows = (months(HIS, 'ACH DEBIT OAKHAM MUNICIPAL WATER', 6821, [1, 2, 3])
                 + months(OWN, 'ACH DEBIT OAKHAM MUNICIPAL WATER', 7979, range(4, 13))
