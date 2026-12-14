@@ -39,6 +39,7 @@ import datetime as _dt
 import hashlib
 import json
 import re
+import string
 import time
 import uuid
 from collections import defaultdict
@@ -378,8 +379,19 @@ def _statement_file_ids(conn, case_id):
         "AND s.sha256 IS NOT NULL))"), dict(c=str(case_id)))}
 
 
-def _like(form):
-    return '%' + form.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+def _sql_pattern(form):
+    """A database regex for ``form``: any run of spaces or a line break between words (a name wrapped across a printed
+    line still matches) and either apostrophe. It only chooses what to read; the whole-word check is ``_regexes``."""
+    def word(p):
+        out = ''.join("['\u2019]" if c == "'" else ('\\' + c if c in string.punctuation else c) for c in p)
+        return out + ('\\.?' if len(p) == 1 and p.isalpha() else '')
+    return '[[:space:]]+'.join(word(p) for p in form.split(' ') if p)
+
+
+def _sql_match(column, search):
+    """(SQL condition, params) true when ``column`` holds any form of ``search``."""
+    conds = ' OR '.join(f'lower({column}) ~ :f{i}' for i in range(len(search['forms'])))
+    return conds, {f'f{i}': _sql_pattern(f['form']) for i, f in enumerate(search['forms'])}
 
 
 def _doc_kind(location, source_type, name):
@@ -447,8 +459,7 @@ def _documents(conn, case_id, searches, skip_files, stats):
         return {}
     found = {}
     for search in searches:
-        conds = ' OR '.join(f'lower(t.content) LIKE :f{i}' for i in range(len(search['forms'])))
-        params = {f'f{i}': _like(f['form']) for i, f in enumerate(search['forms'])}
+        conds, params = _sql_match('t.content', search)
         ids = [str(r[0]) for r in conn.execute(text(
             f"SELECT t.evidence_file_id FROM evidence_document_texts t JOIN evidence_files f ON f.id = t.evidence_file_id "
             f"WHERE f.case_id = :c AND f.deleted_at IS NULL AND ({conds}) ORDER BY lower(f.original_filename), f.id"),
@@ -578,8 +589,7 @@ def _records(conn, case_id, searches, stats):
         if not count:
             continue
         for search in searches:
-            conds = ' OR '.join(f'lower(s.body) LIKE :f{i}' for i in range(len(search['forms'])))
-            params = {f'f{i}': _like(f['form']) for i, f in enumerate(search['forms'])}
+            conds, params = _sql_match('s.body', search)
             rows = conn.execute(text(f'SELECT * FROM ({sql}) s WHERE {conds} ORDER BY s.id LIMIT {MAX_RECORDS_PER_SEARCH + 1}'),
                                 dict(params, c=str(case_id))).fetchall()
             if len(rows) > MAX_RECORDS_PER_SEARCH:

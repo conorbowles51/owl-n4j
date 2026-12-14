@@ -1,6 +1,7 @@
 """Evidence by part (fraud plan U10): searches from the matter, filing rules, coverage, Loupe's readings of documents.
 
 Every name, bank and document here is invented for the test."""
+import re
 import unittest
 import uuid
 from unittest import mock
@@ -98,6 +99,16 @@ def matter(roles=(), accounts=(), authority=(), brief_points=()):
 
 
 class SearchTests(unittest.TestCase):
+    def test_the_database_pattern_finds_a_name_wrapped_across_a_printed_line(self):
+        def finds(form, page):  # the database regex, read with Python's (the classes used here mean the same)
+            return re.search(E._sql_pattern(form).replace('[[:space:]]', r'\s'), page.lower()) is not None
+        self.assertTrue(finds('lee marsh', 'Paid by Lee\nMarsh on 4 July'))
+        self.assertTrue(finds('t hale', 'Signed T.  Hale'))
+        self.assertTrue(finds("don't tell", 'please don\u2019t tell her'))
+        self.assertTrue(finds('2,500.00', 'under $2,500.00 alone'))
+        self.assertFalse(finds('2,500.00', 'under $2x500y00 alone'))
+        self.assertFalse(finds('lee marsh', 'Lee Marshall'.replace('Marshall', 'Marsden')))
+
     base = matter(
         roles=[dict(role='trusted', party=dict(name='Tomas Hale (example)'), effective_from='2025-03-14'),
                dict(role='owner', party=dict(name='her clients'))],
