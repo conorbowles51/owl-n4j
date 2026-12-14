@@ -74,6 +74,7 @@ from routers import (
     financial_reconciliation_router,
     financial_judgements_router,
     financial_before_after_router,
+    financial_evidence_parts_router,
     maintenance_router,
     case_deadlines_router,
     notebook_router,
@@ -403,6 +404,7 @@ app.include_router(financial_reaching_router)
 app.include_router(financial_reconciliation_router)
 app.include_router(financial_judgements_router)
 app.include_router(financial_before_after_router)
+app.include_router(financial_evidence_parts_router)
 app.include_router(maintenance_router)
 app.include_router(case_deadlines_router)
 app.include_router(notebook_router)

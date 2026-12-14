@@ -641,8 +641,10 @@ def build(session, *, case_id, force=False, gatherer=None):
     accounts, statements, rows, note = (gatherer or gather)(session, case_id)
     found = {(s['rule_id'], s['key']): s for s in suggest(accounts, statements, rows)}
     now = _dt.datetime.now(_dt.timezone.utc)
+    # Only the statement rules' rows: Loupe's readings of documents (services.financial.evidence_parts) share the table
+    # and are never marked gone by a statement build.
     existing = {(r.rule_id, r.key): r for r in session.scalars(select(FinancialMatterSuggestion).where(
-        FinancialMatterSuggestion.case_id == case_id))}
+        FinancialMatterSuggestion.case_id == case_id, FinancialMatterSuggestion.rule_id.in_(list(RULES))))}
     for ident, item in found.items():
         row = existing.get(ident)
         if row is None:
@@ -680,7 +682,8 @@ def suggestions_view(session, *, case_id, rebuild=True, force=False):
             raise
     else:
         record = session.get(FinancialMatterBuild, case_id)
-    rows = list(session.scalars(select(FinancialMatterSuggestion).where(FinancialMatterSuggestion.case_id == case_id)
+    rows = list(session.scalars(select(FinancialMatterSuggestion).where(FinancialMatterSuggestion.case_id == case_id,
+                                                                         FinancialMatterSuggestion.rule_id.in_(list(RULES)))
                                 .order_by(FinancialMatterSuggestion.rule_id, FinancialMatterSuggestion.summary)))
     counts = defaultdict(int)
     for row in rows:
@@ -693,7 +696,9 @@ def suggestions_view(session, *, case_id, rebuild=True, force=False):
 
 def _suggestion(session, case_id, suggestion_id):
     row = session.scalar(select(FinancialMatterSuggestion).where(FinancialMatterSuggestion.id == suggestion_id,
-                                                                 FinancialMatterSuggestion.case_id == case_id).with_for_update())
+                                                                 FinancialMatterSuggestion.case_id == case_id,
+                                                                 FinancialMatterSuggestion.rule_id.in_(list(RULES)))
+                         .with_for_update())
     if row is None:
         raise SuggestionError('Suggestion not found in this case.', 404)
     return row

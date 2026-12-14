@@ -59,6 +59,7 @@ from routers.financial_reaching import router as financial_reaching_router
 from routers.financial_reconciliation import router as financial_reconciliation_router
 from routers.financial_judgements import router as financial_judgements_router
 from routers.financial_before_after import router as financial_before_after_router
+from routers.financial_evidence_parts import router as financial_evidence_parts_router
 from routers.maintenance import router as maintenance_router
 from routers.case_deadlines import router as case_deadlines_router
 from routers.notebook import router as notebook_router
@@ -124,6 +125,7 @@ __all__ = [
     "financial_reconciliation_router",
     "financial_judgements_router",
     "financial_before_after_router",
+    "financial_evidence_parts_router",
     "maintenance_router",
     "case_deadlines_router",
     "notebook_router",
