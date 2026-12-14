@@ -28,6 +28,8 @@ const role = lazySchema(() =>
   effective_to: z.string().nullable().optional(),
   sources: z.array(source).default([]),
   basis: z.string(),
+  brief_version: z.number().nullable().optional(),
+  from_earlier_brief: z.boolean().default(false),
   ...stamp(),
 })
 )

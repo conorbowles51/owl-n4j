@@ -324,7 +324,12 @@ function MatterBody({
                       </span>
                     )}
                     {r.basis === "suggestion" && <span className="text-xs">from Loupe&apos;s suggestion, confirmed</span>}
-                    {r.basis === "brief" && <span className="text-xs">from your brief, confirmed</span>}
+                    {r.basis === "brief" && !r.from_earlier_brief && <span className="text-xs">from your brief, confirmed</span>}
+                    {r.from_earlier_brief && (
+                      <span className="text-xs font-medium text-status-warning" data-testid="role-earlier-brief">
+                        from version {r.brief_version} of your brief, not the current one. It still counts in the checks; remove it if the brief no longer holds.
+                      </span>
+                    )}
                     {r.sources.map((s) => (
                       <span key={`${s.evidence_file_id}-${s.page}`} className="text-xs">
                         {sourceText(caseId, s, false)}

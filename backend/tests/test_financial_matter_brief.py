@@ -109,6 +109,14 @@ class CleaningTests(unittest.TestCase):
         self.assertIsNone(B.exact_date('in 2025'))
         self.assertIsNone(B.exact_date('31 February 2025'))
 
+    def test_a_month_with_its_year_fixes_the_first_of_that_month(self):
+        self.assertEqual(B.date_value('starting in September 2025'),
+                         dict(date='2025-09-01', precision='month', date_text='starting in September 2025'))
+        self.assertEqual(B.date_value('Sept. 2025')['date'], '2025-09-01')
+        self.assertEqual(B.date_value('since 14 March 2025')['precision'], 'day')
+        for words in ('since March', 'in 2025', 'last spring'):
+            self.assertEqual((B.date_value(words)['date'], B.date_value(words)['precision']), (None, None))
+
 
 class MatchingTests(unittest.TestCase):
     def test_a_first_name_finds_every_holder_with_that_name_and_the_lines_that_print_them(self):
@@ -224,6 +232,35 @@ class BriefTests(BriefBase):
                          ('changed', 'March 2025', 'since March'))
         self.assertEqual((dropped['decision'], dropped['value']), ('dropped', None))
         self.assertEqual(matter['authority'], [])  # a date from a brief is never an authority item
+
+    def test_a_confirmed_month_keeps_its_date(self):
+        self.write_brief(BRIEF.replace('since March', 'since March 2025'))
+        raw = answer(*[dict(i, date_text='since March 2025', quote='since March 2025') if i.get('kind') == 'date' else i
+               for i in GOOD['items']])
+        view = self.read(raw)
+        date = next(i for i in view['reading']['items'] if i['kind'] == 'date')
+        matter = self.decide(view, date['id'], 'confirm')
+        value = matter['brief_points'][0]['value']
+        self.assertEqual((value['date'], value['precision'], value['date_text']), ('2025-03-01', 'month', 'since March 2025'))
+
+    def test_an_old_stored_month_reads_the_same_way(self):
+        point = dict(id='p1', kind='date', value=dict(date=None, date_text='September 2025'), brief_version=1)
+        state = dict(brief=dict(version=1), brief_points=[point], roles=[])
+        M._mark_brief_roles(state)
+        self.assertEqual(state['brief_points'][0]['value']['date'], '2025-09-01')
+        self.assertIsNone(point['value']['date'])  # the stored point is not changed
+
+    def test_a_role_from_an_earlier_brief_says_so_and_stays_until_removed(self):
+        self.write_brief()
+        view = self.read()
+        tom = next(i for i in view['reading']['items'] if i['kind'] == 'trusted')
+        matter = self.decide(view, tom['id'], 'confirm')
+        self.assertEqual((matter['roles'][0]['brief_version'], matter['roles'][0]['from_earlier_brief']), (1, False))
+        matter = self.write_brief(BRIEF + ' He lives in Oakham.')
+        role = matter['roles'][0]
+        self.assertEqual((role['party']['name'], role['brief_version'], role['from_earlier_brief']), ('Tom Hale', 1, True))
+        matter = self.change(matter, remove_role=role['id'])
+        self.assertEqual(matter['roles'], [])
 
     def test_a_reading_needs_a_brief_and_a_person(self):
         with self.assertRaises(B.BriefError):

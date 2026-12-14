@@ -443,6 +443,28 @@ def case_checks(state, accounts=None):
                      'from a fact entered from a document or an account kind you set. Nothing on this list is a finding.')
 
 
+def _mark_brief_roles(state):
+    """A role a person confirmed from a point of an earlier version of the brief stays (a person decided it) and says
+    so, with the version, so it can be removed where the brief changed. A date point stored before dates kept their
+    month gets the same reading a new one gets (the stored words are unchanged). Copies only: the replayed dicts are
+    the stored history's."""
+    from services.financial.matter_brief import date_value
+    current = (state.get('brief') or {}).get('version')
+    points = []
+    for point in state.get('brief_points') or []:
+        value = point.get('value') or {}
+        if point.get('kind') == 'date' and value and 'precision' not in value:
+            point = {**point, 'value': {**value, **date_value(value.get('date_text'), value.get('date'))}}
+        points.append(point)
+    by_id = {p['id']: p for p in points}
+    roles = []
+    for role in state.get('roles') or []:
+        point = by_id.get(role.get('brief_point_id')) if role.get('basis') == 'brief' else None
+        roles.append({**role, 'brief_version': point.get('brief_version') if point else None,
+                      'from_earlier_brief': bool(point and current and point.get('brief_version') != current)})
+    state['brief_points'], state['roles'] = points, roles
+
+
 def matter_view(session, case_id, matter, events=None, accounts=None):
     events = _events(session, case_id, [matter.id]) if events is None else events
     state, history, revision = _replay(matter, events)
@@ -450,6 +472,7 @@ def matter_view(session, case_id, matter, events=None, accounts=None):
         state.pop(part, None)
     if accounts is None:
         accounts = case_accounts(session, case_id)['accounts']
+    _mark_brief_roles(state)
     versions = [dict(version=i + 1, text=(h['after'] or {}).get('text'), set_by=h['actor'], set_by_email=h['actor_email'],
                      set_at=h['recorded_at'], reason=h['reason'])
                 for i, h in enumerate(x for x in history if x['part'] == 'brief' and x['after'])]

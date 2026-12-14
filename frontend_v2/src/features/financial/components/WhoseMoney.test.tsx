@@ -202,6 +202,21 @@ it("shows the model's reading of the brief as suggestions and applies none witho
   )
 })
 
+it("marks a role confirmed from an earlier version of the brief, which can still be removed", async () => {
+  const role = (id: string, name: string, version: number, earlier: boolean) => ({
+    id, role: "trusted", party: { id: null, name }, sources: [], basis: "brief", brief_point_id: `p-${id}`,
+    brief_version: version, from_earlier_brief: earlier, set_by: "Investigator",
+  })
+  calls.matters = [{ ...briefMatter, roles: [role("r-old", "paralegal", 1, true), role("r-new", "Tom Hale", 2, false)] }]
+  calls.brief = briefView
+  draw()
+  const marks = await screen.findAllByTestId("role-earlier-brief")
+  expect(marks.length).toBe(1)
+  expect(marks[0].textContent).toContain("version 1 of your brief")
+  expect(marks[0].closest("li")?.textContent).toContain("paralegal")
+  expect(screen.getByText("from your brief, confirmed").closest("li")?.textContent).toContain("Tom Hale")
+})
+
 it("reads and prints money as whole minor units", () => {
   expect(parseMinor("1,200.5")).toBe(120050)
   expect(parseMinor("400")).toBe(40000)

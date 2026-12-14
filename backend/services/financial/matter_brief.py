@@ -175,6 +175,29 @@ def exact_date(text):
     return None
 
 
+def month_start(text):
+    """The first day of a month the words state with its year (September 2025, Sept. 2025, 2025-09), or None. A
+    month alone or a year alone fixes no month."""
+    t = _norm(text).lower().replace(',', ' ')
+    m = re.search(r'\b([a-z]+)\.?\s+(?:of\s+)?(\d{4})\b', t)
+    if m and m[1] in _MONTHS:
+        return _dt.date(int(m[2]), _MONTHS[m[1]], 1).isoformat()
+    m = re.search(r'\b(\d{4})-(\d{1,2})\b(?!-)', t)
+    if m and 1 <= int(m[2]) <= 12:
+        return _dt.date(int(m[1]), int(m[2]), 1).isoformat()
+    return None
+
+
+def date_value(date_text, exact=None):
+    """What a date point fixes: a full day (precision "day"), the first of a stated month (precision "month"), or no
+    date (a month alone, a year alone, a season). The brief's words are kept beside it."""
+    day = exact or exact_date(date_text or '')
+    if day:
+        return dict(date=day, precision='day', date_text=date_text)
+    month = month_start(date_text or '')
+    return dict(date=month, precision='month' if month else None, date_text=date_text)
+
+
 def _words(text):
     from services.financial.matter_suggestions import plain
     return plain(text).split()
@@ -491,8 +514,10 @@ def _value(session, case_id, item, request):
         if change:
             if request.date is None and not request.text:
                 raise BriefError('Enter the date.')
-            return dict(date=request.date.isoformat() if request.date else None, date_text=_norm(request.text) or None)
-        return dict(date=item.get('exact_date'), date_text=item['date_text'])
+            if request.date:
+                return dict(date=request.date.isoformat(), precision='day', date_text=_norm(request.text) or None)
+            return date_value(_norm(request.text) or None)
+        return date_value(item['date_text'], item.get('exact_date'))
     if change:
         if not _norm(request.text):
             raise BriefError('Write the question.')
