@@ -57,14 +57,14 @@ PARTS = {
 PART_WORDS = {
     1: ['power of attorney', 'attorney-in-fact', 'attorney in fact', 'appointed', 'appointment', 'guardian',
         'conservator', 'trustee', 'executor', 'signatory', 'authorized signer', 'signing authority', 'bookkeeper',
-        'employment', 'retainer', 'engagement letter'],
+        'employment', 'retainer', 'engagement letter', 'poa', 'handled', 'care visits'],
     2: ['settlement statement', 'held in trust', 'in trust for', 'client ledger', 'owed to', 'due to the client',
-        'net to client', 'account holder', 'joint account', 'on behalf of'],
+        'net to client', 'account holder', 'joint account', 'on behalf of', 'remains yours'],
     3: ['cash', 'receipt', 'takings', 'count sheet', 'invoice', 'bill of sale', 'bought', 'purchase', 'transfer',
         'deposit', 'withdrawal', 'cheque', 'vehicle'],
     4: ['gift', 'allowed', 'permission', 'approval', 'agreed', "don't tell", 'do not tell', "don't mention",
         'between us', 'delete', 'new address', 'change of address', 'altered', 'consent', 'capacity', 'admitted',
-        'moved into'],
+        'moved into', 'not by post', 'bank error', 'had not cleared'],
 }
 
 # Filing rules (plan U10 C): (rule id, part, words shown on the card, pattern on the folded words around the match).
@@ -72,17 +72,23 @@ FILING_RULES = [
     ('appointment', 1, 'Names an appointment or a power over the money (power of attorney, guardian, trustee, '
                        'executor)',
      r"power of attorney|attorney[- ]in[- ]fact|\bappoint(?:ed|ment|s)?\b|\bguardian|\bconservator|\btrustee\b|"
-     r"\bexecutor|letters testamentary|\bas (?:my|her|his|their) agent\b"),
+     r"\bexecutor|letters testamentary|\bas (?:my|her|his|their) agent\b|\bpoa\b"),
     ('employment', 1, 'Sets out a job or an engagement (employment, duties, retainer)',
      r"\bemploy(?:ed|ment|er|ee)\b|\bhired\b|\bjob title\b|\bduties\b|\bbookkeeper\b|\bretainer\b|engagement letter|"
      r"\bengaged (?:to|as|by)\b|\bpayroll\b"),
+    ('handled', 1, 'Says who handled the money or did the work for the owner (payments, accounts, care visits)',
+     r"\bhandl(?:e|ed|es|ing) (?:the |her |his |their |all |any |client |settlement )*(?:money|payments?|accounts?|"
+     r"finances|banking|bills|funds)\b|\bcare visits\b|\berrands\b|\bcaregiver\b|\bcarer\b"),
     ('signatory', 1, 'Gives signing authority on an account',
      r"\bsignator(?:y|ies)\b|authori[sz]ed sign|signing authority|\bco-?sign"),
     ('held_for', 2, 'Says money is held for someone (settlement statement, trust, client ledger)',
      r"settlement statement|held in trust|in trust for|client ledger|client trust|\biolta\b|\bescrow\b|"
      r"on behalf of"),
-    ('owed', 2, 'Says what someone is owed or whose money it is',
-     r"\bowed\b|\bowing\b|due to (?:the )?client|net to client|balance due|\bbelongs? to\b|\bentitled to\b"),
+    ('owed', 2, 'Says what someone is owed or whose money it is (their own account, the takings, money that stays '
+                'theirs)',
+     r"\bowed\b|\bowing\b|due to (?:the )?client|net to client|balance due|\bbelongs? to\b|\bentitled to\b|"
+     r"\b(?:her|his|their|its) own (?:checking |savings |bank )?(?:account|money|savings|funds)\b|"
+     r"\bremains? (?:yours|hers|his|theirs|the client's)\b|\btakings\b"),
     ('holder', 2, 'Names who holds an account',
      r"account holder|joint account|held in (?:the )?names?|\bjoint (?:owner|tenant)"),
     ('cash', 3, 'Cash: takings, receipts or cash kept',
@@ -95,17 +101,20 @@ FILING_RULES = [
     ('allowance', 4, 'Says what was allowed (gifts, agreed pay, approval, permission)',
      r"\bgifts?\b|\ballowed\b|\bpermitted\b|\bpermission\b|\bauthori[sz]ation\b|\bapprov(?:al|e|ed|ing)\b|"
      r"\bagreed\b|\bcompensation\b|fee schedule|\bstipend\b"),
-    ('hiding', 4, 'Asks to keep something hidden, or a deleted record',
+    ('hiding', 4, 'Asks to keep something hidden or out of the post, says the money was delayed or a mistake, or a '
+                  'deleted record',
      r"don'?t (?:tell|mention|say)|do not (?:tell|mention|say)|keep (?:it|this) (?:quiet|between)|between us|"
-     r"nobody (?:needs|has) to know|\bdelet(?:e|ed|ing)\b|\bshred|\bdestroy"),
+     r"nobody (?:needs|has) to know|\bdelet(?:e|ed|ing)\b|\bshred|\bdestroy|not by post|e-?mail only|"
+     r"\bhad(?:n't| not) (?:yet )?cleared\b|\bbank error\b|was (?:her|his|their) idea"),
     ('address', 4, 'A change of address or post sent somewhere new',
      r"new address|change of address|address change|\bmail(?:ed)? to\b|\bforward(?:ed|ing)? (?:to|mail)|"
-     r"\bcare of\b|\bc/o\b"),
+     r"\bcare of\b|\bc/o\b|\bpost to (?:his|her|their) address"),
     ('altered', 4, 'A copy or entry that was altered',
      r"\baltered\b|\bbackdat|white-?out|changed the (?:date|amount|payee)|\bforged?\b"),
-    ('owner_event', 4, "An event in the owner's life or their capacity or consent",
+    ('owner_event', 4, "An event in the owner's life, their capacity or consent, or what they could use",
      r"moved into (?:care|a care)|\badmitted\b|\badmission\b|\bhospital|\bdied\b|\bdeath\b|\bcapacity\b|"
-     r"\bdementia\b|\bconsent"),
+     r"\bdementia\b|\bconsent|(?:do|does|did) not (?:keep|have|hold|use) (?:a |any |her |his |their )?(?:bank )?"
+     r"(?:cards?|checkbooks?)"),
 ]
 _COMPILED = [(rid, part, label, re.compile(pattern)) for rid, part, label, pattern in FILING_RULES]
 
@@ -137,6 +146,7 @@ MISSING_WORDS = {
 MAX_SEARCHES = 120
 MAX_DOCS_PER_SEARCH = 60       # documents read for passages per search; the rest are counted, never hidden
 MAX_PASSAGES_PER_DOC = 5       # passages per document per search; the rest are counted
+MAX_PASSAGES_PER_PHONE = 100   # messages per phone conversation per search; the rest are counted
 MAX_RECORDS_PER_SEARCH = 200   # timeline entries, notes, interviews ... per search; the rest are counted
 WINDOW = 240                   # characters either side of a match read for filing and shown
 PAGE = 50                      # hits per part per page on screen
@@ -351,7 +361,7 @@ def file_hit(words, *, deleted=False):
     folded = fold(words)
     out = [(rid, part, label) for rid, part, label, pattern in _COMPILED if pattern.search(folded)]
     if deleted and not any(rid == 'hiding' for rid, _, _ in out):
-        out.append(('hiding', 4, 'Asks to keep something hidden, or a deleted record'))
+        out.append(next(r[:3] for r in FILING_RULES if r[0] == 'hiding'))
     return out
 
 
@@ -422,6 +432,11 @@ def _documents(conn, case_id, searches, skip_files, stats):
         "WHERE f.case_id = :c AND f.deleted_at IS NULL"), dict(c=str(case_id))).fetchall()
     files = {str(r.id): r for r in rows if str(r.id) not in skip_files}
     stats['statement_files'] = sum(1 for r in rows if str(r.id) in skip_files)
+    archives = [r for r in files.values() if r.source_type == 'phone_extraction'
+                or (r.original_filename or '').lower().endswith(('.zip', '.ufdr', '.tar', '.7z'))]
+    stats['archives'] = len(archives)
+    for r in archives:
+        files.pop(str(r.id), None)
     docs = [r for r in files.values() if r.source_type != 'phone_text']
     phones = [r for r in files.values() if r.source_type == 'phone_text']
     stats['document'] = dict(items=len(docs), read=sum(1 for r in docs if r.has_text),
@@ -440,6 +455,12 @@ def _documents(conn, case_id, searches, skip_files, stats):
             dict(params, c=str(case_id)))]
         ids = [i for i in ids if i in files]
         found[search['id']] = ids
+    # Phone conversations are large: the words of a part are read only in conversations that name one of the
+    # matter's people (as any search of a person found them), never across every phone (plan U10 known traps).
+    named = {i for s in searches if s['origin'] in ('person', 'brief') for i in found.get(s['id']) or []}
+    for search in searches:
+        if search['origin'] == 'part':
+            found[search['id']] = [i for i in found[search['id']] if files[i].source_type != 'phone_text' or i in named]
     wanted = sorted({i for ids in found.values() for i in ids[:MAX_DOCS_PER_SEARCH]})
     texts = {}
     if wanted:
@@ -454,37 +475,68 @@ def _documents(conn, case_id, searches, skip_files, stats):
         regexes = _regexes(search)
         clipped = dict(documents=max(0, len(ids) - MAX_DOCS_PER_SEARCH), passages=0)
         for fid in ids[:MAX_DOCS_PER_SEARCH]:
+            row = files[fid]
+            phone = row.source_type == 'phone_text'
+            # A name on a phone conversation prints on every message its owner sent: it decides which conversations
+            # are read for the words of each part (above), and is not listed message by message.
+            if phone and search['origin'] in ('person', 'brief') and all(f['how'] != 'amount' and f['how'] != 'date'
+                                                                       for f in search['forms']):
+                continue
             body, locations = texts.get(fid, ('', []))
             spans = _match_spans(regexes, body)
-            if not spans:
-                continue
-            row = files[fid]
-            kept = 0
-            last_end = -1
+            pages = None if phone else _page_spans(body, locations)
+            seen_pages = set()
+            kept, last_end = 0, -1
             for start, end, form, how in spans:
-                if start < last_end:  # inside the window of the passage just kept
+                if start < last_end:  # inside the passage or message just kept
                     continue
-                if kept >= MAX_PASSAGES_PER_DOC:
+                if kept >= (MAX_PASSAGES_PER_PHONE if phone else MAX_PASSAGES_PER_DOC):
                     clipped['passages'] += 1
                     continue
                 loc = _location_for_match(locations, start) or {}
                 kind = _doc_kind(loc, row.source_type, row.original_filename)
                 page = loc.get('page_number')
-                if row.source_type == 'phone_text' and loc.get('record_uid'):
+                if phone and loc.get('record_uid'):
+                    a, b = int(loc.get('start_char', start)), int(loc.get('end_char', end))
+                    words, key, last_end = ' '.join(body[a:b].split()), f"record:{loc['record_uid']}", b
                     cite, opens = f"rec://{loc['record_uid']}", 'the phone record'
+                    file_words = words
                 else:
-                    cite, opens = f"doc://{fid}/{page}" if page else f"doc://{fid}", 'the document' + (f', page {page}' if page else '')
-                label = loc.get('label') if row.source_type == 'phone_text' else None
+                    # one item per document page: every search that finds the page adds to it; the page's own words
+                    # decide where it is filed
+                    page_key = page or 1
+                    if page_key in seen_pages:
+                        continue
+                    seen_pages.add(page_key)
+                    words, key, last_end = _window(body, start, end), f'page:{fid}:{page_key}', end
+                    a, b = (pages or {}).get(page_key, (0, len(body)))
+                    file_words = body[a:b]
+                    cite = f"doc://{fid}/{page}" if page else f"doc://{fid}"
+                    opens = 'the document' + (f', page {page}' if page else '')
+                label = loc.get('label') if phone else None
                 out[search['id']].append(dict(
-                    kind=kind, source_key=f'file:{fid}:{start}', title=row.original_filename or 'File', page=page,
-                    cite=cite, opens=opens, words=_window(body, start, end), form=form, how=how,
-                    record_label=label, deleted=bool(label and 'deleted' in label.lower()),
+                    kind=kind, source_key=key, title=row.original_filename or 'File', page=None if phone else page,
+                    cite=cite, opens=opens, words=words, file_words=file_words, form=form, how=how,
+                    record_label=label,
+                    deleted=bool((label and 'deleted' in label.lower()) or (phone and '[deleted]' in words.lower())),
                     read_by=_reader_words(loc), file_id=fid))
                 kept += 1
-                last_end = end + WINDOW
         if clipped['documents'] or clipped['passages']:
             out[search['id'] + '#clipped'] = [clipped]
     return out
+
+
+def _page_spans(body, locations):
+    """{page: (start, end)} of each page's text in a document's text (a text with no pages is one page)."""
+    spans = {}
+    for loc in locations or []:
+        page = loc.get('page_number')
+        if page is None:
+            continue
+        a, b = int(loc.get('start_char', 0)), int(loc.get('end_char', 0))
+        lo, hi = spans.get(int(page), (a, b))
+        spans[int(page)] = (min(lo, a), max(hi, b))
+    return spans or {1: (0, len(body))}
 
 
 def _reader_words(loc):
@@ -542,7 +594,7 @@ def _records(conn, case_id, searches, stats):
                 out[search['id']].append(dict(
                     kind=kind, source_key=f'{kind}:{r.id}', title=r.title or KINDS[kind], page=None,
                     cite=_record_cite(case_id, kind, r.link), opens='the ' + KINDS[kind].lower(),
-                    words=_window(body, start, end), form=form, how=how, record_label=None, deleted=False,
+                    words=_window(body, start, end), file_words=body, form=form, how=how, record_label=None, deleted=False,
                     read_by='Read by a model, not confirmed by a person' if kind == 'phone_text' else None, file_id=None))
     return out
 
@@ -591,7 +643,7 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
             hid = _hit_id(item['source_key'])
             hit = hits.get(hid)
             if hit is None:
-                rules = file_hit(item['words'], deleted=item.get('deleted'))
+                rules = file_hit(item.get('file_words') or item['words'], deleted=item.get('deleted'))
                 hit = dict(id=hid, kind=item['kind'], kind_label=KINDS[item['kind']], title=item['title'], page=item['page'],
                            cite=item['cite'], opens=item['opens'], words=item['words'], record_label=item['record_label'],
                            read_by=item['read_by'], parts=sorted({p for _, p, _ in rules}),
@@ -693,10 +745,13 @@ def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAG
     found, stats = gather(conn, case_id, searches)
     view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)), limit=max(1, min(int(limit or PAGE), 200)))
     readings = readings_view(session, case_id, conn=conn)
+    if stats.get('archives'):
+        notes.append(f"{stats['archives']} archive files (phone extractions and the like) are searched through what "
+                     "was read from them, not as documents.")
     if stats.get('statement_files'):
         notes.append(f"{stats['statement_files']} statement files are read by the money checks (Follow the money, "
                      "What changed, Review), not searched here.")
-    for c in view['clipped']:
+    for c in [dict(t) for t in {tuple(sorted(c.items())) for c in view['clipped']}]:
         if c.get('documents'):
             notes.append(f'"{c["search"]}" is in {c["documents"]} more documents than were read for passages; '
                          'search the case for the rest.')

@@ -18,6 +18,7 @@ from tests.test_financial_matters import MatterBase
 FILING_FIXTURES = {
     'appointment': ('I appoint my nephew as my agent under this power of attorney.', 'The meeting was moved to Tuesday.'),
     'employment': ('Her duties as bookkeeper include the weekly payroll.', 'The weather was fine all week.'),
+    'handled': ('No one else at the firm handled settlement money.', 'He handled the meeting well.'),
     'signatory': ('He is an authorized signer on the operating account.', 'She signed the birthday card.'),
     'held_for': ('Settlement statement: funds held in trust for the client.', 'The trust fall exercise went well.'),
     'owed': ('Net to client after fees and costs.', 'The client called twice.'),
