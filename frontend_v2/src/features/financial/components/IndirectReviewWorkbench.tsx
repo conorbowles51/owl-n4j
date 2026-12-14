@@ -1,7 +1,7 @@
 import { Disclosure } from "./Disclosure"
 import { useFinancialAccess } from "../hooks/use-financial-access"
 import { useFinancialDraft } from "../stores/financial-drafts"
-import { useState, useRef } from "react"
+import { lazy, Suspense, useState, useRef } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { fetchAPI } from "@/lib/api-client"
@@ -10,6 +10,9 @@ import { evidenceAPI } from "@/features/evidence/api"
 import { caseworkAPI } from "@/features/workspace/casework-api"
 import { useCreateCaseworkEntry } from "@/features/workspace/hooks/use-casework"
 import { correctionMoney } from "../lib/correction-contract"
+const DepositsFromWhatChanged = lazy(() =>
+  import("./review/DepositsFromWhatChanged").then((m) => ({ default: m.DepositsFromWhatChanged }))
+)
 import {
   indirectMinor,
   indirectCatalog,
@@ -544,9 +547,27 @@ export function IndirectReviewWorkbench({
             <legend>2. Enter source amounts</legend>
             <p>
               Use currency units. Enter an explicit zero with its basis where
-              appropriate. Source locations are your recorded references;
-              amounts are not automatically extracted or classified.
+              appropriate. Source locations are your recorded references.
+              Amounts are yours to enter; for bank deposits the trusted
+              person&apos;s deposits from What changed can fill two of them,
+              which you then cite and check.
             </p>
+            {method === "bank_deposits" && (
+              <Suspense fallback={<p>Loading…</p>}>
+                <DepositsFromWhatChanged
+                  caseId={caseId}
+                  currency={currency}
+                  start={start}
+                  end={end}
+                  onUse={(fill) =>
+                    update(fill.term, {
+                      amount_input: fill.amount,
+                      basis: fill.basis,
+                    })
+                  }
+                />
+              </Suspense>
+            )}
             {selected.terms.map((term) => {
               const field = entries[term.id] ?? empty()
               return (

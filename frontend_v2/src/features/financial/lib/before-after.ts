@@ -158,3 +158,45 @@ export const KIND_WORDS: Record<string, string> = {
   trusted_own: "the trusted person's own",
   trusted_control: "under the trusted person's control",
 }
+
+/** Deposit classes that are not income for the bank deposits method: money from another produced account, and refunds. */
+const NOT_INCOME = new Set(["own_account", "refund"])
+
+export type DepositFill = { term: "deposits" | "nonincome"; amount: string; basis: string }
+
+/** The trusted person's deposits from What changed, inside the worksheet's period and currency, by class. */
+export function depositTotals(data: BeforeAfter, currency: string, start: string, end: string) {
+  const accounts = data.deposits.filter((d) => d.kind === "trusted_own" || d.kind === "trusted_control")
+  const classes = new Map<string, { words: string; count: number; minor: bigint }>()
+  let outside = 0
+  let otherCurrency = 0
+  let first = ""
+  let last = ""
+  for (const account of accounts)
+    for (const c of account.classes)
+      for (const id of c.figure.ids) {
+        const line = data.lines[id]
+        if (!line) continue
+        if (line.currency !== currency) { otherCurrency += 1; continue }
+        if ((start && line.date < start) || (end && line.date > end)) { outside += 1; continue }
+        const row = classes.get(c.key) ?? { words: c.words, count: 0, minor: 0n }
+        row.count += 1
+        row.minor += BigInt(line.amount_minor)
+        classes.set(c.key, row)
+        if (!first || line.date < first) first = line.date
+        if (!last || line.date > last) last = line.date
+      }
+  const sum = (keys: (k: string) => boolean) => {
+    let count = 0
+    let minor = 0n
+    for (const [k, v] of classes) if (keys(k)) { count += v.count; minor += v.minor }
+    return { count, minor: String(minor) }
+  }
+  return {
+    accounts: accounts.map((a) => a.account_label),
+    classes: [...classes.entries()].map(([key, v]) => ({ key, words: v.words, count: v.count, minor: String(v.minor) })),
+    all: sum(() => true),
+    notIncome: sum((k) => NOT_INCOME.has(k)),
+    outside, otherCurrency, first, last,
+  }
+}
