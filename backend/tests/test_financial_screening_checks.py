@@ -82,7 +82,8 @@ class CollectionsTests(unittest.TestCase):
         [lead] = found['leads']
         self.assertEqual(lead['transaction_ids'], ['c2', 'k2'])
         self.assertEqual(lead['shortfall_minor'], '660' + '00')
-        self.assertIn('1 credits that name a payer', lead['explanation'])
+        self.assertIn('Page 2 of the document says 2,100.00 of dues', lead['explanation'])
+        self.assertIn('1 credit that names a payer (1,500.00) is on the statements', lead['explanation'])
         self.assertIn('1 period short', found['words'])
         self.assertIn('No expected receipts', run(SC.check_collections, rows, matter())['words'])
 

@@ -328,7 +328,7 @@ def collections_leads(rows, ctx, items, own_moves=frozenset()):
         hi = min(last, _dt.date.fromisoformat(item['date_to'])) if item.get('date_to') else last
         what = (item.get('what') or 'receipts').strip()
         src = item.get('source') or {}
-        doc = f" (page {src.get('page')} of its document)" if src.get('page') else ''
+        said = f"Page {src.get('page')} of the document says" if src.get('page') else 'The document says'
         period = _period_of(lo, cadence)
         short = ok = 0
         while period <= hi:
@@ -339,12 +339,13 @@ def collections_leads(rows, ctx, items, own_moves=frozenset()):
             got = sum(int(r['amount_minor']) for r in counted)
             if got < expected and counted:
                 short += 1
-                beside = (f' {len(named)} credits that name a payer ({_money(sum(int(r["amount_minor"]) for r in named), currency)}) '
-                          'are listed on the statements and not counted here.') if named else ''
+                beside = (f' {len(named)} {"credit that names a payer" if len(named) == 1 else "credits that name a payer"} '
+                          f'({_money(sum(int(r["amount_minor"]) for r in named), currency)}) '
+                          f'{"is" if len(named) == 1 else "are"} on the statements and not counted here.') if named else ''
                 leads.append(L.make_lead(
                     'collections', f'{_period_words(period, cadence)}: cash and check deposits {_money(got, currency)} against '
                                    f'{_money(expected, currency)} expected ({what}), {_money(expected - got, currency)} less', counted,
-                    explanation=f'The document{doc} says {_money(expected, currency)} of {what} is expected '
+                    explanation=f'{said} {_money(expected, currency)} of {what} is expected '
                                 f'{L.M.CADENCES.get(cadence, "")}. Cash and checks paid in at the bank in {_period_words(period, cadence)} '
                                 f'come to {_money(got, currency)}.{beside}',
                     limitation=SCREEN_WORDS + ' Collections can be paid in late, early or into another account; the receipt '
