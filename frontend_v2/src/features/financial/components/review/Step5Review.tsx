@@ -216,6 +216,9 @@ function CheckTable({ checks, caseId }: { checks: LeadCheck[]; caseId: string })
 }
 
 function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matterId: string }) {
+  // Decided payments, open or not: a suggestion accepted for part of a lead leaves the lead open, and must still be undoable.
+  const decidedCount = lead.counts.explained + lead.counts.unexplained + lead.counts.needs_record
+  const decidedIds = lead.lines_shown === lead.line_count ? lead.lines.filter((l) => l.decision).map((l) => l.id) : null
   const { canEdit } = useFinancialAccess()
   const client = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -322,9 +325,14 @@ function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matt
               {target ? ` (${target.length} open)` : ""}
             </Button>
           ))}
-          {lead.status !== "open" && (
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => post({ decision: "reopened", reason: "Back on the open list" })}>
-              Back on the open list
+          {decidedCount > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => post({ decision: "reopened", reason: "Back on the open list", line_ids: decidedIds })}
+            >
+              Back on the open list{lead.status === "open" ? ` (${decidedCount} decided)` : ""}
             </Button>
           )}
         </div>

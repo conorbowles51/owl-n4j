@@ -141,3 +141,18 @@ it("inside the review it uses the matter the review chose and offers no picker o
   expect(calls.list.some((c) => c.url.includes("/matters/m2/leads"))).toBe(true)
   expect(calls.list.some((c) => c.url.includes("/matters/m1/"))).toBe(false)
 })
+
+it("a suggestion accepted for part of a lead can be put back on the open list", async () => {
+  calls.matters = [matter]
+  const decided = { id: "d1", decision: "explained", label: "Explained", reason: "Accepted", reason_kind: "proposal", set_by: "Sam", set_at: null }
+  calls.leads = response([
+    lead("L1", null, {
+      counts: { open: 1, explained: 1, unexplained: 0, needs_record: 0 },
+      lines: [line("t1", "2025-04-01", "40000", { decision: decided }), line("t2", "2025-04-18", "150000")],
+    }),
+  ])
+  draw()
+  fireEvent.click(await screen.findByText("Back on the open list (1 decided)"))
+  await screen.findByText("Checks on every case")
+  expect(calls.list.find((c) => c.url.includes("/decisions"))?.body).toEqual({ decision: "reopened", reason: "Back on the open list", line_ids: ["t1"] })
+})
