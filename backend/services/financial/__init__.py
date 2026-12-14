@@ -2433,3 +2433,6 @@ __all__ += ["PaidForError", "paid_for_view"]
 from services.financial.lead_checks import registered_lead_checks
 from services.financial.leads import LeadError, review as lead_review
 __all__ += ["registered_lead_checks", "LeadError", "lead_review"]
+
+from services.financial.money_reaching import reaching_view
+__all__ += ["reaching_view"]

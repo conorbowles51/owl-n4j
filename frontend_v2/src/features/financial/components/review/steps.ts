@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react"
+import { createElement, lazy, type ComponentType } from "react"
 import type { Matter } from "../../lib/matters"
 
 /** The Embezzlement review's steps, in order. Each step is a component one unit of the fraud plan owns; a unit
@@ -27,7 +27,11 @@ export const NOT_YET: Partial<Record<ReviewStepKey, string>> = {
 /** Steps 4 to 7: their owners replace null with a lazy import of their component, e.g.
  * `changed: lazy(() => import("./Step4WhatChanged").then((m) => ({ default: m.Step4WhatChanged })))`. */
 export const LATER_STEPS: Partial<Record<ReviewStepKey, ComponentType<StepProps> | null>> = {
-  changed: null,
+  changed: lazy(() =>
+    import("./Step4WhatChanged").then((m) => ({
+      default: (p: StepProps) => createElement(m.Step4WhatChanged, { caseId: p.caseId, matterId: p.matter.id }),
+    }))
+  ),
   review: lazy(() => import("./Step5Review").then((m) => ({ default: m.Step5Review }))),
   total: null,
   case: null,
