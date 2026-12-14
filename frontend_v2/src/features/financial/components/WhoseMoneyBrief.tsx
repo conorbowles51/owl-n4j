@@ -24,7 +24,13 @@ import {
 
 type Post = (path: string, body: unknown) => Promise<unknown>
 const field = "max-w-full rounded border bg-background px-2 py-1 text-sm"
-const KIND_ORDER = ["owner", "trusted", "beneficiary", "date", "figure", "cannot_answer"] as const
+// The reading sits under four plain headings, one per part of the question; no screen explains them.
+const PARTS: [string, readonly string[]][] = [
+  ["Trusted with it", ["trusted", "date"]],
+  ["Belonged to someone else", ["owner"]],
+  ["Taken as their own", ["beneficiary", "figure"]],
+  ["Without permission and on purpose", ["cannot_answer"]],
+]
 const ROLE_TEXT: Record<string, string> = {
   owner: "Whose money it was",
   trusted: "Trusted with it",
@@ -174,12 +180,12 @@ function Reading({
       <p className="text-sm">
         {reading.items.length} points read, {open} waiting for you.
       </p>
-      {KIND_ORDER.map((kind) => {
-        const items = reading.items.filter((i) => i.kind === kind)
-        if (items.length === 0) return null
+      {PARTS.map(([heading, kinds]) => {
+        const items = reading.items.filter((i) => kinds.includes(i.kind))
         return (
-          <div key={kind} className="space-y-1">
-            <h4 className="text-sm font-medium">{data.kind_labels[kind] ?? kind}</h4>
+          <div key={heading} className="space-y-1" data-part={heading}>
+            <h4 className="text-sm font-semibold">{heading}</h4>
+            {items.length === 0 && <p className="text-xs text-muted-foreground">Nothing in your brief.</p>}
             <ul className="space-y-2">
               {items.map((item) => (
                 <ItemCard
@@ -188,18 +194,16 @@ function Reading({
                   matter={matter}
                   readingId={reading.id}
                   item={item}
+                  label={data.kind_labels[item.kind] ?? item.kind}
                   canEdit={canEdit && reading.current}
                   post={post}
                 />
               ))}
             </ul>
-            {kind === "cannot_answer" && <p className="text-xs text-muted-foreground">{data.cannot_answer_note}</p>}
+            {kinds.includes("cannot_answer") && <p className="text-xs text-muted-foreground">{data.cannot_answer_note}</p>}
           </div>
         )
       })}
-      {!reading.items.some((i) => i.kind === "cannot_answer") && (
-        <p className="text-xs text-muted-foreground">{data.cannot_answer_note}</p>
-      )}
       {data.matching_note && <p className="text-xs text-muted-foreground">{data.matching_note}</p>}
       {reading.left_out.length > 0 && (
         <Disclosure label={`Left out of the reading (${reading.left_out.length})`}>
@@ -246,6 +250,7 @@ function ItemCard({
   matter,
   readingId,
   item,
+  label,
   canEdit,
   post,
 }: {
@@ -253,6 +258,7 @@ function ItemCard({
   matter: Matter
   readingId: string
   item: BriefItem
+  label: string
   canEdit: boolean
   post: Post
 }) {
@@ -276,7 +282,9 @@ function ItemCard({
   const point = item.decision
   return (
     <li className="space-y-1 rounded border p-2 text-sm" data-kind={item.kind}>
-      <div className="text-xs text-muted-foreground">Your brief: &ldquo;{item.quote}&rdquo;</div>
+      <div className="text-xs text-muted-foreground">
+        {label} · your brief: &ldquo;{item.quote}&rdquo;
+      </div>
       <div className="font-medium">{readingText(item)}</div>
       {item.kind === "date" && (
         <div className="text-xs text-status-warning">

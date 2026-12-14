@@ -183,6 +183,10 @@ it("shows the model's reading of the brief as suggestions and applies none witho
   expect(screen.getByText(/The brief gives no exact day/)).toBeTruthy()
   expect(screen.getByText("Earlier versions (1)")).toBeTruthy()
   expect(screen.getByText("Left out of the reading (1)")).toBeTruthy()
+  const parts = [...document.querySelectorAll("[data-part]")].map((e) => e.getAttribute("data-part"))
+  expect(parts).toEqual(["Trusted with it", "Belonged to someone else", "Taken as their own", "Without permission and on purpose"])
+  expect(document.querySelector('[data-part="Trusted with it"]')!.querySelectorAll("[data-kind]").length).toBe(2)
+  expect(document.querySelector('[data-part="Taken as their own"] [data-kind="figure"]')).toBeTruthy()
   const confirms = screen.getAllByRole("button", { name: "Confirm" }) as HTMLButtonElement[]
   expect(confirms[0].disabled).toBe(true) // two names match: the person must choose with Change
   expect(calls.list.some((c) => c.url.includes("/brief/items"))).toBe(false)
