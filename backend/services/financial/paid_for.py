@@ -575,9 +575,11 @@ def compute(accounts, statements, rows, matter, *, reference=None):
     leads.sort(key=lambda l: (order[l['kind']], l['first_date'] or '', l['title']))
     out['leads'] = leads
     out['repaid_lines'] = [dict(line=_line(h['row']), repaid_on=h['repaid']) for h in his_debits if h.get('repaid')]
+    # A check's count is the leads it found, as the lead's own check or as a further reason listed on it.
     counts = defaultdict(int)
     for l in leads:
-        counts[l['kind']] += 1
+        for k in {l['kind'], *l['also']}:
+            counts[k] += 1
     why_not = {
         'one_off': (None if side['shared_ids'] else
                     f"No account holding {money} is also in {him}'s name, so there is no such account to check."),

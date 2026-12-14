@@ -85,6 +85,9 @@ class MovedBillTests(unittest.TestCase):
         self.assertEqual(kinds_of(result), [('bill_moved', 2)])
         self.assertIn('in months Tom', result['leads'][0]['title'])
         self.assertIn('card_bill', result['leads'][0]['also'])  # its number is on his statements too
+        # The check list counts a lead under every check that found it, so no check reads "0" beside it.
+        counts = {c['key']: c['leads'] for c in result['checks']}
+        self.assertEqual((counts['bill_moved'], counts['card_bill']), (1, 1))
 
     def test_a_shop_he_uses_every_few_days_is_not_a_bill_that_moved(self):
         his = [row(HIS, 'DEBIT CARD FOODWAY STORES', 3000, f'2025-01-{d:02d}') for d in (2, 6, 10, 14, 18, 22)]
