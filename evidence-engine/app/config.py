@@ -156,6 +156,7 @@ class Settings(BaseSettings):
     reading_most_descriptions: int = 120
     # Frames looked at to follow people through a video. Fewer than about 2 a second follow them badly.
     reading_people_frames_per_second: float = 5.0
+    reading_people_frames_per_second_without_card: float = 2.0
     reading_people_most_frames: int = 36_000
 
     # Video processing

@@ -148,10 +148,16 @@ async def people(path: str, duration_ms: int, width: int, height: int) -> dict[s
     if not enabled():
         return layer("people", 1, await made_by("people"), state="not_run", reason=NOT_INSTALLED)
     wanted = settings.reading_people_frames_per_second
-    per_second = min(wanted, settings.reading_people_most_frames / max(1.0, duration_ms / 1000))
-    notes = [PEOPLE_NOTE]
-    if per_second < wanted:
-        notes.append(f"The video is long: {per_second:.2f} frames a second were looked at, not {wanted:g}, so people are followed less surely.")
+    per_second, fewer = wanted, []
+    try:
+        if (await health()).get("device") == "cpu" and settings.reading_people_frames_per_second_without_card < wanted:
+            per_second = settings.reading_people_frames_per_second_without_card
+            fewer = [f"Read without a graphics card: {per_second:g} frames a second were looked at, not {wanted:g}, so people are followed less surely."]
+    except VisionError:
+        pass  # said below, when the reader is asked
+    if (most := settings.reading_people_most_frames / max(1.0, duration_ms / 1000)) < per_second:
+        per_second = most
+        fewer = [f"The video is long: {per_second:.2f} frames a second were looked at, not {wanted:g}, so people are followed less surely."]
     frames: list[dict[str, Any]] = []
     reason = None
     found = producer("program", "Loupe readers")
@@ -185,7 +191,7 @@ async def people(path: str, duration_ms: int, width: int, height: int) -> dict[s
         items.append({"anchor": anchor(start_ms=track[0]["ms"], end_ms=max(last, track[-1]["ms"])), "person": f"person {number}",
                       "confidence": round(sum(s["confidence"] for s in track) / len(track), 3),
                       "sightings": [{"anchor": anchor(start_ms=s["ms"], end_ms=s["ms"] + step, frame_ms=s["ms"], box=s["box"])} for s in kept]})
-    return layer("people", 1, found, items, state="partial" if reason else "read", reason=reason, notes=notes if items else None)
+    return layer("people", 1, found, items, state="partial" if reason else "read", reason=reason, notes=[*([PEOPLE_NOTE] if items else []), *fewer] or None)
 
 
 # --- sounds ----------------------------------------------------------------------------------------------------------------------

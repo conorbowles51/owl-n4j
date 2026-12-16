@@ -353,6 +353,8 @@ def test_a_video_read_here_has_every_layer_and_each_passage_has_its_second(monke
     assert covering(found, place, place + 8)[0]["anchor"]["frame_ms"] == 8200
     assert "[00:01] We stop for gas." in text and "Speakers are not told apart." in layers["speech-1"]["notes"]
     assert [(p["person"], p["anchor"]["start_ms"], len(p["sightings"])) for p in layers["people-1"]["items"]] == [("person 1", 0, 2)]
+    assert "Read without a graphics card: 2 frames a second" in layers["people-1"]["notes"][1]
+    assert layers["people-1"]["producer"]["settings"]["frames_per_second"] == 2
     assert "Siren" in text and "Speech" not in text.split("Sounds heard")[1].split("]\n")[1]
     plate = layers["ocr-2"]["items"]
     assert len(plate) == 1 and plate[0]["parsed"][0]["value"] == "DUB4471" and plate[0]["anchor"]["end_ms"] == 18000
