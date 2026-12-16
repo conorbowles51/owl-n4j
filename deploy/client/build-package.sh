@@ -35,7 +35,7 @@ fi
 
 umask 022
 mkdir -p "$OUT/images"; rm -f "$OUT"/MANIFEST.sha256*
-for f in install.sh preflight.sh image-drive.sh image-id.sh models.lock RUNBOOK.md; do install -m 644 "$REPO/deploy/client/$f" "$OUT/$f"; done
+for f in install.sh preflight.sh image-drive.sh image-id.sh model-files.sh models.rocm.lock models.cpu.lock RUNBOOK.md; do install -m 644 "$REPO/deploy/client/$f" "$OUT/$f"; done
 : > "$OUT/images/.list"
 while IFS=$'\t' read -r kind from to; do
   case "$kind" in

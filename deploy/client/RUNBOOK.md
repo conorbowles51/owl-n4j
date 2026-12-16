@@ -5,14 +5,14 @@ what to do when it does not.
 
 **Two rules for the whole day**
 
-1. **No evidence drive touches this machine until step 5 is done.** Linux desktops open a plugged-in drive by
+1. **No evidence drive touches this machine before step 5.** Linux desktops open a plugged-in drive by
    themselves, and that changes it. Step 3 turns this off.
 2. **When a step stops, read its last lines.** They name the problem and the next action. Every command here can be
    run again: it does only what is missing.
 
-You need: the install disk, an activation code, a hardware write-blocker, an administrator password for the machine,
-the internet (for the activation; the models and drivers too, if they are not there yet), and a notebook for who
-handled which drive and when.
+You need: the install package (from the private link, or on a USB disk), an activation code, a hardware write-blocker,
+an administrator password for the machine, the internet (for Docker, the activation, and any model or driver that is
+missing), and a notebook for who handled which drive and when.
 
 | Step | Time |
 |---|---|
@@ -27,7 +27,16 @@ handled which drive and when.
 
 ## 1. Check the machine
 
-Plug in the install disk (it is not evidence) and open a terminal in its `loupe-install` folder.
+**By the private link:** paste the command we sent into a terminal. It downloads one file and unpacks it. If the
+connection breaks, paste it again: it goes on where it stopped. The link works for one machine, once, for a few days.
+
+**On a USB disk:** plug it in (it is not evidence) and copy its `loupe-install` folder to the machine.
+
+Then go into the folder:
+
+```
+cd loupe-install
+```
 
 ```
 sudo bash preflight.sh --evidence-gb 4000
@@ -45,7 +54,7 @@ Put the total size of the drives you will copy, in GB, in place of 4000. This ch
 |---|---|
 | Linux version | The install needs Ubuntu 24.04. Do not go on with another version. |
 | ROCm sees 1 of 2 cards, or none | See *A card is missing* below. |
-| Not enough space | Use a larger disk: add `--data /path/on/that/disk` to every command here. |
+| Not enough space | Use a larger disk: add `--data /path/on/that/disk` to the commands of steps 1 and 3. The other commands then know it. |
 | Model not here, or part of it is missing | `ollama pull NAME`, with the name it printed. |
 | Another version of a model | Tell us before you go on. Results name the version that made them. |
 | Does not reach the activation server | A firewall blocks it. Try another network, such as a phone's hotspot. |
@@ -56,8 +65,9 @@ Put the total size of the drives you will copy, in GB, in place of 4000. This ch
 sudo bash install.sh
 ```
 
-It checks that every file on the install disk is the one we made, prepares the machine, loads the programs, finds the
-models, and asks for the **activation code**.
+It checks that every file in the folder is the one we made, prepares the machine, loads the programs, finds the
+models, and asks for the **activation code**. It stops the machine's own Ollama service, because Loupe runs the same
+models itself, one set per card.
 
 First compare the key it prints (`Signed with key ...`) with this one: `SIGNING_KEY`. If they differ, stop and call us.
 
@@ -117,9 +127,18 @@ Write the brief first: one paragraph with the people, places, times and claims. 
 the order of the results. It never hides a file: what speaks against it and what lies outside it come back in their own
 groups.
 
-TRIAGE_COMMANDS
+The practice brief, `practice/briefs/accurate.yaml` in the install folder, shows the layout. Copy it and change the words.
 
-Leave it running; it can take days on large drives. It can be stopped and started again, and goes on where it was.
+```
+sudo loupe-triage run first --brief brief.yaml laptop phone
+```
+
+`first` is the name of this run. `laptop` and `phone` are the names the copies got in step 5. Use as many as there are.
+
+Leave it running; it can take days on large drives. To stop it, press Ctrl+C. The same command goes on where it was.
+Before you leave it overnight, turn off automatic sleep in the machine's power settings.
+
+**It works when** the last line names the report.
 
 **If it stops and says a copy has changed:** do not use that run. Call us.
 
@@ -132,7 +151,13 @@ Everything a model wrote is a suggestion to check, not a finding. Look at the fi
 
 ## 8. Import into Loupe
 
-TRIAGE_SEND
+Choose files in the report and save the selection, or take the first files of each group:
+
+```
+sudo loupe-triage send first --top 200
+```
+
+Run it again with another choice at any time. Files already in the case are not added twice.
 
 Then in Loupe:
 
@@ -153,11 +178,11 @@ Make the bundle again and import it: files already in the case are not added twi
 check its seat and its power cables. If both are listed but `rocminfo` shows fewer, run
 `sudo usermod -aG render,video $USER`, sign out and in, and look again. If that does not help, restart.
 
-**Loupe says it is locked.** It says why. *Could not renew since ...*: connect the machine to the internet and wait a
+**Loupe says it is locked.** It says why; `sudo loupe licence status` shows the dates and the offline time left. *Could not renew since ...*: connect the machine to the internet and wait a
 few minutes. *The licence ended*: call us; your case files are untouched. *This licence belongs to another machine*:
 call us.
 
-**Loupe does not open.** `sudo bash install.sh --only start`.
+**Loupe does not open.** `sudo loupe start`, then `sudo loupe health`. The last command names the part that does not answer.
 
 **The disk is full.** Imports and triage stop by themselves and can be continued. Free some space, or call us. Delete
 nothing in `/var/lib/loupe` by hand.

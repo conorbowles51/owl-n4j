@@ -148,9 +148,9 @@ done
   || result CHECK "Network ports" "already in use:$taken" "Another program uses them. The install script names any it needs and stops."
 
 # --- the models ---------------------------------------------------------------------------------------------------
-# A model's digest is the SHA-256 of its manifest, so the files on disk are checked without starting Ollama.
-MODELS_GB=0; missing_gb=0
-if [ "$PROFILE" = rocm ] && [ -r "$HERE/models.lock" ]; then
+MODELS_GB=0; missing_gb=0; lock="$HERE/models.$PROFILE.lock"
+if [ -r "$lock" ] && [ -r "$HERE/model-files.sh" ]; then
+  . "$HERE/model-files.sh"
   if have ollama; then result OK "Ollama" "$(quick ollama --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
   else result CHECK "Ollama" "not installed" "The install script brings its own. Models already pulled are used where they are."; fi
   store=""; hidden=""
@@ -163,7 +163,7 @@ if [ "$PROFILE" = rocm ] && [ -r "$HERE/models.lock" ]; then
   elif [ -n "$hidden" ]; then result CHECK "Model folder" "this user cannot read $hidden" "Run this check with sudo to see the models."; fi
   while IFS=$'\t' read -r name digest needed gb; do
     case "$name" in ''|'#'*) continue ;; esac
-    gb=${gb%%.*}; f="$store/manifests/registry.ollama.ai/library/${name%%:*}/${name##*:}"
+    gb=${gb%%.*}; f=$(model_file "$store" "$name")
     level=CHECK; get="Run: ollama pull $name"
     if [ -z "$store" ] || [ ! -r "$f" ]; then
       missing_gb=$((missing_gb + gb + 1))
@@ -171,16 +171,11 @@ if [ "$PROFILE" = rocm ] && [ -r "$HERE/models.lock" ]; then
         || result CHECK "Model $name" "not here, $gb GB. Optional" "$get"
       continue
     fi
-    found=$(sha256sum "$f" | cut -d' ' -f1); short=""
-    # Every part the manifest names must be on disk at its full size: a pull that stopped leaves one short.
-    while read -r part size; do
-      have_size=$(stat -c %s "$store/blobs/sha256-$part" 2>/dev/null || echo 0)
-      [ "$have_size" = "$size" ] || short=1
-    done < <(grep -oE '"digest":"sha256:[0-9a-f]{64}","size":[0-9]+' "$f" | sed -E 's/"digest":"sha256:([0-9a-f]+)","size":([0-9]+)/\1 \2/')
-    if [ -n "$short" ]; then result CHECK "Model $name" "part of it is missing" "$get"
+    found=$(model_digest "$store" "$name")
+    if ! model_complete "$store" "$name"; then result CHECK "Model $name" "part of it is missing" "$get"
     elif [ "$found" = "$digest" ]; then result OK "Model $name" "complete, the version we tested"
     else result CHECK "Model $name" "another version (${found:0:12}, we tested ${digest:0:12})" "Tell us. The results are recorded under the version that made them."; fi
-  done < "$HERE/models.lock"
+  done < "$lock"
 fi
 
 # --- disk space -------------------------------------------------------------------------------------------------
@@ -190,8 +185,8 @@ same_fs(){ [ "$(df -P "$(parent "$1")" | awk 'NR==2{print $1}')" = "$(df -P "$(p
 # Model sizes are read from the model library: 110 GB in all, 43 GB of it the optional large one; models already here
 # are not counted again. The other figures are planning room: program images 60 GB, databases and working files 100 GB.
 models=$missing_gb; images=60; work=100
-[ -r "$HERE/models.lock" ] || models=110
-[ "$PROFILE" = cpu ] && { models=15; work=30; }
+[ -r "$lock" ] || models=110
+[ "$PROFILE" = cpu ] && work=30
 need_data=$((models + work + ${EVIDENCE_GB:-0} * 2))
 data_free=$(free_gb "$DATA"); root_free=$(free_gb "$docker_root"); data_free=${data_free:-0}; root_free=${root_free:-0}
 if same_fs "$DATA" "$docker_root"; then need_data=$((need_data + images)); fi

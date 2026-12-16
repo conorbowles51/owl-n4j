@@ -8,7 +8,8 @@
 # anything, and refuses a drive that is in use, or that holds this system or the copies.
 # It writes NAME.E01, NAME.E02 ... and NAME.txt (hashes, sizes, times), then reads the copy back and compares.
 set -Eeuo pipefail
-OUT=/var/lib/loupe/evidence-images; EXAMINER=""; DRIVE=""; NAME=""
+LOUPE_DATA=/var/lib/loupe; [ ! -r /etc/loupe.conf ] || . /etc/loupe.conf
+OUT="$LOUPE_DATA/evidence-images"; EXAMINER=""; DRIVE=""; NAME=""
 die(){ echo "STOPPED: $*" >&2; exit 1; }
 list(){ echo "Drives on this machine. Find yours by its size and model:"; lsblk -dp -e 7,11 -o NAME,SIZE,MODEL,TRAN,RO; }
 while [ $# -gt 0 ]; do

@@ -86,6 +86,21 @@ step_check(){
   stop "the readiness check found something to fix first. It is marked STOP above."
 }
 
+# With --data on another disk, the databases and case files Docker keeps go there too. Only before Docker holds anything.
+docker_on_data_disk(){
+  [ "$DATA" != /var/lib/loupe ] && [ ! -e /etc/docker/daemon.json ] || return 0
+  if docker info >/dev/null 2>&1 && [ -n "$(docker images -q; docker ps -aq; docker volume ls -q)" ]; then
+    say "Docker already holds data, so it stays on its present disk: $(docker info --format '{{.DockerRootDir}}')"; return 0
+  fi
+  systemctl stop docker.socket docker containerd
+  install -d -m 711 "$DATA/docker" "$DATA/containerd" /etc/docker
+  printf '{"data-root": "%s"}\n' "$DATA/docker" > /etc/docker/daemon.json
+  sed -i '/^#\{0,1\}root *=/d' /etc/containerd/config.toml 2>/dev/null || true
+  { printf 'root = "%s"\n' "$DATA/containerd"; cat /etc/containerd/config.toml 2>/dev/null || true; } > /etc/containerd/config.toml.new
+  mv /etc/containerd/config.toml.new /etc/containerd/config.toml
+  systemctl start containerd
+  say "Docker keeps its data in $DATA."
+}
 debs(){ ls "$KIT"/packages/"$1"/*.deb >/dev/null 2>&1; }
 step_packages(){
   export DEBIAN_FRONTEND=noninteractive
@@ -109,6 +124,7 @@ step_packages(){
       apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
     fi
   fi
+  docker_on_data_disk
   systemctl enable --now docker
   wait_for 120 Docker docker info
   say "Docker $(docker version --format '{{.Server.Version}}') is running."
@@ -177,13 +193,8 @@ step_images(){
   say "Program images are in place ($loaded loaded now)."
 }
 
-model_file(){ echo "$1/manifests/registry.ollama.ai/library/${2%%:*}/${2##*:}"; }
-model_ok(){ # model_ok <store> <name> <digest>: the manifest is the one we tested and every part is there in full
-  local f part size; f=$(model_file "$1" "$2")
-  [ -r "$f" ] && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$3" ] || return 1
-  while read -r part size; do
-    [ "$(stat -c %s "$1/blobs/sha256-$part" 2>/dev/null)" = "$size" ] || return 1
-  done < <(grep -oE '"digest":"sha256:[0-9a-f]{64}","size":[0-9]+' "$f" | sed -E 's/"digest":"sha256:([0-9a-f]+)","size":([0-9]+)/\1 \2/')
+model_ok(){ # model_ok <store> <name> <digest>: it is the version we tested and every part is there in full
+  [ -r "$(model_file "$1" "$2")" ] && [ "$(model_digest "$1" "$2")" = "$3" ] && model_complete "$1" "$2"
 }
 model_store(){ # the folder the models are in: where they were pulled, or our own
   local d
@@ -193,8 +204,8 @@ model_store(){ # the folder the models are in: where they were pulled, or our ow
   echo "$DATA/ollama/models"
 }
 step_models(){
-  local store lock name digest needed gb; store=$(model_store); lock="$KIT/models/models.$PROFILE.lock"
-  [ -r "$lock" ] || lock="$KIT/models.lock"
+  local store lock name digest needed gb; store=$(model_store); lock="$KIT/models.$PROFILE.lock"
+  . "$KIT/model-files.sh"
   install -d "$store"
   if [ -d "$KIT/models/ollama" ]; then
     say "Copying the models from the install folder to $store"
