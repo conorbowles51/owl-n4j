@@ -394,15 +394,15 @@ def in_dates(row, plan):
     return (plan['start'] is None or when >= plan['start']) and (plan['end'] is None or when <= plan['end'])
 
 
-def find(plan, rows, accounts, partner):
+def find(plan, rows, accounts, partner, source=None):
     """(sets of payments out that fit the plan, words no payment prints). The sets are ways to read the same words,
     the narrowest first: payments that print every word, then payments that print any one phrase ("card and club
     dues"). ``partner``: {payment id: the credit it arrived as, in another account of the case}. A payment fits a
     destination when it arrived there, or prints the destination's holder or number and arrived nowhere else in the
     case. A describing word no statement prints ("Ghost payroll") is set aside and named, never a reason to say a
-    payment is missing."""
-    source = plan['from_ids'] or accounts.of_kind(*OWNER_SIDE)
-    if plan['to_ids'] and not plan['from_ids']:
+payment is missing. ``source``: the accounts to look in instead of the owner's."""
+    looked_in, source = source, source or plan['from_ids'] or accounts.of_kind(*OWNER_SIDE)
+    if plan['to_ids'] and (looked_in or not plan['from_ids']):
         source = source - plan['to_ids']
     forms = [name_forms(h)[1] for a in plan['to_ids'] for h in accounts.holders.get(a) or []]
     tails = {accounts.tail[a] for a in plan['to_ids'] if len(accounts.tail.get(a) or '') == 4}

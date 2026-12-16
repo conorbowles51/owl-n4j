@@ -206,6 +206,14 @@ class VerdictTests(unittest.TestCase):
         self.assertIn('Outside the produced statements', view['lines'][0]['parts'][0]['reason'])
         self.assertNotIn('Outside', view['lines'][1]['parts'][0]['reason'])
 
+    def test_a_payment_from_an_account_nobody_marked_is_not_called_missing(self):
+        self.b.add(OWNER, '2025-04-18', -9000, 'ACH DEBIT FENWICK POWER')
+        self.b.kinds = {}
+        view = self.b.test(('Fenwick Power', 9000), ('Fenwick Power, all year', 10000), ('Payments to Acme Widgets', 100))
+        self.assertEqual([verdicts(view, i) for i in range(3)],
+                         [[('other_account', 9000)], [('other_account', 9000), ('not_found', 1000)], [('not_found', 100)]])
+        self.assertIn("on Who's who", view['lines'][0]['parts'][0]['reason'])
+
     def test_a_corrected_amount_moves_the_verdict_by_exactly_the_correction(self):
         self.b.move(OWNER, OWN, '2025-04-18', 150000, 'ONLINE TRANSFER TO G TARRANT')
         line = ('Transfers to Glen Tarrant', 160000)

@@ -65,6 +65,7 @@ VERDICTS = {
     'own_pay': ('Their own pay, or a fee the line names', 'grey'),
     'own_money': ('The trusted person\'s own money', 'grey'),
     'no_tie': ('On the statements, tied to nobody on Who\'s who', 'grey'),
+    'other_account': ('Paid from an account not marked as the owner\'s', 'grey'),
     'weak': ('Read with too little support to count', 'grey'),
     'not_settled': ('The amount does not settle', 'grey'),
     'not_found': ('Not found in the records', 'grey'),
@@ -420,6 +421,8 @@ class Parts:
         owner = r.whose
         if verdict == 'moved':
             return f'Moved between accounts still {owner}'
+        if verdict == 'other_account':
+            return f'Paid from an account not marked as {owner}'
         if verdict == 'habit':
             return f'Matches {owner} habit before the date'
         if verdict == 'own_money':
@@ -500,6 +503,27 @@ def _not_in_statements(line, plan, records, parts, target, found):
         parts.add('not_found', 'Loupe found no payment that fits. What it looked for is shown with the line.', target)
 
 
+def _elsewhere(line, plan, records, parts, target):
+    """Payments that fit a line but left an account nobody marked as the owner's: said as that, never as not found."""
+    others = set(records.accounts.by_id) - records.owner_side
+    if not others:
+        return False
+    sets, _ = find(plan, [r for r in records.rows if r.get('currency') == line['currency']], records.accounts, records.partner, others)
+    rows = choose(sets, target, records.group_key)[0]
+    if not rows:
+        return False
+    held = {r['account_id'] for r in rows}
+    labels = sorted({bare(records.accounts.by_id[a].get('label')) or 'an account' for a in held})
+    where = ', '.join(labels[:3]) + (f' and {len(labels) - 3} more' if len(labels) > 3 else '')
+    covered = min(target, _amount(rows))
+    parts.add('other_account', f"{_plural(len(rows))} that fit, {_money(_amount(rows), line['currency'])} in all, left {where}, not marked as "
+                               f"{records.whose} on Who's who. Set whose account it is there to test them.", covered, rows)
+    if covered < target:
+        parts.add('not_found', f"The payments that fit come to {_money(covered, line['currency'])}, less than the line states. Loupe found no "
+                               'others that fit.', target - covered)
+    return True
+
+
 def _match(line, records):
     plan = read_line(line, records.accounts, records.years)
     owner = _owner_line(line, records)
@@ -525,6 +549,8 @@ def _claims(matches):
 def _test_payments(i, line, match, records, claims, lines, parts):
     plan, rows, target = match['plan'], match['rows'], int(line['amount_minor'])
     if not rows:
+        if plan['read'] and not plan['from_ids'] and _elsewhere(line, plan, records, parts, target):
+            return
         if not plan['read'] or (match['missed'] and not (plan['must'] or plan['from_ids'] or plan['to_ids'] or plan['checks'])):
             parts.add('not_read', 'The line\'s words name no payee, account or check in the statements. Name the payee, the accounts or the check numbers, as the statements print them, and Loupe can look again.',
                       target)
