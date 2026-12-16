@@ -586,6 +586,8 @@ def _add_leads(result, entry, check, leads, seen, index, decided, props, pairs, 
                        ['before_start'] if ctx['start'] and i in pairs and index[i]['chronology_date'] < ctx['start'] else [],
                        pairs.get(i)) for i in ids]
         status = lead_status(lines)
+        # The line where a payment arrived is the same money seen twice: listed with the payment, never added to it.
+        arrivals = set(lead.get('arrival_ids') or ())
         group, why = place(lead, ctx)
         proposal_groups = defaultdict(list)
         for l in lines:
@@ -593,7 +595,9 @@ def _add_leads(result, entry, check, leads, seen, index, decided, props, pairs, 
                 for p in l['proposals']:
                     proposal_groups[p['kind']].append((l, p))
         view = dict(lead, check=check['key'], check_label=check['label'], transaction_ids=ids, line_count=len(lines),
-                    totals=_sum(lines), proof_totals=_proof_totals(lines), status=status, group=group, group_why=why,
+                    totals=_sum([l for l in lines if l['id'] not in arrivals]),
+                    proof_totals=_proof_totals([l for l in lines if l['id'] not in arrivals]),
+                    payment_count=sum(1 for l in lines if l['id'] not in arrivals), status=status, group=group, group_why=why,
                     lines_changed=any((l['decision'] or {}).get('lines_changed') for l in lines),
                     counts=dict(open=sum(1 for l in lines if l['decision'] is None),
                                 explained=sum(1 for l in lines if (l['decision'] or {}).get('decision') == 'explained'),

@@ -57,6 +57,8 @@ const lead = lazySchema(() => z.object({
   explanation: z.string(),
   limitation: z.string(),
   line_count: z.number(),
+  /** Lines that are payments: the line where a payment arrived is the same money, listed and not counted. */
+  payment_count: z.number().optional(),
   lines_shown: z.number(),
   totals,
   proof_totals: z.object({ counted: totals, weak_count: z.number(), weak: totals }),

@@ -718,7 +718,7 @@ def get_leads(session, *, case_id, matter_id=None, status=None, schedule=False, 
             lead_id=lead["id"], check=lead["check_label"], title=lead["title"], status=lead["status"],
             group=lead.get("group"), group_why=lead.get("group_why"), explanation=lead["explanation"],
             limitation=lead["limitation"], totals=lead["totals"], proof_totals=lead["proof_totals"],
-            payments=lead["line_count"], counts=lead["counts"], lines_changed=lead["lines_changed"],
+            payments=lead.get("payment_count", lead["line_count"]), counts=lead["counts"], lines_changed=lead["lines_changed"],
             proposals=[dict(label=p["label"], words=p["words"], payments=len(p["line_ids"]), totals=p["totals"],
                             not_applied="Loupe's proposal; a person has not accepted it")
                        for p in lead["proposals"]],

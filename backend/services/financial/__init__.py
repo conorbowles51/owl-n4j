@@ -2454,3 +2454,6 @@ __all__ += ["StatedLossError", "verdicts_view"]
 
 from services.financial.stated_loss_match import looked_for
 __all__ += ["looked_for"]
+from services.financial.case_parts import case_view as matter_case_view
+from services.financial.case_parts_export import export_case as export_matter_case
+__all__ += ["matter_case_view", "export_matter_case"]

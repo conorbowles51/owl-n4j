@@ -4,7 +4,7 @@ import type { Matter } from "../../lib/matters"
 /** The Embezzlement review's steps, in order. Each step is a component one unit of the fraud plan owns; a unit
  * that lands its step replaces its placeholder below with one line (see each comment). */
 export type ReviewStepKey = "brief" | "who" | "money" | "changed" | "review" | "total" | "case"
-export type StepProps = { caseId: string; matter: Matter; canEdit: boolean }
+export type StepProps = { caseId: string; matter: Matter; canEdit: boolean; onStep?: (step: ReviewStepKey) => void }
 
 export const REVIEW_STEPS: { key: ReviewStepKey; label: string }[] = [
   { key: "brief", label: "Brief" },
@@ -34,6 +34,5 @@ export const LATER_STEPS: Partial<Record<ReviewStepKey, ComponentType<StepProps>
   ),
   review: lazy(() => import("./Step5Review").then((m) => ({ default: m.Step5Review }))),
   total: lazy(() => import("./Step6Total").then((m) => ({ default: m.Step6Total }))),
-  // Evidence beyond the statements, filed by part (fraud plan U10); U11 builds the four columns around it.
-  case: lazy(() => import("./Step7Evidence").then((m) => ({ default: m.Step7Evidence }))),
+  case: lazy(() => import("./Step7Case").then((m) => ({ default: m.Step7Case }))),
 }

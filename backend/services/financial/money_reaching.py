@@ -847,6 +847,8 @@ def leads_of(view, matter):
                     id=hashlib.sha256(_json.dumps([kind, ids]).encode()).hexdigest(), kind=kind,
                     title=f"Money reaching {person['name']}: {route['label']}{when}",
                     transaction_ids=ids, amount_minor=str(sums.get(currency, 0)), currency=currency,
+                    # the lines where these payments arrived: listed with them, never added to them
+                    arrival_ids=sorted({l['id'] for l in ins} - {l['id'] for l in outs}),
                     explanation=(f"{len(outs)} {'payment' if len(outs) == 1 else 'payments'} left {whose} accounts and "
                                  "arrived in accounts of "
                                  f"{person['name']}, paired by the same amount within the window shown."),

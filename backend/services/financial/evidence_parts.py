@@ -745,8 +745,10 @@ def _hit_id(source_key):
     return hashlib.sha256(source_key.encode()).hexdigest()[:20]
 
 
-def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
-    """Hits merged (one per passage, with every search that found it), filed by part, counted, paged (pure)."""
+def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE, grouper=None):
+    """Hits merged (one per passage, with every search that found it), filed by part, counted, paged (pure). ``limit``
+    None lists every hit. ``grouper(words, parts)`` gives (group, why) against the brief, read only to mark a hit."""
+    limit = 10 ** 9 if limit is None else limit
     hits = {}
     clipped = []
     for search in searches:
@@ -761,6 +763,8 @@ def assemble(searches, found, stats, *, part=None, offset=0, limit=PAGE):
                            cite=item['cite'], opens=item['opens'], words=item['words'], record_label=item['record_label'],
                            read_by=item['read_by'], graph_key=item.get('graph_key'), parts=sorted({p for _, p, _ in rules}),
                            rules=[dict(rule=rid, part=p, label=label) for rid, p, label in rules], matched=[])
+                if grouper is not None:
+                    hit['group'], hit['group_why'] = grouper(item.get('file_words') or item['words'], hit['parts'])
                 hits[hid] = hit
             if not any(m['search_id'] == search['id'] for m in hit['matched']):
                 hit['matched'].append(dict(search_id=search['id'], search=search['label'], origin=search['origin'],
@@ -876,7 +880,7 @@ def case_account_numbers(session, case_id):
             for r in rows]
 
 
-def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAGE, leads=None):
+def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAGE, leads=None, grouper=None):
     """The evidence by part for one matter: the searches, every hit filed by part (paged), what was not filed,
     coverage per kind, and Loupe's readings of documents with their decisions. Read-only."""
     from services.financial import matters as M
@@ -904,7 +908,8 @@ def evidence_view(session, *, case_id, matter_id, part=None, offset=0, limit=PAG
     why = _graph_sources(conn, case_id, [i for items in found.values() for i in items if i.get('graph_key')])
     if why:
         notes.append(why)
-    view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)), limit=max(1, min(int(limit or PAGE), 200)))
+    view = assemble(searches, found, stats, part=part, offset=max(0, int(offset or 0)),
+                    limit=None if limit is None else max(1, min(int(limit or PAGE), 200)), grouper=grouper)
     shown = [h for p in view['parts'] for h in p['hits']] + view['not_filed']['hits']
     for h in shown:
         h.pop('graph_key', None)

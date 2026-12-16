@@ -232,6 +232,8 @@ function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matt
   const target = lead.counts.open > 0 && lead.counts.open < lead.line_count && openIds.length === lead.counts.open ? openIds : null
   const before = lead.marks.before_start
   const weak = lead.proof_totals.weak_count
+  const payments = lead.payment_count ?? lead.line_count
+  const arrivals = lead.line_count - payments
 
   const post = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -267,7 +269,8 @@ function LeadCard({ lead, caseId, matterId }: { lead: Lead; caseId: string; matt
       </div>
       <p className="text-xs text-muted-foreground">{lead.check_label}</p>
       <p className="mt-1">
-        {lead.line_count} payment{lead.line_count === 1 ? "" : "s"}, {total(lead.proof_totals.counted)}
+        {payments} payment{payments === 1 ? "" : "s"}, {total(lead.proof_totals.counted)}
+        {arrivals > 0 && <span className="text-muted-foreground"> (with the {arrivals === 1 ? "line" : `${arrivals} lines`} where the money arrived, not added again)</span>}
         {weak > 0 && (
           <span className="text-muted-foreground">
             {" "}

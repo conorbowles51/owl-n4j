@@ -414,6 +414,17 @@ class ReviewTests(ReviewBase):
         lead = self.lead(self.review())
         self.assertEqual(lead['proof_totals']['weak_count'], 1)
 
+    def test_the_line_where_a_payment_arrived_is_listed_and_never_added_again(self):
+        import types
+        out, arrived = self.rows[0], self.rows[1]
+        fake = types.ModuleType('fake_reaching')
+        fake.check = lambda session, case_id, matter: dict(leads=[dict(
+            id='x' * 64, kind='reaching_direct', title='Money reaching him', transaction_ids=[out['key'], arrived['key']],
+            arrival_ids=[arrived['key']], explanation='1 payment', limitation='No more.')])
+        with unittest.mock.patch.dict('sys.modules', {'fake_reaching': fake}):
+            lead = self.lead(self.review(checks=[dict(key='reaching', label='Money reaching', run='fake_reaching:check')]), 'reaching')
+        self.assertEqual((lead['line_count'], lead['payment_count'], lead['totals']), (2, 1, {'USD': 300_00}))
+
 
 class AgentTests(ReviewBase):
     def test_the_agent_reads_leads_with_payment_citations_and_never_a_decision_it_did_not_see(self):

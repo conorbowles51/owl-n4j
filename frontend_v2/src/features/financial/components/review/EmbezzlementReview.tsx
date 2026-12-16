@@ -167,7 +167,7 @@ export function EmbezzlementReview({ caseId }: { caseId: string }) {
       {matter && shownStep === "money" && <Step3FollowMoney caseId={caseId} matter={matter} canEdit={canEdit} />}
       {matter && Later && (
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-          <Later caseId={caseId} matter={matter} canEdit={canEdit} />
+          <Later caseId={caseId} matter={matter} canEdit={canEdit} onStep={choose} />
         </Suspense>
       )}
       {matter && !Later && NOT_YET[shownStep] && (
