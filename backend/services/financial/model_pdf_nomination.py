@@ -138,7 +138,7 @@ def _call_model(session,provider,model_id,prompt):
     # Credential lookup is finished before waiting on the provider.
     session.commit()
     text=context.call(prompt,temperature=0,json_mode=True,timeout=90)
-    from pathlib import Path
+    from services import own_source
     import services.llm_service as adapter
     transport = dict(schema_version='loupe.pdf_model_transport/1', status='unavailable',
         limitation='SDK arguments or HTTP JSON body, not raw wire bytes or credentials. Provider-reported model names do not establish immutable weights.')
@@ -158,7 +158,7 @@ def _call_model(session,provider,model_id,prompt):
         transport.update(status='captured', request_arguments=arguments,
             request_arguments_sha256=hashlib.sha256(encoded).hexdigest(),
             response_metadata=context.last_response_metadata,
-            adapter_sha256=hashlib.sha256(Path(adapter.__file__).read_bytes()).hexdigest())
+            adapter_sha256=own_source.sha256(adapter.__file__))
     except (AttributeError, OSError, ValueError, TypeError):
         # A completed provider request must still retain its response and usage
         # if local provenance capture is unavailable; do not retry the request.

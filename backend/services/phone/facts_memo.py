@@ -33,16 +33,16 @@ _last_warm = {"at": 0.0}
 
 def _code_hash():
     """sha256 over the backend's services, routers and postgres Python files, taken when this module loads."""
+    from services import own_source
     root = Path(__file__).resolve().parents[2]
     digest = hashlib.sha256()
     try:
         files = []
         for part in ("services", "routers", "postgres"):
-            for folder, folders, names in os.walk(root / part):
-                folders[:] = [f for f in folders if not f.startswith(".") and f not in ("__pycache__", "tests")]
-                files.extend(Path(folder) / n for n in names if n.endswith(".py"))
+            files.extend(path for path in own_source.files(root / part)
+                         if not any(f.startswith(".") or f == "tests" for f in path.relative_to(root).parts[:-1]))
         for path in sorted(files, key=lambda p: p.relative_to(root).as_posix()):
-            digest.update(path.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+            digest.update(path.relative_to(root).as_posix().encode() + b"\0" + bytes.fromhex(own_source.sha256(path)))
         return digest.hexdigest()[:32]
     except OSError:
         log.warning("phone facts code hash unavailable; facts are not kept on disk", exc_info=True)

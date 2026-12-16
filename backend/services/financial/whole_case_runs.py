@@ -620,10 +620,11 @@ def _resume_dir(case_id, params):
 
 def _render_version():
     """A kept part is reused only by the same report code."""
+    from services import own_source
     from services.financial import ledger_pdf, ledger_snapshot
     digest = hashlib.sha256()
     for module in (ledger_pdf, ledger_snapshot):
-        digest.update(Path(module.__file__).read_bytes())
+        digest.update(own_source.material(module.__file__))
     return digest.hexdigest()[:16]
 
 

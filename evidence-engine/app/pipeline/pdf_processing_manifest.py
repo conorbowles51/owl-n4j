@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from importlib.metadata import version, PackageNotFoundError
 from pathlib import Path
 
+from services import own_source
+
 
 def capture_pdf_processing_manifest(*, settings, ocr_used, reading_mode='automatic'):
     packages = {}
@@ -17,7 +19,7 @@ def capture_pdf_processing_manifest(*, settings, ocr_used, reading_mode='automat
     for name in ('pdf_extraction.py', 'ocr_geometry.py', 'financial_date_ocr.py',
                  'financial_transaction_date_ocr.py', 'financial_amount_ocr.py', 'financial_bbva_ocr.py', 'pdf_processing_manifest.py',
                  'scan_preprocessing.py'):
-        try: sources[name] = hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
+        try: sources[name] = own_source.sha256(Path(__file__).with_name(name))
         except OSError: sources[name] = None
     tesseract = dict(status='not_used', version=None)
     if ocr_used:

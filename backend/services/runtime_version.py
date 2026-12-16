@@ -7,6 +7,7 @@ it. The process reads its checkout's commit once at startup (later pulls do
 not change what is running) and whether tracked files differed from it; the
 deploy script records a clean, healthy running commit as last known-good.
 """
+import os
 import subprocess
 from pathlib import Path
 
@@ -28,6 +29,8 @@ def record_started_commit():
         clean = _git('status', '--porcelain', '--untracked-files=no') == ''
     except Exception:
         commit, clean = None, False
+    if commit is None and os.environ.get('LOUPE_APP_SHA'):  # an image holds no repository; its build names the commit
+        commit, clean = os.environ['LOUPE_APP_SHA'], True
     if commit is not None and (len(commit) != 40 or any(c not in '0123456789abcdef' for c in commit)):
         commit, clean = None, False
     _started.update(commit=commit, commit_clean=bool(commit and clean))

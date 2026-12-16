@@ -126,11 +126,12 @@ def preparation_stamp():
     global _stamp
     if _stamp is None:
         from services.financial.import_batches import REVIEW_MODEL
+        from services import own_source
         root = Path(__file__).resolve().parent
         digest = hashlib.sha256(f'held-reprepare-v1\0{REVIEW_MODEL}\0'.encode())
-        for path in sorted(p for pattern in ('**/*.py', '**/*.json') for p in root.glob(pattern)
-                           if '__pycache__' not in p.parts):
-            digest.update(str(path.relative_to(root)).encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+        for path in sorted([*own_source.files(root), *(p for p in root.glob('**/*.json')
+                                                       if '__pycache__' not in p.parts)]):
+            digest.update(str(path.relative_to(root)).encode() + b'\0' + bytes.fromhex(own_source.sha256(path)))
         _stamp = digest.hexdigest()
     return _stamp
 

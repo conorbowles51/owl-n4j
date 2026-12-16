@@ -29,6 +29,8 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
+from services import own_source
+
 # The human-readable half of the code version.  Bump it for meaning, not for
 # accuracy: accuracy is the fingerprint's job, and the fingerprint moves on its
 # own whenever the source moves.
@@ -60,12 +62,7 @@ def _source_files() -> list[Path]:
     creating it rather than by remembering to add it to a list here — and a
     list that must be remembered is a list that will eventually be wrong.
     """
-    files = [
-        path
-        for path in _PACKAGE_ROOT.rglob("*.py")
-        if "__pycache__" not in path.parts
-    ]
-    return sorted(files, key=lambda path: path.relative_to(_PACKAGE_ROOT).as_posix())
+    return sorted(own_source.files(_PACKAGE_ROOT), key=lambda path: path.relative_to(_PACKAGE_ROOT).as_posix())
 
 
 def code_fingerprint_detail() -> dict[str, str]:
@@ -83,7 +80,7 @@ def code_fingerprint_detail() -> dict[str, str]:
     detail: dict[str, str] = {}
     for path in _source_files():
         relative = path.relative_to(_PACKAGE_ROOT).as_posix()
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = own_source.sha256(path)
         detail[relative] = digest
 
     _detail_cache = detail

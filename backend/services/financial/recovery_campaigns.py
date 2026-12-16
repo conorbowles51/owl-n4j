@@ -18,6 +18,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from services import own_source
+
 
 @dataclass(frozen=True)
 class RecoveryCampaign:
@@ -192,7 +194,7 @@ def current_engine_reader():
     """
     if not _engine_digest:
         try:
-            _engine_digest.append(hashlib.sha256(ENGINE_READER_SOURCE.read_bytes()).hexdigest())
+            _engine_digest.append(own_source.sha256(ENGINE_READER_SOURCE))
         except OSError:
             _engine_digest.append(None)
     return _engine_digest[0]

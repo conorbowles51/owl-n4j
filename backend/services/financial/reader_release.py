@@ -96,10 +96,13 @@ def reader_stamp():
     if _stamp is None:
         from services.financial.import_batches import REVIEW_MODEL
         from services.financial.statement_import_proposal import VERSION
+        from fnmatch import fnmatchcase
+        from services import own_source
         root = Path(__file__).resolve().parent
+        here = [p for p in own_source.files(root) if p.parent == root] + list(root.glob('*.json'))
         digest = hashlib.sha256(f'{REVIEW_MODEL}\0{VERSION}\0'.encode())
-        for path in sorted({p for pattern in READER_MODULES for p in root.glob(pattern)}):
-            digest.update(path.name.encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+        for path in sorted({p for p in here if any(fnmatchcase(p.name, pattern) for pattern in READER_MODULES)}):
+            digest.update(path.name.encode() + b'\0' + bytes.fromhex(own_source.sha256(path)))
         _stamp = digest.hexdigest()
     return _stamp
 

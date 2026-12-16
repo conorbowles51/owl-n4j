@@ -65,8 +65,9 @@ def renderer_version():
             library = metadata.version('pymupdf')
         except Exception:  # noqa: BLE001 - no library: nothing renders, the key only has to differ
             library = 'none'
-        source = (Path(__file__).resolve().parent / 'financial' / 'page_render.py').read_bytes()
-        _renderer_version = f"m{library}-{hashlib.sha256(source).hexdigest()[:12]}"
+        from services import own_source
+        source = own_source.sha256(Path(__file__).resolve().parent / 'financial' / 'page_render.py')
+        _renderer_version = f"m{library}-{source[:12]}"
     return _renderer_version
 
 
