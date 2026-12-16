@@ -1,5 +1,5 @@
-import { render, waitFor } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import {
   findActiveSegmentIndex,
   getDefaultSpeakerNames,
@@ -38,6 +38,15 @@ describe("citation navigation", () => {
     const audio = container.querySelector("audio")
     expect(audio).not.toBeNull()
     await waitFor(() => expect(audio?.currentTime).toBe(8.2))
+  })
+
+  it("plays the recording from a turn that is chosen", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue()
+    const { container } = render(<AudioTranscriptViewer segments={segments} />)
+    fireEvent.click(screen.getByText("Second turn"))
+    expect(container.querySelector("audio")?.currentTime).toBe(4.8)
+    expect(play).toHaveBeenCalledTimes(1)
+    play.mockRestore()
   })
 })
 

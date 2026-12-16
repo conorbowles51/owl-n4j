@@ -232,6 +232,11 @@ export function AudioTranscriptViewer({
     setCurrentTime(nextTime)
   }
 
+  const playAt = (seconds: number) => {
+    seek(seconds)
+    void audioRef.current?.play()?.catch(() => {})
+  }
+
   const togglePlayback = async () => {
     const audio = audioRef.current
     if (!audio) return
@@ -399,7 +404,7 @@ export function AudioTranscriptViewer({
                         <button
                           aria-label={`Play from ${speakerName(segment.speaker)} at ${formatTime(segment.start)}`}
                           type="button"
-                          onClick={() => seek(segment.start)}
+                          onClick={() => playAt(segment.start)}
                           className={cn(
                             "absolute h-6 min-w-0.5 rounded-sm border transition-colors",
                             above ? "bottom-1/2 mb-1" : "top-1/2 mt-1",
@@ -518,7 +523,7 @@ export function AudioTranscriptViewer({
                 <h2 className="text-sm font-semibold">Synchronized transcript</h2>
               </div>
               <p className="mt-1 text-xs text-stone-500">
-                Select a turn to jump to that point in the recording.
+                Select a turn to play the recording from there.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -631,9 +636,9 @@ export function AudioTranscriptViewer({
                   >
                     <button
                       type="button"
-                      onClick={() => seek(segment.start)}
+                      onClick={() => playAt(segment.start)}
                       className="pt-0.5 text-left font-mono text-[11px] tabular-nums text-stone-400 hover:text-amber-600"
-                      title={`Jump to ${formatTime(segment.start)}`}
+                      title={`Play from ${formatTime(segment.start)}`}
                     >
                       {formatTime(segment.start)}
                     </button>
@@ -702,7 +707,7 @@ export function AudioTranscriptViewer({
                         onChange={event => onTurnTextChange(segment.id, event.target.value)}
                         className="min-h-20 w-full resize-y rounded border bg-background p-2 text-sm text-foreground" /> : <button
                         type="button"
-                        onClick={() => seek(segment.start)}
+                        onClick={() => playAt(segment.start)}
                         className="w-full text-left text-[15px] leading-6 text-stone-700 dark:text-stone-200"
                       >
                         <HighlightedText text={segment.text} query={query} />
