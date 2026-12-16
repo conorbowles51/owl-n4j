@@ -53,6 +53,9 @@ def main(argv=None) -> int:
     p.add_argument("reply", type=Path)
     args = parser.parse_args(argv)
     store = from_environment()
+    # The service runs as its own user: a database root has just made must be that user's.
+    folder = os.stat(os.path.dirname(store.database) or ".")
+    os.chown(store.database, folder.st_uid, folder.st_gid)
     try:
         if args.command == "issue":
             features = ["loupe", "triage", *(["export_after_expiry"] if args.export_after_expiry else [])]

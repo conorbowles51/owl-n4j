@@ -93,3 +93,21 @@ scope reverses this decision. The service runs as an unprivileged user and recei
 
 A person with admin rights on the machine can, with enough effort, patch any software it runs. This design stops forging
 and copying, makes the time limit hard to escape, and makes removing the checks slow. It does not make that impossible.
+
+## Building an image
+
+`licence/tools/values.py` writes the public values file; it holds no secret. In the Dockerfile, after the code is copied
+and while a compiler is present:
+
+```
+COPY licence/tools/harden.py /tmp/harden.py
+COPY licence-values.json /tmp/values.json
+RUN pip install cython==3.2.4 setuptools && python /tmp/harden.py build --package /app/loupe_licence --values /tmp/values.json
+RUN --mount=type=secret,id=release_key python /tmp/harden.py seal --package /app/loupe_licence \
+      --values /tmp/values.json --key /run/secrets/release_key --file <the compiled files that call a check point>
+RUN python /tmp/harden.py verify --package /app/loupe_licence && rm /tmp/harden.py /tmp/values.json
+```
+
+`docker build --secret id=release_key,src=/root/.config/loupe-licence/release.key` passes the key without storing it in
+a layer. `seal` must run last: a file changed after it locks Loupe. Compile the files that call a check point too
+(`build --compile FILE ...`), because a call left in readable source can be deleted with an editor.

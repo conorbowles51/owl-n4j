@@ -25,6 +25,7 @@ cp "$REPO"/licence/server/{store,service,admin}.py "$NEW/licence/server/"
 cp -r "$REPO/backend/loupe_licence" "$NEW/backend/"
 [ -x "$HOME_DIR/venv/bin/python" ] || python3 -m venv "$HOME_DIR/venv"
 "$HOME_DIR/venv/bin/pip" install --quiet -r "$REPO/licence/server/requirements.txt"
+chmod -R a+rX "$HOME_DIR/releases" "$HOME_DIR/venv"
 ln -sfn "$NEW" "$HOME_DIR/current"
 
 cat > /etc/systemd/system/loupe-activation.service <<UNIT
@@ -59,7 +60,6 @@ SystemCallFilter=@system-service
 WantedBy=multi-user.target
 UNIT
 
-# The database is made by the service; root's admin command only opens it (SQLite keeps the file's owner).
 cat > /usr/local/sbin/loupe-licence <<CMD
 #!/usr/bin/env bash
 [ "\$(id -u)" = 0 ] || { echo "Run this with sudo." >&2; exit 1; }
