@@ -20,7 +20,7 @@ secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 load() {
   local folder="${1:-../images}" file found=0
   [ -d "$folder" ] || fail "there is no folder $folder"
-  for file in "$folder"/*.tar.zst "$folder"/*.tar.gz; do
+  for file in "$folder"/*.tar "$folder"/*.tar.gz "$folder"/*.tar.zst; do
     [ -f "$file" ] || continue
     found=1; say "Loading $(basename "$file")"
     case "$file" in

@@ -181,6 +181,7 @@ services:
       LOUPE_REFERENCE_DATA_DIR: /srv/loupe-data/reference
       LOUPE_TRANSLATION_MODEL_DIR: /srv/loupe-data/translation
       LOUPE_IMAGE_MODEL_DIR: /srv/loupe-data/image-search
+      LOUPE_TRIAGE_IMPORT_DIR: /srv/import
       GEOCODER: geonames
       LOUPE_MALWARE_SCAN: "1"
       LOUPE_CLAMD_HOST: clamav
