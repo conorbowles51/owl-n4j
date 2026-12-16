@@ -9,6 +9,8 @@ name: ${LOUPE_PROJECT:-loupe}
 
 x-service: &service
   restart: unless-stopped
+  # A finished child process nobody collects can keep Docker from restarting a part; init collects them.
+  init: true
   pull_policy: never
   networks: [loupe]
   security_opt: ["no-new-privileges:true"]
