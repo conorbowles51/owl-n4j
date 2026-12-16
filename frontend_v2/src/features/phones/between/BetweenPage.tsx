@@ -294,9 +294,15 @@ function Conversation({ caseId, d, only, offset, set, tags, onExport }: {
               <span className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold">{c.title}</span><span className="font-mono text-sm">{fmt(c.n)}</span></span>
               <span className="mt-1 block text-xs leading-snug text-muted-foreground">{c.body}</span>
             </Link>
+          ) : !c.n || !c.only ? (
+            // no messages to show on the left, so the card is words, not a button that cannot be pressed
+            <div key={c.key} className="block rounded-xl border bg-background p-3">
+              <span className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold">{c.title}</span><span className="font-mono text-sm">{fmt(c.n)}</span></span>
+              <span className="mt-1 block text-xs leading-snug text-muted-foreground">{c.body}</span>
+            </div>
           ) : (
-            <button key={c.key} type="button" disabled={!c.n || !c.only} aria-pressed={only != null && c.only === only}
-              className={cn("block rounded-xl border bg-background p-3 text-left disabled:cursor-default", c.only && c.n ? "hover:border-ring" : "", only != null && c.only === only && "border-ring")}
+            <button key={c.key} type="button" aria-pressed={only != null && c.only === only}
+              className={cn("block rounded-xl border bg-background p-3 text-left hover:border-ring", only != null && c.only === only && "border-ring")}
               onClick={() => c.only && set({ only: c.only, offset: null })}>
               <span className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold">{c.title}</span><span className="font-mono text-sm">{fmt(c.n)}</span></span>
               <span className="mt-1 block text-xs leading-snug text-muted-foreground">{c.body}</span>

@@ -34,6 +34,12 @@ export type EvidenceHit = {
 }
 export type Search = { id: string; origin: string; label: string; forms: { form: string; how: string }[]; why: string; hits: number }
 export type Kind = { kind: string; label: string; items: number | null; searched: number | null; matched: number; not_read: string[]; missing?: string; note?: string; failed?: string | null; grouped?: number }
+/** Why a reading that lacks a part cannot be confirmed. */
+const incompleteWords = (rule: string) =>
+  rule === "check_image_pair"
+    ? "No statement line has this check's number, amount and date."
+    : "No cap and no habit are stated: enter what the clause allows by hand on Who's who, citing this page."
+
 export type Reading = {
   key: string
   rule: string
@@ -238,9 +244,7 @@ export function ReadingCard({ caseId, matterId, reading: r, canEdit }: { caseId:
       )}
       {!r.complete && open && (
         <p className="text-xs text-muted-foreground">
-          {r.rule === "check_image_pair"
-            ? "No statement line has this check's number, amount and date."
-            : "No cap and no habit are stated: enter what the clause allows by hand on Who's who, citing this page."}
+          {incompleteWords(r.rule)}
         </p>
       )}
       <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -251,7 +255,7 @@ export function ReadingCard({ caseId, matterId, reading: r, canEdit }: { caseId:
         )}
         {canEdit && open && (
           <>
-            <Button size="sm" disabled={busy || !r.complete} onClick={() => act("confirm")} data-tour="evidence-reading-confirm">
+            <Button size="sm" disabled={busy || !r.complete} disabledReason={r.complete ? undefined : incompleteWords(r.rule)} onClick={() => act("confirm")} data-tour="evidence-reading-confirm">
               Confirm
             </Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act("reject")} data-tour="evidence-reading-reject">

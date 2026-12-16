@@ -980,7 +980,7 @@ export function ConversationsPage() {
               <AddToMenu caseId={caseId} links={links} noun={addNoun} targets={targets.data ?? []} client={liveCollectClient} origin="Added from Conversations"
                 onAdded={onAdded} onUndo={onUndoAdd} disabledReason={addDisabled} />
             )}
-            <Button size="icon" variant="outline" className={narrow ? "size-11 shrink-0" : "size-8 shrink-0"} aria-label="More: export, add to the case, review, filters and view"
+            <Button size="icon" variant="outline" className={narrow ? "size-11 shrink-0" : "size-8 shrink-0"} aria-label="More: export, add to the case, review, filters and view" data-guide="conversations-actions"
               aria-expanded={moreOpen} aria-controls="conversation-more" onClick={() => setMoreOpen((o) => !o)}>
               <MoreHorizontal className="size-4" aria-hidden />
             </Button>

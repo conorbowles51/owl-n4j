@@ -58,11 +58,12 @@ export function DepositsFromWhatChanged({ caseId, currency, start, end, onUse }:
         are not in these figures: add them to the non-income amount yourself.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" disabled={!t.all.count}
+        <Button size="sm" variant="outline" disabled={!t.all.count} disabledReason="No deposit in this period and currency can be filled in."
           onClick={() => onUse({ term: "deposits", amount: plain(t.all.minor, currency), basis: basis("deposits", t.all.count) })}>
           Fill total deposits ({plain(t.all.minor, currency)})
         </Button>
         <Button size="sm" variant="outline" disabled={!t.notIncome.count}
+          disabledReason="No deposit here comes from their own other accounts or a refund."
           onClick={() => onUse({ term: "nonincome", amount: plain(t.notIncome.minor, currency),
             basis: basis("deposits from their own other accounts or refunds", t.notIncome.count) })}>
           Fill transfers from their other accounts and refunds as non-income ({plain(t.notIncome.minor, currency)})

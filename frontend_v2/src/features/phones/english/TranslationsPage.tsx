@@ -311,7 +311,8 @@ function CounselExport({ caseId, chats }: { caseId: string; chats: TranslatedCha
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={!chosen.length || (!!id && (!s || s.state === "queued" || s.state === "rendering"))} onClick={start}>
+        <Button size="sm" disabled={!chosen.length || (!!id && (!s || s.state === "queued" || s.state === "rendering"))}
+          disabledReason={!chosen.length ? "Choose at least one chat to export." : "The PDF is being drawn."} onClick={start}>
           Export PDF
         </Button>
         {unsure > 0 && (

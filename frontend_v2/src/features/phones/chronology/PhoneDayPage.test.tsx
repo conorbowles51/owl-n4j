@@ -125,6 +125,9 @@ describe("A phone, day by day", () => {
     expect(within(grid).getAllByRole("gridcell")).toHaveLength(8)
     expect(within(grid).getByRole("gridcell", { name: "Mar 16, 2023: nothing recorded" })).toBeInTheDocument()
     expect(within(grid).getByRole("gridcell", { name: "Mar 14, 2023: 6 records" })).toHaveAttribute("aria-selected", "true")
+    // keyboard focus on a day shows its date and count, not only a mouse resting on it
+    fireEvent.focus(within(grid).getByRole("gridcell", { name: "Mar 13, 2023: 1 record" }))
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Mar 13, 2023: 1 record")
     fireEvent.click(within(grid).getByRole("gridcell", { name: "Mar 13, 2023: 1 record" }))
     expect(screen.getByTestId("where")).toHaveTextContent("day=2023-03-13")
     expect(await screen.findByRole("heading", { name: "Monday, March 13, 2023" })).toBeInTheDocument()

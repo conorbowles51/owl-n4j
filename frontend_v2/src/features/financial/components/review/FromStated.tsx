@@ -150,7 +150,7 @@ export function FromStated({ caseId, matters, canEdit, onStarted }: {
         ))}
       </ol>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Button size="sm" variant="outline" disabled={rows.length >= 200} onClick={() => setRows([...rows, EMPTY])}>
+        <Button size="sm" variant="outline" disabled={rows.length >= 200} disabledReason="Up to 200 lines can be saved at once. Save these, then add the rest." onClick={() => setRows([...rows, EMPTY])}>
           Add a line
         </Button>
         <label className="flex items-center gap-1">
@@ -172,7 +172,7 @@ export function FromStated({ caseId, matters, canEdit, onStarted }: {
           {error}
         </p>
       )}
-      <Button size="sm" disabled={busy || why !== ""} onClick={() => void save()} data-tour="way-in-save">
+      <Button size="sm" disabled={busy || why !== ""} disabledReason={why || undefined} onClick={() => void save()} data-tour="way-in-save">
         {busy ? "Saving…" : into ? `Add to ${into.title}` : "Start the matter with these figures"}
       </Button>
       {why && <p className="text-xs text-muted-foreground">{why}</p>}

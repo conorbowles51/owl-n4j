@@ -246,8 +246,8 @@ function SectionEditor({ caseId, reportId, number, section, resolved, first, las
                   {item.added_by && <div className="text-[11px] text-muted-foreground">Added by {item.added_by}</div>}
                 </div>
                 <div className="flex shrink-0 self-end sm:self-start">
-                <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={i === 0} onClick={() => onItems(move(section.items, i, -1))}><ArrowUp className="size-3.5" /></Button>
-                <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={i === section.items.length - 1} onClick={() => onItems(move(section.items, i, 1))}><ArrowDown className="size-3.5" /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} up`} disabled={i === 0} disabledReason="This is already first." onClick={() => onItems(move(section.items, i, -1))}><ArrowUp className="size-3.5" /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Move ${item.label} down`} disabled={i === section.items.length - 1} disabledReason="This is already last." onClick={() => onItems(move(section.items, i, 1))}><ArrowDown className="size-3.5" /></Button>
                 <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.label} from the report`} onClick={() => onItems(section.items.filter((_, k) => k !== i))}><X className="size-3.5" /></Button>
                 </div>
               </li>

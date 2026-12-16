@@ -49,9 +49,9 @@ function Tooltip({
   const focusRef = React.useRef<Mark>({ at: -Infinity, el: null, scrolled: false })
   const change = (next: boolean) => {
     // Focus can scroll a narrow panel to bring its control into view, and the tooltip closes on any scroll around
-    // its control: keep it open while that control still has focus, just after focus opened it.
+    // its control: keep it open while that control, or one inside it, still has focus, just after focus opened it.
     const mark = focusRef.current
-    if (!next && mark.scrolled && document.activeElement === mark.el && performance.now() - mark.at < 400) return
+    if (!next && mark.scrolled && mark.el?.contains(document.activeElement) && performance.now() - mark.at < 400) return
     setOwn(next)
     onOpenChange?.(next)
   }

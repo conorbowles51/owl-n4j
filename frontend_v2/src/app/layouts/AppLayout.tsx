@@ -1,6 +1,7 @@
 import { lazy, useEffect, useState } from "react"
 import { Outlet, useLocation, useMatch } from "react-router-dom"
 import { AppSidebar } from "@/components/ui/sidebar"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 import {
   ResizablePanelGroup,
@@ -102,7 +103,12 @@ export function AppLayout() {
             <div className="h-full" onClick={(e) => (e.target as HTMLElement).closest("a") && setMenuDrawer(false)}>
               <AppSidebar drawer />
             </div>
-            <button type="button" className="flex-1 bg-black/40" aria-label="Close the menu" onClick={() => setMenuDrawer(false)} />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button type="button" className="flex-1 bg-black/40" aria-label="Close the menu" onClick={() => setMenuDrawer(false)} />
+              </TooltipTrigger>
+              <TooltipContent>Close the menu</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       )}

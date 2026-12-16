@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import type { FeatureCollection, LineString, Point } from "geojson"
 import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { recordPath } from "@/lib/record-links"
 import { getPhones } from "../api"
 import { liveCollectClient, type CollectLink } from "../collect.api"
@@ -279,8 +280,21 @@ function Calendar({ shape, day, onDay }: { shape: PhoneShape; day: string | null
       className="flex max-h-[128px] max-w-full flex-col gap-[3px] overflow-auto pr-1"
     >
       {months.map((m: CalMonth) => (
-        <div key={m.key} role="row" data-month={m.key} className="flex items-center gap-[3px]">
-          <span role="rowheader" className="w-[42px] shrink-0 text-[11px] text-muted-foreground">{m.name}</span>
+        <MonthRow key={m.key} m={m} day={day} onDay={onDay} />
+      ))}
+    </div>
+  )
+}
+
+/** One month of the calendar. The row holds one tooltip for all its days, placed over the day pointed at or focused. */
+function MonthRow({ m, day, onDay }: { m: CalMonth; day: string | null; onDay: (d: string) => void }) {
+  const [at, setAt] = useState<{ label: string; left: number } | null>(null)
+  const point = (el: HTMLElement, label: string) => setAt({ label, left: el.offsetLeft - (el.parentElement?.offsetLeft ?? 0) })
+  return (
+    <Tooltip disableHoverableContent open={at ? undefined : false}>
+      <TooltipTrigger asChild>
+        <div role="row" data-month={m.key} className="flex w-max items-center gap-[3px]">
+          <span role="rowheader" className="w-[42px] shrink-0 text-[11px] text-muted-foreground" onPointerEnter={() => setAt(null)}>{m.name}</span>
           {m.cells.map((c, i) =>
             c.day ? (
               <button
@@ -289,17 +303,19 @@ function Calendar({ shape, day, onDay }: { shape: PhoneShape; day: string | null
                 role="gridcell"
                 aria-label={c.label}
                 aria-selected={c.day === day}
-                title={c.label}
+                onPointerEnter={(e) => point(e.currentTarget, c.label)}
+                onFocus={(e) => point(e.currentTarget, c.label)}
                 onClick={() => onDay(c.day!)}
                 className={`block size-[15px] shrink-0 rounded-[3px] ${SHADE[c.level]} ${c.day === day ? "outline outline-2 outline-offset-1 outline-foreground" : ""}`}
               />
             ) : (
-              <span key={i} aria-hidden="true" className="block size-[15px] shrink-0" />
+              <span key={i} aria-hidden="true" className="block size-[15px] shrink-0" onPointerEnter={() => setAt(null)} />
             ),
           )}
         </div>
-      ))}
-    </div>
+      </TooltipTrigger>
+      {at && <TooltipContent align="start" alignOffset={at.left} className="pointer-events-none">{at.label}</TooltipContent>}
+    </Tooltip>
   )
 }
 
