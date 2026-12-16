@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from services import offline
 from services.financial.export_comparison import archive_audit_verification, read_verified_ledger_archive, MAX_ARCHIVE_BYTES
 from services.financial.ledger_summary import LedgerSummaryError
 
@@ -117,6 +118,7 @@ def submit_financial_audit_timestamp(archive, output, *, tsa_url, ca_file, opens
     """
     from urllib.parse import urlsplit
     import httpx
+    offline.refuse(offline.TIMESTAMPS)
     endpoint = urlsplit(tsa_url)
     if endpoint.scheme not in ('http', 'https') or not endpoint.hostname or endpoint.username or endpoint.password or endpoint.fragment:
         raise ValueError('Choose an HTTP(S) timestamp endpoint without embedded credentials or a fragment.')

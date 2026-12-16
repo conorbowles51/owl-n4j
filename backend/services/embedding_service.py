@@ -12,6 +12,7 @@ except ImportError:
 
 from config import EMBEDDING_PROVIDER, EMBEDDING_MODEL, OPENAI_API_KEY
 from services.ai_costs_service import CostOperationKind, get_current_ai_cost_context
+from services import local_models
 from services.cost_tracking_service import record_cost
 
 
@@ -23,6 +24,24 @@ def _report_health(ok: bool, exc: Exception | None = None) -> None:
         meaning_search.report(ok, exc)
     except Exception as health_error:  # a health record never changes the call's own outcome
         print(f"[Embedding] Warning: could not record meaning-search health: {health_error}")
+
+
+class _LocalEmbeddings:
+    """This machine's embedding model behind the two attributes of the OpenAI client this service uses."""
+
+    class _Answer:
+        def __init__(self, vectors, usage):
+            from types import SimpleNamespace
+            self.data = [SimpleNamespace(embedding=vector) for vector in vectors]
+            self.usage = SimpleNamespace(**usage)
+
+    @property
+    def embeddings(self):
+        return self
+
+    def create(self, *, model, input):  # noqa: A002 - the OpenAI client's name
+        vectors, usage = local_models.embed([input] if isinstance(input, str) else list(input))
+        return self._Answer(vectors, usage)
 
 
 class EmbeddingService:
@@ -40,10 +59,14 @@ class EmbeddingService:
     
     def _validate_openai_model(self) -> None:
         """Validate that the OpenAI model is available."""
-        # OpenAI models are validated on first use, so we'll just log
-        print(f"[Embedding] Using OpenAI model: {self.model}")
+        # Models are validated on first use, so we'll just log
+        print(f"[Embedding] Using {'OpenAI' if self.provider == 'openai' else 'this machine'} model: {self.model}")
 
     def _get_openai_client(self):
+        if self.provider == local_models.PROVIDER:
+            if self.client is None:
+                self.client = _LocalEmbeddings()
+            return self.client
         api_key = None
         try:
             from postgres.session import get_background_session
@@ -96,7 +119,7 @@ class EmbeddingService:
                         record_cost(
                             db=db,
                             job_type=context.job_type,
-                            provider="openai",
+                            provider=self.provider,
                             model_id=self.model,
                             operation_kind=CostOperationKind.EMBEDDING,
                             prompt_tokens=prompt_tokens,
@@ -168,7 +191,7 @@ class EmbeddingService:
                             record_cost(
                                 db=db,
                                 job_type=context.job_type,
-                                provider="openai",
+                                provider=self.provider,
                                 model_id=self.model,
                                 operation_kind=CostOperationKind.EMBEDDING,
                                 prompt_tokens=prompt_tokens,
@@ -204,7 +227,7 @@ class EmbeddingService:
         Returns:
             Dimension size (e.g., 1536 for text-embedding-3-small)
         """
-        return 1536
+        return local_models.embedding_space()["dimension"]
 
 
 # Singleton instance (will be created on first import).

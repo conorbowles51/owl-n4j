@@ -561,6 +561,7 @@ class AddressLookupModeRequest(BaseModel):
 
 def _address_lookup_state(case: Case) -> dict:
     from services.address_lookup import MODE_WORDS, default_mode
+    from services.geo_rescan_service import no_lookup_reason
     from services.neo4j_service import neo4j_service
 
     default = default_mode()
@@ -575,6 +576,8 @@ def _address_lookup_state(case: Case) -> dict:
         "default_mode": default,
         "words": MODE_WORDS[effective],
         "waiting": waiting,
+        # Set where no address can be looked up at all: the reason, in words (an installation that works offline).
+        "unavailable": no_lookup_reason(),
     }
 
 

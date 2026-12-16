@@ -17,6 +17,8 @@ from openai import (
     RateLimitError,
 )
 
+from app.config import local_models
+
 # APITimeoutError is an APIConnectionError.
 _REFUSALS = (
     APIConnectionError,
@@ -24,6 +26,7 @@ _REFUSALS = (
     InternalServerError,
     PermissionDeniedError,
     RateLimitError,
+    local_models.LocalModelUnavailable,
 )
 _NOT_CONNECTED = "openai is not connected"  # app/services/openai_client.py get_openai_client
 

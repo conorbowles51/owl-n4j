@@ -66,7 +66,8 @@ def phone_media():
         mod = _PHONE_MEDIA_LOADED.get("mod")
         if mod is None:
             import importlib.util
-            spec = importlib.util.spec_from_file_location("loupe_phone_media", _PHONE_MEDIA)
+            path = _PHONE_MEDIA if _PHONE_MEDIA.exists() else _PHONE_MEDIA.with_suffix(".pyc")  # no source shipped
+            spec = importlib.util.spec_from_file_location("loupe_phone_media", path)
             mod = importlib.util.module_from_spec(spec)
             sys.modules["loupe_phone_media"] = mod  # dataclasses look the module up while it loads
             try:
@@ -369,8 +370,10 @@ def _streams(path):
 def _transcribe_many(paths, timeout=None):
     """One child for every file: a result dict or a DeriveError per path, in order. A file ffprobe reads as having
     streams but no sound is refused before the model runs (measured 30 Nov: 71 of 150 sampled videos of one case)."""
+    from services import local_models
+    local = local_models.enabled()
     model = whisper_model_path()
-    if not model.is_file():
+    if not local and not model.is_file():
         raise DeriveError(NO_MODEL)
     out = [None] * len(paths)
     todo = []
@@ -380,6 +383,16 @@ def _transcribe_many(paths, timeout=None):
             out[i] = NoSoundTrack(NO_SOUND)
         else:
             todo.append(i)
+    if local:
+        for i in todo:
+            try:
+                out[i] = _transcribe_by_server(paths[i], timeout)
+            except local_models.LocalModelUnavailable as e:
+                raise DeriveError(str(e)) from e
+            except Exception:  # noqa: BLE001 - stated against this file; the others are still read
+                log.exception("whisper.cpp could not transcribe a phone file")
+                out[i] = DeriveError(COULD_NOT)
+        return out
     if not todo:
         return out
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LOUPE_PHONE_DERIVE_MEMORY_MB")}
@@ -409,6 +422,20 @@ def _transcribe_many(paths, timeout=None):
                                   "language": "detected by the model", "threads": int(env["OMP_NUM_THREADS"]),
                                   "files_in_this_run": len(todo)})
     return out
+
+
+def _transcribe_by_server(path, timeout=None):
+    """One file by this installation's own whisper.cpp server (services/local_models.py)."""
+    from services import local_models
+    speech = local_models.config()["speech"]
+    heard = local_models.transcribe(path, timeout=timeout or TIMEOUT_SECONDS["transcript"])
+    return {"text": heard["text"], "language": heard["language"],
+            "segments": [{k: s[k] for k in ("start", "end", "text")} for s in heard["segments"]],
+            "model": "Whisper", "model_id": local_models.speech_label(), "model_version": speech.get("model"),
+            "version": speech.get("model"), "weights_sha256": speech.get("sha256"), "provider": phone_media().LOCAL,
+            "parameters": {"program": "whisper.cpp", "task": "transcribe", "temperature": 0,
+                           "language": "detected by the model" if speech.get("language", "auto") == "auto"
+                           else speech["language"]}}
 
 
 def _transcribe(path):

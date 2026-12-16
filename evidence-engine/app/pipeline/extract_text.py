@@ -19,7 +19,7 @@ from typing import Any
 import docx
 import openpyxl
 
-from app.config import settings
+from app.config import local_models, settings
 from app.pipeline.pdf_extraction import PdfProgressCallback, extract_pdf
 from app.services.openai_client import (
     AudioProgressCallback,
@@ -785,7 +785,7 @@ async def _extract_audio(
     # Server-side VAD chooses conversational boundaries inside a transcription
     # request, but the request itself is still subject to the model's duration
     # limit. Apply the local duration cap to every transcription model.
-    should_segment = file_size > MAX_WHISPER_SIZE or (
+    should_segment = (file_size > MAX_WHISPER_SIZE and not local_models.enabled()) or (
         duration_seconds is not None and duration_seconds > max_single_seconds
     )
     if not should_segment:
@@ -959,7 +959,7 @@ def _image_ocr_with_one_retry(pytesseract, page) -> str:
 async def _describe_image_vision(file_path: str, file_name: str) -> str:
     """Describe an image using OpenAI Vision API."""
     with open(file_path, "rb") as f:
-        encoded = base64.b64encode(f.read()).decode("utf-8")
+        picture = f.read()
 
     ext = Path(file_path).suffix.lower()
     mime_map = {
@@ -968,8 +968,11 @@ async def _describe_image_vision(file_path: str, file_name: str) -> str:
         ".tiff": "image/tiff", ".tif": "image/tiff",
         ".bmp": "image/bmp",
     }
-    mime = mime_map.get(ext, "image/jpeg")
+    return await _describe_picture(picture, mime_map.get(ext, "image/jpeg"), file_name)
 
+
+async def _describe_picture(picture: bytes, mime: str, file_name: str) -> str:
+    encoded = base64.b64encode(picture).decode("utf-8")
     messages = [
         {
             "role": "user",
@@ -998,6 +1001,34 @@ async def _describe_image_vision(file_path: str, file_name: str) -> str:
     )
 
 
+def _picture_for_model(file_path: str) -> bytes:
+    """The picture upright, as a PNG no longer than the model can use. The evidence file is only read."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    with Image.open(file_path) as img:
+        picture = ImageOps.exif_transpose(img).convert("RGB")
+    longest = settings.scanned_page_reading_long_side_px
+    if max(picture.size) > longest:
+        picture.thumbnail((longest, longest))
+    out = io.BytesIO()
+    picture.save(out, format="PNG")
+    return out.getvalue()
+
+
+async def _read_image_locally(file_path: str, file_name: str) -> str:
+    """A picture read on this machine: the words OCR finds in it, then the image model's description, each under its
+    own heading so a reader can tell them apart."""
+    words = await asyncio.to_thread(_extract_text_tesseract, file_path)
+    png = await asyncio.to_thread(_picture_for_model, file_path)
+    described = await _describe_picture(png, "image/png", file_name)
+    parts = [f"[Words read from the picture by OCR]\n{words.strip()}"] if words and words.strip() else []
+    parts.append(f"[Description by the image model {settings.openai_vision_model}, not confirmed by a person]\n"
+                 f"{described.strip()}")
+    return "\n\n".join(parts)
+
+
 async def _extract_image(file_path: str, file_name: str) -> ExtractedDocument:
     file_size = os.path.getsize(file_path)
     if file_size > settings.max_image_file_bytes:
@@ -1021,6 +1052,10 @@ async def _extract_image(file_path: str, file_name: str) -> ExtractedDocument:
     elif provider == "tesseract":
         text = await asyncio.to_thread(_extract_text_tesseract, file_path)
         metadata["image_provider"] = "tesseract"
+    elif provider == local_models.PROVIDER:
+        text = await _read_image_locally(file_path, file_name)
+        metadata["image_provider"] = "local_vision"
+        metadata["image_model"] = settings.openai_vision_model
     else:
         raise ValueError(
             f"Unsupported IMAGE_PROVIDER={settings.image_provider!r}; expected 'tesseract' or 'openai'"
@@ -1177,6 +1212,8 @@ async def _read_video_frame(frame_path: str, label: str, provider: str) -> str:
     """Read one key frame with the configured image provider (the same setting images use)."""
     if provider == "openai":
         return await _describe_image_vision(frame_path, label)
+    if provider == local_models.PROVIDER:
+        return await _read_image_locally(frame_path, label)
     return await asyncio.to_thread(_extract_text_tesseract, frame_path)
 
 
@@ -1191,7 +1228,8 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
     parts: list[str] = []
     gaps: list[str] = []
     provider = settings.image_provider.lower()
-    if provider not in ("openai", "tesseract"):
+    described = provider in ("openai", local_models.PROVIDER)
+    if provider not in ("openai", "tesseract", local_models.PROVIDER):
         raise ValueError(
             f"Unsupported IMAGE_PROVIDER={settings.image_provider!r}; expected 'tesseract' or 'openai'"
         )
@@ -1238,7 +1276,9 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
             metadata["frame_extraction_error"] = reason
             gaps.append(f"No frames could be taken from the video: {reason}")
         metadata["frame_count"] = len(frames)
-        metadata["frame_provider"] = "openai_vision" if provider == "openai" else "tesseract"
+        metadata["frame_provider"] = {"openai": "openai_vision", "tesseract": "tesseract"}.get(provider, "local_vision")
+        if provider == local_models.PROVIDER:
+            metadata["image_model"] = settings.openai_vision_model
 
         frame_texts: list[str] = []
         failures: list[str] = []
@@ -1278,14 +1318,14 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
         if frame_texts or without_text:
             heading = (
                 "[Video Frame Descriptions]"
-                if provider == "openai"
+                if described
                 else "[Video Frame Text (OCR)]"
             )
             body = list(frame_texts)
             if without_text:
                 body.append(
                     f"{without_text} of {len(frames)} frames were read and had no "
-                    + ("description." if provider == "openai" else "readable text.")
+                    + ("description." if described else "readable text.")
                 )
             parts.append(heading + "\n" + "\n\n".join(body))
 

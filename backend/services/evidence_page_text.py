@@ -54,7 +54,7 @@ def reader_of(location: dict[str, Any] | None) -> dict[str, Any]:
         return dict(kind="model", words=words, machine_read=True, model=model, confidence=None, low_confidence=False)
     if kind == "image":
         provider, model = location.get("reader_provider"), location.get("reader_model")
-        if provider == "openai_vision":
+        if provider in ("openai_vision", "local_vision"):
             return dict(kind="model", words=f"Described by an image model ({model or 'not recorded'}), not confirmed by a person",
                         machine_read=True, model=model, confidence=None, low_confidence=False)
         if provider:

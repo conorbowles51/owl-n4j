@@ -70,6 +70,8 @@ from services.financial.read_only_session import WriteInReadOnlyComparison
 from services.financial.journal import journal
 
 # Every outcome is a journal line (journal: INFO lines reach the service journal under uvicorn).
+from services import local_models  # noqa: E402
+
 log = journal(__name__)
 
 
@@ -92,6 +94,8 @@ EVERY_CASE = '*'
 
 
 def approved(case_id):
+    if local_models.enabled():
+        return True  # the page images are read on this machine: nothing is sent
     return EVERY_CASE in APPROVED_CASES or str(case_id).lower() in APPROVED_CASES
 # Spend cap per case on page-image reading, over the case's recorded spend (cost_records, so a restart keeps it);
 # readings already stored are reused and cost nothing again.
@@ -333,6 +337,8 @@ _spend_lock = threading.Lock()
 
 
 def price(model_id):
+    if local_models.enabled():
+        return 0.0, 0.0  # a model on this machine
     # The override was set for OpenAI's vision model; DeepSeek models are always priced at DeepSeek's own price.
     override = (os.environ.get('LOUPE_FINANCIAL_VISION_PRICE_IN'), os.environ.get('LOUPE_FINANCIAL_VISION_PRICE_OUT'))
     if all(override) and not str(model_id).startswith('deepseek'):
@@ -1995,7 +2001,11 @@ def _strip_png(fitz, document, number, width, strips, index):
 def _code_digest(function):
     import hashlib
     import inspect
-    return hashlib.sha256(inspect.getsource(function).encode()).hexdigest()[:10]
+    try:
+        return hashlib.sha256(inspect.getsource(function).encode()).hexdigest()[:10]
+    except OSError:  # an image without source: the digest of the function's whole file
+        from services import own_source
+        return own_source.sha256(__file__)[:10]
 
 
 _STRIPS_CODE = _code_digest(_strip_png)
@@ -2010,10 +2020,11 @@ def _render(path, pages, reader, sha256=None):
 # Each provider's request settings (in code, never .env). DeepSeek (benchmarked 2026-10-28): max thinking, 6 strips a
 # page (it gives each image a fixed token budget, so narrower strips keep the print legible), a long read (a long
 # statement takes up to ~25 minutes), 2 retries of a dropped connection or a server error. OpenAI: as before.
-PROVIDER_NAMES = {'deepseek': 'DeepSeek', 'openai': 'OpenAI'}
+PROVIDER_NAMES = {'deepseek': 'DeepSeek', 'openai': 'OpenAI', 'ollama': "this machine's model"}
 READER_SETTINGS = {
     'deepseek': dict(strips=6, timeout=1500, max_output_tokens=DEEPSEEK_RESERVE_OUTPUT_TOKENS, retries=2),
     'openai': dict(strips=STRIPS, timeout=PAGE_TIMEOUT_SECONDS, max_output_tokens=16000, retries=0),
+    'ollama': dict(strips=STRIPS, timeout=3600, max_output_tokens=16000, retries=0),
 }
 RETRY_PAUSE_SECONDS = 5
 # The OpenAI client tries a request up to 3 times (its own 2 retries); its timeout applies to connecting and to

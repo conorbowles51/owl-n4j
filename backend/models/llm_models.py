@@ -5,12 +5,16 @@ from __future__ import annotations
 from enum import Enum
 from typing import Optional
 
+from services import local_models
+
 
 class LLMProvider(str, Enum):
     OPENAI = "openai"
     ANTHROPIC = "anthropic"
     GEMINI = "gemini"
     DEEPSEEK = "deepseek"
+    # A model on this machine (services.local_models); offered only by an installation that runs its own.
+    OLLAMA = "ollama"
 
 
 class LLMModel:
@@ -168,6 +172,28 @@ AVAILABLE_MODELS = [
 ]
 
 
+if local_models.enabled():
+    # An installation that runs its own models offers only those: no setting can send case material outside.
+    AVAILABLE_MODELS = [
+        _model(
+            entry["id"],
+            entry.get("name") or entry["id"],
+            LLMProvider.OLLAMA,
+            entry.get("description") or "Runs on this machine.",
+            context_window=int(entry["context"]),
+            supports_agent=bool(entry.get("tools")),
+        )
+        for entry in local_models.config()["models"]
+    ]
+
+
+def active_providers() -> list[LLMProvider]:
+    """The providers this installation can use: its own machine's, or the cloud ones."""
+    if local_models.enabled():
+        return [LLMProvider.OLLAMA]
+    return [provider for provider in LLMProvider if provider is not LLMProvider.OLLAMA]
+
+
 def get_models_by_provider(provider: LLMProvider) -> list[LLMModel]:
     return [model for model in AVAILABLE_MODELS if model.provider == provider]
 
@@ -183,4 +209,6 @@ def get_default_model(provider: LLMProvider) -> LLMModel:
         LLMProvider.GEMINI: "gemini-3.6-flash",
         LLMProvider.DEEPSEEK: "deepseek-v4-flash",
     }
+    if provider == LLMProvider.OLLAMA:
+        defaults[provider] = local_models.role_model("careful")
     return get_model_by_id(defaults[provider]) or get_models_by_provider(provider)[0]

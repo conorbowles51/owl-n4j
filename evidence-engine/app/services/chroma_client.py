@@ -3,7 +3,7 @@ from typing import Any
 import chromadb
 from chromadb.api import ClientAPI
 
-from app.config import settings
+from app.config import local_models, settings
 from app.utils.text_sanitize import sanitize_json, sanitize_text
 
 _client: ClientAPI | None = None
@@ -20,11 +20,8 @@ def get_chroma_client() -> ClientAPI:
 
 
 def get_or_create_collection(name: str) -> chromadb.Collection:
-    client = get_chroma_client()
-    return client.get_or_create_collection(
-        name=name,
-        metadata={"hnsw:space": "cosine"},
-    )
+    """The collection, refused when another embedding model made its vectors (services.local_models)."""
+    return local_models.open_collection(get_chroma_client(), name, {"hnsw:space": "cosine"})
 
 
 def delete_collection(name: str) -> None:

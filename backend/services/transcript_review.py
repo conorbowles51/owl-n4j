@@ -15,6 +15,7 @@ import uuid
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from services import local_models
 from postgres.models.evidence import EvidenceFile
 from postgres.models.transcript import TranscriptSource, TranscriptRevision, TranscriptState, TranscriptReview
 
@@ -236,12 +237,12 @@ def render_revision(source, revision):
     """Canonical text plus spans; generated speaker labels are separate from speech."""
     segments = effective_segments(source, revision.payload)
     text, spans = '', []
-    fallback = {}
+    fallback = {local_models.NO_SPEAKER: local_models.NO_SPEAKER_NAME}
     speaker_names = revision.payload['speakers']
     duplicates = {name for name in speaker_names.values() if list(speaker_names.values()).count(name) > 1}
     for turn in segments:
         speaker = canonical_speaker(turn['speaker'], revision.payload['speaker_merges'])
-        if speaker not in fallback: fallback[speaker] = f'Speaker {len(fallback) + 1}'
+        if speaker not in fallback: fallback[speaker] = f'Speaker {len(fallback)}'
         name = revision.payload['speakers'].get(speaker) or revision.payload.get('entity_labels', {}).get(
             revision.payload['speaker_entity_ids'].get(speaker)) or fallback[speaker]
         prefix = f"[{float(turn.get('start') or 0):.3f}–{float(turn.get('end') or 0):.3f}] "

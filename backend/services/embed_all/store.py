@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from sqlalchemy import text
 
+from services import local_models
 from services.embed_all.core import COLLECTION, Item
 from services.phone import fold as F
 
@@ -33,7 +34,7 @@ def case_items_collection():
     svc = get_vector_db_service()
     if not svc:
         raise RuntimeError("vector database unavailable")
-    return svc.client.get_or_create_collection(name=COLLECTION, metadata={"description": "Everything in a case, by meaning"})
+    return local_models.open_collection(svc.client, COLLECTION, {"description": "Everything in a case, by meaning"})
 
 
 class PgChromaStore:

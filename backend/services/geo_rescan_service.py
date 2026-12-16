@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote, urlsplit
 
+from services.offline import PLACES as OFFLINE_PLACES, offline
 from services.llm_service import LLMService
 from services.neo4j_service import neo4j_service
 from postgres.models.geocoding_cache import GeocodingCacheEntry
@@ -83,6 +84,11 @@ def held_on_this_server(url: str) -> bool:
 def automatic_lookup_allowed() -> bool:
     """Whether an address may be looked up without a person asking: only when the geocoder is on this server."""
     return held_on_this_server(NOMINATIM_URL)
+
+
+def no_lookup_reason() -> Optional[str]:
+    """Why no address can be looked up here, in words, or None when a person can ask."""
+    return OFFLINE_PLACES if offline() and not held_on_this_server(NOMINATIM_URL) else None
 
 
 class GeocoderUnavailable(Exception):
@@ -221,6 +227,10 @@ def geocode_with_cache(location: str, *, requested_by: Optional[str] = None) -> 
         # Nothing is sent and nothing is cached: the address stays flagged until a person asks for it.
         return None
 
+    if no_lookup_reason():
+        if requested_by:
+            raise GeocoderUnavailable(OFFLINE_PLACES)
+        return None  # nothing is sent and nothing is cached
     _rate_limit()
     encoded = quote(location.strip())
     url = f"{NOMINATIM_URL}?q={encoded}&format=json&limit=1&addressdetails=1"

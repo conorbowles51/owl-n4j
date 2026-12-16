@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph, add_messages
 
 from config import ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY
+from services.local_models import LocalModelUnavailable
 from services import writing_standard
 from services.agent.citations import link_document_citations, link_named_files, replace_result_handles
 from services.agent.all_cases import ALL_CASES_PROMPT
@@ -76,7 +77,7 @@ def _model_failure_reason(exc: BaseException) -> str | None:
         transport = ()
     if isinstance(exc, (openai.APITimeoutError, TimeoutError)) or (transport and isinstance(exc, transport[:1])):
         return "did not answer in time"
-    if isinstance(exc, openai.APIConnectionError) or (transport and isinstance(exc, transport)):
+    if isinstance(exc, (openai.APIConnectionError, LocalModelUnavailable)) or (transport and isinstance(exc, transport)):
         return "could not be reached"
     if isinstance(exc, openai.RateLimitError):
         return "is busy"
@@ -1267,6 +1268,9 @@ class AgentGraphRunner:
             if not resolved_api_key:
                 raise ValueError("DEEPSEEK_API_KEY is required for Agent mode")
             self.base_model = deepseek_chat(model_id=model_id, api_key=resolved_api_key, reasoning=self.reasoning)
+        elif provider == "ollama":
+            from services.agent.local_chat import LocalChat
+            self.base_model = LocalChat(model_id=model_id)
         else:
             raise ValueError(f"Agent mode does not support provider: {provider}")
 

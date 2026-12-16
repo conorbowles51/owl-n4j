@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from config import ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, OPENAI_VISION_MODEL
 from models.llm_models import LLMProvider, get_model_by_id
 from postgres.models.runtime_state import AIModelPolicy
+from services import local_models
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +210,18 @@ PROVIDER_DEFAULTS: dict[str, dict[str, dict[str, str]]] = {
 }
 
 
+if local_models.enabled():
+    # Every workload on this machine's own models (services/local_models.py); there is no other provider to fail
+    # over to, so the page-image chain has one reader and the DeepSeek switch does not apply.
+    DEFAULT_POLICY = local_models.default_policy()
+    FINANCIAL_VISION_CHAIN = [dict(DEFAULT_POLICY["financial_vision"])]
+    FINANCIAL_VISION_DEEPSEEK_ONLY = False
+    FINANCIAL_VISION_DEFAULT = {**FINANCIAL_VISION_CHAIN[0], "chain": deepcopy(FINANCIAL_VISION_CHAIN),
+                                "deepseek_only": False}
+    DEFAULT_POLICY["financial_vision"] = deepcopy(FINANCIAL_VISION_DEFAULT)
+    PROVIDER_DEFAULTS = {local_models.PROVIDER: deepcopy(DEFAULT_POLICY)}
+
+
 def provider_is_configured(provider: str, db: Session | None = None) -> bool:
     if db is not None:
         from services.ai_provider_credentials import credential_store
@@ -222,6 +235,7 @@ def provider_is_configured(provider: str, db: Session | None = None) -> bool:
         "anthropic": bool(ANTHROPIC_API_KEY),
         "gemini": bool(GEMINI_API_KEY),
         "deepseek": bool(DEEPSEEK_API_KEY),
+        local_models.PROVIDER: local_models.enabled(),
     }.get(provider.lower(), False)
 
 

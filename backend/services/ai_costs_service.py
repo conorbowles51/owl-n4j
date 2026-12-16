@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from services import local_models
 from postgres.models.ai_pricing_rate import AIPricingRate
 from postgres.models.cost_record import CostJobType, CostRecord
 
@@ -312,6 +313,10 @@ def record_cost(
             cost_usd = published
 
     payload = dict(extra_metadata or {})
+    if provider == local_models.PROVIDER:
+        # A model on this machine costs nothing to ask; its exact digest and settings let the call be run again.
+        cost_usd = 0
+        payload.update(local_models.run_record(model_id))
     if prompt_cache_hit_tokens is not None:
         payload["prompt_cache_hit_tokens"] = int(prompt_cache_hit_tokens)
         payload["prompt_cache_miss_tokens"] = (int(prompt_cache_miss_tokens) if prompt_cache_miss_tokens is not None

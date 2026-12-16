@@ -1229,6 +1229,10 @@ def ask_model(provider, model, prompt, api_key, timeout=900):
         choice = answer.choices[0]
         text, finish = choice.message.content or '', choice.finish_reason
         usage = dict(prompt_tokens=answer.usage.prompt_tokens, completion_tokens=answer.usage.completion_tokens)
+    elif provider == 'ollama':
+        from services import local_models
+        answer = local_models.chat(model, [dict(role='user', content=prompt)], schema='json', timeout=timeout)
+        return json.loads(answer['text']), dict(answer['usage'], cost_usd=0.0), round(time.monotonic() - started, 1)
     else:
         raise ValueError('Drafting is not available for %s' % provider)
     if finish != 'stop':

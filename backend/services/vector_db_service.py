@@ -9,6 +9,7 @@ from typing import List, Dict, Optional
 
 from config import CHROMADB_HOST, CHROMADB_PORT
 from loupe_licence.points import search as licence_search
+from services import local_models
 
 
 class VectorDBService:
@@ -49,15 +50,13 @@ class VectorDBService:
             ) from e
 
         # Get or create collection for entities
-        self.entity_collection = self.client.get_or_create_collection(
-            name="entities",
-            metadata={"description": "Entity embeddings for semantic search"}
+        self.entity_collection = local_models.open_collection(
+            self.client, "entities", {"description": "Entity embeddings for semantic search"}
         )
 
         # Get or create collection for chunks (passage-level embeddings)
-        self.chunk_collection = self.client.get_or_create_collection(
-            name="chunks",
-            metadata={"description": "Chunk embeddings for passage-level semantic search"}
+        self.chunk_collection = local_models.open_collection(
+            self.client, "chunks", {"description": "Chunk embeddings for passage-level semantic search"}
         )
 
         # Health flags — set by _validate_collection()
@@ -473,7 +472,7 @@ class VectorDBService:
     def delete_case_items_by_case(self, case_id: str) -> int:
         """Delete the ledger, casework, timeline and other item vectors of a case (services.embed_all)."""
         try:
-            coll = self.client.get_or_create_collection(name="case_items")
+            coll = local_models.open_collection(self.client, "case_items")
             results = coll.get(where={"case_id": case_id})
             if results and results["ids"]:
                 coll.delete(ids=results["ids"])

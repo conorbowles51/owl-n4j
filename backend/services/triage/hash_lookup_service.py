@@ -21,6 +21,7 @@ import requests
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from services.offline import offline
 from config import NSRL_RATE_LIMIT, VIRUSTOTAL_API_KEY, VIRUSTOTAL_RATE_LIMIT
 from postgres.models.triage import TriageHashSet
 from postgres.session import get_background_session
@@ -109,6 +110,10 @@ class HashLookupService:
         Returns only hashes found in NSRL as known-good.
         """
         results: Dict[str, Dict] = {}
+        if offline():
+            logger.info("Offline installation: %d file hashes not checked against the outside known-file service",
+                        len(sha256_list))
+            return results
 
         for i in range(0, len(sha256_list), CIRCL_BATCH_SIZE):
             batch = sha256_list[i : i + CIRCL_BATCH_SIZE]
@@ -169,7 +174,7 @@ class HashLookupService:
         Returns None when VIRUSTOTAL_API_KEY is not configured; classification
         simply continues without the optional malware reputation step.
         """
-        if not VIRUSTOTAL_API_KEY:
+        if not VIRUSTOTAL_API_KEY or offline():
             return None
 
         self._vt_limiter.acquire()

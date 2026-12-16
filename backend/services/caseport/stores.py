@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 
+from services import local_models
+
 LOCK_LABEL = "IngestionCaseWriteLock"  # a lock, recreated on demand; never carried
 PAGE = 500
 
@@ -135,7 +137,7 @@ class VectorStore:
                                        settings=Settings(anonymized_telemetry=False)))
 
     def _collection(self, name):
-        return self.client.get_or_create_collection(name=name)
+        return local_models.open_collection(self.client, name)
 
     def rows(self, collection, case_id):
         """Every vector of the case in one collection, a page at a time."""

@@ -28,6 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from postgres.models.financial_audit import FinancialAuditEvent
+from services import offline
 from services.financial.audit_chain import AuditChainVerifier
 from services.financial.audit_timestamp import MAX_RESPONSE_BYTES, _read, _run, _trust_directory
 from services.financial.ledger_summary import LedgerSummaryError
@@ -83,6 +84,7 @@ def checkpoint_bytes(case_id, event_count, head_sha256) -> bytes:
 
 
 def _check_endpoint(tsa_url):
+    offline.refuse(offline.TIMESTAMPS)
     endpoint = urlsplit(tsa_url)
     if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.username \
             or endpoint.password or endpoint.fragment:

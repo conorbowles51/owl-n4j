@@ -18,6 +18,7 @@ if str(backend_dir) not in sys.path:
 from models.llm_models import (
     AVAILABLE_MODELS,
     LLMProvider,
+    active_providers,
     get_models_by_provider,
     get_model_by_id,
     get_default_model,
@@ -127,7 +128,7 @@ def get_available_models(
                 )
                 for model in models
             ],
-            providers=[p.value for p in LLMProvider],
+            providers=[p.value for p in active_providers()],
         )
     except HTTPException:
         raise
@@ -145,7 +146,7 @@ def get_ai_model_policy(
         revision=revision,
         configuration=configuration,
         workloads=WORKLOADS,
-        providers={provider.value: provider_is_configured(provider.value, db) for provider in LLMProvider},
+        providers={provider.value: provider_is_configured(provider.value, db) for provider in active_providers()},
     )
 
 
@@ -170,7 +171,7 @@ def update_ai_model_policy(
         revision=record.revision,
         configuration=record.configuration,
         workloads=WORKLOADS,
-        providers={provider.value: provider_is_configured(provider.value, db) for provider in LLMProvider},
+        providers={provider.value: provider_is_configured(provider.value, db) for provider in active_providers()},
     )
 
 

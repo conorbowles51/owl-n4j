@@ -9,14 +9,15 @@ from typing import Any, Awaitable, Callable
 import httpx
 from openai import APIConnectionError, APITimeoutError, AsyncOpenAI
 
-from app.config import EMBEDDING_MODEL, settings
+from app.config import EMBEDDING_MODEL, local_models, settings
 from app.services.ai_model_policy import resolve_ai_model, resolve_provider_api_key
 from app.services.cost_tracking import CostOperationKind, record_ai_cost, record_openai_cost
 from loupe_licence.points import worker as licence_worker
 
 _client: AsyncOpenAI | None = None
 _client_key: str | None = None
-_semaphore = asyncio.Semaphore(10)
+# A model on this machine answers one request at a time per copy loaded; more only wait in its queue.
+_semaphore = asyncio.Semaphore(int(local_models.config().get("parallel") or 1) if local_models.enabled() else 10)
 logger = logging.getLogger(__name__)
 
 # Explicit per-request timeouts so a half-open TCP connection can't wedge a call
@@ -206,6 +207,13 @@ async def _provider_completion(resolved_provider, resolved_model, messages, resp
             model=resolved_model,
             response_format=response_format,
             temperature=temperature,
+            max_output_tokens=max_output_tokens,
+        )
+    elif resolved_provider == local_models.PROVIDER:
+        content, usage = await _local_chat_completion(
+            messages,
+            model=resolved_model,
+            response_format=response_format,
             max_output_tokens=max_output_tokens,
         )
     else:
@@ -717,6 +725,73 @@ async def _deepseek_chat_completion(
     raise failure
 
 
+async def _local_post(url: str, model: str, **kwargs: Any) -> dict[str, Any]:
+    """One request to this machine's model server. ``trust_env=False``: never through a proxy of the environment."""
+    timeout = httpx.Timeout(connect=10.0, read=local_models.timeout_seconds(), write=300.0, pool=60.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            response = await client.post(url, **kwargs)
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError, httpx.ReadError) as exc:
+        raise local_models.LocalModelUnavailable("The model server on this machine could not be reached") from exc
+    local_models.refuse_status(response.status_code, response.text, model)
+    return response.json()
+
+
+async def _local_chat_completion(
+    messages: list[dict[str, Any]],
+    *,
+    model: str,
+    response_format: Any,
+    max_output_tokens: int | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """A model on this machine (services.local_models). Ollama holds the answer to the schema; it is checked here all
+    the same, and an answer that fails is asked for again with the reason."""
+    schema = _json_schema_from_response_format(response_format)
+    wanted: Any = schema
+    if isinstance(response_format, dict) and response_format.get("type") == "json_object":
+        wanted = "json"
+    attempts = _DEEPSEEK_STRUCTURED_MAX_ATTEMPTS if schema else 1
+    total_usage: dict[str, Any] = {}
+    last_error = ""
+    for attempt in range(attempts):
+        sent = list(messages)
+        if attempt:
+            sent.append({"role": "user", "content": f"The previous answer was not valid: {last_error}. "
+                                                    "Answer again with one JSON object that follows the schema."})
+        url, payload = local_models.chat_request(model, sent, schema=wanted, max_output_tokens=max_output_tokens)
+        answer = local_models.chat_result(await _local_post(url, model, json=payload), payload)
+        _add_token_usage(total_usage, answer["usage"])
+        if answer["finish_reason"] != "stop":
+            last_error = f"the answer was cut off at its length limit ({answer['finish_reason']})"
+        elif not answer["text"]:
+            last_error = "the answer was empty"
+        elif schema is None:
+            return answer["text"], total_usage
+        else:
+            try:
+                return _normalize_deepseek_structured_content(answer["text"], schema), total_usage
+            except (json.JSONDecodeError, ValueError) as exc:
+                last_error = str(exc)
+    failure = ValueError(f"The model on this machine gave no usable answer after {attempts} "
+                         f"{'try' if attempts == 1 else 'tries'}: {last_error}")
+    failure.billed_usage = total_usage
+    failure.structured_output_invalid = bool(schema)
+    raise failure
+
+
+@checkpointed("services/openai_client.py:_local_embedding_batch:v1")
+async def _local_embedding_batch(model: str, batch: list[str]) -> list[list[float]]:
+    url, payload = local_models.embed_request(batch)
+    async with _semaphore:
+        vectors, usage = local_models.embed_result(await _local_post(url, model, json=payload), batch)
+    try:
+        await record_openai_cost(model_id=model, operation_kind=CostOperationKind.EMBEDDING, usage=usage,
+                                 extra_metadata={"batch_size": len(batch)})
+    except Exception as exc:
+        logger.warning("Failed to record embedding cost: %s", exc)
+    return vectors
+
+
 def _embedding_batch_limits() -> tuple[int, int]:
     max_items = max(1, settings.openai_embedding_batch_size)
     max_chars = max(1, settings.openai_embedding_max_batch_chars)
@@ -843,6 +918,12 @@ async def _request_embedding_batch(
 async def embed_texts(texts: list[str], *, max_retries: int | None = None) -> list[list[float]]:
     """``max_retries=0`` is one request per batch (the pending-chunk sweep's probe); default is the client's."""
     licence_worker.require()
+    if local_models.enabled():
+        out: list[list[float]] = []
+        items, chars = _embedding_batch_limits()
+        for batch in _iter_embedding_batches(texts, max_items=items, max_chars=chars):
+            out.extend(await _local_embedding_batch(EMBEDDING_MODEL, batch))
+        return out
     client = get_openai_client()
     if max_retries is not None:
         client = client.with_options(max_retries=max_retries)
@@ -942,6 +1023,51 @@ async def _report_audio_progress(
     )
 
 
+def _speech_wav(file_path: str, out_path: str) -> None:
+    """16 kHz mono WAV, the one form whisper.cpp's server always reads (a copy; the evidence file is only read)."""
+    subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", file_path, "-vn", "-acodec", "pcm_s16le",
+                    "-ar", "16000", "-ac", "1", out_path], check=True, capture_output=True, timeout=3600)
+
+
+async def _local_transcription(
+    file_path: str,
+    *,
+    time_offset_seconds: float,
+    segment_id_prefix: str,
+    duration_seconds: float | None,
+    progress_total_seconds: float | None,
+    progress_callback: AudioProgressCallback | None,
+) -> AudioTranscriptionResult:
+    """whisper.cpp on this machine: the words with their times. It does not tell speakers apart, so no segment names
+    one and the transcript says "Speaker not identified"."""
+    import tempfile
+
+    total = progress_total_seconds or (time_offset_seconds + (duration_seconds or 0.0))
+    await _report_audio_progress(progress_callback, message="Transcribing audio on this machine...",
+                                 completed=time_offset_seconds, total=total)
+    url, fields = local_models.speech_request()
+    model = local_models.speech_label()
+    with tempfile.TemporaryDirectory() as folder:
+        wav = f"{folder}/audio.wav"
+        await asyncio.to_thread(_speech_wav, file_path, wav)
+        with open(wav, "rb") as handle:
+            async with _semaphore:
+                data = await _local_post(url, model, data=fields, files={"file": ("audio.wav", handle, "audio/wav")})
+    heard = local_models.speech_result(data)
+    segments = [{"id": f"{segment_id_prefix}{s['id']}", "start": round(s["start"] + time_offset_seconds, 3),
+                 "end": round(s["end"] + time_offset_seconds, 3), "text": s["text"], "speaker": local_models.NO_SPEAKER}
+                for s in heard["segments"]]
+    await _report_audio_progress(progress_callback, message="Audio transcription complete",
+                                 completed=time_offset_seconds + (duration_seconds or 0.0), total=total)
+    try:
+        await record_openai_cost(model_id=model, operation_kind=CostOperationKind.TRANSCRIPTION, usage=None,
+                                 duration_seconds=duration_seconds, extra_metadata={"local_model": True, "model_digest": local_models.config()["speech"].get("sha256")})
+    except Exception as exc:
+        logger.warning("Failed to record transcription cost: %s", exc)
+    return AudioTranscriptionResult(text=heard["text"], segments=segments, duration_seconds=duration_seconds,
+                                    model=model)
+
+
 async def transcribe_audio(
     file_path: str,
     prompt: str | None = None,
@@ -955,6 +1081,11 @@ async def transcribe_audio(
     known_speaker_references: dict[str, str] | None = None,
 ) -> AudioTranscriptionResult:
     licence_worker.require()
+    if local_models.enabled():
+        return await _local_transcription(
+            file_path, time_offset_seconds=time_offset_seconds, segment_id_prefix=segment_id_prefix,
+            duration_seconds=duration_seconds, progress_total_seconds=progress_total_seconds,
+            progress_callback=progress_callback)
     client = get_openai_client()
     model = settings.openai_transcription_model
     diarization_enabled = model == "gpt-4o-transcribe-diarize"

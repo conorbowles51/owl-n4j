@@ -3,6 +3,24 @@ import os
 from pydantic_settings import BaseSettings
 
 
+def _local_models():
+    """The backend's local-model module (services/local_models.py): /backend is on the image's path."""
+    try:
+        from services import local_models as module
+    except ImportError:  # a checkout outside the image: the repo's backend folder
+        import sys
+        from pathlib import Path
+
+        backend = Path(__file__).resolve().parents[2] / "backend"
+        if str(backend) not in sys.path:
+            sys.path.insert(0, str(backend))
+        from services import local_models as module
+    return module
+
+
+local_models = _local_models()
+
+
 EMBEDDING_PROVIDER = "openai"
 EMBEDDING_MODEL = "text-embedding-3-small"
 
@@ -21,6 +39,12 @@ for _env_name in ("EMBEDDING_MODEL", "OPENAI_EMBEDDING_MODEL"):
             f"{_env_name} is fixed to {EMBEDDING_MODEL!r}; "
             "embedding models are not configurable"
         )
+
+# The one exception: an installation that runs its own models embeds with the model of its models file, and every
+# collection records the model that made it (services/local_models.py check_collection).
+if local_models.enabled():
+    EMBEDDING_PROVIDER = local_models.PROVIDER
+    EMBEDDING_MODEL = local_models.embedding_space()["model"]
 
 
 class Settings(BaseSettings):
@@ -152,3 +176,16 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+if local_models.enabled():
+    # Every model role on this machine. The field names keep the cloud provider's; the values name the local models,
+    # so what is stored with a file says which model read it.
+    settings.openai_model = settings.openai_quality_model = local_models.role_model("text")
+    settings.openai_extraction_model = settings.openai_resolution_model = local_models.role_model("text")
+    settings.openai_summary_model = local_models.role_model("text")
+    settings.openai_document_summary_model = local_models.role_model("careful")
+    settings.openai_vision_model = local_models.role_model("vision")
+    settings.openai_transcription_model = local_models.speech_label()
+    settings.image_provider = local_models.PROVIDER
+    # whisper.cpp reads a recording of any length in one request and keeps its own times.
+    settings.audio_transcription_max_single_seconds = 7 * 24 * 3600

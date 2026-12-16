@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy.orm import Session
 
 from config import EMBEDDING_PROVIDER
+from services import local_models
 from models.llm_models import AVAILABLE_MODELS
 from postgres.models.enums import GlobalRole
 from postgres.models.user import User
@@ -49,6 +50,10 @@ PROVIDER_METADATA = {
     "deepseek": {
         "display_name": "DeepSeek",
         "description": "DeepSeek models for chat, investigation agents, and evidence analysis.",
+    },
+    "ollama": {
+        "display_name": "This machine",
+        "description": "Models that run on this machine. Nothing is sent outside.",
     },
 }
 
@@ -204,7 +209,34 @@ def _openai_account_down(db: Session | None, meaning: dict[str, Any]) -> dict[st
     }
 
 
+def _local_services(db: Session) -> list[dict[str, Any]]:
+    """The same three rows where the models run on this machine."""
+    from services import meaning_search
+    meaning = meaning_search.health(db=db)
+    found = local_models.config()
+    return [
+        {
+            "id": "embeddings", "label": "Search embeddings", "provider": "local",
+            "status": "down" if meaning.get("status") == "down" else "ready",
+            "description": f"Searches evidence by meaning with {found['embedding']['model']} on this machine. When it "
+                           "is down, searches use the words instead and say so.",
+            "health": meaning,
+        },
+        {
+            "id": "transcription", "label": "Audio transcription", "provider": "local", "status": "ready",
+            "description": f"Transcribes audio with {local_models.speech_label()} on this machine. It gives the words "
+                           "and their times, and does not tell speakers apart.",
+        },
+        {
+            "id": "pdf_ocr", "label": "PDF OCR", "provider": "tesseract", "status": "ready",
+            "description": "Runs locally for scanned PDF pages.",
+        },
+    ]
+
+
 def _supporting_services(db: Session) -> list[dict[str, Any]]:
+    if local_models.enabled():
+        return _local_services(db)
     openai_ready = credential_store.get_connection(db, "openai").configured
     embedding_provider = "openai" if EMBEDDING_PROVIDER == "openai" else "local"
     from services import meaning_search
@@ -255,7 +287,7 @@ def _reads_images(db: Session, model: Any, connections: list[Any]) -> bool:
     from services.ai_model_capabilities import accepts_images
     from services.ai_model_policy import _provider_key
     provider = model.provider.value
-    if provider not in ("openai", "deepseek"):
+    if provider not in ("openai", "deepseek", local_models.PROVIDER):
         return False
     if not any(c.provider == provider and c.configured for c in connections):
         return False
@@ -300,8 +332,24 @@ def _settings_response(db: Session, user: User) -> AISettingsResponse:
     )
 
 
+def _local_catalog() -> dict[str, Any]:
+    """The models this machine's servers hold; an error names every model of the settings that is missing."""
+    found = local_models.config()
+    wanted = [(m["id"], m["url"]) for m in found["models"]]
+    wanted.append((found["embedding"]["model"], found["embedding"]["url"]))
+    held = {url: local_models.installed(url) for _, url in wanted}
+    if not any(held.values()):
+        raise ProviderUnavailable("The model server on this machine could not be reached.")
+    missing = [model for model, url in wanted if model not in held[url]]
+    if missing:
+        raise ProviderUnavailable(f"Not installed on this machine: {', '.join(missing)}.")
+    return {"models": [model for model, _ in wanted]}
+
+
 def validate_provider_credential(provider: str, api_key: str) -> dict[str, Any]:
     """Validate authentication through each provider's non-generating model catalog."""
+    if provider == local_models.PROVIDER:
+        return _local_catalog()
     try:
         if provider == "openai":
             response = requests.get(

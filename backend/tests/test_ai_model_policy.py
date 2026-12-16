@@ -36,7 +36,9 @@ class AIModelPolicyTests(unittest.TestCase):
             validate_policy(configuration)
 
     def test_ollama_is_not_a_selectable_generative_provider(self):
-        self.assertNotIn("ollama", {provider.value for provider in LLMProvider})
+        """Only an installation with its own models file offers it (services/local_models.py); this one has none."""
+        from models.llm_models import active_providers
+        self.assertNotIn("ollama", {getattr(provider, "value", provider) for provider in active_providers()})
         self.assertNotIn("ollama", {model.provider.value for model in AVAILABLE_MODELS})
 
     def test_each_cloud_provider_has_a_complete_recommended_profile(self):

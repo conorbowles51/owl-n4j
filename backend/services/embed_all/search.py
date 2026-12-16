@@ -20,6 +20,7 @@ from typing import Any, Callable, Iterable
 from sqlalchemy import text
 
 from services.case_citations import chunk_moment, doc_href
+from services import local_models
 from services.embed_all import phone as phone_area
 from services.embed_all.core import COLLECTION
 from services.embed_all.sources import AREAS
@@ -463,7 +464,7 @@ def search(engine, case_id, query: str, *, conn=None, areas: Iterable[str] | Non
         if items_collection is None or chunks_collection is None:
             from services.vector_db_service import get_vector_db_service
             svc = get_vector_db_service()
-            items_collection = items_collection or svc.client.get_or_create_collection(name=COLLECTION)
+            items_collection = items_collection or local_models.open_collection(svc.client, COLLECTION)
             chunks_collection = chunks_collection or svc.chunk_collection
             entities_collection = svc.entity_collection
         meaning = meaning_hits(case_id, vector, items_collection, chunks_collection, wanted, phone=phone,

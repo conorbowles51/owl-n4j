@@ -24,7 +24,7 @@ from config import (
 from models.llm_models import LLMProvider, get_default_model, get_model_by_id
 from profile_loader import get_chat_config
 from utils.prompt_trace import log_section
-from services import writing_standard
+from services import local_models, writing_standard
 
 
 client = OpenAI(api_key=OPENAI_API_KEY) if OPENAI_API_KEY else None
@@ -105,6 +105,8 @@ class LLMExecutionContext:
                 result = self._call_gemini(prompt, temperature, json_mode, timeout)
             elif self.provider == "deepseek":
                 result = self._call_deepseek(prompt, temperature, json_mode, timeout, reasoning_effort=reasoning_effort)
+            elif self.provider == local_models.PROVIDER:
+                result = self._call_local(prompt, json_mode, timeout, reasoning_effort=reasoning_effort)
             else:
                 raise ValueError(f"Unknown provider: {self.provider}")
         finally:
@@ -213,7 +215,7 @@ class LLMExecutionContext:
         self.last_response_metadata = {}
         from services.ai_model_capabilities import require_images
 
-        if self.provider not in ("openai", "deepseek"):
+        if self.provider not in ("openai", "deepseek", local_models.PROVIDER):
             raise ValueError(f"Page-image reading is not available for provider {self.provider}")
         # Never sent to a model that does not take images (a text-only model can answer without reading them).
         require_images(self.provider, self.model_id, api_key=self.api_key or (DEEPSEEK_API_KEY if self.provider == "deepseek" else None),
@@ -221,6 +223,9 @@ class LLMExecutionContext:
         if self.provider == "deepseek":
             return self._call_deepseek_vision(prompt, images_png, schema=schema, timeout=timeout,
                                               max_output_tokens=max_output_tokens, image_labels=image_labels)
+        if self.provider == local_models.PROVIDER:
+            return self._call_local_vision(prompt, images_png, schema=schema, timeout=timeout,
+                                           max_output_tokens=max_output_tokens, image_labels=image_labels)
         openai_client = self._client or client
         if not openai_client:
             raise ValueError("OpenAI client not initialized. OPENAI_API_KEY not set.")
@@ -526,6 +531,36 @@ class LLMExecutionContext:
         if reasoning_effort and choices and choices[0].get("finish_reason") not in (None, "stop"):
             raise ValueError("DeepSeek's answer was incomplete (%s)" % choices[0].get("finish_reason"))
         return content
+
+    def _call_local(self, prompt: str, json_mode: bool, timeout: int, reasoning_effort: str | None = None) -> str:
+        """A model on this machine (services.local_models): temperature 0 and a fixed seed, so the same question gives
+        the same answer. A caller that asks for effort gets the model's thinking where it has any."""
+        messages = [{"role": "system", "content": self._system(json_mode)},
+                    {"role": "user", "content": prompt + ("\n\nReturn only one valid JSON object with no markdown fence."
+                                                          if json_mode else "")}]
+        self._remember_request({"model": self.model_id, "messages": messages, "json": json_mode})
+        answer = local_models.chat(self.model_id, messages, schema="json" if json_mode else None, timeout=timeout,
+                                   thinking=bool(reasoning_effort) and not json_mode)
+        return self._local_text(answer)
+
+    def _call_local_vision(self, prompt, images_png, *, schema, timeout, max_output_tokens, image_labels=None):
+        self.last_request_arguments = {"model": self.model_id, "images": len(images_png),
+                                       "image_bytes": sum(len(i) for i in images_png), "schema": "enforced"}
+        answer = local_models.chat(self.model_id, [local_models.image_message(prompt, images_png, image_labels)],
+                                   schema=schema, timeout=timeout, max_output_tokens=max_output_tokens)
+        self.last_raw_response = self._local_text(answer)
+        return self.last_raw_response
+
+    def _local_text(self, answer: dict[str, Any]) -> str:
+        # Usage first, as for the paid providers: an answer refused below still ran.
+        self.last_usage = dict(answer["usage"])
+        self.last_response_metadata = {"reported_model": self.model_id}
+        if answer["finish_reason"] != "stop":
+            raise IncompleteAnswer(f"The model on this machine stopped before finishing ({answer['finish_reason']})",
+                                   answer["finish_reason"])
+        if not answer["text"]:
+            raise ValueError("The model on this machine returned an empty answer")
+        return answer["text"]
 
     def _call_openai_responses(
         self,

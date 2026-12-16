@@ -39,6 +39,10 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL") or "qwen2.5:7b"
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openai").lower()
 if LLM_PROVIDER not in {"openai", "anthropic", "gemini", "deepseek"}:
     LLM_PROVIDER = "openai"
+# An installation that runs its own models (services/local_models.py) uses them for everything.
+LOCAL_MODELS = bool((os.getenv("LOUPE_LOCAL_MODELS_FILE") or "").strip())
+if LOCAL_MODELS:
+    LLM_PROVIDER = "ollama"
 LLM_MODEL = os.getenv("LLM_MODEL")  # If not set, uses default for provider
 
 # Embeddings are a platform-owned invariant. They must never follow the
@@ -65,6 +69,17 @@ if _requested_embedding_model and _requested_embedding_model.strip() != EMBEDDIN
         f"EMBEDDING_MODEL is fixed to {EMBEDDING_MODEL!r}; "
         "embedding models are not configurable"
     )
+
+# The one exception: an installation that runs its own models embeds with the model of its models file. Its vectors
+# never meet OpenAI's: each collection records the model that made it, and a mismatch is refused
+# (services/local_models.py check_collection).
+if LOCAL_MODELS:
+    try:
+        from services.local_models import embedding_space as _embedding_space
+    except ModuleNotFoundError:  # imported as backend.config, from the repository root
+        from backend.services.local_models import embedding_space as _embedding_space
+    EMBEDDING_PROVIDER = "ollama"
+    EMBEDDING_MODEL = _embedding_space()["model"]
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")  # Required if using OpenAI
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")

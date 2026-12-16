@@ -11,6 +11,7 @@ reason ``CANNOT_READ_IMAGES``; a WARNING goes to the journal) and nothing is sen
   be fetched, the last list fetched within ``STALE_SECONDS`` is used, else the model is refused.
 * OpenAI: ``OPENAI_IMAGE_MODELS``, a maintained allowlist of OpenAI models that take image input. A model not
   on it is refused until it is added here (with a measurement) - a new model is never assumed to read images.
+* Models on this machine (``ollama``): the models file says which read images (services/local_models.py).
 * Every other provider: refused (no page-image path is approved for it).
 """
 from __future__ import annotations
@@ -90,6 +91,14 @@ def accepts_images(provider, model_id, *, api_key=None, fetch=None, now=None):
         if 'image' not in models[model_id]:
             return False, f'DeepSeek lists {model_id} as taking {", ".join(sorted(models[model_id])) or "no"} input, not images'
         return True, ''
+    if provider == 'ollama':
+        from services import local_models
+        try:
+            if local_models.enabled() and local_models.model(model_id).get('images'):
+                return True, ''
+        except local_models.LocalModelError:
+            pass
+        return False, f'{model_id} is not marked as reading images in this machine\'s models file'
     return False, f'page images are not sent to {provider or "an unnamed provider"}'
 
 

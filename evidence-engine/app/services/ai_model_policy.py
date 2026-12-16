@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
-from app.config import settings
+from app.config import local_models, settings
 
 
 logger = logging.getLogger(__name__)
@@ -27,6 +27,12 @@ DEFAULT_POLICY = {
     # Wordless scanned pages (app.pipeline.page_image_reading): DeepSeek's image model, as the backend's default.
     "scanned_page_reading": {"provider": "deepseek", "model_id": "deepseek-flash"},
 }
+
+_PROVIDERS = frozenset({"openai", "anthropic", "gemini", "deepseek"})
+if local_models.enabled():
+    _PROVIDERS = frozenset({local_models.PROVIDER})
+    DEFAULT_POLICY = {workload: entry for workload, entry in local_models.default_policy().items()
+                      if workload in DEFAULT_POLICY}
 
 _current_policy: ContextVar[dict[str, dict[str, str]]] = ContextVar(
     "evidence_engine_ai_model_policy",
@@ -48,7 +54,7 @@ def _normalize(configuration: Any) -> dict[str, dict[str, str]]:
             continue
         provider = str(entry.get("provider") or "").strip().lower()
         model_id = str(entry.get("model_id") or "").strip()
-        if provider in {"openai", "anthropic", "gemini", "deepseek"} and model_id:
+        if provider in _PROVIDERS and model_id:
             policy[workload] = {"provider": provider, "model_id": model_id}
     return policy
 
@@ -130,6 +136,10 @@ async def load_ai_model_policy(db: AsyncSession) -> dict[str, dict[str, str]]:
 
 def resolve_provider_api_key(provider: str) -> str | None:
     normalized = provider.strip().lower()
+    if normalized == local_models.PROVIDER:
+        return local_models.LOCAL_KEY
+    if local_models.enabled():
+        return None  # no cloud provider is used where the models run on this machine
     entry = _current_credentials.get().get(normalized)
     if entry is not None:
         return entry.get("api_key")
@@ -165,4 +175,4 @@ def resolve_ai_model(
         entry = _current_policy.get().get(workload)
         if entry:
             return provider or entry["provider"], model or entry["model_id"]
-    return provider or "openai", model or settings.openai_model
+    return provider or (local_models.PROVIDER if local_models.enabled() else "openai"), model or settings.openai_model

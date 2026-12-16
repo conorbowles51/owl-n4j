@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.config import local_models
 from app.dependencies import async_session
 from app.models.cost_tracking import AIPricingRate, CostRecord
 from app.services.deepseek_pricing import DEEPSEEK_PUBLISHED_VERSION, deepseek_published_cost
@@ -184,6 +185,10 @@ def _calculate_cost(rate: AIPricingRate | None, usage: dict[str, Any]) -> Decima
     return Decimal("0")
 
 
+# Set by app/read_file.py where the models run on this machine: a file read outside a job has no ledger to write to.
+outside_jobs: ContextVar[bool] = ContextVar("reading_outside_jobs", default=False)
+
+
 async def record_ai_cost(
     *,
     provider: str,
@@ -198,12 +203,14 @@ async def record_ai_cost(
     """Write one cost record and return its cost. ``fallback_price`` (USD per million input and output tokens, and
     the version of that price): used when Loupe's pricing table has no line for the model, so the call is not
     recorded as free."""
+    if outside_jobs.get() and provider == local_models.PROVIDER:
+        return 0.0
     context = _current_context.get()
     normalized_usage = normalize_usage(usage, duration_seconds=duration_seconds)
     rate = await _resolve_pricing_rate(provider, model_id, operation_kind)
     cost_usd = _calculate_cost(rate, normalized_usage)
     pricing_version = rate.pricing_version if rate else None
-    if rate is None and fallback_price is not None:
+    if rate is None and fallback_price is not None and provider != local_models.PROVIDER:
         rate_in, rate_out, pricing_version = fallback_price
         cost_usd = (Decimal(str(normalized_usage.get("prompt_tokens") or 0)) * Decimal(str(rate_in))
                     + Decimal(str(normalized_usage.get("completion_tokens") or 0)) * Decimal(str(rate_out))
@@ -213,6 +220,9 @@ async def record_ai_cost(
         **(context.extra_metadata if context else {}),
         **(extra_metadata or {}),
     }
+    if provider == local_models.PROVIDER and operation_kind != CostOperationKind.TRANSCRIPTION:
+        # Costs nothing to ask; its exact digest and settings let the call be run again.
+        metadata.update(local_models.run_record(model_id))
     if "prompt_cache_hit_tokens" in normalized_usage:
         metadata["prompt_cache_hit_tokens"] = normalized_usage["prompt_cache_hit_tokens"]
         metadata["prompt_cache_miss_tokens"] = normalized_usage["prompt_cache_miss_tokens"]
@@ -254,4 +264,4 @@ async def record_ai_cost(
 
 async def record_openai_cost(**kwargs: Any) -> None:
     """Compatibility wrapper for embedding, transcription, and vision callers."""
-    await record_ai_cost(provider="openai", **kwargs)
+    await record_ai_cost(provider=local_models.PROVIDER if local_models.enabled() else "openai", **kwargs)

@@ -20,9 +20,13 @@ from config import (
     OPENAI_API_KEY,
 )
 from postgres.models.runtime_state import AIProviderCredential
+from services import local_models
 
 
-SUPPORTED_PROVIDERS = ("openai", "anthropic", "gemini", "deepseek")
+# An installation that runs its own models has only those: a cloud key can neither be saved nor used there.
+SUPPORTED_PROVIDERS = (
+    (local_models.PROVIDER,) if local_models.enabled() else ("openai", "anthropic", "gemini", "deepseek")
+)
 
 
 class CredentialRevisionConflict(RuntimeError):
@@ -107,6 +111,8 @@ class AIProviderCredentialStore:
 
     def get_api_key(self, db: Session, provider: str) -> str | None:
         normalized = self._provider(provider)
+        if normalized == local_models.PROVIDER:
+            return local_models.LOCAL_KEY
         record = db.get(AIProviderCredential, normalized)
         if record is not None:
             if record.status == "disconnected" or not record.encrypted_api_key:
@@ -116,6 +122,10 @@ class AIProviderCredentialStore:
 
     def get_connection(self, db: Session, provider: str) -> ProviderConnection:
         normalized = self._provider(provider)
+        if normalized == local_models.PROVIDER:
+            return ProviderConnection(provider=normalized, configured=True, status="connected",
+                                      source="this_machine", key_last_four=None, revision=0, validated_at=None,
+                                      validation_error_code=None)
         record = db.get(AIProviderCredential, normalized)
         if record is not None:
             configured = bool(record.encrypted_api_key) and record.status == "connected"
@@ -155,6 +165,8 @@ class AIProviderCredentialStore:
         validated_at: datetime | None = None,
     ) -> ProviderConnection:
         normalized = self._provider(provider)
+        if normalized == local_models.PROVIDER:
+            raise ValueError("The models on this machine need no API key.")
         clean_key = api_key.strip()
         if not clean_key:
             raise ValueError("API key cannot be empty")
@@ -200,6 +212,8 @@ class AIProviderCredentialStore:
         updated_by: str | None,
     ) -> ProviderConnection:
         normalized = self._provider(provider)
+        if normalized == local_models.PROVIDER:
+            raise ValueError("The models on this machine cannot be disconnected.")
         record = db.get(AIProviderCredential, normalized)
         current_revision = record.revision if record is not None else 0
         if expected_revision is not None and expected_revision != current_revision:

@@ -26,7 +26,7 @@ NOT_OFFERED_PROVIDERS = frozenset({"openai"})
 # The agent's LangChain client per provider (services.agent.graph.AgentGraphRunner); a provider without one installed
 # cannot run the agent, so it is not offered.
 _CLIENT_MODULE = {"deepseek": "langchain_openai", "anthropic": "langchain_anthropic",
-                  "gemini": "langchain_google_genai"}
+                  "gemini": "langchain_google_genai", "ollama": "services.agent.local_chat"}
 # Models that are image readers, not agents.
 _NOT_AGENT_MODELS = frozenset({"deepseek-flash", "gemini-3.5-flash-lite"})
 REASONING_LABELS = {"off": "", "high": "thinks longer", "max": "thinks longest"}
@@ -94,7 +94,7 @@ def choices(db: Session, workload_model=None) -> tuple[list[Choice], Choice]:
     out = [default]
     for model in AVAILABLE_MODELS:
         provider = model.provider.value
-        if provider in NOT_OFFERED_PROVIDERS or model.id in _NOT_AGENT_MODELS or not _installed(provider):
+        if not model.supports_agent or provider in NOT_OFFERED_PROVIDERS or model.id in _NOT_AGENT_MODELS or not _installed(provider):
             continue
         if not provider_is_configured(provider, db):
             continue

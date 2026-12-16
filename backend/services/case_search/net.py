@@ -21,6 +21,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
+from services import local_models
 from services.retrieval_fusion import K
 
 logger = logging.getLogger(__name__)
@@ -398,7 +399,7 @@ def gather(conn, case_id, question: str, understood: dict, kinds: tuple[str, ...
             from services.embed_all.core import COLLECTION
             from services.vector_db_service import get_vector_db_service
             svc = get_vector_db_service()
-            collections = (svc.client.get_or_create_collection(name=COLLECTION), svc.chunk_collection)
+            collections = (local_models.open_collection(svc.client, COLLECTION), svc.chunk_collection)
         except Exception as exc:  # noqa: BLE001
             notes.append("Meaning search unavailable (the vector store did not answer: %s); searched the words only."
                          % str(exc)[:120])
