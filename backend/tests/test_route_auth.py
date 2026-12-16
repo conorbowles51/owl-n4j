@@ -29,6 +29,8 @@ PUBLIC = {
     ("GET", "/"): "health check; the public port proxies only /api, and the API port (8002) times out from the public address",
     ("GET", "/api/health"): "liveness through the public /api proxy for the availability probe (scripts/host_recorder.py); "
                             "answers {status: ok} only, no database call, no pid or commit",
+    ("GET", "/api/licence/status"): "the locked screen shows before sign-in: whether Loupe is locked, why, and the licence's dates; "
+                                    "no licence number, holder or case data (services/licence_lock.py)",
     ("GET", "/health"): "deploy readiness check; the public port proxies only /api, and the API port (8002) times out from the public address",
 }
 
