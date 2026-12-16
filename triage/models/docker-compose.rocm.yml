@@ -1,0 +1,16 @@
+# The speech server on the client's machine, on the second Radeon card through Vulkan. Ollama runs outside Docker there
+# (ollama-cards.sh). Image: docker build --build-arg BACKEND=vulkan -t loupe-whisper:vulkan triage/models/whisper
+name: loupe-speech
+services:
+  whisper:
+    image: loupe-whisper:vulkan
+    container_name: loupe-whisper
+    ports: ["127.0.0.1:11510:8080"]
+    volumes: ["${WHISPER_FILES:-/var/lib/loupe/whisper}:/models:ro"]
+    environment:
+      WHISPER_MODEL: /models/ggml-large-v3-turbo.bin
+      WHISPER_THREADS: "8"
+      GGML_VK_VISIBLE_DEVICES: "${WHISPER_CARD:-1}"
+    devices: ["/dev/dri:/dev/dri"]
+    group_add: ["${RENDER_GID:-992}", "${VIDEO_GID:-44}"]
+    restart: unless-stopped

@@ -1,0 +1,244 @@
+"""Stages 4 and 5 against stand-in model servers: what is stored, what resumes, what is refused, how the queue is ordered."""
+import io
+import json
+import sys
+import threading
+import types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+import yaml
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from loupe_triage import db  # noqa: E402
+
+from loupe_models import config as settings  # noqa: E402
+from loupe_models import media, prompts, rank, read  # noqa: E402
+
+MODELS = Path(__file__).resolve().parents[1] / "models"
+BRIEF = {"brief_id": "b1", "timezone": "Europe/Dublin", "window": ["2025-06-14T17:00:00Z", "2025-06-15T05:00:00Z"], "terms": []}
+TEXT = "He was at a party in another town on Saturday night. The shop was broken into at midnight."
+
+
+class Servers:
+    """Ollama and whisper.cpp, answering by simple rules. ``calls`` counts what was asked."""
+
+    def __init__(self, digests):
+        self.calls, self.digests, self.bad_json = [], digests, 0
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def reply(self, data):
+                body = json.dumps(data).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                self.reply({"models": [{"name": n, "digest": d} for n, d in outer.digests.items()]})
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers["Content-Length"]))
+                if self.path == "/inference":
+                    outer.calls.append("speech")
+                    return self.reply({"duration": 3.0, "detected_language": "english",
+                                       "segments": [{"start": 1.0, "end": 2.5, "text": " The code is 4417.", "no_speech_prob": 0.01}]})
+                body = json.loads(raw)
+                if self.path == "/api/embed":
+                    outer.calls.append("embed")
+                    return self.reply({"embeddings": [[t.lower().count("party") + 0.1, t.lower().count("code") + 0.1] + [0.0] * 1022 for t in body["input"]]})
+                user, schema = body["messages"][-1]["content"], body.get("format")
+                kind = "page" if schema is None else "judge" if "group" in schema["properties"] else \
+                    "image" if "description" in schema["properties"] else "summary"
+                outer.calls.append(kind)
+                if kind == "judge":
+                    file = user.split("\nFILE", 1)[1]
+                    group, quote = ("fits", "at the party") if "party" in file else ("against", "I will take what I am owed") \
+                        if "owed" in file else ("outside", "The code is 4417") if "4417" in file else ("none", "nothing of the sort")
+                    answer = {"shows": "x", "group": group, "score": 9 if group != "none" else 7, "reason": "Because.", "quote": quote}
+                elif kind == "image":
+                    answer = {"description": "A receipt on a table.", "visible_text": "00:22 Diesel", "shown_time": "00:22"}
+                elif kind == "summary":
+                    answer = {"summary": "A note.", "people": ["Nobody Here"], "places": [], "times": []}
+                else:
+                    return self.reply({"message": {"content": "PAGE WORDS"}, "done_reason": "stop"})
+                text = json.dumps(answer)
+                if outer.bad_json:
+                    outer.bad_json -= 1
+                    text = text[:20]
+                self.reply({"message": {"content": text}, "done_reason": "stop"})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    conf = settings.load(MODELS / "models.cpu.yaml")
+    servers = Servers({r["model"]: r["digest"] for r in conf.roles.values()})
+    for name in ("TEXT", "VISION", "SPEECH"):
+        monkeypatch.setenv(f"LOUPE_{name}_URL", servers.url)
+    con = db.connect(tmp_path / "run.db")
+    db.put(con, "brief", {"brief_id": "b1", "text": TEXT, "structured": BRIEF, "created": "x"})
+    db.put_run(con, "brief_id", "b1")
+    jpeg = io.BytesIO()
+    Image.new("RGB", (300, 200), "red").save(jpeg, "JPEG")
+    rows = [("doc1", "document", "We were all at the  party\nuntil late.", "2025-06-14T21:00:00Z"),
+            ("doc2", "mail", "One night I will take what I am owed.", "2025-05-02T21:00:00Z"),
+            ("doc3", "document", "Electricity bill. " * 3, "2023-01-01T00:00:00Z"),
+            ("pic1", "image", None, "2025-06-14T21:00:00Z")]
+    for rid, route, text, when in rows:
+        sha = (rid * 16)[:64]
+        db.put(con, "record", {"record_id": rid, "kind": "file", "sha256": sha, "path": f"Users/x/{rid}", "name": rid, "route": route,
+                               "true_type": "text/plain" if text else "image/jpeg", "internal_at": when, "disposition": "queued",
+                               "priority": 10})
+        if text:
+            db.put(con, "extract", {"sha256": sha, "kind": "text", "text": text, "language": "en"})
+        file = tmp_path / "store" / sha[:2] / sha
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(jpeg.getvalue() if not text else text.encode())
+    con.commit()
+    yield types.SimpleNamespace(run=tmp_path, config=conf, servers=servers, con=con)
+    servers.server.shutdown()
+
+
+def quiet(*_):
+    pass
+
+
+def test_both_profiles_name_every_role_and_pin_a_full_digest():
+    for name in ("cpu", "rocm"):
+        conf = settings.load(MODELS / f"models.{name}.yaml")
+        assert conf.profile == name
+        for role in settings.ROLES:
+            assert len(conf.role(role)["digest"]) == 64, (name, role)
+
+
+def test_a_reading_carries_its_model_digest_prompt_version_and_settings_and_is_never_made_twice(setup):
+    first = read.read_all(setup.run, setup.config, say=quiet)
+    assert (first["made"], first["failed"]) == (4, 0)
+    rows = setup.con.execute("SELECT * FROM reading").fetchall()
+    for r in rows:
+        options = json.loads(r["settings"])["options"]
+        assert r["model"] and len(r["model_digest"]) == 64 and r["prompt_version"] and r["stage_version"]
+        assert options["temperature"] == 0 and options["seed"] == 7
+    asked = len(setup.servers.calls)
+    again = read.read_all(setup.run, setup.config, say=quiet)
+    assert (again["made"], again["kept"]) == (0, 4) and len(setup.servers.calls) == asked
+
+
+def test_a_changed_setting_is_a_new_reading_and_the_old_one_stays(setup):
+    read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    setup.config.role("image")["side"] = 640
+    read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    assert setup.con.execute("SELECT count(*) FROM reading WHERE kind = 'description'").fetchone()[0] == 2
+
+
+def test_names_a_summary_states_but_the_file_does_not_are_left_out(setup):
+    read.read_all(setup.run, setup.config, say=quiet, routes=["document"])
+    for r in setup.con.execute("SELECT data FROM reading WHERE kind = 'summary'"):
+        assert json.loads(r["data"])["people"] == []
+
+
+def test_a_model_that_is_not_the_pinned_one_is_refused(setup):
+    setup.servers.digests["qwen3:4b"] = "0" * 64
+    with pytest.raises(SystemExit, match="pin"):
+        settings.require_pinned(setup.config, ["judge"])
+
+
+def test_a_failed_file_is_kept_with_its_reason_and_tried_again(setup):
+    setup.servers.bad_json = 2          # the first answer and its second try
+    done = read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    assert done["failed"] == 1
+    assert "not valid JSON" in setup.con.execute("SELECT error FROM reading").fetchone()[0]
+    done = read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    assert (done["made"], done["failed"]) == (1, 0)
+    assert setup.con.execute("SELECT count(*), max(error) FROM reading").fetchone()[:] == (1, None)
+
+
+def test_a_server_that_is_down_stops_the_run_instead_of_failing_every_file(setup, monkeypatch):
+    from loupe_models import client
+    monkeypatch.setattr(client, "RETRIES", 1)
+    for name in ("TEXT", "VISION", "SPEECH"):
+        monkeypatch.setenv(f"LOUPE_{name}_URL", "http://127.0.0.1:9")
+    with pytest.raises(client.ServerDown):
+        read.read_all(setup.run, setup.config, say=quiet)
+    assert setup.con.execute("SELECT count(*) FROM reading").fetchone()[0] == 0
+
+
+def test_the_queue_is_ranked_in_three_groups_and_every_file_has_a_place(setup):
+    read.read_all(setup.run, setup.config, say=quiet)
+    out = rank.rank(setup.run, setup.config, say=quiet)
+    rows = {r["record_id"]: dict(r) for r in setup.con.execute("SELECT * FROM ranking")}
+    assert out["ranked"] == 4 and sorted(r["position"] for r in rows.values()) == [1, 2, 3, 4]
+    assert (rows["doc1"]["grp"], rows["doc2"]["grp"], rows["doc3"]["grp"]) == ("fits", "against", "none")
+    assert rows["doc1"]["position"] == 1 and rows["doc2"]["position"] == 2
+    assert rows["doc1"]["quote"] == "at the  party"           # as the file has it, not as the model typed it
+    assert rows["doc3"]["quote"] is None                      # not in the file, so it is not shown as a quote
+    assert json.loads(rows["doc3"]["data"])["judge_score"] == 2
+    line = rank.coverage(setup.run)
+    assert line.startswith("4 files: 4 for the models. 4 read by a model; 4 compared with the brief: 1 fit it, 1 go against it")
+
+
+def test_ranking_twice_gives_the_same_queue_without_asking_again(setup):
+    read.read_all(setup.run, setup.config, say=quiet)
+    cols = "record_id, position, grp, score, reason, quote"
+    rank.rank(setup.run, setup.config, say=quiet)
+    first = [tuple(r) for r in setup.con.execute(f"SELECT {cols} FROM ranking ORDER BY position")]
+    asked = len(setup.servers.calls)
+    rank.rank(setup.run, setup.config, say=quiet)
+    assert [tuple(r) for r in setup.con.execute(f"SELECT {cols} FROM ranking ORDER BY position")] == first
+    assert len(setup.servers.calls) == asked
+
+
+def test_a_file_the_judge_did_not_reach_says_so_and_keeps_its_place(setup):
+    setup.config.limits["judge_files"] = 1
+    out = rank.rank(setup.run, setup.config, say=quiet)
+    assert out["ranked"] == 4 and out["not_judged"] == 3
+    reasons = [r[0] for r in setup.con.execute("SELECT reason FROM ranking WHERE error IS NOT NULL")]
+    assert any("Beyond the 1 files" in r for r in reasons) and any("No model could read" in r for r in reasons)
+
+
+def test_a_long_file_is_read_in_parts_nearest_the_brief_and_the_count_is_stated(setup):
+    setup.config.limits.update(chunk_chars=400, chunk_overlap=20, judge_chunks=2)
+    setup.con.execute("UPDATE extract SET text = ? WHERE sha256 LIKE 'doc3%'", ("filler words here. " * 150 + "the party was late " + "more filler. " * 150,))
+    setup.con.commit()
+    rank.rank(setup.run, setup.config, say=quiet)
+    row = setup.con.execute("SELECT * FROM ranking WHERE record_id = 'doc3'").fetchone()
+    data = json.loads(row["data"])
+    assert row["grp"] == "fits" and data["parts_read"] == 2 < data["parts"]
+    assert "in part" in rank.coverage(setup.run)
+
+
+def test_quotes_are_matched_on_words_not_spacing_or_case():
+    assert rank.find_quote("the CODE is 4417", "ok, The code\nis “4417” now") == "The code\nis “4417"
+    assert rank.find_quote("the code is 4418", "The code is 4417") is None
+    assert rank.find_quote("...", "anything") is None
+
+
+def test_cut_keeps_every_character():
+    text = " ".join(f"word{i}" for i in range(900))
+    parts = rank.cut(text, 500, 50)
+    covered = set()
+    for offset, part in parts:
+        assert text[offset:offset + len(part)] == part and len(part) <= 500
+        covered |= set(range(offset, offset + len(part)))
+    assert len(covered) == len(text)
+
+
+def test_frames_over_the_limit_are_thinned_across_the_whole_video(monkeypatch):
+    monkeypatch.setattr(media, "_run", lambda *a, **k: types.SimpleNamespace(stderr=b"pts_time:33.4 x pts_time:71.0", stdout=b""))
+    times, total = media.frame_times(Path("x"), 100, 0.3, 10, 4)
+    assert total == 12 and len(times) == 4 and times[0] == 0 and times[-1] >= 90000
+
+
+def test_prompts_ask_for_the_same_weight_on_both_sides():
+    assert "contradicts it matters as much" in prompts.JUDGE
+    assert yaml.safe_load((MODELS / "models.cpu.yaml").read_text())["workers"] == 1
