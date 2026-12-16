@@ -136,8 +136,35 @@ def near_copies(con, run: Path, workers: int) -> dict:
         else:
             for shelf, k in zip(shelves, keys):
                 shelf[k].append((r["record_id"], h, r["path"]))
+    counts["fragments"] = fragments(con, run)
     con.commit()
     return dict(counts)
+
+
+def fragments(con, run: Path) -> int:
+    """A file found in unused space that is only the start of a listed file goes last, behind that file."""
+    blob = lambda sha: run / "store" / sha[:2] / sha                                                  # noqa: E731
+    carved = con.execute("""SELECT record_id, sha256, size FROM record WHERE kind = 'carved' AND disposition = 'read' AND near_of IS NULL
+                            AND size >= 512 ORDER BY size DESC, record_id""").fetchall()
+    heads, n = collections.defaultdict(list), 0
+    if carved:
+        for r in con.execute("""SELECT record_id, sha256, size FROM record WHERE disposition = 'read' AND kind <> 'carved' AND depth = 0
+                                ORDER BY record_id"""):
+            with open(blob(r["sha256"]), "rb") as f:
+                heads[f.read(512)].append(r)
+    for c in carved:
+        with open(blob(c["sha256"]), "rb") as f:
+            start = f.read(512)
+        for r in heads.get(start, []):
+            if r["size"] <= c["size"]:
+                continue
+            with open(blob(c["sha256"]), "rb") as a, open(blob(r["sha256"]), "rb") as b:
+                same = all(x == b.read(len(x)) for x in iter(lambda: a.read(1 << 20), b""))
+            if same:
+                con.execute("UPDATE record SET near_group = ?, near_of = ? WHERE record_id = ?", (r["record_id"], r["record_id"], c["record_id"]))
+                n += 1
+                break
+    return n
 
 
 # --- hits -----------------------------------------------------------------------------------------------------------
@@ -282,7 +309,8 @@ def finish(con, brief: dict) -> dict:
         named = hits.get(rid, [])
         if r["near_of"]:
             twin = con.execute("SELECT path FROM record WHERE record_id = ?", (r["near_of"],)).fetchone()[0]
-            priority, why = 30, f"Near copy of {twin}, which is read first."
+            priority, why = 30, f"The start of {twin}, which is read first." if r["kind"] == "carved" and cls != "image" \
+                else f"Near copy of {twin}, which is read first."
         elif inside and named:
             priority, why = 0, f"Dated in the brief's window and mentions {', '.join(named[:4])}."
         elif inside or named:

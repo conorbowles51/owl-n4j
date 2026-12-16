@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import __version__, cuts, db, guard, listing, readers, runlog
 from .pipeline import Run
+from .report import given_name
 
 DERIVED = ("conversation", "browsing", "calls")
 VERSION = 1
@@ -138,6 +139,33 @@ def readings(con, r, tmp: Path, run: Path, assets: dict) -> list[dict]:
     return out
 
 
+def document(run: Path, tmp: Path, sha: str, assets: dict) -> dict | None:
+    """The reader's own document for a file (READING-FORMAT.md), copied as it stands, or None when no model has read it."""
+    source = run / "documents" / f"{sha}.json"
+    if not source.exists():
+        return None
+    body = source.read_bytes()
+    doc = json.loads(body)
+    if doc["source"]["sha256"] != sha:
+        raise SystemExit(f"The reading kept for {sha} was made from another file. The bundle was not finished.")
+    for layer in (doc.get("reading") or {}).get("layers", []):
+        for item in layer.get("items", []):
+            thumb = item.get("thumbnail")
+            if not thumb:
+                continue
+            path = (run / thumb["path"]).resolve()
+            if not path.is_relative_to(run.resolve()) or not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != thumb["sha256"]:
+                raise SystemExit(f"A picture that the reading of {sha} names is missing or changed: {thumb['path']}. The bundle was not finished.")
+            (tmp / thumb["path"]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, tmp / thumb["path"])
+            assets[thumb["path"]] = thumb["sha256"]
+    (tmp / "documents").mkdir(exist_ok=True)
+    (tmp / "documents" / f"{sha}.json").write_bytes(body)
+    digest = hashlib.sha256(body).hexdigest()
+    assets[f"documents/{sha}.json"] = digest
+    return {"file": f"documents/{sha}.json", "sha256": digest}
+
+
 def content(run: Run, r, opened: dict):
     """The kept copy, or a fresh read from the image at the record's address (programs and known files are not kept)."""
     blob = run.dir / "store" / r["sha256"][:2] / r["sha256"]
@@ -205,7 +233,8 @@ def make(args) -> None:
             "name": shown_name(r), "kind": r["kind"], "true_type": r["true_type"], "derived": r["kind"] in DERIVED, "error": r["error"],
             "lat": r["lat"], "lon": r["lon"], "place_source": "metadata in the file" if r["lat"] is not None else None, "device": r["device"],
             "triage": judged, "chosen_by": "with the conversation read from it" if rid not in ids else "selection",
-            "places": [place(con, p, images) for p in places], "readings": done[sha]})
+            "places": [place(con, p, images) for p in places], "document": document(run.dir, tmp, sha, assets),
+            "readings": done[sha]})
         if r["kind"] in DERIVED and r["parent"]:
             queue.append(r["parent"])                  # the file the conversation was read from travels with it
     if not files:
@@ -233,7 +262,7 @@ def make(args) -> None:
 
 def shown_name(r) -> str:
     """A name Loupe can show, with the extension the content calls for when the record has none."""
-    name = re.sub(r"[\x00-\x1f/\\]", "_", r["name"] or "").strip() or r["sha256"][:12]
+    name = re.sub(r"[\x00-\x1f/\\]", "_", given_name(r) or "").strip() or r["sha256"][:12]
     want = {"mail": ".eml", "conversation": ".txt", "browsing": ".txt", "calls": ".txt"}.get(r["kind"], "")
     return name if not want or name.lower().endswith(want) else name + want
 

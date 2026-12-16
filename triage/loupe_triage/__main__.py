@@ -8,7 +8,12 @@ from . import __version__
 
 
 def main(argv=None) -> None:
-    p = argparse.ArgumentParser(prog="triage", description="List, order and report the files on disk images.")
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("read", "rank"):           # the model stages keep their own options
+        from loupe_models import __main__ as models
+        return models.main(argv)
+    p = argparse.ArgumentParser(prog="triage", description="List, order and report the files on disk images.",
+                                epilog="Also: read and rank, the model stages. See 'triage read --help'.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
     common = argparse.ArgumentParser(add_help=False)

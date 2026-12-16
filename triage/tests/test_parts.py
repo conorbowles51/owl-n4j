@@ -36,8 +36,10 @@ def test_known_set_reads_sorted_binary_and_refuses_unsorted_or_md5(tmp_path):
         KnownSet(str(tmp_path))
     (tmp_path / "a.sha256.bin").unlink()
     (tmp_path / "m.txt").write_text("d41d8cd98f00b204e9800998ecf8427e\n")
-    with pytest.raises(SystemExit, match="MD5"):
+    with pytest.raises(SystemExit, match="no SHA-256"):
         KnownSet(str(tmp_path))
+    (tmp_path / "list.sha256").write_text("AB" * 32 + "  C:/Windows/a.dll\n")
+    assert "ab" * 32 in KnownSet(str(tmp_path))
 
 
 @pytest.mark.parametrize("text,first,sender", [
@@ -122,3 +124,17 @@ def test_mail_attachments_and_from_lines_survive(tmp_path):
     assert [m["subject"] for m in mails] == ["One", "Two"]
     assert mails[0]["body"] == "Hello\n\nFrom here on" and mails[0]["sent_at"] == "2025-06-14T21:00:00Z"
     assert json.dumps(mails[0]["to"]) == '["c@d.example"]'
+
+
+def test_contacts_name_a_number_and_a_number_under_two_names_names_nobody(tmp_path):
+    p = tmp_path / "AddressBook.sqlitedb"
+    con = sqlite3.connect(p)
+    con.executescript("""CREATE TABLE ABPerson(ROWID INTEGER PRIMARY KEY, First TEXT, Last TEXT, Organization TEXT);
+        CREATE TABLE ABMultiValue(UID INTEGER PRIMARY KEY, record_id INTEGER, value TEXT);
+        INSERT INTO ABPerson VALUES (1,'Sam','Roe',NULL),(2,'Ann',NULL,NULL),(3,'Bob',NULL,NULL);
+        INSERT INTO ABMultiValue VALUES (1,1,'+353 (85) 000-0001'),(2,1,'sam@mail.example'),(3,2,'085 000 0009'),(4,3,'0850000009');""")
+    con.commit()
+    con.close()
+    names = messages.read_contacts(p)
+    assert names == {"850000001": "Sam Roe"}
+    assert names[messages.number_key("085-000 0001")] == "Sam Roe" and messages.number_key("73355") is None

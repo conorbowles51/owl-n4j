@@ -76,7 +76,8 @@ def test_what_was_inside_containers(con):
     assert "70.45" in text("%scan.pdf") or "70.45" in con.execute("SELECT text FROM extract WHERE kind = 'ocr' AND text LIKE '%70.45%'").fetchone()[0]
     gone = con.execute("SELECT * FROM record WHERE path LIKE '%msgstore.db!/Recovered from deleted space/undated'").fetchone()
     assert gone["deleted"] == 1 and "Harwick yard gate" in text("%msgstore.db!/Recovered from deleted space/undated")
-    for pattern in ("%Inbox!/%!/party.jpg", "%letter.docx!/word/media/image1.jpeg", "%locked.zip!/secret.txt"):
+    assert con.execute("SELECT count(*) FROM record WHERE path LIKE '%scan.pdf!%'").fetchone()[0] == 0      # its page is the picture
+    for pattern in ("%Inbox!/%!/party.jpg", "%letter.docx!/word/media/image1.jpeg", "%flyer.pdf!/page 1/picture 1.jpg", "%locked.zip!/secret.txt"):
         assert con.execute("SELECT count(*) FROM record WHERE path LIKE ?", (pattern,)).fetchone()[0] == 1, pattern
 
 
@@ -166,3 +167,29 @@ def test_an_e01_that_fails_its_stored_hash_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(media.Ewf, "stored_hashes", lambda self: {"md5": "0" * 32})
     with pytest.raises(SystemExit, match="does not match the hash stored in it"):
         run_on(tmp_path, "disk.E01")
+
+
+def test_the_readers_document_travels_unchanged_and_a_wrong_one_is_refused(run, con, tmp_path):
+    sha = con.execute("SELECT sha256 FROM record WHERE path LIKE '%clip.mp4'").fetchone()[0]
+    folder = run / "documents"
+    folder.mkdir(exist_ok=True)
+    frame = b"a picture"
+    (run / "keyframes" / sha).mkdir(parents=True, exist_ok=True)
+    (run / "keyframes" / sha / "0.jpg").write_bytes(frame)
+    scene = {"id": "scenes-1:1", "number": 1, "anchor": {"start_ms": 0, "end_ms": 2000, "frame_ms": 0},
+             "thumbnail": {"path": f"keyframes/{sha}/0.jpg", "sha256": hashlib.sha256(frame).hexdigest()}}
+    body = json.dumps({"format": "loupe-extracted-document", "version": 1, "source": {"sha256": sha}, "text": "a test card", "reading": {
+        "format": "loupe-reading", "version": 1, "layers": [{"id": "scenes-1", "kind": "scenes", "state": "read", "items": [scene],
+                                                             "producer": {"made_by": "program", "name": "ffmpeg", "version": "7"}}]}}).encode()
+    (folder / f"{sha}.json").write_bytes(body)
+    cli.main(["send", "--out", str(run), "--operator", "test", "--name", "clip.mp4", "--into", str(tmp_path / "a")])
+    f = json.loads((tmp_path / "a/loupe-triage-bundle.json").read_text())["files"][0]
+    assert (tmp_path / "a" / f["document"]["file"]).read_bytes() == body
+    assert f["document"]["sha256"] == hashlib.sha256(body).hexdigest()
+    assert (tmp_path / "a/keyframes" / sha / "0.jpg").read_bytes() == frame
+    cli.main(["report", "--out", str(run), "--operator", "test"])
+    assert '"kind":"scenes"' in (run / "report/review.html").read_text()
+    (folder / f"{sha}.json").write_bytes(body.replace(sha.encode(), b"0" * 64))
+    with pytest.raises(SystemExit, match="made from another file"):
+        cli.main(["send", "--out", str(run), "--operator", "test", "--name", "clip.mp4", "--into", str(tmp_path / "b")])
+    (folder / f"{sha}.json").unlink()

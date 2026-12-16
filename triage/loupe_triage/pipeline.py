@@ -152,7 +152,7 @@ def triage(args) -> None:
     for key, value in (("images", paths), ("operator", run.log.who), ("tool_version", __version__), ("versions", versions),
                        ("settings", settings), ("timezone", zone)):
         db.put_run(con, key, value)
-    known = listing.KnownSet(args.known)
+    known = listing.KnownSet(args.known, say=True)
     run.note("run started", tool=__version__, versions=versions, settings=settings, images=paths, known_set=known.sources)
     db.put_run(con, "known_set", known.sources)
     if not len(known):

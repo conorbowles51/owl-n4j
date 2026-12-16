@@ -54,6 +54,10 @@ def dedupe(con) -> int:
     return n
 
 
+def count(n: int, one: str, many: str | None = None) -> str:
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
 class Opener:
     def __init__(self, con, run: Path, known_dir, zone: str):
         self.con, self.run, self.store = con, run, run / "store"
@@ -61,6 +65,7 @@ class Opener:
         self.tmp = run / "tmp"
         self.tmp.mkdir(exist_ok=True)
         self.counts = collections.Counter()
+        self.contacts: list[tuple] = []          # (image, path of the contact database, {number: name})
 
     def blob(self, sha: str) -> Path:
         return self.store / sha[:2] / sha
@@ -111,10 +116,32 @@ class Opener:
 
     # -- kinds of container --
 
+    def named(self, who, names: dict):
+        """A number with the name this phone's contacts give it. The number stays visible."""
+        name = names.get(messages.number_key(who)) if who else None
+        return f"{name} ({str(who).split('@')[0]})" if name and name != who else who
+
+    def names_for(self, rec) -> dict:
+        """The contacts stored nearest to a chat database on the same image, so two phones do not share names."""
+        near = [(len(os.path.commonpath([rec["path"], p])), names) for i, p, names in self.contacts if i == rec["image_id"]]
+        best = max((n for n, _ in near), default=0)
+        pick = [names for n, names in near if n == best]
+        return pick[0] if len(pick) == 1 else {}
+
     def conversations(self, parent, entries: list[dict], source: str, note: str | None = None) -> int:
         """One record per conversation per day, in the run's time zone."""
         import datetime as dt
-        days = collections.defaultdict(list)
+        days, names = collections.defaultdict(list), self.names_for(parent)
+        if names:
+            for e in entries:
+                if e["kind"] not in ("message", "call"):
+                    continue
+                thread, sender = self.named(e.get("thread"), names), self.named(e.get("sender"), names)
+                if (thread, sender) != (e.get("thread"), e.get("sender")):
+                    e["named"] = True
+                    if e["kind"] == "call" and sender != e["sender"]:
+                        e["text"] = e["text"].replace(str(e["sender"]), sender, 1)
+                    e["thread"], e["sender"] = thread, sender
         for e in entries:
             day, when = "undated", None
             if e.get("sent_at"):
@@ -126,6 +153,8 @@ class Opener:
             lines = [f"{source}: {thread}", f"Date: {day}" + (f" ({self.zone.key} time)" if day != "undated" else "")]
             if note:
                 lines.append(f"Note: {note}")
+            if any([e.pop("named", False) for _, e in rows]):
+                lines.append("Note: Names before a number in brackets come from this phone's contacts.")
             lines.append("")
             for when, e in rows:
                 stamp = when.strftime("%H:%M:%S") if when else e.get("sent_raw") or "no time"
@@ -234,8 +263,8 @@ class Opener:
             shutil.rmtree(out, ignore_errors=True)
         if locked and len(locked) == len(items):
             return {"disposition": "flagged", "reason_code": "encrypted", "encrypted": 1,
-                    "reason": f"Locked with a password. It holds {len(locked):,} files whose names are listed."}
-        return {"disposition": "container", "reason_code": "opened", "reason": f"An archive. Its {len(items):,} files are listed on their own."}
+                    "reason": f"Locked with a password. It holds {count(len(locked), 'file')}, listed by name."}
+        return {"disposition": "container", "reason_code": "opened", "reason": f"An archive. {count(len(items), 'file')}, each listed on its own."}
 
     def pst(self, rec, path: Path) -> dict:
         out = Path(tempfile.mkdtemp(dir=self.tmp))
@@ -254,7 +283,7 @@ class Opener:
         if not files:
             return {"disposition": "flagged", "reason_code": "damaged", "error": p.stderr.decode("utf-8", "replace")[:400],
                     "reason": "An Outlook mailbox that could not be opened."}
-        return {"disposition": "container", "reason_code": "opened", "reason": f"An Outlook mailbox. Its {len(files):,} items are listed on their own."}
+        return {"disposition": "container", "reason_code": "opened", "reason": f"An Outlook mailbox. {count(len(files), 'item')}, each listed on its own."}
 
     def database(self, rec, path: Path) -> dict:
         """A known app's database becomes conversations, calls or browsing. Others stay documents."""
@@ -286,7 +315,7 @@ class Opener:
                     n += cur.rowcount
                 con.close()
                 return {"disposition": "set_aside", "reason_code": "backup_index",
-                        "reason": f"The index of a phone backup. It names {n:,} of the files beside it."}
+                        "reason": f"The index of a phone backup. It names {count(n, 'file')} beside it."}
             con.close()
             names, entries = messages.read_db(copy)
             if not names:
@@ -301,8 +330,8 @@ class Opener:
                     g["thread"], g["kind"] = "Browsing, recovered from deleted space", "visit"
             n = self.conversations(rec, entries + gone, ", ".join(names))
             return {"disposition": "container", "reason_code": "opened",
-                    "reason": f"{', '.join(names)}. Its {len(entries):,} entries are listed as {n:,} conversations by day."
-                              + (f" {len(gone):,} pieces of deleted text were recovered." if gone else "")}
+                    "reason": f"{', '.join(names)}. {count(len(entries), 'entry', 'entries')}, listed by day in {count(n, 'record')}."
+                              + (f" {count(len(gone), 'piece')} of deleted text recovered." if gone else "")}
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -315,6 +344,27 @@ class Opener:
                         self.member(rec, info.filename, zf.read(info))
         except (zipfile.BadZipFile, RuntimeError, OSError, NotImplementedError, KeyError, EOFError) as e:
             db.update(self.con, rec["record_id"], error=f"Embedded pictures could not be read: {e}"[:300])
+
+    def pdf_images(self, rec, path: Path) -> None:
+        """Pictures placed in a PDF beside its text. A page that is nothing but a picture is read whole, as a scan."""
+        p = subprocess.run(["pdfimages", "-list", str(path)], capture_output=True, timeout=600)
+        rows = [line.split() for line in p.stdout.decode("utf-8", "replace").splitlines()[2:]]
+        rows = [(int(r[0]), int(r[1])) for r in rows if len(r) > 5 and r[2] == "image" and int(r[3]) >= 200 and int(r[4]) >= 200]
+        if not rows:
+            return
+        text = subprocess.run(["pdftotext", "-enc", "UTF-8", str(path), "-"], capture_output=True, timeout=600).stdout.decode("utf-8", "replace")
+        written = [sum(c.isalnum() for c in page) >= 25 for page in text.split("\f")]
+        rows = [(page, n) for page, n in rows if page <= len(written) and written[page - 1]]
+        if len(rows) > 500:
+            db.update(self.con, rec["record_id"], error=f"It holds {len(rows):,} pictures. The first 500 are listed on their own.")
+        with tempfile.TemporaryDirectory(dir=self.tmp) as tmp:
+            for page in sorted({page for page, _ in rows[:500]}):
+                subprocess.run(["pdfimages", "-all", "-p", "-f", str(page), "-l", str(page), str(path), f"{tmp}/i"], capture_output=True, timeout=600)
+            names = {tuple(int(x) for x in f.stem.split("-")[1:]): f for f in Path(tmp).iterdir()}
+            for page in sorted({page for page, _ in rows[:500]}):
+                for i, f in enumerate(sorted(f for key, f in names.items() if key[0] == page and key in rows), 1):
+                    with open(f, "rb") as h:
+                        self.member(rec, f"page {page}/picture {i}{f.suffix}", h, locator=f"page {page}, picture {i}")
 
     # -- the loop --
 
@@ -331,7 +381,7 @@ class Opener:
             n = 0
             for n, (offset, raw) in enumerate(messages.split_mbox(path), 1):
                 self.add_mail(rec, raw, f"mbox@{offset}")
-            out = {"disposition": "container", "reason_code": "opened", "reason": f"A mailbox. Its {n:,} mails are listed on their own."} \
+            out = {"disposition": "container", "reason_code": "opened", "reason": f"A mailbox. {count(n, 'mail')}, each listed on its own."} \
                 if n else {}
         elif cls == "mail" and rec["true_type"] == "message/rfc822":
             self.mail(rec, path.read_bytes())
@@ -344,15 +394,24 @@ class Opener:
                 (entries, note), source = messages.read_whatsapp(text, self.zone), "Chat export"
             n = self.conversations(rec, entries, source, note)
             out = {"disposition": "container", "reason_code": "opened",
-                   "reason": f"{source}. Its {len(entries):,} messages are listed as {n:,} conversations by day."} if n else {}
+                   "reason": f"{source}. {count(len(entries), 'message')}, listed by day in {count(n, 'record')}."} if n else {}
         elif cls == "db":
             out = self.database(rec, path)
+        elif rec["true_type"] == "application/pdf" and not rec["encrypted"]:
+            self.pdf_images(rec, path)
         elif rec["true_type"].startswith(("application/vnd.openxmlformats", "application/vnd.oasis")):
             self.office_media(rec, path)
         db.update(self.con, rec["record_id"], expanded=1, **out)
 
     def run_all(self) -> dict:
         self.recycle_bin()
+        for r in self.con.execute("SELECT * FROM record WHERE true_type = 'application/vnd.sqlite3' AND disposition = 'read'").fetchall():
+            try:
+                if names := messages.read_contacts(self.blob(r["sha256"])):
+                    self.contacts.append((r["image_id"], r["path"], names))
+                    self.counts["contacts"] += len(names)
+            except sqlite3.Error:
+                continue                       # a database that cannot be opened is reported when it is opened below
         while True:
             dedupe(self.con)
             todo = [r for r in self.con.execute(f"SELECT * FROM record WHERE disposition = 'read' AND expanded = 0 ORDER BY depth, "

@@ -122,7 +122,7 @@ class DiskImage(Reader):
                 counts["slack" if r["type"] == 7 else "virtual"] += 1
                 continue
             stream = r["attr_type"] == 128 and ":" in (r["name"] or "")
-            if (r["meta_type"] == 2 or r["dir_type"] in (3, 10)) and not stream:
+            if (r["meta_type"] in (2, 11) or r["dir_type"] in (3, 11)) and not stream:
                 counts["folders"] += 1
                 continue
             partition, fs_name = by_fs[r["fs_obj_id"]]

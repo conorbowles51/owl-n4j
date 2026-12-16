@@ -10,6 +10,7 @@ report and the Loupe bundle: `tr-triage`. Owner of stages 4 and 5 (`reading`, `r
   store/ab/<sha256> the bytes of every file that a model may read, named by SHA-256 and verified on write
   thumbs/<sha256>.jpg
   keyframes/<sha256>/<milliseconds>.jpg     written by stage 4
+  documents/<sha256>.json                   the reader's document of a file, written by stage 4 (READING-FORMAT.md)
   records.jsonl     one line per record, the shape of section 4.5 of the plan (written by `export`)
   report/           review report, CSV
   bundles/          Loupe import bundles (BUNDLE.md)

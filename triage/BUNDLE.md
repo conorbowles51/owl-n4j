@@ -7,6 +7,7 @@ loupe-triage-bundle.json            the list: every file, its places, times and 
 loupe-triage-bundle.json.sha256     "<sha256>  loupe-triage-bundle.json". The list names the hash of everything else,
                                     so this one hash covers the whole bundle.
 files/<sha256>                      each original once, byte for byte, hashed again after the copy
+documents/<sha256>.json             the reader's full document of that original: text with its pages, timed segments and layers
 keyframes/<sha256>.jpg              video frames the readings cite
 run-log.jsonl                       the triage run log, hash-chained
 ```
@@ -31,6 +32,7 @@ One per SHA-256, in rank order.
 | `triage` | `rank` (1 is first), `group` (`fits`, `against`, `outside`, `none`), `score`, `reason`, `quote`, `frame_ms`, and the `model`, `model_digest`, `prompt_version`, `settings`, `finished` that judged it. Null when no model ranked it. |
 | `chosen_by` | `selection`, or `with the conversation read from it` |
 | `places` | Every place the file was found: `record_id`, `image_name`, `image_sha256`, `partition`, `fs_address`, `path`, `original_path` (before the Recycle Bin, or a phone backup's own name), `locator`, `kind`, `deleted`, `parent` (`path`, `sha256`) and `times` |
+| `document` | `{"file": "documents/<sha256>.json", "sha256"}`, or null when no model has read the file. Loupe starts after its own extraction when this is here. Its shape is READING-FORMAT.md; the bundle copies it unchanged, with the scene thumbnails it names, at the same paths. |
 | `readings` | Below |
 
 `times`: a list of `{"source", "field", "utc", "printed"}`. Each names its source. They may disagree and are never merged:

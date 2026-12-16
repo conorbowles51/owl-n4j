@@ -25,7 +25,9 @@ R = random.Random(7)
 
 
 def sh(*cmd, **kw):
-    subprocess.run([str(c) for c in cmd], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **kw)
+    done = subprocess.run([str(c) for c in cmd], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **kw)
+    if done.returncode:
+        raise SystemExit(f"{cmd[0]} failed ({done.returncode}): {done.stderr.decode(errors='replace') if isinstance(done.stderr, bytes) else done.stderr}")
 
 
 def photo(seed: int, size=(640, 480)) -> Image.Image:
@@ -68,6 +70,23 @@ def docx(text: str, picture: bytes) -> bytes:
                    f"<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>")
         z.writestr("word/media/image1.jpeg", picture)
     return b.getvalue()
+
+
+def pdf(text: str, picture: bytes, size: tuple) -> bytes:
+    """One page with a line of text and one picture."""
+    draw = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET q 300 0 0 225 72 400 cm /I1 Do Q".encode()
+    parts = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /XObject << /I1 6 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n" % len(draw) + draw + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+             b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+             % (*size, len(picture)) + picture + b"\nendstream"]
+    out, at = b"%PDF-1.4\n", []
+    for i, p in enumerate(parts, 1):
+        at.append(len(out))
+        out += b"%d 0 obj\n" % i + p + b"\nendobj\n"
+    xref = len(out)
+    return out + b"xref\n0 7\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + \
+        b"trailer\n<< /Size 7 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
 
 
 def chrome(path: Path):
@@ -120,6 +139,18 @@ def mbox() -> bytes:
     return b"".join(out)
 
 
+def attach(image, offset, size):
+    """A loop device of our own. The first free one can still carry the read-only flag of the snap that used it last."""
+    for n in range(40, 60):
+        loop = f"/dev/loop{n}"
+        if Path(f"/sys/block/loop{n}/loop").exists():
+            continue
+        done = subprocess.run(["losetup", "-o", str(offset), "--sizelimit", str(size), loop, str(image)], capture_output=True, text=True)
+        if done.returncode == 0:
+            return loop
+    raise SystemExit(f"no loop device could be attached: {done.stderr}")
+
+
 def main(folder: str) -> None:
     root = Path(folder)
     shutil.rmtree(root, ignore_errors=True)
@@ -156,6 +187,7 @@ def main(folder: str) -> None:
     put(ntfs, me + "Documents/helper.dll", jpeg(photo(2)), "2025-06-02", "renamed", route="image", mismatch=True)
     put(ntfs, me + "Pictures/old.png", (lambda b: (photo(3).save(b, "PNG"), b.getvalue())[1])(io.BytesIO()), "2019-01-01", "old", route="image")
     put(ntfs, me + "Documents/letter.docx", docx("Meet Dana Orrin at Harwick yard, pay €1,250.00", jpeg(photo(4))), "2025-05-01", "docx", route="document")
+    put(ntfs, me + "Documents/flyer.pdf", pdf("The yard is open to visitors on Saturdays", jpeg(photo(8)), (640, 480)), "2025-05-02", "pdf", route="document")
     b = io.BytesIO()
     page(["STATION RECEIPT", "15/06/2025 00:12", "Diesel 41.20 L", "TOTAL EUR 70.45", "Millbrook Services"]).save(b, "PDF")
     put(ntfs, me + "Documents/scan.pdf", b.getvalue(), "2025-06-15 09:00", "scan", route="scan")
@@ -202,8 +234,7 @@ def main(folder: str) -> None:
     subprocess.run(["sfdisk", "-q", str(image)], input="label: dos\nstart=2048, size=131072, type=7\nstart=133120, size=131072, type=7\n",
                    text=True, check=True)
     for start, source, make, fs in ((2048, ntfs, ["mkntfs", "-Q", "-q", "-F", "-L", "SYSTEM"], "ntfs-3g"), (133120, usb, ["mkfs.exfat", "-q"], "exfat")):
-        loop = subprocess.run(["losetup", "-f", "--show", "-o", str(start * 512), "--sizelimit", str(131072 * 512), str(image)],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        loop = attach(image, start * 512, 131072 * 512)
         mnt = work / "mnt"
         mnt.mkdir(exist_ok=True)
         try:

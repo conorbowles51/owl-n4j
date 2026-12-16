@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import csv
 import json
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,6 +14,7 @@ from .filetypes import content_class
 from .pipeline import Run
 
 TEXT_SHOWN = 6000
+ITEMS_SHOWN = 300
 KINDS = {"file": "File on the disk", "deleted": "Deleted file, found through the file system", "carved": "Found in unused disk space",
          "member": "Inside another file", "mail": "Mail", "conversation": "Conversation", "browsing": "Browsing", "calls": "Calls"}
 REASONS = {"known_file": "Known system and program files", "duplicate": "Exact copies of another file", "empty": "Empty files",
@@ -58,6 +60,11 @@ def _data(path: Path) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
+def given_name(r) -> str:
+    """The name a person knows: a phone backup or the Recycle Bin renames files, and ``alias`` holds the first name."""
+    return re.split(r"[/\\]", r["alias"])[-1] if r["alias"] else r["name"]
+
+
 def item(con, run: Path, r, rank) -> dict:
     reads, frames = [], []
     for m in con.execute("SELECT * FROM reading WHERE sha256 = ? ORDER BY started, kind", (r["sha256"],)):
@@ -65,17 +72,31 @@ def item(con, run: Path, r, rank) -> dict:
         reads.append({"kind": m["kind"], "text": (m["content"] or "")[:TEXT_SHOWN], "cut": len(m["content"] or "") > TEXT_SHOWN, "lang": m["language"],
                       "segments": (json.loads(m["segments"] or "[]") or [])[:200], "model": m["model"], "digest": m["model_digest"],
                       "prompt": m["prompt_version"], "settings": json.loads(m["settings"] or "{}"), "error": m["error"]})
+    layers, doc = [], run / "documents" / f"{r['sha256']}.json"
+    if r["sha256"] and doc.exists():
+        for la in (json.loads(doc.read_text(encoding="utf-8")).get("reading") or {}).get("layers", []):
+            rows = []
+            for x in la.get("items", [])[:ITEMS_SHOWN]:
+                row = {k: x[k] for k in ("text", "label", "person", "speaker", "number", "name", "printed", "source", "overlay", "confidence") if x.get(k) is not None}
+                row["at"] = {k: v for k, v in (x.get("anchor") or {}).items() if k in ("page", "start_ms", "end_ms", "frame_ms")}
+                if x.get("translation"):
+                    row["translation"] = x["translation"]["text"]
+                rows.append(row)
+            p = la.get("producer") or {}
+            layers.append({"kind": la["kind"], "state": la.get("state"), "why": la.get("reason"), "notes": la.get("notes") or [], "items": rows,
+                           "total": len(la.get("items", [])), "by": {"made_by": p.get("made_by"), "model": p.get("name"), "version": p.get("version"),
+                                                                   "digest": p.get("digest"), "prompt": p.get("prompt_version")}})
     texts = []
     for e in con.execute("SELECT * FROM extract WHERE sha256 = ? ORDER BY kind DESC", (r["sha256"],)):
         if e["text"] or e["error"]:
             texts.append({"kind": e["kind"], "text": e["text"][:TEXT_SHOWN], "cut": len(e["text"]) > TEXT_SHOWN, "lang": e["language"],
                           "by": " ".join(x for x in (e["extractor"], e["extractor_version"]) if x), "error": e["error"]})
-    up = con.execute("SELECT path FROM record WHERE record_id = ?", (r["parent"],)).fetchone() if r["parent"] else None
+    up = con.execute("SELECT coalesce(path || '  (' || alias || ')', path) FROM record WHERE record_id = ?", (r["parent"],)).fetchone() if r["parent"] else None
     out = {k: r[k] for k in ("record_id", "kind", "path", "alias", "name", "partition", "fs_address", "locator", "sha256", "md5", "size", "true_type",
                              "taken_at", "internal_at", "crtime", "mtime", "atime", "ctime", "lat", "lon", "device", "disposition", "reason",
                              "priority", "priority_reason", "route", "error")}
-    out.update(id=out.pop("record_id"), image=r["image_id"], deleted=bool(r["deleted"]), mismatch=bool(r["ext_mismatch"]), parent=up[0] if up else None,
-               times=json.loads(r["times"] or "{}"), readings=reads, texts=texts,
+    out.update(id=out.pop("record_id"), name=given_name(r), image=r["image_id"], deleted=bool(r["deleted"]), mismatch=bool(r["ext_mismatch"]), parent=up[0] if up else None,
+               times=json.loads(r["times"] or "{}"), readings=reads, layers=layers, texts=texts,
                hits=[dict(h) for h in con.execute("SELECT term, kind, count, sample, where_found w FROM hit WHERE record_id = ? ORDER BY term", (r["record_id"],))],
                copies=[c[0] for c in con.execute("SELECT path FROM record WHERE duplicate_of = ? ORDER BY path LIMIT 50", (r["record_id"],))],
                group=rank["grp"] if rank else None, position=rank["position"] if rank else None, score=rank["score"] if rank else None,

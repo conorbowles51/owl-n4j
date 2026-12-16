@@ -381,6 +381,36 @@ def _safari(con, t):
                "text": r["title"] or "", "url": r["url"], "locator": f"history_visits:{r['id']}"}
 
 
+def number_key(text) -> str | None:
+    """The last nine digits of a phone number, which stay the same with and without a country code."""
+    digits = re.sub(r"\D", "", str(text or "").split("@")[0])
+    return digits[-9:] if len(digits) >= 7 else None
+
+
+def read_contacts(path) -> dict[str, str]:
+    """Number (its last nine digits) to name, from an iPhone or Android contact database; {} for any other database."""
+    con = open_db(path)
+    try:
+        t, out = _tables(con), {}
+        if "ABPerson" in t and "ABMultiValue" in t:
+            rows = con.execute("SELECT p.First a, p.Last b, p.Organization c, v.value n FROM ABPerson p JOIN ABMultiValue v ON v.record_id = p.ROWID")
+        elif "raw_contacts" in t and "data" in t and "display_name" in t["raw_contacts"]:
+            rows = con.execute("SELECT c.display_name a, NULL b, NULL c, d.data1 n FROM raw_contacts c JOIN data d ON d.raw_contact_id = c._id")
+        else:
+            return {}
+        clash = set()
+        for r in rows:
+            name = " ".join(x for x in (r["a"], r["b"]) if x) or r["c"]
+            key = number_key(r["n"]) if "@" not in str(r["n"] or "") else None
+            if key and name:
+                if out.get(key, name) != name:
+                    clash.add(key)
+                out[key] = name
+        return {k: v for k, v in out.items() if k not in clash}       # a number under two names names nobody
+    finally:
+        con.close()
+
+
 READERS = [
     ("WhatsApp (Android)", lambda t: "chat_row_id" in t.get("message", ()) or "key_remote_jid" in t.get("messages", ()), _whatsapp_android),
     ("WhatsApp (iPhone)", lambda t: "ZWAMESSAGE" in t, _whatsapp_ios),
