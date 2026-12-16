@@ -1,0 +1,124 @@
+"""Small parts with no disk image: the log, the known set, types, chats, deleted rows, the brief and its hits."""
+from __future__ import annotations
+
+import io
+import json
+import sqlite3
+import zipfile
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from loupe_triage import cuts, filetypes, messages, runlog
+from loupe_triage.known import KnownSet
+
+DUBLIN = ZoneInfo("Europe/Dublin")
+
+
+def test_the_log_catches_a_changed_a_removed_and_a_cut_off_line(tmp_path):
+    log = runlog.RunLog(tmp_path / "l.jsonl", "me")
+    last = [log.add("step", n=i) for i in range(5)][-1]
+    lines = log.path.read_text().splitlines()
+    assert runlog.verify(log.path, 5, last["hash"])[0]
+    for broken in (lines[:2] + [lines[2].replace('"n": 2', '"n": 9')] + lines[3:], lines[:1] + lines[2:], lines[:4]):
+        log.path.write_text("\n".join(broken) + "\n")
+        assert not runlog.verify(log.path, 5, last["hash"])[0]
+
+
+def test_known_set_reads_sorted_binary_and_refuses_unsorted_or_md5(tmp_path):
+    import hashlib
+    hashes = sorted(hashlib.sha256(bytes([i])).digest() for i in range(100))
+    (tmp_path / "a.sha256.bin").write_bytes(b"".join(hashes))
+    k = KnownSet(str(tmp_path))
+    assert all(h.hex() in k for h in hashes) and "00" * 32 not in k and "ff" * 32 not in k and len(k) == 100
+    (tmp_path / "a.sha256.bin").write_bytes(b"".join(hashes[::-1]))
+    with pytest.raises(SystemExit, match="not sorted"):
+        KnownSet(str(tmp_path))
+    (tmp_path / "a.sha256.bin").unlink()
+    (tmp_path / "m.txt").write_text("d41d8cd98f00b204e9800998ecf8427e\n")
+    with pytest.raises(SystemExit, match="MD5"):
+        KnownSet(str(tmp_path))
+
+
+@pytest.mark.parametrize("text,first,sender", [
+    ("14/06/2025, 19:02 - Tom: hi\n15/06/2025, 10:00 - Sam: yes\n", "2025-06-14T18:02:00Z", "Tom"),
+    ("[6/14/25, 9:15:01 PM] Dana: hi\n[6/14/25, 9:16:30 PM] Tom: what\n", "2025-06-14T20:15:01Z", "Dana"),
+    ("2025-06-14, 19:02 - Tom: hi\n2025-06-15, 10:00 - Sam: yes\n", "2025-06-14T18:02:00Z", "Tom"),
+    ("14.06.25, 19:02 - Tom: hallo\n15.06.25, 10:00 - Sam: ja\n", "2025-06-14T18:02:00Z", "Tom"),
+])
+def test_chat_dates_in_each_format(text, first, sender):
+    rows, note = messages.read_whatsapp(text, DUBLIN)
+    assert (rows[0]["sent_at"], rows[0]["sender"], note) == (first, sender, None)
+
+
+def test_a_chat_whose_date_order_cannot_be_known_says_so():
+    rows, note = messages.read_whatsapp("05/06/2025, 19:02 - Tom: hi\n05/06/2025, 19:05 - Sam: yes\n", DUBLIN)
+    assert rows[0]["sent_at"] == "2025-06-05T18:02:00Z" and "day first" in note
+
+
+def test_text_of_a_deleted_row_is_recovered_and_live_text_is_not_repeated(tmp_path):
+    p = tmp_path / "a.db"
+    con = sqlite3.connect(p)
+    con.execute("PRAGMA secure_delete = OFF")
+    con.execute("CREATE TABLE m (id INTEGER PRIMARY KEY, body TEXT)")
+    con.executemany("INSERT INTO m VALUES (?, ?)", [(i, f"An ordinary message number {i} about lunch") for i in range(80)])
+    con.execute("INSERT INTO m VALUES (99, 'Nobody must see this line about the gate')")
+    con.commit()
+    con.execute("DELETE FROM m WHERE id = 99")
+    con.commit()
+    con.close()
+    found = messages.recover_deleted(p)
+    assert any("about the gate" in f["text"] for f in found)
+    assert not any("ordinary message number 5 " in f["text"] for f in found)
+
+
+def test_types_come_from_content():
+    jpg = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + b"\0" * 400
+    mime, _ = filetypes.identify(jpg, io.BytesIO(jpg), len(jpg))
+    assert mime == "image/jpeg" and filetypes.mismatch("a.dll", mime) and not filetypes.mismatch("a.jpg", mime)
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr("[Content_Types].xml", "<x/>")
+        z.writestr("xl/workbook.xml", "<x/>")
+    assert filetypes.identify(b.getvalue(), b, 100)[0].endswith("spreadsheetml.sheet")
+
+
+def test_hits_find_accents_phones_plates_and_amounts():
+    terms = [{"term": t, "kind": k, "auto": False} for t, k in (("Séan Roe", "name"), ("+353 85 000 0002", "phone"), ("251 D 4471", "plate"),
+                                                              ("€1,250.00", "amount"), ("yard", "place"))]
+    text = "sean  roe rang 085-000 0002 from 251-D-4471 and paid 1250 at the yard, not the backyard"
+    got = {t["term"]: (n, text[a:a + ln]) for t, n, a, ln in cuts.Finder(terms).find(text)}
+    assert got == {"Séan Roe": (1, "sean  roe"), "+353 85 000 0002": (1, "085-000 0002"), "251 D 4471": (1, "251-D-4471"),
+                   "€1,250.00": (1, "1250"), "yard": (1, "yard")}
+
+
+def test_brief_finds_its_own_terms_and_refuses_a_bad_one(tmp_path):
+    p = tmp_path / "b.yaml"
+    p.write_text("text: On Saturday Tom met Dana Orrin, who rang 085 000 0002 about €70.45.\ntimezone: Europe/Dublin\n"
+                 "window: {from: 2025-06-14T18:00, to: '2025-06-15T06:00'}\n")
+    b = cuts.load_brief(str(p))
+    assert b["window"] == ["2025-06-14T17:00:00Z", "2025-06-15T05:00:00Z"]
+    assert {(t["term"], t["kind"]) for t in b["terms"]} >= {("Dana Orrin", "word"), ("085 000 0002", "phone"), ("€70.45", "amount")}
+    p.write_text("text: hello\nplace: [x]\n")
+    with pytest.raises(SystemExit, match="place"):
+        cuts.load_brief(str(p))
+
+
+def test_camera_clock_is_compared_with_gps_and_both_stay():
+    from loupe_triage.extract import metadata_row
+    row = metadata_row({"EXIF:DateTimeOriginal": "2025:06:14 23:41:07", "EXIF:GPSDateStamp": "2025:06:14", "Composite:GPSDateTime":
+                        "2025:06:14 21:41:07Z", "EXIF:GPSLatitude": 52.2, "EXIF:GPSLongitude": 7.1, "Composite:GPSLatitude": 52.2,
+                        "Composite:GPSLongitude": -7.1}, "image", DUBLIN)
+    assert row["taken_at"] == "2025-06-14T22:41:07Z" and "60 minutes ahead" in row["times"]["clock"]
+    assert row["times"]["gps_utc"] == "2025-06-14T21:41:07Z" and (row["lat"], row["lon"]) == (52.2, -7.1)
+
+
+def test_mail_attachments_and_from_lines_survive(tmp_path):
+    box = tmp_path / "Inbox"
+    box.write_bytes(b"From a@b.example Sat Jun 14 21:00:00 2025\nFrom: A <a@b.example>\nTo: c@d.example\nSubject: One\n"
+                    b"Date: Sat, 14 Jun 2025 22:00:00 +0100\n\nHello\n\n>From here on\n\n"
+                    b"From a@b.example Sat Jun 14 21:00:00 2025\nSubject: Two\n\nBye\n")
+    mails = [messages.read_mail(raw) for _, raw in messages.split_mbox(box)]
+    assert [m["subject"] for m in mails] == ["One", "Two"]
+    assert mails[0]["body"] == "Hello\n\nFrom here on" and mails[0]["sent_at"] == "2025-06-14T21:00:00Z"
+    assert json.dumps(mails[0]["to"]) == '["c@d.example"]'

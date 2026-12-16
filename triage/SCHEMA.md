@@ -12,7 +12,7 @@ report and the Loupe bundle: `tr-triage`. Owner of stages 4 and 5 (`reading`, `r
   keyframes/<sha256>/<milliseconds>.jpg     written by stage 4
   records.jsonl     one line per record, the shape of section 4.5 of the plan (written by `export`)
   report/           review report, CSV
-  bundle/           Loupe import bundle
+  bundles/          Loupe import bundles (BUNDLE.md)
 ```
 
 Times are UTC, ISO 8601, ending in `Z`. A time whose zone the source does not state is kept as printed in `times`
@@ -22,6 +22,12 @@ and converted with the run's `timezone` setting. The evidence images are opened 
 `image_id` (1, 2, ...), `path`, `name`, `format` (raw, ewf), `size` (bytes of media), `sha256`, `md5` (of the media
 inside the container, so an E01 and a raw copy of one disk agree), `stored_hashes` (JSON, from the container),
 `verified` (0/1), `after_sha256`, `after_ok`.
+
+A source other than a disk image (READERS.md) has its row here too.
+
+## `volume`, `unallocated`
+`volume`: `image_id`, `partition`, `start`, `length`, `description`, `fs_type`, `block_size`, `files`, `error` (why no file could be listed, such as
+encryption). `unallocated`: the byte ranges no file uses.
 
 ## `record`: one row per item, whatever its type
 
@@ -49,10 +55,13 @@ inside the container, so an E01 and a raw copy of one disk agree), `stored_hashe
 | `reason_code`, `reason` | Short code, and the plain sentence shown to a person |
 | `duplicate_of` | `record_id` of the copy that goes forward |
 | `near_group`, `near_of` | Near-identical images: group id, and the representative's `record_id` |
-| `priority` | 0 first. 10 normal, 20 lower (outside the date window, small image), 30 last (near copy of another image). Lower number is read earlier. Nothing in the queue is skipped. |
+| `priority` | 0 first. 10 normal, 5 dated in the window or naming a term of the brief, 0 both, 20 outside the date window, 25 small image, program text or app database, 30 near copy of another image. Lower number is read earlier. Nothing in the queue is skipped. |
 | `priority_reason` | Plain sentence |
 | `route` | `document`, `scan`, `mail`, `chat`, `browsing`, `image`, `audio`, `video`, or null when not queued |
 | `error` | Text of a read or parse failure, or null |
+| `alias` | A better name than the path: the path before the Recycle Bin, or a phone backup's own name for the file |
+| `width`, `height`, `duration_ms`, `phash` | Picture size, length of audio or video, perceptual hash of a picture |
+| `expanded` | 1 once its contents were looked for |
 
 **Dispositions.** Every record has exactly one, and the counts per reason add up to the number of records.
 
@@ -98,7 +107,7 @@ Unique: `sha256, kind, model_digest, prompt_version, stage_version`. A stopped r
 ## `ranking`: stage 5
 `brief_id`, `record_id`, `position` (1 is first, across all groups), `grp` (`fits`, `against`, `outside`), `score` (0 to 1),
 `reason` (one line), `quote` (exact words it rests on, or null), `frame_ms` (video or audio position, or null),
-`model`, `model_digest`, `prompt_version`, `settings`, `stage_version`, `created`. Key: `brief_id, record_id`.
+`model`, `model_digest`, `prompt_version`, `settings`, `stage_version`, `created`, `data` (JSON), `error`. Key: `brief_id, record_id`.
 A record judged not relevant has `grp = 'none'` and still has a position, so the coverage line adds up.
 
 ## `brief`
