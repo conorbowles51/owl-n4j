@@ -1,0 +1,41 @@
+# The shared model servers on our server: one Ollama, one whisper.cpp, CPU only, bound to 127.0.0.1.
+# Both run in tr-models.slice, which holds them together to 3 CPUs and 12 GB:
+#   systemctl set-property --runtime tr-models.slice CPUQuota=300% MemoryMax=12G CPUWeight=60
+# The cpuset makes Ollama start 3 threads. Without it Ollama starts one per core and they wait on each other.
+# Containers on the docker network "tr-models" reach them as tr-ollama:11434 and tr-whisper:8080.
+name: tr-models
+services:
+  ollama:
+    image: ollama/ollama:0.40.22
+    container_name: tr-ollama
+    ports: ["127.0.0.1:11500:11434"]
+    volumes: ["/mnt/owl-data/triage/ollama:/root/.ollama"]
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+      OLLAMA_KEEP_ALIVE: 15m
+      OLLAMA_CONTEXT_LENGTH: "8192"
+      OLLAMA_MAX_QUEUE: "512"
+      OLLAMA_NO_CLOUD: "1"
+    cgroup_parent: tr-models.slice
+    cpus: 3
+    cpuset: "3-5"
+    mem_limit: 10g
+    networks: [tr-models]
+    restart: unless-stopped
+  whisper:
+    image: loupe-whisper:cpu
+    container_name: tr-whisper
+    ports: ["127.0.0.1:11510:8080"]
+    volumes: ["/mnt/owl-data/triage/whisper-models:/models:ro"]
+    environment:
+      WHISPER_MODEL: /models/ggml-small.bin
+      WHISPER_THREADS: "3"
+    cgroup_parent: tr-models.slice
+    cpus: 3
+    cpuset: "3-5"
+    mem_limit: 2g
+    networks: [tr-models]
+    restart: unless-stopped
+networks:
+  tr-models: {name: tr-models}

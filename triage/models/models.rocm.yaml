@@ -1,0 +1,51 @@
+# Models per role on the client's machine: two Radeon AI PRO R9700 cards, one Ollama per card.
+# Same code and roles as models.cpu.yaml. Digests are the full Ollama digests, read from the library on 16 Dec 2026.
+profile: rocm
+servers:                       # each can be set by the variable after it
+  text:   {kind: ollama,  url: "http://127.0.0.1:11435"}     # LOUPE_TEXT_URL
+  vision: {kind: ollama,  url: "http://127.0.0.1:11434"}     # LOUPE_VISION_URL
+  speech: {kind: whisper, url: "http://127.0.0.1:11510"}     # LOUPE_SPEECH_URL
+roles:
+  judge:                       # reads every file against the brief
+    server: text
+    model: qwen3:30b-a3b
+    digest: ad815644918f0eaab341c12b67837cc6dd4562342cdaf118f83d5d554cb37226
+    options: {num_ctx: 16384, num_predict: 600}
+  summary:                     # says what a text, transcript or video holds
+    server: text
+    model: qwen3:30b-a3b
+    digest: ad815644918f0eaab341c12b67837cc6dd4562342cdaf118f83d5d554cb37226
+    options: {num_ctx: 16384, num_predict: 600}
+  image:                       # pictures and video frames
+    server: vision
+    model: qwen2.5vl:7b
+    digest: 5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc
+    options: {num_ctx: 16384, num_predict: 600}
+    side: 1280                 # longest side sent to the model, in pixels
+  page:                        # scanned pages
+    server: vision
+    model: qwen2.5vl:32b
+    digest: 3edc3a52fe988de3e8ba4f99ac1f21a1bbc35e1af32a74983fe4e1667d6b6188
+    options: {num_ctx: 16384, num_predict: 3000}
+    side: 1600
+  embed:
+    server: text
+    model: bge-m3:latest
+    digest: 7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab
+    options: {num_ctx: 8192}
+    dims: 1024
+  speech:
+    server: speech
+    model: whisper.cpp ggml-large-v3-turbo
+    file: ggml-large-v3-turbo.bin
+    digest: 1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69
+limits:
+  page_limit: 25               # scanned pages the vision model reads per file; OCR reads every page
+  frame_limit: 60              # frames per video
+  frame_every_s: 10            # a frame at least this often, until the limit
+  scene_change: 0.30           # ffmpeg scene score that takes a frame
+  chunk_chars: 16000           # text the judge reads at a time
+  chunk_overlap: 300
+  judge_chunks: 12             # parts of a long text the judge reads, nearest the brief first
+  judge_files: null            # null: the judge reads every file in the queue
+workers: 1                     # calls at once; 1 keeps repeated runs identical
