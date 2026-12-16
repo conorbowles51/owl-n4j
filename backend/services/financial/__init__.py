@@ -2451,3 +2451,6 @@ __all__ += ["ScheduleError", "schedule_view"]
 
 from services.financial.stated_loss import StatedLossError, verdicts_view
 __all__ += ["StatedLossError", "verdicts_view"]
+
+from services.financial.stated_loss_match import looked_for
+__all__ += ["looked_for"]

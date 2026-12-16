@@ -1,5 +1,6 @@
 import { dayText, minorText, type Matter } from "../../lib/matters"
 import { SchedulePanel } from "./SchedulePanel"
+import { StatedLoss } from "./StatedLoss"
 import { useOwed, type OwedAccount, type OwedView } from "../../lib/owed"
 
 const money = (v: number | string | null | undefined) => minorText(v == null ? null : Number(v))
@@ -115,6 +116,7 @@ export function Step6Total({ caseId, matter, canEdit = false }: { caseId: string
           The account holding several people&apos;s money has no owners entered, so there is no shortfall to show. Enter whose money it holds on Follow the money.
         </p>
       )}
+      <StatedLoss caseId={caseId} matter={matter} />
     </div>
   )
 }
