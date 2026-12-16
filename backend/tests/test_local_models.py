@@ -160,6 +160,11 @@ def test_every_collection_is_opened_through_the_check():
     assert loose == []
 
 
+def test_speech_is_told_from_music_before_it_is_written_down(ollama):
+    fields = local_models.speech_request()[1]
+    assert fields["vad"] == "true" and fields["vad_threshold"] == "0.35" and fields["temperature_inc"] == "0.2"
+
+
 def test_speech_gives_words_and_times_and_no_speaker(ollama):
     heard = local_models.speech_result({"text": " Hello.", "segments": [{"offsets": {"from": 0, "to": 1500}, "text": " Hello."}]})
     assert heard["segments"] == [{"id": "0", "start": 0.0, "end": 1.5, "text": "Hello."}]

@@ -4,7 +4,7 @@
 !evidence-engine
 !shared/writing-standard.json
 !frontend_v2
-!licence/build
+!licence/tools
 !deploy/local
 **/__pycache__
 **/*.pyc

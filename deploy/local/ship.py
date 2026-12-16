@@ -5,8 +5,9 @@
 What it does, in order, and refuses to finish if any step leaves something behind:
 1. copies the packages the images run, without tests, benchmarks, notes and the scripts nothing calls;
 2. writes source-digests.json (the SHA-256 of every source file) beside each package, for services/own_source.py;
-3. turns licence enforcement on and compiles the licence package to native code (licence/build/harden.py);
+3. turns licence enforcement on and compiles the licence package to native code (licence/tools/harden.py);
 4. compiles the modules named in the native list to native code with Cython;
+   and every file that calls a licence check point, whose list (licence-callers.txt) the signing step takes;
 5. compiles everything else to Python bytecode, without docstrings that only explain the code, and removes the source.
 
 Bytecode is not encryption: a determined reader can recover readable code from it. Native modules are much harder to
@@ -125,6 +126,25 @@ def bytecode(out: Path) -> int:
     return count
 
 
+def licence_callers(out: Path) -> list[Path]:
+    """The files that call a licence check point. They are signed, so a changed one locks Loupe."""
+    return [path for package in ("backend", "evidence-engine") for path in sorted((out / package).rglob("*.py"))
+            if "loupe_licence" not in path.relative_to(out).parts and "loupe_licence" in path.read_text("utf-8")]
+
+
+def shipped_form(path: Path) -> Path:
+    built = sorted(path.parent.glob(path.stem + ".*.so")) or [path.with_suffix(".pyc")]
+    if len(built) != 1 or not built[0].is_file():
+        raise SystemExit(f"{path}: expected one compiled file, found {built}")
+    return built[0]
+
+
+def step(name: str, command: list[str], **kwargs) -> None:
+    done = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if done.returncode != 0:
+        raise SystemExit(f"{name} could not be compiled:\n{done.stderr[-3000:]}")
+
+
 def native(out: Path, patterns: list[str], jobs: int) -> int:
     wanted = []
     for package in ("backend", "evidence-engine"):
@@ -147,13 +167,12 @@ def native(out: Path, patterns: list[str], jobs: int) -> int:
         name = relative[:-3].replace("/", ".")
         with tempfile.TemporaryDirectory() as temp:
             c = Path(temp, "m.c")
-            subprocess.run([sys.executable, "-m", "cython", "-3", "--module-name", name, "-X", "annotation_typing=False",
-                            "-X", "emit_code_comments=False", "-X", "binding=True", relative, "-o", str(c)],
-                           cwd=root, check=True, capture_output=True, text=True)
+            step(relative, [sys.executable, "-m", "cython", "-3", "--module-name", name, "-X", "annotation_typing=False",
+                            "-X", "emit_code_comments=False", "-X", "binding=True", relative, "-o", str(c)], cwd=root)
             goal = root / relative
             so = goal.with_name(goal.stem + suffix)
-            subprocess.run(["gcc", "-shared", "-fPIC", "-O1", "-g0", "-w", "-s", *(f"-I{i}" for i in include), str(c),
-                            "-o", str(so)], check=True, capture_output=True, text=True)
+            step(relative, ["gcc", "-shared", "-fPIC", "-O1", "-g0", "-w", "-s", *(f"-I{i}" for i in include), str(c),
+                            "-o", str(so)])
         goal.unlink()
         return relative, round(time.monotonic() - started, 1), so.stat().st_size
 
@@ -190,8 +209,9 @@ def main() -> None:
     args = parser.parse_args()
     copy(args.repo, args.out)
     digests(args.out)
+    callers = licence_callers(args.out)
     if not args.no_licence:
-        subprocess.run([sys.executable, str(args.repo / "licence/build/harden.py"), "build", "--package",
+        subprocess.run([sys.executable, str(args.repo / "licence/tools/harden.py"), "build", "--package",
                         str(args.out / "backend/loupe_licence"), "--values", str(args.licence_values)], check=True)
     if args.native:
         patterns = [line.strip() for line in args.native.read_text().splitlines()
@@ -199,6 +219,8 @@ def main() -> None:
         print(native(args.out, patterns, args.jobs), "modules compiled to native code")
     print(bytecode(args.out), "modules compiled to bytecode")
     check(args.out)
+    (args.out.parent / "licence-callers.txt").write_text("".join(f"{shipped_form(path)}\n" for path in callers))
+    print(len(callers), "files call a licence check point")
 
 
 if __name__ == "__main__":

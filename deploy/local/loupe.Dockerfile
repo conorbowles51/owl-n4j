@@ -20,8 +20,9 @@ RUN --mount=type=secret,id=licence_values \
     python -B /build/ship.py --repo /src --out /out --native /build/native.txt --jobs "$NATIVE_JOBS" "$@"
 # The signed list of shipped files is made with the release key, which exists only while this line runs.
 RUN --mount=type=secret,id=licence_values --mount=type=secret,id=release_key \
-    if [ "$LICENCE" = on ]; then python -B /src/licence/build/harden.py seal --package /out/backend/loupe_licence \
-      --values /run/secrets/licence_values --key /run/secrets/release_key; fi
+    if [ "$LICENCE" = on ]; then python -B /src/licence/tools/harden.py seal --package /out/backend/loupe_licence \
+      --values /run/secrets/licence_values --key /run/secrets/release_key --file $(cat /licence-callers.txt); \
+      python -B /src/licence/tools/harden.py verify --package /out/backend/loupe_licence; fi
 
 # The code tree alone, to look at or to mount over an image while working on it: --target tree --output DIR
 FROM scratch AS tree
@@ -75,6 +76,8 @@ COPY --from=engine-packages /opt/leapp /opt/leapp
 COPY --from=code /out/evidence-engine /app
 COPY --from=code /out/backend /backend
 COPY --from=code /out/shared /shared
+# The signed file list names the engine's files from the licence package's folder.
+RUN ln -s /app /evidence-engine
 ARG LOUPE_SHA=unknown
 ENV LOUPE_APP_SHA=${LOUPE_SHA} PYTHONPATH=/app:/backend
 WORKDIR /app

@@ -417,8 +417,11 @@ def speech_label() -> str:
 def speech_request() -> tuple[str, dict[str, str]]:
     _licensed()
     speech = config()["speech"]
-    return speech["url"].rstrip("/") + "/inference", {
-        "response_format": "verbose_json", "temperature": "0.0", "language": str(speech.get("language") or "auto")}
+    fields = {"response_format": "verbose_json", "temperature": "0.0", "temperature_inc": "0.2",
+              "language": str(speech.get("language") or "auto")}
+    if speech.get("voice_detection", True):  # without it music and silence come back as invented words (measured)
+        fields.update(vad="true", vad_threshold=str(speech.get("voice_threshold") or 0.35))
+    return speech["url"].rstrip("/") + "/inference", fields
 
 
 def _speech_seconds(segment: dict[str, Any], name: str) -> float:

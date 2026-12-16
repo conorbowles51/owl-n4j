@@ -440,7 +440,7 @@ def document_docx(title,payload):
     from docx.oxml.ns import qn
     layout=document_layout(payload)
     doc=Document();sec=doc.sections[0]
-    width,height=(210,297) if layout['page_size']=='A4' else (215.9,279.4)
+    width,height=(210.0,297.0) if layout['page_size']=='A4' else (215.9,279.4)
     if layout['orientation']=='landscape':width,height=height,width
     sec.page_width=Mm(width);sec.page_height=Mm(height)
     sec.top_margin=Mm(18);sec.bottom_margin=Mm(19);sec.left_margin=sec.right_margin=Mm(15)

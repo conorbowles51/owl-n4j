@@ -30,10 +30,10 @@ if [ -n "$(git status --porcelain --untracked-files=no -- backend evidence-engin
   [ "$LICENCE" = off ] || { echo "Commit first: an image names the commit it was made from." >&2; exit 1; }
 fi
 
-save() { # save <image>: one compressed file per image
-  local file="$OUT/images/$(basename "$1").tar.zst"
-  docker save "loupe/$1:$VERSION" | zstd -T2 -10 -q -f -o "$file.part" && mv "$file.part" "$file"
-  echo "$1: $(du -h "$file" | cut -f1) compressed"
+save() { # save <image>: one file per image; its layers are already compressed, and "docker load" needs no other tool
+  local file="$OUT/images/$(basename "$1").tar"
+  docker save "loupe/$1:$VERSION" -o "$file.part" && mv "$file.part" "$file"
+  echo "$1: $(du -h "$file" | cut -f1)"
 }
 
 ours() { # ours <target>

@@ -4,3 +4,21 @@
 backend/services/local_models.py
 backend/services/offline.py
 backend/services/own_source.py
+# Files that call a licence check point: in readable form the call could be deleted with an editor. The route file
+# case_exports.py stays bytecode (see above); it is signed like the rest, so a changed copy locks Loupe.
+backend/services/licence_lock.py
+backend/services/financial_export_service.py
+backend/services/llm_service.py
+backend/services/agent/export_documents.py
+backend/services/agent/durable_execution.py
+backend/services/agent/graph.py
+backend/services/evidence_engine_client.py
+backend/services/embedding_service.py
+backend/services/meaning_search.py
+backend/services/case_search/service.py
+backend/services/search/search.py
+backend/services/caseport/jobs.py
+backend/services/vector_db_service.py
+backend/services/client_report.py
+evidence-engine/app/services/openai_client.py
+evidence-engine/app/services/licence_wait.py

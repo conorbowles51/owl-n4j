@@ -20,3 +20,6 @@ FROM ${WHISPER} AS whisper
 ARG MODEL=ggml-small
 COPY --from=models ${MODEL}.bin /models/${MODEL}.bin
 ENV WHISPER_MODEL=/models/${MODEL}.bin
+# Tells speech from music and silence; without it both come back as invented words.
+COPY --from=models ggml-silero-v6.2.0.bin /models/ggml-silero-v6.2.0.bin
+ENV WHISPER_ARGS="--vad-model /models/ggml-silero-v6.2.0.bin"
