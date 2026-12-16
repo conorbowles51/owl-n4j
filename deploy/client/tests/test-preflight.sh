@@ -22,6 +22,15 @@ stub gsettings 'echo ${AUTOMOUNT:-false}'
 stub timedatectl 'echo yes'
 stub mokutil 'echo SecureBoot disabled'
 stub lsblk 'echo "NAME=\"sdb\" SIZE=\"2T\" ROTA=\"1\" TRAN=\"\" RO=\"0\""'
+stub ollama 'echo ollama version is 0.40.22'
+stub systemctl 'exit 1'
+# A model folder holding every model, made from stand-in manifests, with a list of their digests beside a copy of the script.
+mkdir -p "$t/kit" "$t/store/blobs"; cp "$script" "$t/kit/"; script=$t/kit/preflight.sh; export PREFLIGHT_STORES=$t/store
+printf 'weights' > "$t/store/blobs/sha256-$(printf '%064d' 1)"
+for m in qwen3:32b:yes:20.2 llama3.3:70b:optional:42.5; do IFS=: read -r n tag need gb <<< "$m"
+  f=$t/store/manifests/registry.ollama.ai/library/$n/$tag; mkdir -p "$(dirname "$f")"
+  printf '{"layers":[{"digest":"sha256:%064d","size":7}],"n":"%s"}' 1 "$n" > "$f"
+  printf '%s:%s\t%s\t%s\t%s\n' "$n" "$tag" "$(sha256sum "$f" | cut -d' ' -f1)" "$need" "$gb" >> "$t/kit/models.lock"; done
 export CALLS=$t/calls DROOT=$t/docker; : > "$CALLS"
 run(){ ( export PATH="$t/bin:$PATH" PREFLIGHT_PROC=$t/proc PREFLIGHT_SYS=$t/sys PREFLIGHT_OS_RELEASE=${OS:-$t/os} PREFLIGHT_DEV=$t/dev
   bash "$script" --data "$t/data" --out "$t/out" "$@" ) > "$t/log" 2>&1; echo $?; }
@@ -30,14 +39,21 @@ expect(){ # expect <name> <wanted exit> <got> [text that must appear]
   else echo "FAIL $1 (exit $3, wanted $2; text: ${4:-})"; sed 's/^/     /' "$t/log"; fails=$((fails+1)); fi; }
 
 got=$(run --evidence-gb 4000 --activation-host 192.0.2.1); expect "a ready machine" 0 "$got" "READY."
+expect "a model is checked by its digest" 0 "$got" "Model qwen3:32b: complete, the version we tested"
 expect "two large cards, the small one set apart" 0 "$got" "2, and 1 smaller one that is not used"
 expect "ROCm counts the cards, not their code objects" 0 "$got" "sees 2 R9700-class cards"
 expect "a drive with no known connection keeps its other columns" 0 "$got" "sdb  2T  hard disk    writable"
 grep -vE '^docker (info|compose version)' "$CALLS" && { echo "FAIL docker was asked to do more than report"; fails=$((fails+1)); } || echo "ok   docker is only asked to report"
 got=$(N=1 run); expect "one card missing from ROCm stops it" 1 "$got" "sees 1 of 2"
-got=$(FREE=300 run); expect "too little space without the large models warns" 0 "$got" "300 GB free, 340 GB planned"
+echo '{}' > "$t/empty"; m=$t/store/manifests/registry.ollama.ai/library
+got=$(PREFLIGHT_STORES=$t/none run); expect "models not here are counted in the space" 0 "$got" "9000 GB free, 224 GB planned"
+got=$(PREFLIGHT_STORES=$t/none FREE=200 run); expect "too little space without the large model warns" 0 "$got" "200 GB free, 224 GB planned"
+printf 'wei' > "$t/store/blobs/sha256-$(printf '%064d' 1)"
+got=$(run); expect "a model pulled in part is named" 0 "$got" "Model qwen3:32b: part of it is missing"
+printf 'weights' > "$t/store/blobs/sha256-$(printf '%064d' 1)"; printf ' ' >> "$m/qwen3/32b"
+got=$(run); expect "another version of a model is named" 0 "$got" "Model qwen3:32b: another version"
 got=$(FREE=100 run); expect "too little space stops it" 1 "$got" "STOP   Space"
-got=$(FREE=9000 run --evidence-gb 8000); expect "the drive copies are counted" 1 "$got" "16340 GB planned"
+got=$(FREE=9000 run --evidence-gb 8000); expect "the drive copies are counted" 1 "$got" "16160 GB planned"
 got=$(K=5.15.0-1 run); expect "an old kernel stops it" 1 "$got" "Too old"
 got=$(AUTOMOUNT=true run); expect "automatic mounting is called out" 0 "$got" "Plug in no evidence drive"
 got=$(CODE=000 run --activation-host 192.0.2.1); expect "no activation server stops it" 1 "$got" "cannot be activated"

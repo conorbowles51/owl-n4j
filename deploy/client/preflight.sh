@@ -140,25 +140,65 @@ if have docker; then
 else result CHECK "Docker" "not installed" "The install script installs it."; fi
 busy=$( (have ss && ss -Hltn || true) 2>/dev/null | awk '{print $4}' | sed 's/.*://' | sort -un)
 for p in ${PREFLIGHT_PORTS:-8443 8000 5432 7687 6379 11434 11435}; do
+  # The Ollama that comes with the models uses 11434; the install script stops it and runs one server per card.
+  [ "$p" = 11434 ] && have systemctl && quick systemctl is-active --quiet ollama && continue
   printf '%s\n' "$busy" | grep -qx "$p" && taken="${taken:-} $p"
 done
 [ -z "${taken:-}" ] && result OK "Network ports" "free" \
   || result CHECK "Network ports" "already in use:$taken" "Another program uses them. The install script names any it needs and stops."
 
+# --- the models ---------------------------------------------------------------------------------------------------
+# A model's digest is the SHA-256 of its manifest, so the files on disk are checked without starting Ollama.
+MODELS_GB=0; missing_gb=0
+if [ "$PROFILE" = rocm ] && [ -r "$HERE/models.lock" ]; then
+  if have ollama; then result OK "Ollama" "$(quick ollama --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+  else result CHECK "Ollama" "not installed" "The install script brings its own. Models already pulled are used where they are."; fi
+  store=""; hidden=""
+  for d in "${OLLAMA_MODELS:-}" ${PREFLIGHT_STORES:-/usr/share/ollama/.ollama/models /var/lib/ollama/models "$HOME/.ollama/models" "$DATA/ollama/models"}; do
+    [ -n "$d" ] || continue
+    if [ -d "$d/manifests" ] && [ -r "$d/manifests" ]; then store=$d; break; fi
+    [ -d "$(dirname "$(dirname "$d")")" ] && [ ! -x "$(dirname "$d")" ] && hidden=$d
+  done
+  if [ -n "$store" ]; then result OK "Model folder" "$store"
+  elif [ -n "$hidden" ]; then result CHECK "Model folder" "this user cannot read $hidden" "Run this check with sudo to see the models."; fi
+  while IFS=$'\t' read -r name digest needed gb; do
+    case "$name" in ''|'#'*) continue ;; esac
+    gb=${gb%%.*}; f="$store/manifests/registry.ollama.ai/library/${name%%:*}/${name##*:}"
+    level=CHECK; get="Run: ollama pull $name"
+    if [ -z "$store" ] || [ ! -r "$f" ]; then
+      missing_gb=$((missing_gb + gb + 1))
+      [ "$needed" = yes ] && result CHECK "Model $name" "not here yet, $gb GB" "$get" \
+        || result CHECK "Model $name" "not here, $gb GB. Optional" "$get"
+      continue
+    fi
+    found=$(sha256sum "$f" | cut -d' ' -f1); short=""
+    # Every part the manifest names must be on disk at its full size: a pull that stopped leaves one short.
+    while read -r part size; do
+      have_size=$(stat -c %s "$store/blobs/sha256-$part" 2>/dev/null || echo 0)
+      [ "$have_size" = "$size" ] || short=1
+    done < <(grep -oE '"digest":"sha256:[0-9a-f]{64}","size":[0-9]+' "$f" | sed -E 's/"digest":"sha256:([0-9a-f]+)","size":([0-9]+)/\1 \2/')
+    if [ -n "$short" ]; then result CHECK "Model $name" "part of it is missing" "$get"
+    elif [ "$found" = "$digest" ]; then result OK "Model $name" "complete, the version we tested"
+    else result CHECK "Model $name" "another version (${found:0:12}, we tested ${digest:0:12})" "Tell us. The results are recorded under the version that made them."; fi
+  done < "$HERE/models.lock"
+fi
+
 # --- disk space -------------------------------------------------------------------------------------------------
 parent(){ local p=$1; while [ ! -d "$p" ]; do p=$(dirname "$p"); done; echo "$p"; }
 free_gb(){ df -PB1000000000 "$(parent "$1")" 2>/dev/null | awk 'NR==2{print $4}'; }
 same_fs(){ [ "$(df -P "$(parent "$1")" | awk 'NR==2{print $1}')" = "$(df -P "$(parent "$2")" | awk 'NR==2{print $1}')" ]; }
-# Measured 16 Dec 2026 from the model library: 68 GB for the everyday models, 108 GB more for the two optional
-# large ones. The other figures are planning room: program images 60 GB, databases and working files 100 GB.
-models=180; images=60; work=100; [ "$PROFILE" = cpu ] && { models=15; work=30; }
+# Model sizes are read from the model library: 110 GB in all, 43 GB of it the optional large one; models already here
+# are not counted again. The other figures are planning room: program images 60 GB, databases and working files 100 GB.
+models=$missing_gb; images=60; work=100
+[ -r "$HERE/models.lock" ] || models=110
+[ "$PROFILE" = cpu ] && { models=15; work=30; }
 need_data=$((models + work + ${EVIDENCE_GB:-0} * 2))
 data_free=$(free_gb "$DATA"); root_free=$(free_gb "$docker_root"); data_free=${data_free:-0}; root_free=${root_free:-0}
 if same_fs "$DATA" "$docker_root"; then need_data=$((need_data + images)); fi
 words="$data_free GB free, $need_data GB planned"
-fix="Choose a larger disk with --data FOLDER, or leave out the optional large models (108 GB)."
+fix="Choose a larger disk with --data FOLDER, or leave out the optional large model (43 GB)."
 if [ "$data_free" -ge "$need_data" ]; then result OK "Space for models, databases and drive copies ($DATA)" "$words"
-elif [ "$data_free" -ge $((need_data - 108)) ] && [ "$PROFILE" = rocm ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
+elif [ "$data_free" -ge $((need_data - 43)) ] && [ "$PROFILE" = rocm ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
 else result STOP "Space for models, databases and drive copies ($DATA)" "$words" "$fix"; fi
 if ! same_fs "$DATA" "$docker_root"; then
   [ "$root_free" -ge "$images" ] && result OK "Space for program images ($docker_root)" "$root_free GB free, $images GB planned" \
