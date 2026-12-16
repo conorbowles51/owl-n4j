@@ -33,14 +33,20 @@ on, with automatic sleep turned off in its power settings.
 
 **We have ready:** the signed package on our server, port 8444 open there, and the activation code.
 
-**The window that survives a lost connection.** After each SSH login, the first command is:
+**The window that survives a lost connection.** Ubuntu comes without the two tools the next steps use, so once:
+
+```
+sudo apt update && sudo apt install -y tmux curl
+```
+
+After each SSH login, the first command is:
 
 ```
 tmux new -A -s loupe
 ```
 
 Everything else is typed inside it. When the connection drops, the work goes on. Log in again and type the same line:
-the window is back as it was. If `tmux` is not found: `sudo apt install tmux`. To leave it on purpose, press Ctrl+B,
+the window is back as it was. To leave it on purpose, press Ctrl+B,
 then D.
 
 **The download.** On our server, give the link:

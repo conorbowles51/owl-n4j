@@ -8,9 +8,9 @@ image	loupe/redis:@TAG@
 image	loupe/chromadb:@TAG@
 image	loupe/clamav:@TAG@
 image	loupe/triage:@TAG@
-image	loupe-ollama:rocm	loupe/ollama:@TAG@
+image	ollama/ollama:0.40.22-rocm	loupe/ollama:@TAG@
 image	loupe-whisper:vulkan-full	loupe/whisper-vulkan:@TAG@
-image	loupe-vision:rocm-full	loupe/vision:@TAG@
+image	loupe-vision:cpu-full	loupe/vision:@TAG@
 image	loupe-autopsy:4.23.1
 copy	deploy/local/docker-compose.yml	loupe/docker-compose.yml
 copy	deploy/local/.env.example	loupe/.env.example
