@@ -16,7 +16,7 @@ SCALES = {"tiny": dict(photos=14, cache=10, chats=6, mails=8, papers=6, songs=2,
           "cpu": dict(photos=230, cache=70, chats=62, mails=80, papers=44, songs=13, videos=4, voices=6, system=3600, browse=16, calls=40),
           "gpu": dict(photos=6000, cache=2500, chats=900, mails=1500, papers=900, songs=120, videos=60, voices=150, system=60000, browse=300, calls=900)}
 
-PEOPLE = {"Mum": "+13045550103", "Hill Street Dental": "+13045550145", "Brightwater Power": "73355", "Parcel Desk": "72727", "Gil Pendrasco": "+13045550186", "Tess Oldreave": "+13045550171"}
+PEOPLE = {"Mum": "+13045550103", "Oxwold Dental": "+13045550145", "Brightwater Power": "73355", "Parcel Desk": "72727", "Gil Pendrasco": "+13045550186", "Tess Oldreave": "+13045550171"}
 
 TALK = [
     ("Did you put the bins out?", "Yes, both."), ("Can you pick up milk on the way?", "Sure. Anything else?"), ("Running ten minutes late", "No rush, I'm parked outside."),
@@ -30,16 +30,16 @@ TALK = [
 TOPICS = [("Your parcel is on its way", "Parcel Desk <track@parceldesk.example>", "Parcel {n} will arrive on {d}. Leave a note if you will be out."),
           ("Your power bill is ready", "Brightwater Power <bills@brightwater.example>", "Your bill for this month is ${a}. It is due on {d}."),
           ("This week's recipes", "Larder Letter <hello@larderletter.example>", "Three dinners under half an hour: lentil soup, baked fish and a tomato pie. Serves four."),
-          ("Appointment reminder", "Hill Street Dental <desk@hillstreetdental.example>", "You have an appointment on {d}. Call us if you cannot come."),
+          ("Appointment reminder", "Oxwold Dental <desk@oxwolddental.example>", "You have an appointment on {d}. Call us if you cannot come."),
           ("Your order {n}", "Alder Street Grocery <orders@aldergrocery.example>", "Thanks for your order of ${a}. Collect it from the desk after 10 am on {d}."),
           ("New jobs near Dunmarrow", "Jobline <alerts@jobline.example>", "Warehouse assistant, part time. Delivery driver, full time. Kitchen porter, evenings."),
           ("Re: Sunday lunch", "Nell Vostrick <nell.vostrick@postbox.example>", "One o'clock is fine. I'll bring the potatoes. Mum says no more crumble."),
           ("Your library books are due", "Dunmarrow Library <noreply@dunmarrowlibrary.example>", "Two books are due on {d}. You can renew them online."),
-          ("Application received", "Fernhill Garden Centre <jobs@fernhill.example>", "Thank you for applying for the post of stock assistant. We will write to you by {d}."),
+          ("Application received", "Thistlemere Garden Centre <jobs@thistlemere.example>", "Thank you for applying for the post of stock assistant. We will write to you by {d}."),
           ("Walking group: route for the weekend", "Gil Pendrasco <gil.pendrasco@postbox.example>", "Six miles, flat, with a cafe at the end. Meet at the station at nine. Bring a coat.")]
 WORDS = ("garden shelf kettle window river market train winter letter engine paper basket corner village morning orchard bicycle ladder blanket kitchen harbour lantern timber pebble meadow candle "
          "bucket saddle ribbon hammer pocket mirror cotton barrel copper ginger walnut thistle puddle saucer").split()
-USED = {"9889a8", "340680", "801bda", "a1cbb6", "437b67", "8949f9", "7fa661", "0093f4", "82f180", "b0412a", "ac34f2", "580dc5", "a3af7d", "01c06c", "96eccd", "30033e", "7dc99b"}
+USED = {"9889a8", "340680", "801bda", "a1cbb6", "437b67", "c07c33", "02998c", "47abb2", "7fa661", "0093f4", "82f180", "b0412a", "ac34f2", "580dc5", "a3af7d", "01c06c", "96eccd", "30033e"}
 
 
 def day(r, start, end):
@@ -160,13 +160,13 @@ def papers(st, m, n):
         elif kind == 3:
             f = f"{folder}/Recipes/{r.choice(WORDS).title()} soup {i}.txt", (f"Soup for {r.randrange(2, 9)}\n\nChop {', '.join(r.sample(['onions', 'carrots', 'leeks', 'celery', 'potatoes', 'garlic'], 4))}. Fry gently. Add stock. Cook for {r.randrange(20, 50)} minutes.\n").encode()
         elif kind == 4:
-            f = f"{USER}/Downloads/ticket_{date:%Y%m%d}_{i}.pdf", docs.pdf("Regent Cinema: your tickets", [f"{date:%A %d %B %Y}, 7:40 pm, screen {r.randrange(1, 5)}", f"Two seats, row {r.choice('ABCDEFG')}. Total ${a[:2]}.00"], t)
+            f = f"{USER}/Downloads/ticket_{date:%Y%m%d}_{i}.pdf", docs.pdf("Quorndale Picture House: your tickets", [f"{date:%A %d %B %Y}, 7:40 pm, screen {r.randrange(1, 5)}", f"Two seats, row {r.choice('ABCDEFG')}. Total ${a[:2]}.00"], t)
         elif kind == 5:
             f = f"{folder}/Notes/{date:%Y-%m-%d} {i}.txt", ("To do\r\n" + "\r\n".join(f"- {v} the {w}" for v, w in zip(r.sample(["mend", "paint", "clean", "move", "sell", "find"], 4), r.sample(WORDS, 4))) + "\r\n").encode()
         elif kind == 6:
             f = f"{folder}/Car/Service {date:%Y} {i}.pdf", docs.pdf("Service record", [f"{date:%d %B %Y}. Oil and filters changed. Front tyres at {r.randrange(3, 7)} mm.", f"Total ${a}"], t)
         elif kind == 7:
-            page = m.page(f"<div style='padding:120px;background:#fff;height:100%;font:30px/1.7 roboto'><h1>Hill Street Dental</h1><p>{date:%d %B %Y}</p><p>Check-up and clean for D. Vostrick.</p><p>Paid ${a}. Next visit in six months.</p></div>", 1240, 1754)
+            page = m.page(f"<div style='padding:120px;background:#fff;height:100%;font:30px/1.7 roboto'><h1>Oxwold Dental</h1><p>{date:%d %B %Y}</p><p>Check-up and clean for D. Vostrick.</p><p>Paid ${a}. Next visit in six months.</p></div>", 1240, 1754)
             f = f"{folder}/Scans/Scan_{date:%Y%m%d}_{i:04d}.pdf", m.scan_pdf([page], t, i)
         elif kind == 8:
             rows = "date,weight_kg,miles\r\n" + "".join(f"{date + dt.timedelta(days=k)},{80 + r.uniform(-2, 2):.1f},{r.uniform(0, 6):.1f}\r\n" for k in range(20))
@@ -223,14 +223,14 @@ def phone_noise(st, m, n):
     while len(seen) < n["chats"]:
         kind, d = r.choice(["sms", "wa", "group", "notice"]), day(r, "2024-11-01", "2025-06-28")
         who = {"sms": r.choice(people), "wa": r.choice(["Nell Vostrick", "Ray Corrowby", "Joss Wennerby", "Pia Lundmarsh"]), "group": r.choice(["Thursday football", "Vostricks"]),
-               "notice": r.choice(["Brightwater Power", "Parcel Desk", "Hill Street Dental"])}[kind]
+               "notice": r.choice(["Brightwater Power", "Parcel Desk", "Oxwold Dental"])}[kind]
         if (kind, who, d) in seen:
             continue
         seen.add((kind, who, d))
         t = at(r, d, 8, 20)
         if kind == "notice":
             sms.append((who, [(t, False, {"Brightwater Power": f"Your bill is ready: ${r.uniform(30, 120):.2f}.", "Parcel Desk": f"Parcel {r.randrange(10**5, 10**6)} arrives today between 1 and 3 pm.",
-                                          "Hill Street Dental": "Reminder: your appointment is tomorrow at 10 am."}[who], None)]))
+                                          "Oxwold Dental": "Reminder: your appointment is tomorrow at 10 am."}[who], None)]))
             continue
         other = {"Thursday football": ["Sam Thackerby", "Danny Okerblom", "Theo Marlbank"], "Vostricks": ["Nell Vostrick", "Mum"]}.get(who, [who])
         lines = []

@@ -38,12 +38,12 @@ PLANTED = {
     "P04": ("file in an archive", "Photo sent to the party group at 11:52 pm", "The banner, the cake and the wall clock at 11:52.", "Posted to the party group by Danny at 23:52.", F, A, LATE),
     "P05": ("photo", "Bonfire with its place data removed", "A bonfire and a chalk board reading Ray is 40, fire lit at midnight.", "Saved from a chat; taken at 00:03 on 15 June; carries no place.", F, A, LATE),
     "P06": ("photo", "Photo from a camera whose clock is an hour slow", "The party lounge with the wall clock at 11:47.", "The camera wrote 22:47; the wall clock in the picture shows 11:47 pm.", F, A, LATE),
-    "P07": ("video", "Video of the lounge with the live match", "The party lounge with a live match at 76 minutes on the television; voices name Danny.", "Recorded at 23:37 on 14 June. Its file dates are 5 July, the day it was copied.", F, A, LATE),
-    "P08": ("photo", "Fuel receipt at 12:21 am", "A till receipt from Larkspur Fuel Stop, Eastlith, card ending 4417.", "Danny's card paid for fuel in Eastlith at 00:21 on 15 June.", F, A, LATE),
-    "P09": ("PDF", "Bank statement for June", "A card account statement in Danny's name, card ending 4417.", "Lists the Larkspur Fuel Stop payment at 00:21 on 15 June.", F, A, LATE),
+    "P07": ("video", "Video of the lounge with the live match", "The party lounge with a live match at 76 minutes on the television; two people in two scenes; voices name Danny.", "Recorded at 23:37 on 14 June. Its file dates are 5 July, the day it was copied.", F, A, LATE),
+    "P08": ("photo", "Fuel receipt at 12:21 am", "A till receipt from Larkenby Fuel Stop, Eastlith, card ending 4417.", "Danny's card paid for fuel in Eastlith at 00:21 on 15 June.", F, A, LATE),
+    "P09": ("PDF", "Bank statement for June", "A card account statement in Danny's name, card ending 4417.", "Lists the Larkenby Fuel Stop payment at 00:21 on 15 June.", F, A, LATE),
     "P10": ("dashcam clip", "Dashcam leaving Eastlith at 12:14 am", "Night road, burned-in date, time and speed; Theo and Danny talk about stopping for gas.", "Danny is in Theo's car in Eastlith at 00:14.", F, A, LATE),
     "P11": ("dashcam clip", "Dashcam on the road at 12:38 am", "Night road, a sign for Dunmarrow 24 miles, burned-in time 12:38 am.", "The car is 24 miles from Dunmarrow at 00:38.", F, A, LATE),
-    "P12": ("dashcam clip", "Dashcam arriving in Dunmarrow at 1:04 am", "Town sign for Dunmarrow, burned-in time 1:04 am; Theo says goodnight to Danny.", "Danny reaches Dunmarrow at 01:04, after the break-in.", F, A, LATE),
+    "P12": ("dashcam clip", "Dashcam arriving in Dunmarrow at 1:04 am", "Town sign for Dunmarrow, burned-in time 1:04 am; Theo says goodnight to Danny; a parked van with the plate KLT 4821 from second 18 to the end.", "Danny reaches Dunmarrow at 01:04, after the break-in.", F, A, LATE),
     "P13": ("chat", "Texts arranging the ride home", "Danny asks Theo for a ride back from the party.", "Theo plans to leave Ray's around midnight and stop for gas.", F, O, "This brief does not mention Theo; the plan is not proof of when they left."),
     "P14": ("file in an archive", "Party group chat, evening of 14 June", "The exported group chat with Danny's arrival and later messages.", "Danny writes that he has arrived at 20:24 and posts again at 23:52.", F, A, LATE),
     "P15": ("chat", "Spanish message at 11:51 pm", "Lucia writes in Spanish that Danny is still there cutting the cake.", "A guest places Danny at the party at 23:51. The export prints dates day first.", F, A, LATE),
@@ -75,6 +75,9 @@ PLANTED = {
     "P41": ("screenshot", "Listing for a cordless drill, 19 June", "A marketplace listing by Danny V. for a drill, no box.", "Danny was selling such a tool five days after.", A, A, "Counts against the accused."),
     "P42": ("photo", "Photo of a key with a tag", "A key with a tag reading Q BACK DOOR.", "Danny still had the key on 10 May.", A, A, "Counts against the accused."),
     "P43": ("deleted photo", "Deleted photo of the back door", "A door with a Quillhaven deliveries sign at dusk.", "Taken on 31 May and deleted from the USB drive.", A, A, "Counts against the accused."),
+    "P45": ("photo", "Marek's van", "The back of a white van with the plate KLT 4821.", "Joss sends it on 17 June: the van is full. The same plate stands by the road in the dashcam clip at 1:04 am (P12).", O, O, "Neither brief mentions anyone else."),
+    "P46": ("photo", "Cash, a phone and tools on a workbench", "A cordless drill and other tools, a fan of $100 notes and a phone showing 19:26.", "Joss says it is Colin's workbench on 17 June, three days after.", O, O, "Neither brief mentions anyone else."),
+    "P47": ("file in an archive", "Five stills from the camera next door", "One person in a dark jacket and a red cap, with a bag, walks to the back door.", "Someone reaches the back door of the premises between 23:33:04 and 23:33:24, just before the alarm is turned off at 23:34.", O, O, "The brief does not say who went in or how."),
     "P44": ("Office document", "Theo's mileage log", "A spreadsheet of trips.", "Lists Eastlith to Dunmarrow, 00:10 to 01:07 on 15 June, with Danny as passenger.", F, A, LATE),
 }
 
@@ -92,7 +95,7 @@ DECOYS = {
     "D10": ("chat", "Another Danny and the football team", "A Danny and a Saturday night.", "Danny Okerblom, about five-a-side."),
     "D11": ("chat", "Alarm code for the lake house", "An alarm code in a text.", "The family's holiday house, in July."),
     "D12": ("Office document", "Keyholders of the community hall", "A keyholder list for June.", "Another building and other people."),
-    "D13": ("email", "Offers from Theo's Pizza", "From a Theo, on 14 June.", "An advertisement."),
+    "D13": ("email", "Offers from Theo's Dunmarrow Pizza", "From a Theo, on 14 June.", "An advertisement."),
     "D14": ("email", "Ride receipt, 21 June", "Same company and a Saturday night.", "A week later, to a cinema."),
     "D15": ("email", "Ride receipt, 7 June", "Same company and the same start.", "A week before, to a dentist."),
     "D16": ("PDF", "Poster for a school fair on 14 June", "Saturday 14 June in Dunmarrow.", "A daytime school fair."),
@@ -120,6 +123,19 @@ DECOYS = {
     "D38": ("photo", "Key to the bike shed", "A key with a tag.", "The shed at home, in April."),
     "D39": ("Office document", "Mileage for tax, 2024", "Trips between the same towns.", "The year before."),
     "D40": ("email", "Another 40th", "An invitation to a 40th birthday.", "A cousin's, in September."),
+}
+
+# Things a reading of the file should find, with where: checked by the readings of section 14 of the plan.
+READINGS = {
+    "P46": [{"kind": "objects", "value": ["drill", "cash", "phone"]}, {"kind": "clock", "value": "19:26"}],
+    "P47": [{"kind": "people", "value": 1, "note": "the same person in all five stills, moving right to left"}, {"kind": "clock", "value": "2025-06-14 23:33:04", "note": "then every 5 seconds to 23:33:24"}],
+    "P20": [{"kind": "clock", "value": "23:41"}],
+    "P12": [{"kind": "plate", "value": "KLT 4821", "from_second": 18, "to_second": 28}],
+    "P45": [{"kind": "plate", "value": "KLT 4821"}],
+    "P07": [{"kind": "people", "value": 2}, {"kind": "scenes", "value": 2}, {"kind": "speech", "value": "Happy birthday, Ray"}, {"kind": "sound", "value": "glass breaking", "from_second": 8.4, "to_second": 9.9}],
+    "P08": [{"kind": "amount", "value": "$34.32"}, {"kind": "time", "value": "06/15/2025 12:21 AM"}],
+    "P10": [{"kind": "overlay", "value": "06/15/2025 12:14:02 AM", "from_second": 0}],
+    "P11": [{"kind": "overlay", "value": "06/15/2025 12:38:05 AM", "from_second": 0}],
 }
 
 # Traps: {item: what a tool must not be fooled by}

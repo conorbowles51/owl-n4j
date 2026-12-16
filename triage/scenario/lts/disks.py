@@ -95,7 +95,7 @@ def to_e01(raw, name):
     target = raw.with_suffix("")
     for old in raw.parent.glob(f"{raw.stem}.E[0-9][0-9]"):
         old.unlink()
-    run("ewfacquire", "-u", "-q", "-t", target, "-f", "encase6", "-c", "deflate:best", "-S", "4GiB", "-d", "sha256",
+    run("ewfacquire", "-u", "-q", "-t", target, "-f", "encase6", "-c", "deflate:fast", "-S", "4GiB", "-d", "sha256",
         "-C", "LTS-SYNTH-2025", "-D", name, "-E", raw.stem, "-e", "synthetic", "-N", "Synthetic test evidence",
         "-m", "fixed", "-M", "logical", raw, stdin=subprocess.DEVNULL)
     run("ewfverify", "-q", "-d", "sha256", f"{target}.E01")

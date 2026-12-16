@@ -156,12 +156,19 @@ def calls_db(calls):
 
 CONTACTS = """
 CREATE TABLE ABPerson (ROWID INTEGER PRIMARY KEY, First TEXT, Last TEXT, Middle TEXT, Organization TEXT, Note TEXT, Birthday TEXT,
- CreationDate INTEGER, ModificationDate INTEGER, StoreID INTEGER DEFAULT 0, Department TEXT, JobTitle TEXT, Nickname TEXT);
+ CreationDate INTEGER, ModificationDate INTEGER, StoreID INTEGER DEFAULT 0, Department TEXT, JobTitle TEXT, Nickname TEXT,
+ Prefix TEXT, Suffix TEXT, DisplayName TEXT, FirstPhonetic TEXT, MiddlePhonetic TEXT, LastPhonetic TEXT);
 CREATE TABLE ABMultiValue (UID INTEGER PRIMARY KEY, record_id INTEGER, property INTEGER, identifier INTEGER, label INTEGER, value TEXT, guid TEXT);
 CREATE TABLE ABMultiValueLabel (value TEXT); CREATE TABLE ABMultiValueEntry (parent_id INTEGER, key INTEGER, value TEXT);
-CREATE TABLE ABMultiValueEntryKey (value TEXT); CREATE TABLE ABStore (ROWID INTEGER PRIMARY KEY, Name TEXT);
+CREATE TABLE ABMultiValueEntryKey (value TEXT); CREATE TABLE ABStore (ROWID INTEGER PRIMARY KEY, Name TEXT, MeIdentifier INTEGER, AccountID INTEGER, Type INTEGER);
 CREATE TABLE ABGroup (ROWID INTEGER PRIMARY KEY, Name TEXT); CREATE TABLE ABGroupMembers (UID INTEGER PRIMARY KEY, group_id INTEGER, member_type INTEGER, member_id INTEGER);
-INSERT INTO ABMultiValueLabel VALUES('_$!<Mobile>!$_'); INSERT INTO ABStore VALUES(0,'Local');
+INSERT INTO ABMultiValueLabel VALUES('_$!<Mobile>!$_'); INSERT INTO ABStore(ROWID, Name) VALUES(0,'Local');
+"""
+
+
+CONTACT_IMAGES = """
+CREATE TABLE ABThumbnailImage (ROWID INTEGER PRIMARY KEY, record_id INTEGER, format INTEGER, derived_from_format INTEGER, data BLOB);
+CREATE TABLE ABFullSizeImage (ROWID INTEGER PRIMARY KEY, record_id INTEGER, crop_x INTEGER, crop_y INTEGER, crop_width INTEGER, data BLOB);
 """
 
 

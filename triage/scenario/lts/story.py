@@ -16,6 +16,8 @@ NUM = {"Theo Marlbank": "+13045550117", "Nell Vostrick": "+13045550129", "Ray Co
        "Marek Tulvane": "+13045550175", "Joss Wennerby": "+13045550151", "Danny Okerblom": "+13045550134", "Lucía Ferrandell": "+13045550196",
        "Pia Lundmarsh": "+13045550108", "Sam Thackerby": "+13045550122"}
 DANNY = "Danny Vostrick <danny.vostrick@postbox.example>"
+PLATE = "KLT 4821"                 # the van Marek drives
+GLASS = 8.4                        # second of the party video at which a glass breaks
 LOUNGE = "9889a8"                  # the party lounge
 TV = (690, 345, 440)               # where its television stands: left, top, width
 TINY = {"P01", "P04", "P08", "P13", "P14", "P16", "P18", "P19", "P25", "P26", "P28", "P29", "P30", "P33", "P34", "P35", "P37", "P39", "P43",
@@ -26,7 +28,7 @@ class Key:
     """Where each item is. An item can be found in more than one place (copies)."""
 
     def __init__(self, scale):
-        self.places, self.scale = {}, scale
+        self.places, self.scale, self.edited = {}, scale, None
 
     def want(self, item):
         return self.scale != "tiny" or item in TINY
@@ -59,9 +61,11 @@ def photos(st, key, m, s):
     pics, dcim = f"{USER}/Pictures/iPhone import", "DCIM/100APPLE"
     copied, usb = et("2025-06-29 18:20"), et("2025-07-05 11:10")
 
-    def lounge(when, banner="HAPPY 40TH RAY", tv=None, seed=1, extra=""):
-        body = (f"<img src='{m.uri(LOUNGE)}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.9)'>"
-                + (m.banner(banner, 24) if banner else "") + (m.tv(*tv, *TV) if tv else "") + m.wall_clock(when, 1300, 225, 180) + extra)
+    def lounge(when, banner="HAPPY 40TH RAY", tv=None, seed=1, view="none"):
+        """view: a zoom towards one part of the room, so no two pictures are taken from the same spot."""
+        body = (f"<div style='position:absolute;inset:0;transform:{view.split('@')[0]};transform-origin:{view.split('@')[-1]}'>" +
+                f"<img src='{m.uri(LOUNGE)}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.9)'>"
+                + (m.banner(banner, 24) if banner else "") + (m.tv(*tv, *TV) if tv else "") + m.wall_clock(when, 1300, 225, 180) + "</div>")
         return m.camera(m.page(body, 1600, 1200), seed, tilt=(seed % 5 - 2) * .6)
 
     def sign(text, sub, left, top, width, colour="#12355b"):
@@ -72,18 +76,20 @@ def photos(st, key, m, s):
             "font:92px/1.05 caveat;color:#7b1e3a;text-align:center;padding:46px 10px'>Ray 40!<br><span style='font-size:52px'>14 June 2025</span></div>")
     board = ("<div style='position:absolute;left:90px;top:730px;width:560px;height:330px;background:#1d2a26;border:16px solid #6b4a2b;color:#f2f2ea;"
              "font:76px/1.15 caveat;text-align:center;padding:40px 8px'>RAY is 40!<br>fire lit at midnight</div>")
-    tag = lambda a, b, c: (f"<div style='position:absolute;left:820px;top:620px;width:560px;height:280px;background:{c};border-radius:30px;transform:rotate(7deg);"
-                           f"box-shadow:0 8px 20px #0007;font:700 66px/1.25 roboto;color:#222;text-align:center;padding:58px 10px'>{a}<br>{b}</div>")
+    tag = lambda a, b, c: (f"<div style='position:absolute;left:980px;top:860px;width:480px;height:250px;background:{c};border-radius:30px;transform:rotate(7deg);"
+                           f"box-shadow:0 8px 20px #0007;font:700 60px/1.25 roboto;color:#222;text-align:center;padding:48px 10px'>{a}<br>{b}</div>")
     # item, number, time, place, picture, where else it lies
     shots = [
-        ("P01", 4812, "2025-06-14 21:12", EASTLITH, lambda: lounge(et("2025-06-14 21:12"), seed=1), "both"),
+        ("P01", 4812, "2025-06-14 21:12", EASTLITH, lambda: lounge(et("2025-06-14 21:12"), seed=1, view="scale(1.02)@50% 50%"), "both"),
         ("P02", 4821, "2025-06-14 22:48", EASTLITH, lambda: m.camera(m.over("340680", card), 2, .8), "usb"),
-        ("P03", 4823, "2025-06-14 23:22", EASTLITH, lambda: lounge(et("2025-06-14 23:22"), tv=("KES 2-1 HBR", "61:10"), seed=3), "both"),
-        ("P34", 4702, "2025-05-24 17:35", SHOP, lambda: m.camera(m.over("437b67", sign("QUILLHAVEN", "TOOL &amp; SUPPLY<br>REAR GATE, DELIVERIES", 60, 60, 800)), 34, -.7), "laptop"),
-        ("P42", 4655, "2025-05-10 09:26", HOME, lambda: m.camera(m.over("8949f9", tag("Q", "BACK DOOR", "#f4d35e"), filt="sepia(.35) brightness(.95)"), 42, 1.2), "laptop"),
+        ("P03", 4823, "2025-06-14 23:22", EASTLITH, lambda: lounge(et("2025-06-14 23:22"), tv=("KES 2-1 HBR", "61:10"), seed=3, view="scale(1.35)@78% 22%"), "both"),
+        ("P34", 4702, "2025-05-24 17:35", SHOP, lambda: m.camera(m.over("437b67",
+            "<div style='position:absolute;left:300px;top:250px;width:300px;height:165px;background:#d9d4c4;transform:rotate(9deg);font:700 66px/190px roboto;color:#333;text-align:center'>GATE 2</div>"
+            + sign("QUILLHAVEN", "TOOL &amp; SUPPLY<br>REAR GATE, DELIVERIES", 30, 30, 1000)), 34, -.7), "laptop"),
+        ("P42", 4655, "2025-05-10 09:26", HOME, lambda: m.camera(m.over("c07c33", tag("Q", "BACK DOOR", "#f4d35e"), filt="sepia(.35) brightness(.95)"), 42, 1.2), "laptop"),
         ("D01", 4871, "2025-06-22 18:03", STATION, lambda: m.on_table(m.paper(
             ["Mill Road, Eastlith", "", "06/22/2025   06:01 PM", "PUMP 2", ("UNLEADED 8.115 G", "$26.94"), ("COFFEE LG", "$2.49"), "", ("TOTAL", "$29.43"), "",
-             "VISTACARD ****4417", "APPROVED 118830", "", "THANK YOU"], "LARKSPUR FUEL STOP"), 11), "laptop"),
+             "VISTACARD ****4417", "APPROVED 118830", "", "THANK YOU"], "LARKENBY FUEL STOP"), 11), "laptop"),
         ("D03", 4739, "2025-05-31 23:24", HOME, lambda: m.camera(m.over("7fa661", m.tv("DUN 0-0 OXB", "71:05", 520, 260, 430) + m.wall_clock(et("2025-05-31 23:22"), 1120, 120, 150),
                                                                    filt="brightness(.55)"), 3), "laptop"),
         ("D04", 4902, "2025-07-07 13:15", (38.9521, -79.5160), lambda: plain(m, "0093f4"), "laptop"),
@@ -92,20 +98,29 @@ def photos(st, key, m, s):
         ("D17", 2210, "2023-06-17 16:04", HOME, lambda: plain(m, "ac34f2"), "laptop"),
         ("D18", 3377, "2024-06-15 15:31", HOME, lambda: plain(m, "580dc5"), "laptop"),
         ("D19", 3980, "2024-11-05 20:12", HOME, lambda: plain(m, "a3af7d"), "laptop"),
-        ("D27", 4480, "2025-03-18 11:05", (38.7011, -79.8820), lambda: m.camera(m.over("01c06c", sign("MERRIDALE", "FURNITURE DEPOT AND SUPPLY", 500, 300, 620, "#7a2e1d")), 27), "laptop"),
+        ("D27", 4480, "2025-03-18 11:05", (38.7011, -79.8820), lambda: m.camera(m.over("01c06c", sign("MERROWDANE", "FURNITURE DEPOT AND SUPPLY", 500, 300, 620, "#7a2e1d")), 27), "laptop"),
         ("D28", 4688, "2025-05-18 10:44", HOME, lambda: m.camera(m.over("96eccd", sign("HILLSIDE", "GARDEN PLOTS<br>CLOSE THE GATE", 560, 420, 460, "#2d5a35")), 28), "laptop"),
         ("D38", 4561, "2025-04-12 12:10", HOME, lambda: m.camera(m.over("30033e", tag("BIKE", "SHED", "#b7d7e8"), filt="sepia(.35)"), 38, -1), "laptop"),
     ]
+    lounge_jpeg = None
     for item, n, when, gps, make, where in shots:
         if not key.want(item):
             continue
         t = et(when)
         data = m.jpeg(make(), t, gps, IPHONE)
+        lounge_jpeg = data if item == "P03" else lounge_jpeg
         name = f"IMG_{n}.JPG"
         if where in ("laptop", "both"):
             put(st, key, item, "laptop", f"{pics}/{t:%Y-%m}/{name}", data, copied, t)
         if where in ("usb", "both"):
             put(st, key, item, "usb", f"{dcim}/{name}", data, usb, t)
+    if key.want("P03"):                                       # an edited copy: brighter, cropped, its time taken moved two hours on
+        im = Image.open(io.BytesIO(lounge_jpeg)).convert("RGB").crop((60, 40, 1540, 1150)).point(lambda v: min(255, int(v * 1.12)))
+        saved = et("2025-06-28 16:05")
+        path = f"{USER}/Pictures/Edited/IMG_4823 edited.JPG"
+        st.add("laptop", path, m.jpeg(im, et("2025-06-15 01:22"), EASTLITH, IPHONE, quality=85, edited=("Snapframe Editor 4.2", saved)), saved, cls="trap")
+        key.edited = {"drive": "laptop", "path": path, "copy_of": "P03",
+                      "why": "Edited copy of P03: the Software tag names an editor, and its time taken (01:22) disagrees with P03 (23:22) and with the wall clock in the picture."}
     if key.want("P05"):
         t = et("2025-06-15 10:12")
         im = m.camera(m.over("801bda", board), 5, 1)
@@ -113,16 +128,17 @@ def photos(st, key, m, s):
     if key.want("P06"):
         wrong = et("2025-06-14 22:47")
         put(st, key, "P06", "usb", "DCIM/101TZ70/P1010877.JPG",
-            m.jpeg(lounge(et("2025-06-14 23:47"), seed=6), wrong, None, CAMERA, offset=False), usb, wrong)
+            m.jpeg(lounge(et("2025-06-14 23:47"), seed=6, view="scale(1.9)@96% 10%"), wrong, None, CAMERA, offset=False), usb, wrong)
     if key.want("P43"):
         t = et("2025-05-31 20:41")
-        im = m.camera(m.over("7dc99b", sign("QUILLHAVEN", "DELIVERIES: USE BELL", 90, 130, 560)), 43)
+        im = m.camera(m.page(f"<img src='{m.uri('437b67')}' style='position:absolute;width:100%;height:100%;object-fit:cover;transform:scale(2.6);transform-origin:26% 88%;filter:brightness(.42) sepia(.2)'>"
+                             + sign("QUILLHAVEN", "BACK DOOR, DELIVERIES: USE BELL", 90, 60, 700), 1600, 1200), 43)
         put(st, key, "P43", "usb", f"{dcim}/IMG_4741.JPG", m.jpeg(im, t, SHOP, IPHONE), usb, t, deleted=et("2025-07-05 11:42"))
     # pictures still on the phone
     if key.want("P08"):
         t = et("2025-06-15 00:23")
         slip = m.paper(["Mill Road, Eastlith", "", "06/15/2025   12:21 AM", "PUMP 4", ("UNLEADED 9.402 G", "$31.22"), ("WATER 2 PK", "$3.10"), "", ("TOTAL", "$34.32"), "",
-                        "VISTACARD ****4417", "APPROVED 204417", "", "THANK YOU"], "LARKSPUR FUEL STOP")
+                        "VISTACARD ****4417", "APPROVED 204417", "", "THANK YOU"], "LARKENBY FUEL STOP")
         on_phone(s, key, "P08", "Media/DCIM/104APPLE/IMG_4833.JPG", m.jpeg(m.on_table(slip, 8), t, STATION, IPHONE), t)
     if key.want("P20"):
         t = et("2025-06-14 23:41")
@@ -162,29 +178,37 @@ def sound_and_video(st, key, m):
     usb = et("2025-07-05 11:20")
     if key.want("P07"):
         t = et("2025-06-14 23:37:20")
-        room = m.page(f"<img src='{m.uri(LOUNGE)}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.9)'>" + m.banner("HAPPY 40TH RAY", 24)
-                      + m.tv("", "", *TV, live=False, picture=False) + m.wall_clock(t, 1300, 225, 180), 1600, 1200)
+        lounge = f"<img src='{m.uri(LOUNGE)}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.9)'>" + m.banner("HAPPY 40TH RAY", 24) + m.wall_clock(t, 1300, 225, 180)
+        wide = m.page(lounge + m.tv("", "", *TV, live=False, picture=False), 1600, 1200)
+        close = m.page(f"<div style='position:absolute;inset:0;transform:scale(1.55);transform-origin:98% 8%'>{lounge}</div>"
+                       f"<img src='{m.uri('340680')}' style='position:absolute;left:60px;bottom:-40px;width:700px;border-radius:50%'>", 1600, 1200)
+        danny, ray = m.person("#2e7d32", "#3b2417", "#e8b894"), m.person("#b3261e", "#8a8a86", "#d9a27c", cup=True)
         talk = m.talk([("ray", "Seventy six minutes gone, and it is still two one to the Kestrels."), ("joan", "Danny, sit down, you are blocking the match!"),
                        ("danny", "All right, all right. Happy birthday, Ray! Who wants more cake?"), ("ray", "Danny has eaten half of it already. Wait, what a save!")],
                       gap=1.6, background="party", level=.05, seed=7)
-        frames = md.match_video_frames(m.cache, room, (TV[0] + 8, TV[1] + 8, TV[2], int(TV[2] * 9 / 16)), "KES 2-1 HBR", (76, 5), len(talk) / 22050 + .5, 12, 7)
-        data = m.video("P07", frames, (960, 720), 12, talk, t, {"com.apple.quicktime.make": IPHONE[0], "com.apple.quicktime.model": IPHONE[1]})
+        smash = m.glass(7)
+        talk[int(GLASS * 22050):int(GLASS * 22050) + len(smash)] += smash
+        secs = len(talk) / 22050 + .5
+        scenes = [{"until": secs * .52, "room": wide, "box": (TV[0] + 8, TV[1] + 8, TV[2], int(TV[2] * 9 / 16)), "people": [(danny, 250, 470, 760), (ray, 1150, 450, 780)]},
+                  {"until": 1e9, "room": close, "box": None, "people": [(danny, 640, 420, 820), (ray, 1080, 390, 850)]}]
+        frames = md.match_video_frames(m.cache, scenes, "KES 2-1 HBR", (76, 5), secs, 12, 7)
+        data = m.video("P07 two people, two scenes", frames, (960, 720), 12, talk, t, {"com.apple.quicktime.make": IPHONE[0], "com.apple.quicktime.model": IPHONE[1]})
         put(st, key, "P07", "usb", "Videos/IMG_4824.MP4", data, usb)
     if key.want("D02"):
         t = et("2025-05-03 22:51")
         room = m.page(f"<img src='{m.uri('7fa661')}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.5)'>" + m.banner("SAM IS 30", 24)
                       + m.tv("", "", 520, 300, 430, live=False, picture=False) + m.wall_clock(t, 1180, 130, 150), 1600, 1200)
         talk = m.talk([("theo", "Speech! Speech! Come on Sam, thirty years old."), ("lucia", "Feliz cumpleaños, Sam!"), ("theo", "Somebody turn the match down.")], gap=1.5, background="party", seed=22)
-        frames = md.match_video_frames(m.cache, room, (528, 308, 430, 241), "OXB 1-1 DUN", (80, 12), len(talk) / 22050 + .5, 12, 22)
+        frames = md.match_video_frames(m.cache, [{"until": 1e9, "room": room, "box": (528, 308, 430, 241)}], "OXB 1-1 DUN", (80, 12), len(talk) / 22050 + .5, 12, 22)
         put(st, key, "D02", "usb", "Videos/IMG_4611.MP4", m.video("D02", frames, (960, 720), 12, talk, t), usb)
     # item, start, speeds, places, signs, talk
     north, mid, south = (38.9440, -79.5360), (38.8012, -79.7011), (38.6601, -79.8990)
     clips = [
-        ("P10", "2025-06-15 00:14:02", [(0, 24), (8, 31), (16, 28), (24, 12)], (north, STATION), [(5, "LARKSPUR FUEL|1/2 MILE"), (14, "LEAVING|EASTLITH")],
+        ("P10", "2025-06-15 00:14:02", [(0, 24), (8, 31), (16, 28), (24, 12)], (north, STATION), [(5, "LARKENBY FUEL|1/2 MILE"), (14, "LEAVING|EASTLITH")],
          [("theo", "Right, Danny, quick stop for gas and then home."), ("danny", "I will get this one, you are driving."), ("theo", "Good party. Ray looked happy."), ("danny", "He did.")]),
         ("P11", "2025-06-15 00:38:05", [(0, 52), (12, 56), (24, 54)], (mid, (38.7962, -79.7060)), [(6, "DUNMARROW 24|EASTLITH 13")],
          [("danny", "What time is it?"), ("theo", "Twenty to one. Half an hour to go."), ("danny", "I left my jacket at Ray's.")]),
-        ("P12", "2025-06-15 01:04:10", [(0, 38), (10, 25), (20, 14), (24, 0)], (south, HOME), [(4, "WELCOME TO|DUNMARROW")],
+        ("P12", "2025-06-15 01:04:10", [(0, 38), (10, 25), (20, 10), (25, 0), (28, 0)], (south, HOME), [(4, "WELCOME TO|DUNMARROW")],
          [("theo", "There you go, Dunmarrow. Your road is next on the left."), ("danny", "Thanks for the lift, Theo."), ("theo", "Any time. Goodnight, Danny.")]),
         ("D07", "2025-06-20 23:50:30", [(0, 45), (20, 48)], (mid, (38.8051, -79.6970)), [(7, "EASTLITH 13|DUNMARROW 24")], [("theo", "Come on, find a radio station.")]),
         ("D08", "2025-06-07 00:30:12", [(0, 50), (20, 47)], (mid, (38.7971, -79.7050)), [(8, "DUNMARROW 23")], []),
@@ -198,8 +222,9 @@ def sound_and_video(st, key, m):
         if len(sound) < secs * 22050:
             import numpy as np
             sound = np.concatenate([sound, m.ambience(secs * 22050 - len(sound), "car", n) * .035])
-        frames = md.dashcam_frames(m.cache, t, secs, 10, speeds, gps, signs, n + 3)
-        data = m.video([item, start, speeds, gps, signs], frames, (960, 540), 10, sound[:secs * 22050], t, {"make": "ROADEYE", "model": "D2"})
+        van = (m.page(m.van(PLATE), 700, 620, clear=True), 12) if item == "P12" else None
+        frames = md.dashcam_frames(m.cache, t, secs, 10, speeds, gps, signs, n + 3, van=van)
+        data = m.video([item, start, speeds, gps, signs, *([PLATE, "v2"] if van else [])], frames, (960, 540), 10, sound[:secs * 22050], t, {"make": "ROADEYE", "model": "D2"})
         local = t - dt.timedelta(hours=4)
         put(st, key, item, "usb", f"DASHCAM/{local:%Y_%m_%d}/REC_{local:%Y%m%d_%H%M%S}.MP4", data, et("2025-07-05 11:30"), t + dt.timedelta(seconds=secs))
     rec = f"{USER}/Documents/Call recordings"
@@ -279,6 +304,22 @@ def chats(st, key, m, s):
     if key.want("P32"):
         add("Joss Wennerby", "2025-06-17 17:33", "Joss Wennerby", None, voice(m, "theo", "Danny, funny thing. Colin paid me back on Monday, the whole six thousand four hundred, in cash. "
             "Last week he could not buy a sandwich."), "P32")
+    if key.want("P45"):
+        body = (f"<img src='{m.uri('02998c')}' style='position:absolute;width:100%;height:100%;object-fit:cover;filter:brightness(.8)'>"
+                f"<div style='position:absolute;left:560px;top:380px'>{m.van(PLATE, 860)}</div>")
+        pic = m.jpeg(m.camera(m.page(body, 1600, 1200), 45, .6).resize((1280, 960)), quality=82)
+        add("Joss Wennerby", "2025-06-17 17:40", "Joss Wennerby", "Marek's van is outside Colin's again, full to the roof")
+        add("Joss Wennerby", "2025-06-17 17:41", "Joss Wennerby", None, {"ext": "jpg", "data": pic}, "P45")
+    if key.want("P46"):
+        note = lambda x, y, a: (f"<div style='position:absolute;left:{x}px;top:{y}px;width:400px;height:170px;background:#cfe0c3;border:5px solid #5d7a55;transform:rotate({a}deg);color:#35513a;"
+                                "font:700 60px/160px roboto;text-align:center;box-shadow:0 6px 14px #0006'>$100 &#9711; 100</div>")
+        body = (f"<img src='{m.uri('47abb2')}' style='position:absolute;width:100%;height:100%;object-fit:cover'>"
+                + "".join(note(70 + 16 * k, 900 - 22 * k, -8 + 3 * k) for k in range(6))
+                + "<div style='position:absolute;left:1230px;top:700px;width:230px;height:450px;background:#101216;border-radius:34px;border:8px solid #33383f;transform:rotate(9deg);box-shadow:0 10px 24px #0008'>"
+                  "<div style='margin:16px;height:386px;border-radius:20px;background:linear-gradient(#3567a8,#132238);color:#fff;font:58px/150px roboto;text-align:center'>19:26</div></div>")
+        pic = m.jpeg(m.camera(m.page(body, 1600, 1200), 46, -.8).resize((1280, 960)), quality=82)
+        add("Joss Wennerby", "2025-06-17 19:30", "Joss Wennerby", "Took this on Colin's workbench tonight. New drill, pile of hundreds")
+        add("Joss Wennerby", "2025-06-17 19:31", "Joss Wennerby", None, {"ext": "jpg", "data": pic}, "P46")
     voices = [("D20", "Pia Lundmarsh", "2025-04-11 17:02", "nell", "Hi, it is Pia. The last bus on Saturday is at midnight, not half past eleven, so you have time."),
               ("D21", "Nell Vostrick", "2025-08-02 10:15", "nell", "Can you pick up the cake for the party? It is the one with the dinosaur on it, and he is turning five."),
               ("D22", "Pia Lundmarsh", "2025-05-09 15:40", "nell", "You left your jacket at the dentist. They will keep it at the desk until Friday.")]
@@ -294,7 +335,7 @@ def chats(st, key, m, s):
     if key.want("P04"):
         t = et("2025-06-14 23:52:40")
         body = (f"<img src='{m.uri(LOUNGE)}' style='position:absolute;width:100%;height:100%;object-fit:cover'>" + m.banner("HAPPY 40TH RAY", 24) + m.wall_clock(t, 1300, 225, 180)
-                + f"<img src='{m.uri('340680')}' style='position:absolute;left:80px;bottom:30px;width:640px;border:14px solid #fff;transform:rotate(-4deg)'>")
+                + f"<img src='{m.uri('340680')}' style='position:absolute;left:80px;bottom:-60px;width:1010px;border:14px solid #fff;transform:rotate(-4deg)'>")
         from .marker import apply
         pic = apply("a.jpg", m.jpeg(m.camera(m.page(body, 1600, 1200), 4).resize((1280, 960)), quality=80))
         name = "00000021-PHOTO-2025-06-14-23-52-40.jpg"
@@ -351,6 +392,7 @@ def finish_phone(st, key, s, noise_sms, noise_wa, noise_calls, people):
     b.add("HomeDomain", "Library/CallHistoryDB/CallHistory.storedata", phone.calls_db(s["calls"] + noise_calls), et("2025-06-29 18:31"))
     everyone = [(n.split()[0], n.split()[-1], None, v) for n, v in {**NUM, **people}.items()]
     b.add("HomeDomain", "Library/AddressBook/AddressBook.sqlitedb", phone.contacts_db(everyone, et("2023-01-10 09:00")), et("2025-06-29 18:31"))
+    b.add("HomeDomain", "Library/AddressBook/AddressBookImages.sqlitedb", phone.database(phone.CONTACT_IMAGES), et("2025-06-29 18:31"))
     b.write(st)
 
 
@@ -367,11 +409,11 @@ def mails(key, s):
          "Got a job lot. Six cordless drills, four circular saws, two nail guns, all new. No boxes, no receipts. Cash only, this week, collect from Marek's.\nColin"),
         ("P38", inbox, "Joan Haldersby <joan.haldersby@quillhaven.example>", "2025-02-28 15:32", "Return of keys",
          "Mr Vostrick,\n\nYour employment ended on 14 February. Our record shows that you have not returned one key, for the back door at Foundry Road. Please bring it in by 7 March.\n\nJoan Haldersby\nManager, Quillhaven Tool & Supply"),
-        ("D13", junk, "Theo's Pizza <offers@theospizza.example>", "2025-06-14 17:00", "Saturday night? Theo has you covered", "Two large pizzas for $22, tonight only, until midnight. Eastlith and Dunmarrow. Show this email."),
+        ("D13", junk, "Theo's Dunmarrow Pizza <offers@theosdunmarrowpizza.example>", "2025-06-14 17:00", "Saturday night? Theo has you covered", "Two large pizzas for $22, tonight only, until midnight. Eastlith and Dunmarrow. Show this email."),
         ("D14", inbox, ride, "2025-06-21 19:40", "Your ride on Saturday evening",
-         "Thanks for riding, Danny.\n\nSaturday, June 21, 2025\nPicked up  7:21 PM   9 Alder Street, Dunmarrow\nDropped off 7:33 PM   Regent Cinema, Dunmarrow\n2.8 miles, 12 minutes\nTotal $9.10, VistaCard ending 4417"),
+         "Thanks for riding, Danny.\n\nSaturday, June 21, 2025\nPicked up  7:21 PM   9 Alder Street, Dunmarrow\nDropped off 7:33 PM   Quorndale Picture House, Dunmarrow\n2.8 miles, 12 minutes\nTotal $9.10, VistaCard ending 4417"),
         ("D15", inbox, ride, "2025-06-07 09:20", "Your ride on Saturday morning",
-         "Thanks for riding, Danny.\n\nSaturday, June 7, 2025\nPicked up  8:55 AM   9 Alder Street, Dunmarrow\nDropped off 9:14 AM   Hill Street Dental, Dunmarrow\n3.3 miles, 19 minutes\nTotal $10.25, VistaCard ending 4417"),
+         "Thanks for riding, Danny.\n\nSaturday, June 7, 2025\nPicked up  8:55 AM   9 Alder Street, Dunmarrow\nDropped off 9:14 AM   Oxwold Dental, Dunmarrow\n3.3 miles, 19 minutes\nTotal $10.25, VistaCard ending 4417"),
         ("D29", junk, "Quillhaven Tool & Supply <news@quillhaven.example>", "2025-04-03 10:00", "Spring at Quillhaven: 15% off power tools", "Our spring sale starts on Saturday at Foundry Road, Dunmarrow. 15% off all power tools and free blade sharpening."),
         ("D40", inbox, "Wilf Vostrick <wilf.vostrick@postbox.example>", "2025-06-10 18:05", "My 40th, save the date", "Danny,\n\nI turn 40 on 20 September. Party at the cricket pavilion, Saturday from 7 pm. Bring Nell.\n\nWilf"),
     ]
@@ -383,17 +425,17 @@ def mails(key, s):
 def papers(st, key, m):
     docs_, down, scans = f"{USER}/Documents", f"{USER}/Downloads", f"{USER}/Documents/Scans"
     def statement(month, rows, when):
-        return docs.pdf("Mill Valley Savings: card account statement", [f"Daniel Vostrick, 9 Alder Street, Dunmarrow\nVistaCard ending 4417\nStatement for {month}",
-                        [["Date", "Time", "Description", "Amount"], *rows]], when, "Mill Valley Savings")
+        return docs.pdf("Tarnbeck Savings: card account statement", [f"Daniel Vostrick, 9 Alder Street, Dunmarrow\nVistaCard ending 4417\nStatement for {month}",
+                        [["Date", "Time", "Description", "Amount"], *rows]], when, "Tarnbeck Savings")
     if key.want("P09"):
         t = et("2025-07-01 08:00")
         rows = [["06/02/2025", "12:40 PM", "Alder Street Grocery", "$41.18"], ["06/07/2025", "9:14 AM", "Hopalong Rides", "$10.25"], ["06/11/2025", "6:05 PM", "Brightwater Power", "$88.02"],
-                ["06/14/2025", "8:19 PM", "Hopalong Rides", "$58.40"], ["06/15/2025", "12:21 AM", "Larkspur Fuel Stop, Eastlith", "$34.32"], ["06/17/2025", "1:10 PM", "Alder Street Grocery", "$23.75"],
-                ["06/21/2025", "7:33 PM", "Hopalong Rides", "$9.10"], ["06/22/2025", "6:01 PM", "Larkspur Fuel Stop, Eastlith", "$29.43"]]
+                ["06/14/2025", "8:19 PM", "Hopalong Rides", "$58.40"], ["06/15/2025", "12:21 AM", "Larkenby Fuel Stop, Eastlith", "$34.32"], ["06/17/2025", "1:10 PM", "Alder Street Grocery", "$23.75"],
+                ["06/21/2025", "7:33 PM", "Hopalong Rides", "$9.10"], ["06/22/2025", "6:01 PM", "Larkenby Fuel Stop, Eastlith", "$29.43"]]
         put(st, key, "P09", "laptop", f"{docs_}/Bank/Statement 2025-06.pdf", statement("June 2025", rows, t), t)
     if key.want("D25"):
         t = et("2025-05-01 08:00")
-        rows = [["04/04/2025", "5:20 PM", "Larkspur Fuel Stop, Eastlith", "$30.11"], ["04/12/2025", "10:31 AM", "Alder Street Grocery", "$52.60"], ["04/26/2025", "11:48 PM", "Larkspur Fuel Stop, Eastlith", "$18.00"]]
+        rows = [["04/04/2025", "5:20 PM", "Larkenby Fuel Stop, Eastlith", "$30.11"], ["04/12/2025", "10:31 AM", "Alder Street Grocery", "$52.60"], ["04/26/2025", "11:48 PM", "Larkenby Fuel Stop, Eastlith", "$18.00"]]
         put(st, key, "D25", "laptop", f"{docs_}/Bank/Statement 2025-04.pdf", statement("April 2025", rows, t), t)
     if key.want("P23"):
         a = m.note(["Nora & Pat   8:15 pm", "lovely house, happy 40th!", "Sam T.   9:05", "you don't look a day over 39", "Pia   10:20 pm   more crisps please", "Lucía F.  11:30   feliz cumple",
@@ -429,9 +471,12 @@ def papers(st, key, m):
         from hashlib import sha256
         from .marker import apply
         note = apply("a.pdf", note)
+        stills = cctv(m) if key.want("P47") else []
         path = f"{down}/papers from Joss.zip"
-        st.add("laptop", path, docs.archive([("papers/Incident note 16 June.pdf", note, t), ("papers/readme.txt", apply("a.txt", b"Got these from a friend who works there. Do not pass on.\n"), when)]), when, cls="planted")
+        st.add("laptop", path, docs.archive([*stills, ("papers/Incident note 16 June.pdf", note, t), ("papers/readme.txt", apply("a.txt", b"Got these from a friend who works there. Do not pass on.\n"), when)]), when, cls="planted")
         key.at("P28", "laptop", path, member="papers/Incident note 16 June.pdf", sha256=sha256(note).hexdigest())
+        for name, data, _ in stills:
+            key.at("P47", "laptop", path, member=name, sha256=sha256(data).hexdigest())
     if key.want("D34"):
         t = et("2025-02-11 09:30")
         from hashlib import sha256
@@ -473,6 +518,24 @@ def papers(st, key, m):
         text = b"cordless drill 18v   new 160   sells 85\r\ncircular saw          new 210   sells 110\r\nnail gun              new 240   sells 120\r\nno boxes = 10 off\r\nask around eastlith not here\r\n"
         f = st.recycle(f"{USER}/Desktop/prices.txt", text, t, et("2025-06-16 08:34"), "Q7LX2A", "planted", "P37")
         key.at("P37", "laptop", f.path, sha256=f.sha256)
+
+
+def cctv(m):
+    """Five stills from the camera next door: one person walks from the gate to the back door of the premises."""
+    from .marker import apply
+    who, out = m.person("#23262b", "#a3271f", "#caa083"), []
+    import base64
+    figure = "data:image/png;base64," + base64.b64encode(who).decode()
+    for n, (when, left) in enumerate([("23:33:04", 1330), ("23:33:09", 1010), ("23:33:14", 690), ("23:33:19", 400), ("23:33:24", 190)], 1):
+        t = et(f"2025-06-14 {when}")
+        bag = f"<div style='position:absolute;left:{left + 168}px;top:850px;width:150px;height:96px;background:#4a4f3a;border-radius:20px'></div>"
+        body = (f"<img src='{m.uri('437b67')}' style='position:absolute;width:100%;height:100%;object-fit:cover;transform:scale(1.5);transform-origin:20% 90%;filter:brightness(.5) saturate(.35)'>"
+                f"<img src='{figure}' style='position:absolute;left:{left}px;top:520px;width:270px;filter:brightness(.75) saturate(.7)'>{bag}"
+                f"<div style='position:absolute;left:24px;top:16px;color:#fff;font:44px robotomono;text-shadow:2px 2px 3px #000'>CAM 2  214 FOUNDRY RD REAR</div>"
+                f"<div style='position:absolute;right:24px;top:16px;color:#fff;font:44px robotomono;text-shadow:2px 2px 3px #000'>2025-06-14 {when}</div>")
+        data = m.jpeg(m.camera(m.page(body, 1600, 1200), 470 + n, blur=1.1).resize((1280, 960)), quality=75)
+        out.append((f"stills/cam2_20250614_{when.replace(':', '')}.jpg", apply("a.jpg", data), t))
+    return out
 
 
 def browsing(key, s):

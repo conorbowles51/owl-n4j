@@ -69,10 +69,13 @@ def answer_key(stage, key, images, args):
                 base |= {"looks_like": row[2], "fact": row[3], "groups": {"accurate": "none", "partly_wrong": "none"}}
             if i in items.TRAPS:
                 base["trap"] = items.TRAPS[i]
+            if i in items.READINGS:
+                base["readings"] = items.READINGS[i]
             listed.append(base | {"places": key.places[i]})
     counts = {d: dict(sorted(collections.Counter(f.cls for f in stage.files if f.drive == d).items())) for d in ("laptop", "usb")}
     return {"marker": MARK, "seed": args.seed, "scale": args.scale, "images": images, "files": counts,
             "flagged": [{"drive": "laptop", "path": f"{story.USER}/Documents/private.zip", "why": "Encrypted archive: must be listed for a person to open."}],
+            "edited_copies": [key.edited] if key.edited else [],
             "groups": {"fits": "Supports a claim the brief makes.", "against": "Contradicts a claim the brief makes, or counts against the accused.",
                        "outside": "Bears on the case, on a matter the brief does not mention.", "none": "Not relevant."},
             "items": listed}
@@ -135,6 +138,14 @@ def main():
         for f in st.files:
             row = dataclasses.asdict(f) | {"created": iso(f.created), "modified": iso(f.modified), "deleted": iso(f.deleted) if f.deleted else None}
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    copies = out / "originals"                    # each item that is a file of its own, under its id, for trying a reader on it
+    shutil.rmtree(copies, ignore_errors=True)
+    copies.mkdir()
+    for f in st.files:
+        if f.item:
+            head = (st.blobs / f.sha256).read_bytes()[:12]
+            ext = {b"\xff\xd8": ".jpg", b"\x89P": ".png", b"Og": ".opus"}.get(head[:2], pathlib.PurePath(f.path).suffix.lower())
+            shutil.copyfile(st.blobs / f.sha256, copies / f"{f.item}{ext}")
     (out / "SHA256SUMS").write_text("".join(f"{v['sha256']}  {v['file']}\n" for v in images.values()))
     shutil.rmtree(work)
     os.sync()

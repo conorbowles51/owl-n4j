@@ -46,7 +46,7 @@ def run_score(folder, *flags):
 
 def test_a_faultless_run_scores_100_percent(made_set):
     s = run_score(made_set)
-    assert s["cuts"]["planted_surviving"] == s["cuts"]["planted"] == 44 and s["cuts"]["counts_add_up"] and not s["problems"]
+    assert s["cuts"]["planted_surviving"] == s["cuts"]["planted"] == 47 and s["cuts"]["counts_add_up"] and not s["problems"]
     assert s["flagged"][0]["listed_for_a_person"]
     assert set(s["briefs"]) == {"accurate", "partly_wrong"}
     for b in s["briefs"].values():

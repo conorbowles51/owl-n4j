@@ -16,7 +16,8 @@ Danny Vostrick is accused of breaking into Quillhaven Tool & Supply in Dunmarrow
 | `SHA256SUMS` | Hashes of the raw images. The media inside each E01 has the same hash. |
 | `known-files/` | Hashes of the system files as a SHA-256 list, as `NSRLFile.txt` (read by hfind and Autopsy) and as SQLite in the NSRL RDSv3 shape. |
 | `briefs/` | Two briefs. `accurate` is right. `partly_wrong` has the wrong leaving time and leaves out the friend who drove. |
-| `answer-key.json` | 44 planted items and 40 decoys: where each lies, what it shows, its group for each brief. |
+| `answer-key.json` | 47 planted items and 40 decoys: where each lies, what it shows, its group for each brief. |
+| `originals/` | Each item that is a file of its own, copied under its id, to try a reader on. |
 | `files.jsonl` | Every file placed on the drives, with its hash, times and class. |
 
 ## Build

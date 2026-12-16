@@ -60,8 +60,8 @@ class Media:
     def uri(self, key):
         return "data:image/jpeg;base64," + base64.b64encode(self.photo(key)).decode()
 
-    def page(self, body, width, height, css="", pdf=False):
-        """An HTML page as PNG bytes, drawn by Chromium."""
+    def page(self, body, width, height, css="", clear=False):
+        """An HTML page as PNG bytes, drawn by Chromium. clear: keep the empty background see-through."""
         def make():
             if not self._browser:
                 from playwright.sync_api import sync_playwright
@@ -76,11 +76,11 @@ class Media:
             pg.set_content(f"<style>{fonts}*{{box-sizing:border-box}}body{{margin:0;font-family:roboto;"
                            f"width:{width}px;height:{height}px;overflow:hidden;position:relative}}{css}</style>{body}")
             pg.evaluate("document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode())))")
-            data = pg.screenshot(timeout=900_000)
+            data = pg.screenshot(timeout=900_000, omit_background=clear)
             pg.close()
             return data
         return self.memoised("page", [body if len(body) < 200000 else hashlib.sha256(body.encode()).hexdigest(),
-                                      width, height, css], make)
+                                      width, height, css, *([1] if clear else [])], make)
 
     @staticmethod
     def camera(png, seed=0, tilt=0.0, warm=1.0, blur=0.6, size=None):
@@ -103,7 +103,7 @@ class Media:
         return im.resize(size, Image.Resampling.LANCZOS) if size else im
 
     @staticmethod
-    def jpeg(im, when=None, gps=None, device=None, quality=88, offset=True):
+    def jpeg(im, when=None, gps=None, device=None, quality=88, offset=True, edited=None):
         """JPEG bytes. `when` is the time the camera wrote, in UTC; it is printed in local time, as cameras do."""
         if isinstance(im, bytes):
             im = Image.open(io.BytesIO(im))
@@ -111,9 +111,11 @@ class Media:
         ex = Image.Exif()
         if device:
             ex[0x010F], ex[0x0110] = device
+        if edited:                                             # (program, time it saved the picture)
+            ex[0x0131] = edited[0]
         if when:
             s = local(when).strftime("%Y:%m:%d %H:%M:%S")
-            ex[0x0132] = s
+            ex[0x0132] = local(edited[1]).strftime("%Y:%m:%d %H:%M:%S") if edited else s
             sub = ex.get_ifd(0x8769)
             sub[0x9003] = sub[0x9004] = s
             if offset:
@@ -148,6 +150,24 @@ class Media:
                 f"<circle cx=50 cy=50 r=47 fill=#f6f2e6 stroke=#3a2a1c stroke-width=5 />{marks}{nums}"
                 f"<line x1=50 y1=50 x2=50 y2=27 stroke=#111 stroke-width=4 transform='rotate({30*(t.hour%12)+t.minute/2} 50 50)'/>"
                 f"<line x1=50 y1=50 x2=50 y2=13 stroke=#111 stroke-width=2.6 transform='rotate({6*t.minute} 50 50)'/></svg>")
+
+    def person(self, shirt, hair, skin, cup=False):
+        """A drawn person, waist up and standing, on a see-through background."""
+        arm = (f"<path d='M232 250 Q300 300 262 208' stroke='{shirt}' stroke-width=42 fill=none stroke-linecap=round /><circle cx=262 cy=198 r=21 fill='{skin}'/>"
+               "<path d='M246 150 h36 l-5 50 h-26z' fill=#e8eef2 stroke=#9aa />" if cup else f"<path d='M230 250 Q262 340 236 420' stroke='{shirt}' stroke-width=42 fill=none stroke-linecap=round /><circle cx=236 cy=432 r=21 fill='{skin}'/>")
+        return self.page(f"""<svg viewBox='0 0 320 640' width=320 height=640><path d='M100 400 h120 v240 h-50 l-10 -170 l-10 170 h-50z' fill=#26324a />
+            <rect x=84 y=205 width=152 height=220 rx=44 fill='{shirt}'/><path d='M90 250 Q58 340 84 420' stroke='{shirt}' stroke-width=42 fill=none stroke-linecap=round /><circle cx=84 cy=432 r=21 fill='{skin}'/>{arm}
+            <rect x=142 y=170 width=36 height=50 fill='{skin}'/><ellipse cx=160 cy=122 rx=52 ry=64 fill='{skin}'/><path d='M106 118 Q100 48 160 48 Q220 48 214 118 Q196 82 160 84 Q124 82 106 118z' fill='{hair}'/>
+            <circle cx=141 cy=122 r=5 fill=#222 /><circle cx=179 cy=122 r=5 fill=#222 /><path d='M140 150 Q160 166 180 150' stroke=#7a3b2e stroke-width=5 fill=none stroke-linecap=round /></svg>""", 320, 640, clear=True)
+
+    @staticmethod
+    def van(plate, width=700):
+        """The back of a white van, with its number plate."""
+        return (f"<svg viewBox='0 0 700 620' width={width}><ellipse cx=350 cy=590 rx=330 ry=26 fill=#0008 /><rect x=70 y=520 width=110 height=70 rx=14 fill=#181818 /><rect x=520 y=520 width=110 height=70 rx=14 fill=#181818 />"
+                "<path d='M50 90 Q60 30 130 26 H570 Q640 30 650 90 V540 H50z' fill=#e9ebec stroke=#9aa0a4 stroke-width=5 /><path d='M350 28 V500' stroke=#9aa0a4 stroke-width=5 />"
+                "<rect x=90 y=80 width=230 height=150 rx=12 fill=#26313a /><rect x=380 y=80 width=230 height=150 rx=12 fill=#26313a /><rect x=58 y=300 width=34 height=120 rx=6 fill=#b3201d /><rect x=608 y=300 width=34 height=120 rx=6 fill=#b3201d />"
+                "<rect x=44 y=500 width=612 height=46 rx=10 fill=#3a3f43 /><rect x=165 y=366 width=370 height=120 rx=8 fill=#fdfdfb stroke=#222 stroke-width=5 />"
+                f"<text x=350 y=455 font-family=roboto font-weight=700 font-size=80 text-anchor=middle fill=#111>{plate}</text></svg>")
 
     @staticmethod
     def banner(text, top=40):
@@ -311,6 +331,20 @@ class Media:
         return out.astype(np.float32)
 
     @staticmethod
+    def glass(seed, level=.5):
+        """A dropped glass: a sharp crack and falling splinters, about a second and a half."""
+        g, n = np.random.Generator(np.random.PCG64(seed)), int(1.5 * 22050)
+        t, out = np.arange(n) / 22050, np.zeros(n)
+        hits = [(0.0, 1.0)] + [(float(x), float(a)) for x, a in zip(np.sort(g.uniform(.03, .9, 26)), g.uniform(.1, .5, 26))]
+        for start, amp in hits:
+            u = np.clip(t - start, 0, None)
+            on = t >= start
+            for f in g.uniform(2600, 9800, 6):
+                out += on * amp * np.sin(2 * np.pi * f * u) * np.exp(-u * g.uniform(18, 60)) / 6
+            out += on * amp * g.normal(0, 1, n) * np.exp(-u * 70) * .6
+        return (out / np.abs(out).max() * level).astype(np.float32)
+
+    @staticmethod
     def tune(seed, seconds):
         """A short piece of music for the noise: plain chords and a bass line."""
         r = random.Random(seed)
@@ -373,10 +407,11 @@ def font(cache, size, name="robotomono"):
     return ImageFont.truetype(str(pathlib.Path(cache) / "fonts" / f"{name}.ttf"), size)
 
 
-def dashcam_frames(cache, start, seconds, fps, speeds, gps, signs, seed, size=(960, 540), clock_on=True):
+def dashcam_frames(cache, start, seconds, fps, speeds, gps, signs, seed, size=(960, 540), van=None):
     """A night drive seen through a windscreen, with the camera's date, time, speed and place burned in.
 
     speeds: (second, mph) points joined by straight lines. signs: (second, text) road signs that pass.
+    van: (PNG, first second) a parked van the car draws up behind and stops beside.
     """
     W, H = size
     r = random.Random(seed)
@@ -385,6 +420,7 @@ def dashcam_frames(cache, start, seconds, fps, speeds, gps, signs, seed, size=(9
     stars = [(r.randrange(W), r.randrange(hz - 60)) for _ in range(60)]
     hills = [hz - 18 - int(16 * math.sin(i / 90 + seed) + 10 * math.sin(i / 31)) for i in range(W)]
     trees = [(r.uniform(0, 60), r.choice((-1, 1)), r.uniform(1.4, 2.4), r.uniform(2.5, 5)) for _ in range(46)]
+    parked = Image.open(io.BytesIO(van[0])).convert("RGBA") if van else None
     secs, mph = [s for s, _ in speeds], [v for _, v in speeds]
 
     def frames():
@@ -430,6 +466,15 @@ def dashcam_frames(cache, start, seconds, fps, speeds, gps, signs, seed, size=(9
                     d.rounded_rectangle((x, y - 120 * f - h, x + w, y - 120 * f), 10 * f, fill=(16, 110, 58), outline=(235, 235, 235), width=max(1, int(4 * f)))
                     for j, l in enumerate(lines):
                         d.text((x + 15 * f, y - 120 * f - h + (8 + 64 * j) * f), l, (245, 245, 245), fb)
+            if van and t >= van[1]:
+                near = min(1.0, (t - van[1]) / (seconds - 3 - van[1]))          # still for the last three seconds
+                w = int(40 + 330 * near ** 1.6)
+                small_van = parked.resize((w, int(w * 620 / 700)), Image.Resampling.LANCZOS)
+                shade = Image.new("RGBA", small_van.size, (8, 10, 20, int(150 - 110 * near)))
+                small_van.paste(Image.alpha_composite(small_van, shade), (0, 0), small_van)
+                base = hz + 14 + int((H * .86 - hz) * near ** 1.2)
+                im.paste(small_van, (int(cx + W * .05 + W * .12 * near), base - small_van.height), small_van)
+                d = ImageDraw.Draw(im)
             d.polygon([(0, H), (0, H - 34), (W * .3, H - 52), (W * .7, H - 52), (W, H - 34), (W, H)], fill=(9, 9, 10))
             a = np.asarray(im).astype(np.int16)
             a = a + np.random.Generator(np.random.PCG64(seed * 100003 + k)).integers(-5, 6, (H, W, 1))
@@ -459,39 +504,50 @@ def pan_frames(photo, seconds, fps, size=(960, 540)):
     return frames
 
 
-def match_video_frames(cache, room_png, box, score, start_minute, seconds, fps, seed, size=(960, 720)):
-    """A room filmed by hand with a football match moving on its television. box: the TV picture in the room image."""
-    room = Image.open(io.BytesIO(room_png)).convert("RGB")
+def match_video_frames(cache, scenes, score, start_minute, seconds, fps, seed, size=(960, 720)):
+    """A room filmed by hand, cut into scenes. Each scene: {"until": second, "room": PNG, "box": the TV picture in it or
+    None, "people": [(PNG, left, top, height)]}. A football match moves on the television."""
+    for sc in scenes:
+        sc["im"] = Image.open(io.BytesIO(sc["room"])).convert("RGB")
+        sc["cut"] = [(Image.open(io.BytesIO(p)).convert("RGBA").resize((h // 2, h), Image.Resampling.LANCZOS), x, y) for p, x, y, h in sc.get("people", [])]
+    box = next(sc["box"] for sc in scenes if sc.get("box"))
     f = font(cache, max(12, int(box[2] * .05)), "roboto")
     r = random.Random(seed)
     men = [[r.uniform(.1, .9), r.uniform(.2, .9), r.uniform(0, 6), i % 2] for i in range(16)]
     def frames():
         for k in range(int(seconds * fps)):
             t = k / fps
-            im = room.copy()
-            d = ImageDraw.Draw(im)
-            x, y, w, h = box
-            for i in range(10):
-                d.rectangle((x + w * i / 10, y, x + w * (i + 1) / 10, y + h), fill=(47, 143, 58) if i % 2 else (40, 128, 50))
-            line = dict(outline=(240, 240, 240), width=2)
-            d.rectangle((x + w * .04, y + h * .12, x + w * .96, y + h * .95), **line)
-            d.line((x + w / 2, y + h * .12, x + w / 2, y + h * .95), fill=(240, 240, 240), width=2)
-            d.ellipse((x + w * .43, y + h * .41, x + w * .57, y + h * .66), **line)
-            for m in men:
-                px, py = m[0] + .05 * math.sin(t * .9 + m[2]), m[1] + .05 * math.cos(t * .7 + m[2])
-                q = w * .009
-                d.ellipse((x + w * px - q, y + h * py - q * 1.6, x + w * px + q, y + h * py + q * 1.6), fill=(245, 245, 245) if m[3] else (205, 30, 30))
-            bx, by = .5 + .33 * math.sin(t * .8), .52 + .25 * math.sin(t * 1.3)
-            d.ellipse((x + w * bx - 3, y + h * by - 3, x + w * bx + 3, y + h * by + 3), fill=(255, 255, 120))
-            s = int(start_minute[0] * 60 + start_minute[1] + t)
-            label = f" {score}  {s//60:02d}:{s%60:02d} "
-            tw = d.textlength(label, f)
-            d.rectangle((x + 10, y + 8, x + 10 + tw, y + 14 + f.size * 1.2), fill=(16, 32, 74))
-            d.text((x + 10, y + 9), label, (255, 255, 255), f)
-            lw = d.textlength(" LIVE ", f)
-            d.rectangle((x + w - 10 - lw, y + 8, x + w - 10, y + 14 + f.size * 1.2), fill=(213, 0, 0))
-            d.text((x + w - 10 - lw, y + 9), " LIVE ", (255, 255, 255), f)
+            scene = next(sc for sc in scenes if t < sc["until"])
+            im = scene["im"].copy()
+            if scene.get("box"):
+                match(im, t)
+            for i, (who, x, y) in enumerate(scene["cut"]):
+                im.paste(who, (int(x + 12 * math.sin(t * 1.1 + 2 * i)), int(y + 6 * math.sin(t * 2.3 + i))), who)
             dx, dy = 14 + 9 * math.sin(t * 1.1 + seed), 12 + 7 * math.sin(t * .8)
             c = im.crop((int(dx), int(dy), im.width - 28 + int(dx) - 14, im.height - 24 + int(dy) - 12))
             yield c.resize(size, Image.Resampling.BILINEAR)
+
+    def match(im, t):
+        d = ImageDraw.Draw(im)
+        x, y, w, h = box
+        for i in range(10):
+            d.rectangle((x + w * i / 10, y, x + w * (i + 1) / 10, y + h), fill=(47, 143, 58) if i % 2 else (40, 128, 50))
+        line = dict(outline=(240, 240, 240), width=2)
+        d.rectangle((x + w * .04, y + h * .12, x + w * .96, y + h * .95), **line)
+        d.line((x + w / 2, y + h * .12, x + w / 2, y + h * .95), fill=(240, 240, 240), width=2)
+        d.ellipse((x + w * .43, y + h * .41, x + w * .57, y + h * .66), **line)
+        for m in men:
+            px, py = m[0] + .05 * math.sin(t * .9 + m[2]), m[1] + .05 * math.cos(t * .7 + m[2])
+            q = w * .009
+            d.ellipse((x + w * px - q, y + h * py - q * 1.6, x + w * px + q, y + h * py + q * 1.6), fill=(245, 245, 245) if m[3] else (205, 30, 30))
+        bx, by = .5 + .33 * math.sin(t * .8), .52 + .25 * math.sin(t * 1.3)
+        d.ellipse((x + w * bx - 3, y + h * by - 3, x + w * bx + 3, y + h * by + 3), fill=(255, 255, 120))
+        s = int(start_minute[0] * 60 + start_minute[1] + t)
+        label = f" {score}  {s//60:02d}:{s%60:02d} "
+        tw = d.textlength(label, f)
+        d.rectangle((x + 10, y + 8, x + 10 + tw, y + 14 + f.size * 1.2), fill=(16, 32, 74))
+        d.text((x + 10, y + 9), label, (255, 255, 255), f)
+        lw = d.textlength(" LIVE ", f)
+        d.rectangle((x + w - 10 - lw, y + 8, x + w - 10, y + 14 + f.size * 1.2), fill=(213, 0, 0))
+        d.text((x + w - 10 - lw, y + 9), " LIVE ", (255, 255, 255), f)
     return frames
