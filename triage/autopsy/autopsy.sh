@@ -10,10 +10,17 @@ case "$cases/" in "$evidence"/*) echo "The cases folder must not lie inside the 
 uid=${SUDO_UID:-$(id -u)}; gid=${SUDO_GID:-$(id -g)}
 [ "$uid" != 0 ] || { echo "Start this as an ordinary user, or with sudo from one."; exit 2; }
 [ "$(id -u)" != 0 ] || chown "$uid:$gid" "$cases"
+# Drive copies may be readable only by their group; Autopsy gets that group. It can still change nothing: the folder is mounted read-only.
+groups=$(stat -c %g "$evidence" "$evidence"/* | sort -nu); more=(); for g in $groups; do more+=(--group-add "$g"); done
+if [ "$(id -u)" = 0 ]; then
+  for f in "$evidence" "$evidence"/*; do
+    setpriv --reuid "$uid" --regid "$gid" --groups "$(echo $groups | tr ' ' ,)" test -r "$f" || { echo "Autopsy may not read $f: neither you nor its group can."; exit 2; }
+  done
+else more=(); fi
 tmp=$(mktemp -d /tmp/autopsy.XXXXXX); trap 'rm -rf "$tmp"' EXIT; auth=$tmp/auth; touch "$auth"
 printf 'root:x:0:0::/root:/bin/bash\ninvestigator:x:%s:%s::/cases:/bin/bash\n' "$uid" "$gid" > "$tmp/passwd"
 xauth nlist "$DISPLAY" | sed 's/^..../ffff/' | xauth -f "$auth" nmerge - 2>/dev/null || true
 chmod 755 "$tmp"; chmod 644 "$tmp/passwd"; chmod 600 "$auth"; [ "$(id -u)" != 0 ] || chown "$uid:$gid" "$auth"
 docker run --rm --network none --hostname autopsy --add-host autopsy:127.0.0.1 --shm-size 1g -m "${AUTOPSY_MEMORY:-32g}" \
-  -u "$uid:$gid" -v "$tmp/passwd:/etc/passwd:ro" -e HOME=/cases -e DISPLAY -e XAUTHORITY=/tmp/.auth -v "$auth:/tmp/.auth:ro" -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
+  -u "$uid:$gid" ${more[@]+"${more[@]}"} -v "$tmp/passwd:/etc/passwd:ro" -e HOME=/cases -e DISPLAY -e XAUTHORITY=/tmp/.auth -v "$auth:/tmp/.auth:ro" -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
   -v "$evidence:/evidence:ro" -v "$cases:/cases" "${AUTOPSY_IMAGE:-loupe-autopsy:4.23.1}"
