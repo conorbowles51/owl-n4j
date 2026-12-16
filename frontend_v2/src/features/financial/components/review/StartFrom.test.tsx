@@ -74,6 +74,7 @@ describe("the ways in", () => {
   it("opens a figure of the whole production on every one of its lines", async () => {
     show()
     fireEvent.click(await screen.findByRole("button", { name: /The whole production/ }))
+    expect(await screen.findByText(/1 account with 3 payments/)).toBeTruthy()
     fireEvent.click(await screen.findByRole("button", { name: /Edith Varga paid Dale Prentiss/ }))
     expect(screen.getByText(/Showing 1 of 2\./)).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Show more" }))
@@ -100,6 +101,9 @@ describe("the ways in", () => {
     show()
     expect((await screen.findByRole("alert")).textContent).toContain("person asked for")
     expect(fetchAPI.mock.calls.some(([url]) => String(url).includes("ways-in/person?case_id=c1&name=Dale+Prentiss"))).toBe(true)
+    // Someone sent here from a person's page sees that person before the brief.
+    const panel = screen.getByRole("region", { name: "A person or business" })
+    expect(panel.compareDocumentPosition(screen.getByLabelText("Your brief")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /Who.s who/ }))
     expect(screen.getByText(/who's who of/)).toBeTruthy()
     expect(useWayIn.getState().request).toBeNull()

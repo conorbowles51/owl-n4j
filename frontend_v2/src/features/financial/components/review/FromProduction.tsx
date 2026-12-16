@@ -88,7 +88,8 @@ export function FromProduction({ caseId }: { caseId: string }) {
       </section>
       <section aria-label="Accounts and holders" className="space-y-2" data-tour="way-in-accounts">
         <h3 className="text-sm font-semibold">
-          Every account in the case: {d.accounts.toLocaleString("en-US")}, {d.payments.toLocaleString("en-US")} payments
+          Every account in the case: {d.accounts.toLocaleString("en-US")} {d.accounts === 1 ? "account" : "accounts"} with{" "}
+          {d.payments.toLocaleString("en-US")} {d.payments === 1 ? "payment" : "payments"}
         </h3>
         <p className="text-xs text-muted-foreground">
           Grouped by the holder&apos;s name as recorded, whole. The same name can belong to two people, and one person can appear under two

@@ -108,6 +108,21 @@ export function EmbezzlementReview({ caseId }: { caseId: string }) {
     choose(next)
   }
 
+  const first = !!matter || !!asked
+  const startFrom = (
+    <StartFrom
+      key={asked ? `asked-${asked.at}` : "own"}
+      caseId={caseId}
+      matters={list}
+      matter={matter}
+      canEdit={canEdit}
+      heading={first ? "Start from something other than a brief" : "Or start from"}
+      way={way}
+      subject={asked?.subject}
+      onWay={chooseWay}
+      onStarted={(m, from) => started(m, from === "stated" ? "total" : "who")}
+    />
+  )
   const Later = LATER_STEPS[shownStep]
   return (
     <section data-guide="embezzlement-review" aria-labelledby="review-title" className="space-y-4 p-4">
@@ -147,21 +162,17 @@ export function EmbezzlementReview({ caseId }: { caseId: string }) {
         </p>
       )}
       {shownStep === "who" && <WhoseMoney key={matter?.id ?? ""} caseId={caseId} matterId={matter?.id} />}
-      {matter && shownStep === "brief" && <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />}
       {matters.isSuccess && shownStep === "brief" && (
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-          {!matter && <FirstBrief caseId={caseId} canEdit={canEdit} onStarted={(m) => started(m, "brief")} />}
-          <StartFrom
-            key={asked ? `asked-${asked.at}` : "own"}
-            caseId={caseId}
-            matters={list}
-            matter={matter}
-            canEdit={canEdit}
-            way={way}
-            subject={asked?.subject}
-            onWay={chooseWay}
-            onStarted={(m, from) => started(m, from === "stated" ? "total" : "who")}
-          />
+          {/* A written brief runs to several screens, and someone sent here from a person or an account came for them, so
+              the ways in stand above the brief then, and under it on a case's first screen. */}
+          {first && startFrom}
+          {matter ? (
+            <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />
+          ) : (
+            <FirstBrief caseId={caseId} canEdit={canEdit} onStarted={(m) => started(m, "brief")} />
+          )}
+          {!first && startFrom}
         </Suspense>
       )}
       {matter && shownStep === "money" && <Step3FollowMoney caseId={caseId} matter={matter} canEdit={canEdit} />}

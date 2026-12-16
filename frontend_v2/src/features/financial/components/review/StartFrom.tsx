@@ -19,11 +19,12 @@ const WAYS: { way: WayIn; label: string; words: string }[] = [
 
 /** "Or start from": the ways in besides a brief. Each reads the whole case; nothing is saved until the investigator
  * starts a matter with what they chose. */
-export function StartFrom({ caseId, matters, matter, canEdit, way, subject, onWay, onStarted }: {
+export function StartFrom({ caseId, matters, matter, canEdit, heading, way, subject, onWay, onStarted }: {
   caseId: string
   matters: Matter[]
   matter?: Matter
   canEdit: boolean
+  heading: string
   way: WayIn | null
   subject?: WayInSubject
   onWay: (way: WayIn | null) => void
@@ -34,7 +35,7 @@ export function StartFrom({ caseId, matters, matter, canEdit, way, subject, onWa
   return (
     <section aria-labelledby="start-from-title" className="space-y-3" data-tour="ways-in" data-guide="embezzlement-ways-in">
       <h3 id="start-from-title" className="text-sm font-semibold">
-        Or start from
+        {heading}
       </h3>
       <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {WAYS.map((w) => (
