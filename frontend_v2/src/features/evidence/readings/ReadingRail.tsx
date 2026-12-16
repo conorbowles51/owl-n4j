@@ -44,6 +44,17 @@ export function ReadingRail({ evidenceId, reading, rows, chosen, now, onChoose, 
     // follows the choice, not every change of the list
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen])
+  // opened at a second, by a citation or a search: the list starts there too
+  useEffect(() => {
+    if (at >= 0 || !now) return
+    const here = shown.filter((row) => row.start !== null && row.start <= now).at(-1)?.start
+    const first = shown.findIndex((row) => row.start === here)
+    if (first < 1) return
+    if (virtual) list.scrollToIndex(first, { align: "start" })
+    else if (scroll.current) scroll.current.scrollTop = scroll.current.querySelector<HTMLElement>(`[data-row="${first}"]`)?.offsetTop ?? 0
+    // once, when the list is first shown
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const gaps = useMemo(() => gapsOf(reading), [reading])
   const failed = gaps.filter((gap) => gap.state !== "not_run")
   const notes = useMemo(() => [...new Set(reading.layers.flatMap((layer) => layer.notes ?? []))], [reading])
@@ -99,7 +110,7 @@ export function ReadingRail({ evidenceId, reading, rows, chosen, now, onChoose, 
           {failed.map((gap) => <p key={gap.id} className="break-words">{gap.words}</p>)}
         </div>
       )}
-      <div ref={scroll} className="h-[45vh] min-h-24 overflow-y-auto rounded-md border lg:h-auto lg:flex-1" data-testid="reading-list">
+      <div ref={scroll} className="relative h-[45vh] min-h-24 overflow-y-auto rounded-md border lg:h-auto lg:flex-1" data-testid="reading-list">
         {shown.length === 0 && <p className="p-3 text-xs text-muted-foreground">{rows.length === 0 ? "The readers found nothing in this file." : "Nothing in the list matches."}</p>}
         {virtual ? (
           <div className="relative w-full" style={{ height: list.getTotalSize() }}>

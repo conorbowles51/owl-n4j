@@ -180,11 +180,15 @@ def test_an_event_takes_its_time_from_the_readings_it_names_and_none_without():
               {"kind": "ocr", "items": [{"id": "ocr-1:1", "text": "EASTLITH", "anchor": {"start_ms": 9000, "end_ms": 12000, "frame_ms": 9000}}]}]
     group = events.stretches(layers)[0]
     assert group[1][2] == "00:09-00:12 printed: EASTLITH"
-    made, left_out = events.read_answer(json.dumps({"events": [
+    made, left_out, repeated = events.read_answer(json.dumps({"events": [
+        {"text": "Stop for gas", "readings": [1]}, {"text": "EASTLITH", "readings": [2]},
         {"text": "They talk about gas and pass a sign.", "readings": [2, 1, 2]}, {"text": "A crash.", "readings": [9]}]}), group)
     assert made == [{"anchor": {"start_ms": 2000, "end_ms": 12000}, "text": "They talk about gas and pass a sign.",
                      "rests_on": ["ocr-1:1", "speech-1:1"]}]
-    assert left_out == 1
+    assert (left_out, repeated) == (1, 2)
+    dial = {"kind": "ocr", "items": [{"id": f"ocr-1:{n}", "text": t, "anchor": {"start_ms": 0, "end_ms": 1, "frame_ms": 0}} for n, t in
+                                     enumerate(("11 12", "9", "23:41", "KLT 4821", "5-1 up"), 1)]}
+    assert [line.split("printed: ")[1] for _, _, line in events.stretches([dial])[0]] == ["23:41", "KLT 4821", "5-1 up"]
 
 
 # --- the whole reading, beside another provider's text
@@ -328,7 +332,7 @@ def _video(monkeypatch, tmp_path, *, see, hear_text="We stop for gas."):
 
     async def happens(layers):
         return [{"anchor": {"start_ms": 0, "end_ms": 8000}, "text": "A road sign is passed.",
-                 "rests_on": [next(one for one in layers if one["kind"] == "ocr")["items"][0]["id"]]}], 0
+                 "rests_on": [next(one for one in layers if one["kind"] == "ocr")["items"][0]["id"]]}], 0, 0
     monkeypatch.setattr(events, "events", happens)
     metadata = {"file_type": "video", "duration_seconds": 18.0, "width": 96, "height": 54, "has_audio": True}
     text = asyncio.run(assemble.video("v.mp4", "v.mp4", metadata, hear))

@@ -131,6 +131,9 @@ export function clock(ms: number): string {
 
 const NEXT_STILL_MS = 10_500 // stills are 5 s apart: one still without the object does not split its line
 
+/** What has a time comes first, in time order; what is true of the whole file comes after it. */
+const compare = (a: number | null, b: number | null) => a === b ? 0 : a === null ? 1 : b === null ? -1 : a - b
+
 /** Every item as a line of the list, in time order. Seen on stills next to each other, one object is one line. */
 export function rowsOf(reading: Reading): Row[] {
   const rows: Row[] = []
@@ -156,7 +159,7 @@ export function rowsOf(reading: Reading): Row[] {
   }
   return rows
     .map((row, at) => ({ row, at }))
-    .sort((a, b) => (a.row.start ?? -1) - (b.row.start ?? -1) || GROUP_ORDER.indexOf(a.row.group) - GROUP_ORDER.indexOf(b.row.group) || a.at - b.at)
+    .sort((a, b) => compare(a.row.start, b.row.start) || GROUP_ORDER.indexOf(a.row.group) - GROUP_ORDER.indexOf(b.row.group) || a.at - b.at)
     .map(({ row }) => row)
 }
 

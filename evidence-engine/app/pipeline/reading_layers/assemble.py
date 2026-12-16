@@ -304,6 +304,8 @@ def _keep(metadata: dict[str, Any], file: dict[str, Any], layers: list[dict[str,
 
 
 def _why(exc: BaseException) -> str:
+    if "timeout" in type(exc).__name__.lower() or "timed out" in str(exc).lower():
+        return "the model did not answer in the time allowed"
     return (" ".join(str(exc).split()) or type(exc).__name__)[:200]
 
 
@@ -614,7 +616,7 @@ async def _events(layers: list[dict[str, Any]], gaps: list[str], unavailable: ty
     if not events.stretches(layers):
         return layer("events", 1, made_by, state="not_run", reason="Nothing was read in this recording to put together.")
     try:
-        items, left_out = await events.events(layers)
+        items, left_out, repeated = await events.events(layers)
     except unavailable:
         raise
     except Exception as exc:  # noqa: BLE001 - the readings themselves stand without it
@@ -622,6 +624,8 @@ async def _events(layers: list[dict[str, Any]], gaps: list[str], unavailable: ty
         gaps.append(reason)
         return layer("events", 1, made_by, state="failed", reason=reason)
     notes = [f"{left_out} of the model's sentences named no reading and {'is' if left_out == 1 else 'are'} left out."] if left_out else None
+    if repeated:
+        notes = [*(notes or []), f"{repeated} of the model's sentences only said one reading over again and {'is' if repeated == 1 else 'are'} left out."]
     return layer("events", 1, made_by, items, notes=notes)
 
 

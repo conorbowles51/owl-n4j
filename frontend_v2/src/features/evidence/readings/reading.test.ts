@@ -7,7 +7,8 @@ const all = new Set(BOX_GROUPS)
 describe("the list", () => {
   it("is in time order, with one line for an object seen on stills next to each other", () => {
     const rows = rowsOf(CLIP)
-    expect(rows.map((row) => row.start ?? -1)).toEqual([...rows.map((row) => row.start ?? -1)].sort((a, b) => a - b))
+    const starts = rows.map((row) => row.start ?? 1e12)
+    expect(starts).toEqual([...starts].sort((a, b) => a - b))
     const cars = rows.filter((row) => row.words === "car")
     expect(cars.map((row) => [row.start, row.end, row.items.length])).toEqual([[0, 10_000, 2], [40_000, 41_000, 1]])
     expect(cars[0].item.id).toBe("objects-1:2") // the surest
