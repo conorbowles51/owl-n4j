@@ -34,7 +34,7 @@ SUMMARY_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}
 JUDGE_VERSION = "judge-1"
 JUDGE = f"""You sort files from a computer for an investigator. You get the investigator's brief and one file. {RULE}
 The brief may be wrong or incomplete. A file that contradicts it matters as much as one that supports it.
-shows: one sentence on what the file shows.
+shows: what the file shows, in at most 15 words.
 group: choose one.
   fits: supports something the brief says.
   against: contradicts the brief, or points to the accused person doing it.
@@ -44,8 +44,8 @@ or a way in.
 unrelated times are none.
 score: 0 to 10, how much an investigator should look at this file. none scores 0 to 2. Direct bearing on who was where \
 at the time, or who planned or did it, scores 8 to 10, whichever group it is in.
-reason: one sentence that starts with a capital letter and says why it is worth looking at, or why it is not.
-quote: the exact words from the file that the choice rests on, or an empty string."""
+reason: one sentence of at most 20 words, starting with a capital letter: why it is worth looking at, or why it is not.
+quote: at most 15 words copied exactly from the file that the choice rests on, or an empty string."""
 JUDGE_SCHEMA = {"type": "object", "properties": {
     "shows": {"type": "string"}, "group": {"type": "string", "enum": ["fits", "against", "outside", "none"]},
     "score": {"type": "integer", "minimum": 0, "maximum": 10}, "reason": {"type": "string"},

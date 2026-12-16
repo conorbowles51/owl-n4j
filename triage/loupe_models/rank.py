@@ -172,7 +172,7 @@ class Material:
 
 class Vectors:
     def __init__(self, con, config: Config):
-        self.con, self.spec, self.client = con, config.role("embed"), config.client("embed")
+        self.con, self.spec, self.client, self.options = con, config.role("embed"), config.client("embed"), config.options("embed")
         con.execute(VECTORS)
 
     def of(self, texts: list[str]) -> np.ndarray:
@@ -185,7 +185,7 @@ class Vectors:
         todo = [(k, t) for k, t in dict(zip(keys, texts)).items() if k not in have]
         for i in range(0, len(todo), 16):
             part = todo[i:i + 16]
-            for (k, _), vec in zip(part, self.client.embed(self.spec["model"], [t for _, t in part], options=self.spec["options"])):
+            for (k, _), vec in zip(part, self.client.embed(self.spec["model"], [t for _, t in part], options=self.options)):
                 v = np.asarray(vec, dtype="<f4")
                 if len(v) != self.spec["dims"]:
                     raise ModelError(f"{self.spec['model']} gave {len(v)} numbers per text; the settings say {self.spec['dims']}.")

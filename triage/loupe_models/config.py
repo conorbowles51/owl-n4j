@@ -20,7 +20,8 @@ class Config:
     servers: dict
     roles: dict
     limits: dict
-    workers: int
+    threads: int | None
+    side_by_side: bool
     path: str
 
     def role(self, name: str) -> dict:
@@ -33,6 +34,10 @@ class Config:
         server = self.roles[role]["server"]
         kind = self.servers[server]["kind"]
         return (Whisper if kind == "whisper" else Ollama)(self.url(server))
+
+    def options(self, role: str) -> dict:
+        """What is sent to the server. Threads change the speed, not the reading, so they are no part of its version."""
+        return {**(self.roles[role].get("options") or {}), **({"num_thread": self.threads} if self.threads else {})}
 
     def stage_version(self, base: str, *parts) -> str:
         """``base`` plus a hash of the settings that shape the output, so a changed setting is a new reading."""
@@ -48,8 +53,8 @@ def load(path: str | Path) -> Config:
     for name, role in data["roles"].items():
         if role["server"] not in data["servers"]:
             raise SystemExit(f"{path}: the role {name} uses the server {role['server']}, which is not listed.")
-    return Config(data["profile"], data["servers"], data["roles"], data["limits"], int(data.get("workers") or 1),
-                  str(path))
+    return Config(data["profile"], data["servers"], data["roles"], data["limits"], data.get("threads"),
+                  bool(data.get("side_by_side")), str(path))
 
 
 def check(config: Config, speech_files: str | None = None) -> list[dict]:

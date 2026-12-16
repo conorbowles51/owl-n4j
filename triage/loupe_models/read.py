@@ -96,12 +96,12 @@ class Reader:
         if held != spec["digest"]:
             raise ModelError(f"{spec['model']} on the server is {held[:12]}; the settings pin {spec['digest'][:12]}.")
         try:
-            return client.chat(spec["model"], system, user, options=spec["options"], schema=schema, images=images)
+            return client.chat(spec["model"], system, user, options=self.config.options(role), schema=schema, images=images)
         except ModelError as error:
             # A small model can repeat itself until it runs out of room. One more try with repeats discouraged.
             if schema is None or "The answer from" not in str(error):
                 raise
-            return client.chat(spec["model"], system, user, options={**spec["options"], "repeat_penalty": 1.3},
+            return client.chat(spec["model"], system, user, options={**self.config.options(role), "repeat_penalty": 1.3},
                                schema=schema, images=images)
 
     # --- routes -----------------------------------------------------------------------------------------------------
@@ -155,6 +155,8 @@ class Reader:
 
     def words(self, record) -> None:
         text = extracted(self.con, record["sha256"])
+        if text and self.config.limits["summarise"] == "needed" and len(text["text"]) <= 3000 and text["language"] in (None, "", "en"):
+            return              # short and in English: a person and the judge read the words themselves
         if text:
             self.summarise(record, text["text"], text["kind"])
         else:
@@ -230,7 +232,7 @@ def queue(con, routes) -> list:
 
 
 def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None, guard=lambda: None, say=print) -> dict:
-    """Read the queue. The picture lane and the text lane run side by side when they have a card each."""
+    """Read the queue. The picture lane and the text lane run side by side: they use different models."""
     totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "files": 0, "seconds": {}}, threading.Lock(), []
 
     def lane(names) -> None:
@@ -257,8 +259,7 @@ def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None
         finally:
             con.close()
 
-    apart = config.url("text") != config.url("vision")
-    if apart:
+    if config.side_by_side:
         threads = [threading.Thread(target=lane, args=(names,), daemon=True) for names in LANES[:2]]
         for t in threads:
             t.start()

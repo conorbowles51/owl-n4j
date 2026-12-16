@@ -26,7 +26,7 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
 
     def chat(role: str, system: str, user: str, schema=None, images=None) -> None:
         spec = config.role(role)
-        config.client(role).chat(spec["model"], system, user, options=spec["options"], schema=schema, images=images)
+        config.client(role).chat(spec["model"], system, user, options=config.options(role), schema=schema, images=images)
 
     def image(f: Path) -> float:
         chat("image", prompts.IMAGE, "Describe this picture.", prompts.IMAGE_SCHEMA, [media.picture(f, config.role("image")["side"])])
@@ -48,7 +48,7 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
 
     def embed(t: str) -> float:
         spec = config.role("embed")
-        config.client("embed").embed(spec["model"], [t[:1500]], options=spec["options"])
+        config.client("embed").embed(spec["model"], [t[:1500]], options=config.options("embed"))
         return 1
 
     def speech(f: Path) -> float:

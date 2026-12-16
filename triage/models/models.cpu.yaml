@@ -8,20 +8,20 @@ servers:                       # each can be set by the variable after it
 roles:
   judge:                       # reads every file against the brief
     server: text
-    model: qwen3:4b
-    digest: 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7
+    model: qwen3:1.7b
+    digest: 8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
     options: {num_ctx: 8192, num_predict: 400}
   summary:                     # says what a text, transcript or video holds
     server: text
-    model: qwen3:4b
-    digest: 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7
+    model: qwen3:1.7b
+    digest: 8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
     options: {num_ctx: 8192, num_predict: 400}
   image:                       # pictures and video frames
     server: vision
     model: qwen2.5vl:3b
     digest: fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1
     options: {num_ctx: 8192, num_predict: 400}
-    side: 896                  # longest side sent to the model, in pixels
+    side: 672                  # longest side sent to the model, in pixels
   page:                        # scanned pages
     server: vision
     model: qwen2.5vl:3b
@@ -41,11 +41,14 @@ roles:
     digest: 1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b
 limits:
   page_limit: 3                # scanned pages the vision model reads per file; OCR reads every page
-  frame_limit: 6               # frames per video
+  frame_limit: 5               # frames per video
   frame_every_s: 20            # a frame at least this often, until the limit
   scene_change: 0.30           # ffmpeg scene score that takes a frame
   chunk_chars: 6000            # text the judge reads at a time
   chunk_overlap: 300
   judge_chunks: 3              # parts of a long text the judge reads, nearest the brief first
+  summarise: needed            # needed: sound, video, scans, long or foreign text. all: every text as well
   judge_files: null            # null: the judge reads every file in the queue
-workers: 1                     # calls at once; 1 keeps repeated runs identical
+threads: 1                     # per model. On our shared server 1 thread wrote 2.4 tokens a second and 2 wrote 1.0:
+                               # threads wait for each other when other jobs hold the processors
+side_by_side: true             # pictures, text and sound at the same time, one call per model

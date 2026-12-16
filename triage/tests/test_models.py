@@ -8,7 +8,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-import yaml
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -82,6 +81,7 @@ class Servers:
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     conf = settings.load(MODELS / "models.cpu.yaml")
+    conf.limits["summarise"] = "all"
     servers = Servers({r["model"]: r["digest"] for r in conf.roles.values()})
     for name in ("TEXT", "VISION", "SPEECH"):
         monkeypatch.setenv(f"LOUPE_{name}_URL", servers.url)
@@ -148,7 +148,7 @@ def test_names_a_summary_states_but_the_file_does_not_are_left_out(setup):
 
 
 def test_a_model_that_is_not_the_pinned_one_is_refused(setup):
-    setup.servers.digests["qwen3:4b"] = "0" * 64
+    setup.servers.digests[setup.config.role("judge")["model"]] = "0" * 64
     with pytest.raises(SystemExit, match="pin"):
         settings.require_pinned(setup.config, ["judge"])
 
@@ -241,4 +241,9 @@ def test_frames_over_the_limit_are_thinned_across_the_whole_video(monkeypatch):
 
 def test_prompts_ask_for_the_same_weight_on_both_sides():
     assert "contradicts it matters as much" in prompts.JUDGE
-    assert yaml.safe_load((MODELS / "models.cpu.yaml").read_text())["workers"] == 1
+
+
+def test_threads_change_the_speed_and_not_the_reading(setup):
+    read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    setup.config.threads = 3
+    assert read.read_all(setup.run, setup.config, say=quiet, routes=["image"])["kept"] == 1
