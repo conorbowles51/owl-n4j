@@ -31,6 +31,7 @@ const items: CaseItem[] = [
   item("gift", [4], { kind: "document", colour: "suggested", reading }),
   item("addr", [4], { colour: "suggested", title: "Statements go to a new address", opens_who: true }),
   ...[1, 2, 3, 4].map((n) => item(`m${n}`, [3], { group: "outside" })),
+  item("loss", [3], { kind: "stated", kind_label: "Stated loss", colour: "not_counted", title: "Stated: cash, 900.00", words: "Not found in the records: 900.00.", group: "from", opens_total: true }),
 ]
 const poa = hit("h1", [1, 4], "I appoint Tomas Hale. Gifts of the kind I made before are allowed.", {
   group: "from", graph_facts: [{ id: "g1", title: "APPOINTED", words: "Tomas Hale was appointed attorney.", read_by: "Read by a model, not confirmed by a person" }],
@@ -107,7 +108,7 @@ describe("Step7Case", () => {
   it("groups each part against the brief, and shows one list with no marks when there is no brief", async () => {
     show()
     const three = await part(3)
-    expect(within(three).getByText("From your brief (2)")).toBeTruthy()
+    expect(within(three).getByText("From your brief (3)")).toBeTruthy()
     expect(within(three).getByText("Found outside your brief (4)")).toBeTruthy()
     expect(within(within(three).getByTestId("case-part-3-against")).getByText("Item both")).toBeTruthy()
     document.body.innerHTML = ""
@@ -153,7 +154,8 @@ describe("Step7Case", () => {
     const facts = within(one).getByTestId("evidence-graph-facts")
     expect(within(facts).getByText("Read by a model, not confirmed by a person")).toBeTruthy()
     fireEvent.click(within(await part(4)).getByText("Decide on Who's who"))
-    expect(steps).toEqual(["who"])
+    fireEvent.click(within(await part(3)).getByText("Open on The total"))
+    expect(steps).toEqual(["who", "total"])
   })
 
   it("confirms a reading of a document, and offers nothing to a viewer who cannot edit", async () => {

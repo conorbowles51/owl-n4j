@@ -98,6 +98,24 @@ class MoneyItemTests(unittest.TestCase):
         self.assertEqual(len(items[0]['lines']), 2)
 
 
+class StatedTests(unittest.TestCase):
+    def part(self, verdict, tone, minor, lines=()):
+        return dict(verdict=verdict, label=f'Label {verdict}', tone=tone, reason='A reason.', amount_minor=minor, currency='USD',
+                    count=len(lines), lines=list(lines), source=None)
+
+    def test_a_stated_line_is_one_item_of_part_three_as_stated_with_its_payments(self):
+        view = dict(lines=[dict(stated_id='s1', text='Transfers in April', amount_minor=400_00, currency='USD',
+                                parts=[self.part('supported', 'ask', 300_00, [line('a')]), self.part('not_found', 'grey', 100_00)]),
+                           dict(stated_id='s2', text='Cash', amount_minor=900_00, currency='USD', parts=[self.part('not_found', 'grey', 900_00)])])
+        items = C.stated_items(view)
+        self.assertEqual([(i['parts'], i['colour'], i['payment_ids']) for i in items], [([3], 'ask', ['a']), ([3], 'not_counted', [])])
+        self.assertIn('Transfers in April', items[0]['title'])
+        self.assertIn('Label not_found: ', items[0]['words'])
+        self.assertTrue(all(i['opens_total'] for i in items))
+        rows, _ = X.export_rows(built(items), {})
+        self.assertTrue(all(r['source'] for r in rows[2]['rows']))
+
+
 class LookForTests(unittest.TestCase):
     def empty(self, **kw):
         m = matter(**kw)

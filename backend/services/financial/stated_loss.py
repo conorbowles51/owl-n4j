@@ -113,7 +113,8 @@ def _line(row):
     locator = row.get('locator') if isinstance(row.get('locator'), dict) else {}
     return dict(id=row['key'], date=row.get('chronology_date'), description=row.get('description') or '',
                 amount_minor=int(row['amount_minor']), currency=row.get('currency') or '', direction=row.get('direction'),
-                account_label=row.get('account_label'), page=locator.get('page'), proof_class=row.get('proof_class'))
+                account_label=row.get('account_label'), page=locator.get('page'), proof_class=row.get('proof_class'),
+                source_document_id=str(row['source_document_id']) if row.get('source_document_id') else None)
 
 
 def _plural(n, one='payment', many=None):

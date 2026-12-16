@@ -72,7 +72,8 @@ READING_AUTHORITY = {'doc_signed': 'dates', 'doc_approval_limit': 'approval_limi
 BRIEF_PARTS = {'figure': (3,), 'cannot_answer': (4,)}
 
 KIND_LABELS = {'statement': 'Statement lines', 'document': 'Document', 'entry': "Who's who", 'check_image': 'Check image',
-               'corroborate': 'Corroborate result', 'brief': 'Your brief'}
+               'corroborate': 'Corroborate result', 'brief': 'Your brief', 'stated': 'Stated loss'}
+STATED_PARTS = (3,)      # every line of a stated loss is about money taken, whatever its verdict
 GROUPS = {'from': 'From your brief', 'outside': 'Found outside your brief', 'against': 'Against your brief'}
 FIXED_SENTENCE = ('Whether any use of the money was allowed is for the documents and the witnesses. This page lists what '
                   'the records hold for each part and what is missing. It does not decide anything.')
@@ -737,6 +738,32 @@ def _corroborate_items(session, case_id, items, account_parts, place):
     return out
 
 
+def stated_items(view, place=None):
+    """Each line of the stated loss with what the records say about it (services.financial.stated_loss), as one item of
+    part 3. The line is shown as stated; its verdicts, reasons and payments are that unit's own (pure)."""
+    out = []
+    for line in view.get('lines') or []:
+        parts = line['parts']
+        tones = {p['tone'] for p in parts}
+        colour = ('ask' if 'ask' in tones else 'explained' if tones == {'explained'} else 'suggested' if 'suggests' in tones
+                  else 'not_counted')
+        rows = {l['id']: l for p in parts for l in p['lines']}
+        sources = {(p['source']['evidence_file_id'], p['source']['page']): p['source'] for p in parts if p.get('source')
+                   and p['source'].get('evidence_file_id')}
+        item = _entry('stated', line['stated_id'], STATED_PARTS, f"Stated: {line['text']}, {money(line['amount_minor'], line['currency'])}",
+                      '; '.join(f"{p['label']}: {money(p['amount_minor'], p['currency'])}" for p in parts) + '.', colour=colour,
+                      sources=[_doc_source(x) for x in sources.values()], opens_total=True)
+        item.update(detail=' '.join(dict.fromkeys(p['reason'].rstrip('.') + '.' for p in parts if p.get('reason'))),
+                    lines=[slim(l) for l in rows.values()],
+                    line_count=max([len(rows)] + [p['count'] for p in parts]),
+                    payment_ids=list(rows), first_date=min((l['date'] for l in rows.values() if l.get('date')), default=None),
+                    last_date=max((l['date'] for l in rows.values() if l.get('date')), default=None))
+        if place:
+            item['group'], item['group_why'] = place(line['text'], STATED_PARTS)
+        out.append(item)
+    return out
+
+
 def _build(session, *, case_id, matter_id):
     from services.financial import leads as L, matters as M
     from services.financial.evidence_parts import evidence_view
@@ -767,6 +794,9 @@ def _build(session, *, case_id, matter_id):
     items = merge_connections(items, matter_items(matter, accounts=accounts, statements=statements, suggestions=suggestions, readings=readings,
                           dossiers=dossiers, brief=review['brief']))
     account_parts = {a['account_id']: ACCOUNT_PARTS[a['kind']] for a in matter.get('accounts') or []}
+    if matter.get('stated'):
+        from services.financial.stated_loss import verdicts_view
+        items += optional('The stated loss', lambda: stated_items(verdicts_view(session, case_id=case_id, matter_id=matter_id), place), [])
     items += optional('Corroborate answers', lambda: _corroborate_items(session, case_id, items, account_parts, place), [])
     hits = {p['part']: p['hits'] for p in evidence['parts']}
     cards = look_for(matter, items, hits, evidence['kinds'], questions=questions, accounts=accounts)

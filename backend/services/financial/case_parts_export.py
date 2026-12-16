@@ -17,6 +17,8 @@ MAX_PDF_LINES = 6000
 COLOUR_WORDS = {'ask': 'Ask about it', 'explained': 'Explained', 'entered': 'Entered by a person', 'suggested':
                 'Loupe suggests, not confirmed', 'not_counted': 'Not counted'}
 
+NO_SOURCE = {'stated': 'Stated on the matter; no payment found for it', 'brief': 'Your brief, in the words quoted'}
+
 
 def source_files(session, case_id, document_ids):
     """{saved statement id: file name} for the statement lines listed."""
@@ -67,7 +69,7 @@ def export_rows(built, files):
                                            'Reason given: ' + '; '.join(i['decided']) + '.' if i.get('decided') else '',
                                            i.get('limitation')) if x),
                 group=GROUPS.get(i.get('group'), '') if grouped else '', by=i.get('by') or '',
-                source='; '.join(refs) or "Entered on Who's who with no document cited", parts=i['parts']))
+                source='; '.join(refs) or NO_SOURCE.get(i['kind'], "Entered on Who's who with no document cited"), parts=i['parts']))
         for h in p['evidence']:
             rows.append(dict(kind=h['kind_label'], state=h['read_by'] or 'As recorded',
                              title=h['title'] + (f", page {h['page']}" if h.get('page') else ''), words=h['words'],

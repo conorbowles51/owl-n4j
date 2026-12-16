@@ -52,6 +52,7 @@ export type CaseItem = {
   dossiers?: { id: string; name: string }[]
   opens_who?: boolean
   opens_brief?: boolean
+  opens_total?: boolean
 }
 export type LookFor = {
   id: string
@@ -370,7 +371,7 @@ function ItemCard({ item: i, part, caseId, matterId, headings, canEdit, onStep, 
           {i.limitation && <p>{i.limitation}</p>}
         </details>
       )}
-      {(payments.length > 0 || i.opens_who || i.opens_brief) && (
+      {(payments.length > 0 || i.opens_who || i.opens_brief || i.opens_total) && (
         <div className="mt-1 flex flex-wrap gap-2">
           {payments.length > 0 && (
             <Button
@@ -393,6 +394,11 @@ function ItemCard({ item: i, part, caseId, matterId, headings, canEdit, onStep, 
           {canEdit && i.opens_who && onStep && (
             <Button size="sm" variant="outline" onClick={() => onStep("who")} data-tour="case-open-who">
               Decide on Who&apos;s who
+            </Button>
+          )}
+          {i.opens_total && onStep && (
+            <Button size="sm" variant="outline" onClick={() => onStep("total")} data-tour="case-open-total">
+              Open on The total
             </Button>
           )}
           {i.opens_brief && onStep && (
@@ -494,7 +500,7 @@ function Lines({ caseId, matterId, item, onLine }: { caseId: string; matterId: s
                   Show all
                 </button>
               ) : (
-                "The rest are with the suggestion on Who's who."
+                `The rest are on ${item.opens_total ? "The total" : "Who's who"}.`
               )}
             </p>
           )}
