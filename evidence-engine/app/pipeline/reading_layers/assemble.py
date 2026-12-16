@@ -623,7 +623,7 @@ async def _events(layers: list[dict[str, Any]], gaps: list[str], unavailable: ty
         reason = f"What happens could not be put together: {_why(exc)}"
         gaps.append(reason)
         return layer("events", 1, made_by, state="failed", reason=reason)
-    notes = [f"{left_out} of the model's sentences named no reading and {'is' if left_out == 1 else 'are'} left out."] if left_out else None
+    notes = [f"{left_out} of the model's sentences {'is' if left_out == 1 else 'are'} left out: no reading bears out what they say."] if left_out else None
     if repeated:
         notes = [*(notes or []), f"{repeated} of the model's sentences only said one reading over again and {'is' if repeated == 1 else 'are'} left out."]
     return layer("events", 1, made_by, items, notes=notes)

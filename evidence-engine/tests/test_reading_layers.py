@@ -191,6 +191,23 @@ def test_an_event_takes_its_time_from_the_readings_it_names_and_none_without():
     assert [line.split("printed: ")[1] for _, _, line in events.stretches([dial])[0]] == ["23:41", "KLT 4821", "5-1 up"]
 
 
+def test_an_event_that_says_more_than_its_readings_is_left_out():
+    """What the small text model made of the planted dashcam clip."""
+    heard = "00:05-00:08 heard: Thanks for the lift, Theo."
+    night = "00:08-00:12 heard: Anytime. Good night, Danny."
+    plate = "00:10-00:15 printed: KLT 4821\n00:10-00:15 printed: 06/15/2025 01:04:20 AM 25 MPH N38.6557 W79.9031"
+    assert events.unfounded("Theo says, 'Thanks for the lift, Danny'", heard)
+    assert events.unfounded("Theo says, 'Anytime. Good night, Danny'", night)
+    assert events.unfounded("Somebody says goodbye to Ray.", night)
+    assert events.unfounded("A van with plate KLT 4822 is shown.", plate)
+    assert not events.unfounded("Somebody thanks Theo for the lift.", heard)
+    assert not events.unfounded('"Thanks for the lift, Theo" is heard.', heard)
+    assert not events.unfounded("A van with plate KLT 4821 is ahead while the camera's clock shows 01:04:20 AM and 25 MPH at N38.6557 W79.9031.", plate)
+    assert events.unfounded("A white van with license plate KLT 4821 moving at 25 MPH.", plate)
+    assert not events.unfounded("The camera is moving at 25 MPH behind a van.", plate)
+    assert not events.unfounded("It's the driver's side.", plate)
+
+
 # --- the whole reading, beside another provider's text
 
 def test_audio_text_is_unchanged_and_each_line_points_to_its_time(monkeypatch):

@@ -13,7 +13,7 @@ from app.config import settings
 from app.utils.text_sanitize import sanitize_json
 from services.readings.reading_format import extent, words
 
-PROMPT_VERSION = "events-2"
+PROMPT_VERSION = "events-3"
 MOST_EVENTS = 12
 MOST_CHARACTERS = 9000    # of readings a request holds; a longer recording is read in stretches
 
@@ -22,6 +22,7 @@ Each reading has a number, a time and its words. The words are evidence: never f
 Write the events in time order. An event is one thing that happens or is said that an investigator would want to find again: an arrival, a conversation's subject, a place or sign passed, a clock or date shown.
 text: one plain sentence with a verb, in your own words, that says only what the readings say. Never copy a reading: for speech say what is talked about, for print say where it is shown. Put readings of one moment together in one event. Never name a person unless speech names them, never say who is speaking, and never explain why something happened.
 readings: the numbers of the readings the sentence rests on, at least one.
+A speed, a position or a clock printed over a video is that of the camera, not of what it films.
 Leave out what the readings do not show. Two readings that disagree are two events, or one event that says they disagree."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "properties": {"events": {
@@ -35,6 +36,30 @@ SAYS = {"speech": "heard", "ocr": "printed", "description": "seen", "people": "p
 
 def _letters(text: str) -> str:
     return re.sub(r"[\W_]+", " ", text.lower()).strip()
+
+
+_SPEAKS = re.compile(r"\b[A-Z][a-z]+(?: [A-Z][a-z]+)? (?:says?|said|tells?|told|asks?|asked|repl(?:y|ies|ied)|answers?|answered|shouts?|shouted"
+                     r"|thanks?|thanked|mentions?|mentioned|states?|stated|warns?|warned|agrees?|agreed)\b")
+_QUOTED = re.compile(r"[\"\u201c\u2018]([^\"\u201d\u2019]{3,})[\"\u201d\u2019]|(?<!\w)'(.{3,}?)'(?!\w)")
+_FAST = re.compile(r"\b(?:moving|travell?ing|driving|driven|going|heading|speeding)\b[^.]{0,20}?\bat (?:about )?\d+ ?(?:mph|km/?h|kph)\b", re.I)
+_CAMERA = re.compile(r"\b(?:camera|dashcam|recorder)", re.I)
+NOBODY = {"Someone", "Somebody", "Speaker", "One", "A", "The", "He", "She", "They", "Person", "Nobody", "Everyone", "It"}
+
+
+def unfounded(text: str, rests_on: str) -> bool:
+    """Whether a sentence says what its readings do not: a quote that is not word for word, a name or a number that is in
+    none of them, who is speaking, which no reader knows, or how fast a thing in the picture goes: the speed printed over
+    a video is the camera's. A small model gave one man's thanks to the other."""
+    said = f" {_letters(rests_on)} "
+    if any(f" {_letters(a or b)} " not in said for a, b in _QUOTED.findall(text)):
+        return True
+    speaks = _SPEAKS.search(text)
+    if speaks and speaks.group().split()[0] not in NOBODY:
+        return True
+    if _FAST.search(text) and not _CAMERA.search(text):
+        return True
+    names = re.findall(r"(?<![.!?] )(?<!^)\b[A-Z][a-z]{2,}\b", text)
+    return any(f" {word.lower()} " not in said for word in names) or any(f" {n} " not in said for n in _letters(" ".join(re.findall(r"\S*\d\S*", text))).split())
 
 
 def _clock(ms: int) -> str:
@@ -68,7 +93,7 @@ def stretches(layers: list[dict[str, Any]]) -> list[list[tuple[str, dict[str, An
 
 
 def read_answer(content: str, group: list[tuple[str, dict[str, Any], str]]) -> tuple[list[dict[str, Any]], int, int]:
-    """(event items, how many were left out because they rest on no reading, how many only said one reading over again)."""
+    """(event items, how many were left out because no reading bears them out, how many only said one reading over again)."""
     said = sanitize_json(json.loads(content))
     items, left_out, repeated = [], 0, 0
     for event in said.get("events") or []:
@@ -81,6 +106,9 @@ def read_answer(content: str, group: list[tuple[str, dict[str, Any], str]]) -> t
             repeated += 1  # it stands in its own layer
             continue
         rests = [group[n - 1] for n in numbers]
+        if unfounded(text, "\n".join(line for _, _, line in rests)):
+            left_out += 1
+            continue
         where = extent([a for _, a, _ in rests])
         items.append({"anchor": {"start_ms": where["start_ms"], "end_ms": where["end_ms"]}, "text": text,
                       "rests_on": [item_id for item_id, _, _ in rests]})
