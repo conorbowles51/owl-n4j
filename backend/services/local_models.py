@@ -73,7 +73,12 @@ class PromptTooLong(LocalModelError):
 
 
 class LocalModelUnavailable(ConnectionError):
-    """The local model server could not be reached, is busy or failed."""
+    """The local model server could not be reached, is busy or failed. ``answered``: it did answer, with a fault that
+    waiting is not likely to mend."""
+
+    def __init__(self, message: str, *, answered: bool = False):
+        super().__init__(message)
+        self.answered = answered
 
 
 class EmbeddingModelMismatch(RuntimeError):
@@ -283,7 +288,8 @@ def refuse_status(status: int, body: str, model_id: str) -> None:
     if status == 404:
         raise LocalModelError(f"The model {model_id} is not installed on this machine's model server")
     if status >= 500 or status in (408, 429):
-        raise LocalModelUnavailable(f"The model server on this machine could not answer ({status}): {text[:300]}")
+        raise LocalModelUnavailable(f"The model server on this machine could not answer ({status}): {text[:300]}",
+                                    answered=status not in (408, 429, 503))
     raise LocalModelError(f"The model server on this machine refused the request ({status}): {text[:300]}")
 
 
@@ -310,6 +316,18 @@ def chat_result(data: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]
 
 def timeout_seconds() -> float:
     return float(config().get("timeout_seconds") or 3600)
+
+
+def waits_for_server(seconds: float | None = None) -> list[float]:
+    """The pauses between tries while the model server is away (a restart, a model being loaded again): background
+    work waits ``server_wait_seconds`` of the models file (30 minutes unless set) before a file is said to have failed."""
+    left = float(config().get("server_wait_seconds", 1800) if seconds is None else seconds)
+    pauses, pause = [], 2.0
+    while left > 0:
+        pauses.append(min(pause, left))
+        left -= pauses[-1]
+        pause = min(pause * 2, 60.0)
+    return pauses
 
 
 def _post(url: str, model_id: str, *, timeout: float | None = None, **kwargs: Any) -> dict[str, Any]:

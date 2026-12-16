@@ -46,6 +46,9 @@ x-engine: &engine
     SERVICE_API_KEY: ${EVIDENCE_ENGINE_API_KEY:?run ./loupe setup first}
     TESSERACT_LANG: ${TESSERACT_LANG:-eng}
     STORAGE_PATH: /data/files
+    # One batch may hold a whole drive's selected files, read one after the other by this machine's own models.
+    JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-604800}
+    JANITOR_STALE_THRESHOLD_SECONDS: ${JANITOR_STALE_THRESHOLD_SECONDS:-43200}
     CELLEBRITE_DATA_ROOT: /data/evidence
     AUDIO_TRANSCRIPT_REVIEW_ENABLED: "0"
     # The models answer a few requests at a time; more at once only wait inside the server and time out.

@@ -160,6 +160,12 @@ def test_every_collection_is_opened_through_the_check():
     assert loose == []
 
 
+def test_background_work_waits_for_a_model_server_that_is_away(ollama):
+    pauses = local_models.waits_for_server()
+    assert sum(pauses) == 1800 and pauses[:3] == [2, 4, 8] and max(pauses) == 60
+    assert local_models.waits_for_server(0) == []
+
+
 def test_speech_is_told_from_music_before_it_is_written_down(ollama):
     fields = local_models.speech_request()[1]
     assert fields["vad"] == "true" and fields["vad_threshold"] == "0.35" and fields["temperature_inc"] == "0.2"

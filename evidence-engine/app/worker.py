@@ -153,8 +153,8 @@ class WorkerSettings:
     ]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 4
-    job_timeout = 14400  # 4 hours — batch may process many files
-    job_completion_wait = 14430  # Stop picking jobs, finish current work on SIGTERM.
+    job_timeout = settings.job_timeout_seconds  # a batch may process many files
+    job_completion_wait = settings.job_timeout_seconds + 30  # Stop picking jobs, finish current work on SIGTERM.
     retry_jobs = True
     max_tries = 3
 
@@ -168,8 +168,8 @@ class PdfReviewWorkerSettings:
     cron_jobs = [cron(recover_waiting_pdf_jobs, minute=set(range(0, 60)), run_at_startup=True)]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 2
-    job_timeout = 14400
-    job_completion_wait = 14430
+    job_timeout = settings.job_timeout_seconds
+    job_completion_wait = settings.job_timeout_seconds + 30
     retry_jobs = True
     max_tries = 3
 
@@ -199,8 +199,8 @@ class MergeWorkerSettings:
     functions = [process_merge]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     max_jobs = 2
-    job_timeout = 14400
-    job_completion_wait = 14430
+    job_timeout = settings.job_timeout_seconds
+    job_completion_wait = settings.job_timeout_seconds + 30
     retry_jobs = True
     max_tries = 3
 

@@ -130,6 +130,8 @@ class Settings(BaseSettings):
     pdf_ocr_dpi: int = 300
     pdf_ocr_max_pixels: int = 25_000_000
     pdf_ocr_page_timeout_seconds: int = 300
+    # The longest one queued job (a file, or a batch of them) may run. Longer where every model runs on the machine.
+    job_timeout_seconds: int = 14400
     pdf_ocr_max_concurrency: int = 2
     openai_vision_model: str = "gpt-4o"
     # Scanned PDF pages where OCR finds no words (handwriting) are read by the picture-reading model of the

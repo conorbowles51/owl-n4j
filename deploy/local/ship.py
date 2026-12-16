@@ -30,6 +30,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
+from importlib.metadata import version
 from pathlib import Path
 
 # (source folder, folder in the output). The engine's phone_media and ontology are read by the backend by path.
@@ -42,6 +43,7 @@ LEFT_OUT_FILES = ("*.md", "*.pyc", "*.jsonl", "Dockerfile*", "requirements*.txt"
 # The only scripts the running backend imports (grep "from scripts." backend/services backend/routers).
 SCRIPTS = {"__init__.py", "backfill_case_ids.py", "backfill_chunk_embeddings.py", "backfill_entity_metadata.py",
            "backfill_document_summaries.py"}
+COMPILED = "1"  # change when the compiler's options change
 OPEN_STUBS = {"loupe_licence/__init__.py", "loupe_licence/__main__.py", "loupe_licence/points/__init__.py"}
 
 
@@ -145,7 +147,7 @@ def step(name: str, command: list[str], **kwargs) -> None:
         raise SystemExit(f"{name} could not be compiled:\n{done.stderr[-3000:]}")
 
 
-def native(out: Path, patterns: list[str], jobs: int) -> int:
+def native(out: Path, patterns: list[str], jobs: int, kept: Path | None = None) -> int:
     wanted = []
     for package in ("backend", "evidence-engine"):
         root = out / package
@@ -165,14 +167,25 @@ def native(out: Path, patterns: list[str], jobs: int) -> int:
         root, relative = item
         started = time.monotonic()
         name = relative[:-3].replace("/", ".")
+        goal = root / relative
+        so = goal.with_name(goal.stem + suffix)
+        # A module compiled in an earlier build from the same text, by the same compiler, is used again.
+        key = hashlib.sha256("\0".join([COMPILED, sys.version, version("cython"), name]).encode() + goal.read_bytes()).hexdigest()
+        if kept and (kept / key).is_file():
+            shutil.copyfile(kept / key, so)
+            so.chmod(0o755)
+            goal.unlink()
+            return relative, 0.0, so.stat().st_size
         with tempfile.TemporaryDirectory() as temp:
             c = Path(temp, "m.c")
             step(relative, [sys.executable, "-m", "cython", "-3", "--module-name", name, "-X", "annotation_typing=False",
                             "-X", "emit_code_comments=False", "-X", "binding=True", relative, "-o", str(c)], cwd=root)
-            goal = root / relative
-            so = goal.with_name(goal.stem + suffix)
             step(relative, ["gcc", "-shared", "-fPIC", "-O1", "-g0", "-w", "-s", *(f"-I{i}" for i in include), str(c),
                             "-o", str(so)])
+        if kept:
+            kept.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(so, kept / (key + ".part"))
+            (kept / (key + ".part")).rename(kept / key)
         goal.unlink()
         return relative, round(time.monotonic() - started, 1), so.stat().st_size
 
@@ -205,6 +218,7 @@ def main() -> None:
     licence.add_argument("--licence-values", type=Path)
     licence.add_argument("--no-licence", action="store_true", help="an image for our own tests; never shipped")
     parser.add_argument("--native", type=Path)
+    parser.add_argument("--kept", type=Path, help="folder of modules compiled in earlier builds")
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
     copy(args.repo, args.out)
@@ -216,7 +230,7 @@ def main() -> None:
     if args.native:
         patterns = [line.strip() for line in args.native.read_text().splitlines()
                     if line.strip() and not line.startswith("#")]
-        print(native(args.out, patterns, args.jobs), "modules compiled to native code")
+        print(native(args.out, patterns, args.jobs, args.kept), "modules compiled to native code")
     print(bytecode(args.out), "modules compiled to bytecode")
     check(args.out)
     (args.out.parent / "licence-callers.txt").write_text("".join(f"{shipped_form(path)}\n" for path in callers))

@@ -15,9 +15,9 @@ COPY . /src
 # "values.json" holds the licence's public values only. LICENCE=off makes an image for our own tests; never shipped.
 ARG LICENCE=on
 ARG NATIVE_JOBS=2
-RUN --mount=type=secret,id=licence_values \
+RUN --mount=type=secret,id=licence_values --mount=type=cache,target=/kept \
     if [ "$LICENCE" = on ]; then set -- --licence-values /run/secrets/licence_values; else set -- --no-licence; fi; \
-    python -B /build/ship.py --repo /src --out /out --native /build/native.txt --jobs "$NATIVE_JOBS" "$@"
+    python -B /build/ship.py --repo /src --out /out --native /build/native.txt --kept /kept --jobs "$NATIVE_JOBS" "$@"
 # The signed list of shipped files is made with the release key, which exists only while this line runs.
 RUN --mount=type=secret,id=licence_values --mount=type=secret,id=release_key \
     if [ "$LICENCE" = on ]; then python -B /src/licence/tools/harden.py seal --package /out/backend/loupe_licence \

@@ -727,7 +727,22 @@ async def _deepseek_chat_completion(
 
 async def _local_post(url: str, model: str, **kwargs: Any) -> dict[str, Any]:
     """One request to this machine's model server. ``trust_env=False``: never through a proxy of the environment."""
+    pauses, faults = local_models.waits_for_server(), 0
+    while True:
+        try:
+            return await _local_post_once(url, model, **kwargs)
+        except local_models.LocalModelUnavailable as exc:
+            faults += exc.answered
+            if not pauses or faults > 2:
+                raise
+            logger.warning("%s; trying again in %.0f s", exc, pauses[0])
+            await asyncio.sleep(pauses.pop(0))
+
+
+async def _local_post_once(url: str, model: str, **kwargs: Any) -> dict[str, Any]:
     timeout = httpx.Timeout(connect=10.0, read=local_models.timeout_seconds(), write=300.0, pool=60.0)
+    for _name, handle, *_ in (kwargs.get("files") or {}).values():
+        handle.seek(0)
     try:
         async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             response = await client.post(url, **kwargs)
