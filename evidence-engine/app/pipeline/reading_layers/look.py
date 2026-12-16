@@ -44,6 +44,7 @@ NOT_THINGS = {"number", "total", "date", "time", "text", "word", "name", "price"
               "time stamp", "digital timestamp", "vehicle identifier", "identifier", "overlay", "digital overlay", "image", "picture", "scene",
               "road", "street", "tree", "star", "sky", "hill", "mountain", "grass", "field", "light", "shadow", "wall", "floor", "ceiling",
               "background", "yellow line", "line", "person", "people", "man", "woman"}
+NEVER_THINGS = (" number", " code", " surface", " data", " timestamp", " information", " coordinates")    # "approval code", "wooden surface"
 
 
 def without_absences(description: str) -> tuple[str, list[str]]:
@@ -65,7 +66,8 @@ def only_printed(thing: str, printed: str) -> bool:
     as a whole word, or as a long word cut short ("card" in the print says nothing about a "car")."""
     words = [w for w in re.findall(r"[a-z]+", thing.lower()) if len(w) > 2]
     read = re.findall(r"[a-z]+", printed.lower())
-    return bool({thing, thing.removesuffix("s")} & NOT_THINGS) or bool(words) and all(any(r in (w, w + "s", w + "es") or len(w) > 5 and len(r) > 4 and r.startswith(w[:6]) for r in read) for w in words)
+    return bool({thing, thing.removesuffix("s")} & NOT_THINGS) or f" {thing}".endswith(NEVER_THINGS) or bool(words) and all(
+        any(r in (w, w + "s", w + "es") or len(w) > 5 and len(r) > 4 and r.startswith(w[:6]) for r in read) for w in words)
 
 
 def for_model(picture: Any, longest: int = LONGEST) -> bytes:

@@ -35,7 +35,7 @@ def _one_of(thing: str) -> str:
 def _same_thing(a: str, b: str) -> bool:
     a, b = _one_of(a), _one_of(b)
     first, second = set(a.split()), set(b.split())
-    return first <= second or second <= first or any(a in kind and b in kind for kind in KINDS)
+    return first <= second or second <= first or any((a in kind or first & kind) and (b in kind or second & kind) for kind in KINDS)
 
 
 def things_not_found(named: list[tuple[str, dict[str, Any], set[str]]]) -> list[dict[str, Any]]:

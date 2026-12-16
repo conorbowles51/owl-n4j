@@ -443,7 +443,7 @@ def test_printed_words_are_not_taken_for_things_and_absences_are_not_kept(monkey
     assert said["description"] == "A receipt from a fuel stop. The receipt is a paper document. The man wears no shirt and holds no bag."
     kept = "It is not a screen, a phone or a paper, but a display of the speed."
     assert look.without_absences(kept) == (kept, [])
-    assert look.only_printed("trees", "") and look.only_printed("coordinates", "") and not look.only_printed("dashboard", "")
+    assert look.only_printed("trees", "") and look.only_printed("coordinates", "") and look.only_printed("approval code", "") and not look.only_printed("dashboard", "") and not look.only_printed("traffic light", "")
     assert said["left_out"] == ["no visible vehicles, number plates, weapons, bags, phones or bottles."]
     seen = {"things": ["handgun", "total", "sign"], "left_out": []}
     asyncio.run(assemble._sift(seen, [{"text": "HANDGUN SALE TOTAL"}]))
@@ -463,7 +463,7 @@ def test_things_only_one_reader_sees_in_one_picture_are_one_line():
     [one] = checks.things_not_found([(thing, told, set()) for thing in ("receipt", "pen", "card")])
     assert one["text"] == 'The image model names "receipt", "pen" and "card"; the object reader does not find them.'
     assert one["rests_on"] == ["description-1:1"]
-    same = [("vehicles", told, {"van"}), ("receipt", told, {"paper"}), ("license plate", told, {"number plates"}), ("red car", told, {"car"})]
+    same = [("vehicles", told, {"van"}), ("receipt", told, {"paper document"}), ("license plate", told, {"number plates"}), ("red car", told, {"car"})]
     assert checks.things_not_found(same) == []
     assert checks.things_not_found([("car", told, {"card"})])
 
