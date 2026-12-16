@@ -171,7 +171,7 @@ def content(run: Run, r, opened: dict):
     blob = run.dir / "store" / r["sha256"][:2] / r["sha256"]
     if blob.exists():
         return open(blob, "rb")
-    if r["depth"] or r["kind"] == "carved":
+    if r["depth"] or r["kind"] in ("carved", "found_text"):
         return None
     if r["image_id"] not in opened:
         path = run.con.execute("SELECT path FROM image WHERE image_id = ?", (r["image_id"],)).fetchone()[0]

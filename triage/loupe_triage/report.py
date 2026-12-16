@@ -15,7 +15,7 @@ from .pipeline import Run
 
 TEXT_SHOWN = 6000
 ITEMS_SHOWN = 300
-KINDS = {"file": "File on the disk", "deleted": "Deleted file, found through the file system", "carved": "Found in unused disk space",
+KINDS = {"file": "File on the disk", "deleted": "Deleted file, found through the file system", "carved": "Found in unused disk space", "found_text": "Found in unused disk space",
          "member": "Inside another file", "mail": "Mail", "conversation": "Conversation", "browsing": "Browsing", "calls": "Calls"}
 REASONS = {"known_file": "Known system and program files", "duplicate": "Exact copies of another file", "empty": "Empty files",
            "program": "Programs not in the known-file set", "font": "Fonts", "system_data": "Windows system data",

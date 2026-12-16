@@ -35,7 +35,7 @@ encryption). `unallocated`: the byte ranges no file uses.
 | Column | Meaning |
 |---|---|
 | `record_id` | Text key. First 20 hex characters of SHA-256 over image hash, partition, file system address, path and `locator`. A rerun gives the same id. |
-| `kind` | `file` (on the disk), `deleted` (found through the file system), `carved` (found in unallocated space), `member` (inside an archive, mailbox attachment or phone backup), `mail` (one email), `conversation` (one chat, one day), `browsing` (one profile, one day), `calls` (one call log, one day) |
+| `kind` | `file` (on the disk), `deleted` (found through the file system), `carved` (found in unallocated space), `found_text` (one list per partition of the mail addresses, phone numbers and web addresses that lie in its unallocated space, each with the first image byte), `member` (inside an archive, mailbox attachment or phone backup), `mail` (one email), `conversation` (one chat, one day), `browsing` (one profile, one day), `calls` (one call log, one day) |
 | `image_id`, `image_hash` | Source image and its SHA-256 |
 | `partition` | `p<slot>@<first sector>`; `p0@0` when the image is one file system |
 | `fs_address` | The Sleuth Kit address: `<inode>-<type>-<id>` on NTFS, `<inode>` elsewhere, `carved@<byte offset>` |

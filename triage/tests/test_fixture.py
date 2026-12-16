@@ -37,6 +37,11 @@ WANT = json.loads((FIXTURE / "expected.json").read_text()) if (FIXTURE / "expect
 @pytest.mark.parametrize("label", sorted(WANT))
 def test_every_planted_item_is_found(con, label):
     w = WANT[label]
+    if w.get("found_text"):
+        rows = [r[0] for r in con.execute("SELECT e.text FROM record r JOIN extract e USING (sha256) WHERE r.kind = 'found_text' AND r.partition IS NOT NULL")]
+        assert all(any(line in text for text in rows) for line in w["found_text"]), rows
+        assert con.execute("SELECT 1 FROM hit JOIN record USING (record_id) WHERE record.kind = 'found_text' AND term LIKE '+353%'").fetchone()
+        return
     if w.get("carved"):
         r = con.execute("SELECT * FROM record WHERE kind = 'carved' AND fs_address = ?", (f"carved@{w['offset']}",)).fetchone()
     else:

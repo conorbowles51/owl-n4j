@@ -171,7 +171,7 @@ def triage(args) -> None:
         run.stage("read", lambda: listing.read_all(con, reader, im, run.dir / "store", args.known, args.workers, args.max_file_gb << 30,
                                                    progress("files read")), i, f"Reading the files on {im['name']}")
         if not args.no_carve and con.execute("SELECT 1 FROM unallocated WHERE image_id = ?", (i,)).fetchone():
-            run.stage("carve", lambda: carving.carve(con, im, run.dir, args.known), i, f"Looking for files in the unused space of {im['name']}")
+            run.stage("carve", lambda: carving.carve(con, im, run.dir, args.known, args.workers), i, f"Looking in the unused space of {im['name']}")
     run.stage("open", lambda: expand.Opener(con, run.dir, args.known, zone).run_all(), say="Opening archives, mail, chats and databases")
     run.stage("text", lambda: extract.run_text(con, run.dir, versions, args.workers, args.languages, not args.no_image_ocr, progress("files")),
               say="Reading text")

@@ -257,6 +257,14 @@ def main(folder: str) -> None:
         f.seek((133120 + 100000) * 512)
         f.write(data)
     want["carved"] = {"sha256": hashlib.sha256(data).hexdigest(), "carved": True, "route": "image", "offset": (133120 + 100000) * 512}
+    loose = b"\x00\x01meet me, dana.orrin@example.org said call +353 85 000 0002 before ten\x00" + "see https://maps.example.com/harwick".encode("utf-16-le")
+    at = (133120 + 110000) * 512
+    with open(image, "r+b") as f:
+        f.seek(at)
+        f.write(loose)
+    want["loose"] = {"found_text": ["Phone number: +353 85 000 0002 (once, at byte %d). Beside it: meet me, dana.orrin" % (at + loose.index(b"+353")),
+                                    "Mail address: dana.orrin@example.org (once, at byte %d)" % (at + loose.index(b"dana")),
+                                    "Web address: https://maps.example.com/harwick (once, at byte "]}
     (root / "known/system.txt").write_text("\n".join(known) + "\n")
     (root / "brief.yaml").write_text("""text: >
   Tom Vale was at a party with Sam Roe on the night of 14 June 2025. He is accused of entering Harwick yard, where Dana Orrin works.

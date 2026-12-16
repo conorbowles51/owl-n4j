@@ -315,6 +315,8 @@ def finish(con, brief: dict) -> dict:
             priority, why = 0, f"Dated in the brief's window and mentions {', '.join(named[:4])}."
         elif inside or named:
             priority, why = 5, "Dated in the brief's window." if inside else f"Mentions {', '.join(named[:4])}."
+        elif r["kind"] == "found_text":
+            priority, why = 25, "A list of addresses and numbers, kept lower."
         elif cls == "image" and (min(r["width"] or 999, r["height"] or 999) < 100 or (r["size"] or 0) < 3000):
             priority, why = 25, "A small picture or icon, kept lower."
         elif cls in ("code", "db", "lnk"):
