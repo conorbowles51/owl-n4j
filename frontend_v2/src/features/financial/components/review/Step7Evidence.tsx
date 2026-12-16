@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { fetchAPI } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
-import { citationHref } from "../../lib/judgements"
+import { errorText, evidenceUrl, hrefFor } from "../../lib/evidence-parts"
 import { minorText } from "../../lib/matters"
 
 /** Cards and lists of The case (step 7, Step7Case.tsx) for evidence beyond the statements: a hit filed under the part it
@@ -61,20 +61,6 @@ const ORIGIN_WORDS: Record<string, string> = {
   amount: "Amounts",
   part: "Words of each part",
   brief: "From your brief",
-}
-
-export function evidenceUrl(caseId: string, matterId: string, extra = "") {
-  return `/api/financial/evidence-parts${extra}?case_id=${encodeURIComponent(caseId)}&matter_id=${encodeURIComponent(matterId)}`
-}
-
-export function hrefFor(caseId: string, cite: string | null) {
-  if (!cite) return null
-  if (cite.startsWith("/")) return cite
-  return citationHref(caseId, cite)
-}
-
-export function errorText(error: unknown) {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function NotFiled({ caseId, matterId, page }: { caseId: string; matterId: string; page: { count: number; hits: EvidenceHit[] } }) {

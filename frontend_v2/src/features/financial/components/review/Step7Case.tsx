@@ -9,7 +9,8 @@ import { GROUP_NAMES } from "@/features/search/lib/search-words"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
 import { leadsUrl, linesResponse } from "../../lib/leads"
 import { dayText, minorText } from "../../lib/matters"
-import { Coverage, errorText, evidenceUrl, HitList, hrefFor, NotFiled, ReadingCard, Rules, Searches, type EvidenceHit, type Kind, type Reading, type Search } from "./Step7Evidence"
+import { errorText, evidenceUrl, hrefFor } from "../../lib/evidence-parts"
+import { Coverage, HitList, NotFiled, ReadingCard, Rules, Searches, type EvidenceHit, type Kind, type Reading, type Search } from "./Step7Evidence"
 import type { StepProps } from "./steps"
 
 /** The case (step 7 of the Embezzlement review): the four parts side by side, each with every item the matter holds for

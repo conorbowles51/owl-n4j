@@ -111,7 +111,7 @@ describe("Step7Case", () => {
     expect(within(three).getByText("Found outside your brief (4)")).toBeTruthy()
     expect(within(within(three).getByTestId("case-part-3-against")).getByText("Item both")).toBeTruthy()
     document.body.innerHTML = ""
-    view = { ...base, groups: null, parts: base.parts.map((p) => ({ ...p, evidence: p.evidence.map((e) => ({ ...e, group: null })) })) }
+    view = { ...base, groups: null, items: Object.fromEntries(items.map((i) => [i.id, { ...i, group: null, group_why: null }])), parts: base.parts.map((p) => ({ ...p, evidence: p.evidence.map((e) => ({ ...e, group: null })) })) }
     show()
     const plain = await part(3)
     expect(within(plain).queryByText(/your brief/i)).toBeNull()
