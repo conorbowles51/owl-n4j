@@ -89,7 +89,7 @@ step_check(){
 debs(){ ls "$KIT"/packages/"$1"/*.deb >/dev/null 2>&1; }
 step_packages(){
   export DEBIAN_FRONTEND=noninteractive
-  local tools=(ca-certificates curl gnupg zstd openssl ewf-tools) missing=() p
+  local tools=(ca-certificates curl gnupg openssl ewf-tools) missing=() p
   for p in "${tools[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
   if [ ${#missing[@]} -gt 0 ]; then
     if debs tools; then apt-get install -y --no-install-recommends "$KIT"/packages/tools/*.deb
@@ -160,15 +160,18 @@ R
 }
 
 step_images(){
-  # images/images.tsv: file, image name with tag, image id
-  local file name id loaded=0
+  # images/images.tsv: file, image name with tag, what it is made of (image-id.sh)
+  local file name id loaded=0 at=0 all
   [ -r "$KIT/images/images.tsv" ] || stop "images/images.tsv is missing from the install folder."
+  . "$KIT/image-id.sh"
+  all=$(grep -vcE '^(#|$)' "$KIT/images/images.tsv")
   while IFS=$'\t' read -r file name id; do
     case "$file" in ''|'#'*) continue ;; esac
-    if [ "$(docker image inspect --format '{{.Id}}' "$name" 2>/dev/null)" = "$id" ]; then continue; fi
-    say "Loading $name"
-    zstd -dc "$KIT/images/$file" | docker load >/dev/null
-    [ "$(docker image inspect --format '{{.Id}}' "$name" 2>/dev/null)" = "$id" ] || stop "$name did not load as we made it."
+    at=$((at + 1))
+    if [ "$(image_id "$name")" = "$id" ]; then continue; fi
+    say "Loading $at of $all: $name ($(du -h "$KIT/images/$file" | cut -f1))"
+    docker load -q -i "$KIT/images/$file" >/dev/null
+    [ "$(image_id "$name")" = "$id" ] || stop "$name did not load as we made it."
     loaded=$((loaded + 1))
   done < "$KIT/images/images.tsv"
   say "Program images are in place ($loaded loaded now)."
