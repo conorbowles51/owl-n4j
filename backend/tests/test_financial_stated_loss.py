@@ -267,6 +267,8 @@ class OmittedTests(unittest.TestCase):
         b.lead([deposit], check='no_source', title='Deposits with no source')
         lead = b.test(('Cash withdrawals', 30000))['omitted']['open_leads'][0]
         self.assertEqual((lead['totals'], lead['in_part']), ({'USD': 20000}, 1))
+        reason = b.test(('Cash withdrawals', 30000))['lines'][0]['parts'][0]['reason']
+        self.assertIn('Who took the cash is not on the statement.', reason)
 
     def test_the_schedule_and_the_left_out_money_count_by_the_same_rules(self):
         from services.financial.schedule import Ledger, classify

@@ -277,7 +277,9 @@ class Records:
             return f"Marked unexplained on Review by {decision.get('set_by') or 'a person'}"
         lead = self.tied.get(row['key'])
         if lead:
-            return f"On Review: {bare(lead['title'])}"
+            from services.financial.before_after import is_cash_out
+            who = '. Who took the cash is not on the statement' if is_cash_out(row) else ''
+            return f"On Review: {bare(lead['title'])}{who}"
         if row['account_id'] in self.owner_side:
             flat = f" {plain(row['description'])} "
             for account in self.circle:
