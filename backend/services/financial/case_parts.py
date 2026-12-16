@@ -738,9 +738,10 @@ def _corroborate_items(session, case_id, items, account_parts, place):
     return out
 
 
-def stated_items(view, place=None):
+def stated_items(view, place=None, money_found=()):
     """Each line of the stated loss with what the records say about it (services.financial.stated_loss), as one item of
-    part 3. The line is shown as stated; its verdicts, reasons and payments are that unit's own (pure)."""
+    part 3. The line is shown as stated; its verdicts, reasons and payments are that unit's own. Against the brief it goes
+    by its words, and where they say nothing, with the lead that holds all its payments (pure)."""
     out = []
     for line in view.get('lines') or []:
         parts = line['parts']
@@ -750,8 +751,11 @@ def stated_items(view, place=None):
         rows = {l['id']: l for p in parts for l in p['lines']}
         sources = {(p['source']['evidence_file_id'], p['source']['page']): p['source'] for p in parts if p.get('source')
                    and p['source'].get('evidence_file_id')}
+        sums = {}
+        for p in parts:
+            sums[(p['label'], p['currency'])] = sums.get((p['label'], p['currency']), 0) + int(p['amount_minor'])
         item = _entry('stated', line['stated_id'], STATED_PARTS, f"Stated: {line['text']}, {money(line['amount_minor'], line['currency'])}",
-                      '; '.join(f"{p['label']}: {money(p['amount_minor'], p['currency'])}" for p in parts) + '.', colour=colour,
+                      '; '.join(f'{label}: {money(minor, currency)}' for (label, currency), minor in sums.items()) + '.', colour=colour,
                       sources=[_doc_source(x) for x in sources.values()], opens_total=True)
         item.update(detail=' '.join(dict.fromkeys(p['reason'].rstrip('.') + '.' for p in parts if p.get('reason'))),
                     lines=[slim(l) for l in rows.values()],
@@ -760,6 +764,9 @@ def stated_items(view, place=None):
                     last_date=max((l['date'] for l in rows.values() if l.get('date')), default=None))
         if place:
             item['group'], item['group_why'] = place(line['text'], STATED_PARTS)
+            same = next((m for m in money_found if rows and m.get('group') in ('from', 'against') and set(rows) <= set(m['payment_ids'])), None)
+            if item['group'] == 'outside' and same:
+                item['group'], item['group_why'] = same['group'], same['group_why']
         out.append(item)
     return out
 
@@ -796,7 +803,8 @@ def _build(session, *, case_id, matter_id):
     account_parts = {a['account_id']: ACCOUNT_PARTS[a['kind']] for a in matter.get('accounts') or []}
     if matter.get('stated'):
         from services.financial.stated_loss import verdicts_view
-        items += optional('The stated loss', lambda: stated_items(verdicts_view(session, case_id=case_id, matter_id=matter_id), place), [])
+        items += optional('The stated loss', lambda: stated_items(verdicts_view(session, case_id=case_id, matter_id=matter_id), place,
+                                                                    [i for i in items if i.get('found_by')]), [])
     items += optional('Corroborate answers', lambda: _corroborate_items(session, case_id, items, account_parts, place), [])
     hits = {p['part']: p['hits'] for p in evidence['parts']}
     cards = look_for(matter, items, hits, evidence['kinds'], questions=questions, accounts=accounts)

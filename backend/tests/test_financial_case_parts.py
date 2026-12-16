@@ -115,6 +115,16 @@ class StatedTests(unittest.TestCase):
         rows, _ = X.export_rows(built(items), {})
         self.assertTrue(all(r['source'] for r in rows[2]['rows']))
 
+    def test_one_label_shows_one_sum_and_the_line_goes_with_the_lead_that_holds_its_payments(self):
+        view = dict(lines=[dict(stated_id='s1', text='Payroll to another name', amount_minor=500_00, currency='USD',
+                                parts=[self.part('supported', 'ask', 300_00, [line('a')]), self.part('supported', 'ask', 200_00, [line('b')])])])
+        found, _ = C.money_items([lead('reaching_direct', [line('a'), line('b'), line('c')], group='from')])
+        place = C.brief_grouper(BriefTests.BRIEF)
+        item = C.stated_items(view, place, found)[0]
+        self.assertEqual(item['words'].count('Label supported'), 1)
+        self.assertIn('500.00', item['words'])
+        self.assertEqual((item['group'], C.stated_items(view, place)[0]['group']), ('from', 'outside'))
+
 
 class LookForTests(unittest.TestCase):
     def empty(self, **kw):

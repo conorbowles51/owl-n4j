@@ -14,7 +14,7 @@ from services.financial.case_parts import FIXED_SENTENCE, GROUPS, _build, day_wo
 from services.financial.evidence_parts import EvidencePartsError
 
 MAX_PDF_LINES = 6000
-COLOUR_WORDS = {'ask': 'Ask about it', 'explained': 'Explained', 'entered': 'Entered by a person', 'suggested':
+COLOUR_WORDS = {'ask': 'Ask about it', 'explained': 'Explained', 'entered': 'Entered', 'suggested':
                 'Loupe suggests, not confirmed', 'not_counted': 'Not counted'}
 
 NO_SOURCE = {'stated': 'Stated on the matter; no payment found for it', 'brief': 'Your brief, in the words quoted'}
