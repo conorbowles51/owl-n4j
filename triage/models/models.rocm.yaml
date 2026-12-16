@@ -53,7 +53,7 @@ limits:
   chunk_overlap: 300
   judge_chunks: 12             # parts of a long text the judge reads, nearest the brief first
   summarise: all               # needed: video, and long or foreign text, scans and sound. all: every file
-  reason_files: null           # files with a link that get a written reason, best first. null: all of them
+  reason_files: null           # files with a link that get the second look, best first. null: all of them
   judge_files: null            # null: the judge reads every file in the queue
 threads: null                  # Ollama decides
 side_by_side: true             # pictures on card 0, text and sound on card 1, one call per model

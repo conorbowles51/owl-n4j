@@ -53,7 +53,7 @@ limits:
   chunk_overlap: 300
   judge_chunks: 3              # parts of a long text the judge reads, nearest the brief first
   summarise: needed            # needed: video, and long or foreign text, scans and sound. all: every file
-  reason_files: 120            # files with a link that get a written reason, best first. null: all of them
+  reason_files: 40             # files with a link that get the second look, best first. null: all of them
   judge_files: null            # null: the judge reads every file in the queue
 threads: null                  # the shared CPU server starts every model with one thread itself (ollama-cpu/llama-server):
                                # 1 thread wrote 2.4 tokens a second on our busy server and 2 wrote 1.0. A number sent here that
