@@ -380,20 +380,29 @@ def build(state, accounts, rows, decided, *, paid_to_owner=None, pooled=(), max_
                           first_date=payments[0]['date'], last_date=payments[-1]['date'],
                           changed=sum(1 for p in payments if (p['decision'] or {}).get('lines_changed')),
                           ids=keys, payments=payments[:max_lines], shown=min(len(payments), max_lines)))
+    # Read once for the whole schedule: money the circle put into a joint account, the counted payments that reached
+    # each account, and the cash withdrawals nobody explained or marked.
+    own_into, feeds_of, loose_cash = defaultdict(list), defaultdict(list), []
+    for c, d in L.back.items():
+        credit = L.index[c]
+        if L.kind.get(credit['account_id']) == 'joint' and L.kind.get(d['account_id']) in CIRCLE_KINDS:
+            own_into[credit['account_id']].append(credit)
+        if d['key'] in number_of:
+            feeds_of[credit['account_id']].append((d['chronology_date'] or '', number_of[d['key']]))
+    if any(line['section'] == 'no_source' for line in lines):
+        loose_cash = [r for r in rows if r['direction'] == 'debit' and L.kind.get(r['account_id']) in OWNER_KINDS + ('joint',)
+                      and r['key'] not in number_of and (decided.get(r['key']) or {}).get('decision') != 'explained'
+                      and is_cash_out(r)]
     for line in lines:
         # Money of the trusted person's own in an account held in several names makes whose money left it a question.
-        sources = {p['account_id'] for p in line['payments'] if L.kind.get(p['account_id']) == 'joint'}
-        own = [c for c, d in ((L.index[c], d) for c, d in L.back.items())
-               if c['account_id'] in sources and L.kind.get(d['account_id']) in CIRCLE_KINDS]
+        own = [r for a in sorted({L.index[i]['account_id'] for i in line['ids']}) for r in own_into.get(a, ())]
         if own:
             total = _amounts([(r, int(r['amount_minor'])) for r in own])[0]
             line['doubt'] = (f'{_words(total)} of the trusted person\'s own money also went into this account, so how much '
                              'of this was the owner\'s is not settled by the statements.')
 
         if line['section'] == 'no_source' and any(is_cash_in(L.index[i]) for i in line['ids']):
-            earlier = sum(1 for r in rows if r['direction'] == 'debit' and L.kind.get(r['account_id']) in OWNER_KINDS + ('joint',)
-                          and r['key'] not in number_of and (decided.get(r['key']) or {}).get('decision') != 'explained'
-                          and is_cash_out(r) and (r['chronology_date'] or '9') <= (line['last_date'] or ''))
+            earlier = sum(1 for r in loose_cash if (r['chronology_date'] or '9') <= (line['last_date'] or ''))
             if earlier:
                 line['doubt'] = (f'{earlier} cash withdrawal{"s" if earlier != 1 else ""} from {L.whose} accounts before these '
                                  'deposits are not in the schedule. If one is added, the deposit it may explain stops '
@@ -419,8 +428,7 @@ def build(state, accounts, rows, decided, *, paid_to_owner=None, pooled=(), max_
                                    state_words, 'marked unexplained but not added: see its own entry here.' if state_words
                                    else 'not marked unexplained.'))
         elif v['code'] == 'moved_on':
-            feeds = sorted({number_of[d['key']] for c, d in L.back.items() if L.index[c]['account_id'] == v['via']
-                            and d['key'] in number_of and (d['chronology_date'] or '') <= (L.index[key]['chronology_date'] or '9')})
+            feeds = sorted({n for day, n in feeds_of.get(v['via'], ()) if day <= (L.index[key]['chronology_date'] or '9')})
             line['in_line'] = feeds[0] if len(feeds) == 1 else None
             if feeds:
                 line['why'] += f' The payments into that account are in line{"s" if len(feeds) > 1 else ""} {_and([str(n) for n in feeds])}.'
