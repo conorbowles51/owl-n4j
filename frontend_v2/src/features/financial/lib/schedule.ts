@@ -61,6 +61,7 @@ export const scheduleResponse = lazySchema(() =>
     lines: z.array(scheduleLine),
     total: totals,
     p3: z.object({ count: z.number(), totals }),
+    corrected_hold: z.object({ count: z.number(), totals, words: z.string() }).nullable().optional(),
     payments: z.number(),
     marked: z.number(),
     left_owner: totals,

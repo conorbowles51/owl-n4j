@@ -65,6 +65,14 @@ describe("The schedule (U8)", () => {
     expect(document.body.textContent).not.toMatch(/—/)
   })
 
+  it("says when a corrected statement took payments out of the total, with the sum including them", async () => {
+    const words = "1 payment, 1,501.37, is on a statement where a person corrected an amount. With it the total would be 1,501.37."
+    fetchAPI.mockResolvedValue({ ...schedule, total: {}, p3: { count: 1, totals: { USD: 150137 } }, corrected_hold: { count: 1, totals: { USD: 150137 }, words } })
+    show()
+    expect((await screen.findByTestId("schedule-corrected")).textContent).toBe(words)
+    expect(screen.getByText(/have not passed the check against their printed balances, 1,501.37/)).toBeTruthy()
+  })
+
   it("opens a statement line and downloads the whole schedule", async () => {
     show()
     fireEvent.click(await screen.findByText("ONLINE TRANSFER TO T HALE"))

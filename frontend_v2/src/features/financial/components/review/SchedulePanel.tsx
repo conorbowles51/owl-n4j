@@ -40,7 +40,7 @@ function StatementLines({ lines, onOpen }: { lines: StatementLine[]; onOpen: (id
             <span className="tabular-nums">{dayText(l.date)}</span> · {l.direction === "credit" ? "in" : "out"}{" "}
             <span className="tabular-nums">{money(l.amount_minor)}</span> · <span className="break-words">{l.description}</span>
             {l.account_label && <span className="text-muted-foreground"> · {l.account_label}</span>}
-            {l.proof_class === "p3" && <span className="text-muted-foreground"> · read with too little support to add</span>}
+            {l.proof_class === "p3" && <span className="text-muted-foreground"> · not added: its statement has not passed the check against its printed balances</span>}
             {l.decision?.lines_changed && <span className="text-red-700 dark:text-red-300"> · corrected since it was marked</span>}
           </button>
           {l.why && <p className="px-1 text-muted-foreground">{l.why}</p>}
@@ -71,7 +71,7 @@ function Line({ line, canEdit, busy, onOpen, onTakeOut }: {
       <p className="text-xs text-muted-foreground">
         {payments(line.count)}, {dayText(line.first_date)}
         {line.last_date !== line.first_date && ` to ${dayText(line.last_date)}`}
-        {line.p3.count > 0 && `. Listed, not added: ${payments(line.p3.count)} read with too little support, ${sum(line.p3.totals)}`}
+        {line.p3.count > 0 && `. Listed, not added: ${payments(line.p3.count)} on statements that have not passed the check against their printed balances, ${sum(line.p3.totals)}`}
       </p>
       {line.reasons.slice(0, 3).map((r) => (
         <p key={`${r.reason}${r.set_by}`} className="mt-1 break-words text-xs">
@@ -218,9 +218,10 @@ function Total({ data }: { data: Schedule }) {
       )}
       {data.p3.count > 0 && (
         <p className="mt-1 text-xs text-muted-foreground">
-          Listed, not added: {payments(data.p3.count)} read with too little support, {sum(data.p3.totals)}.
+          Listed, not added: {payments(data.p3.count)} on statements that have not passed the check against their printed balances, {sum(data.p3.totals)}.
         </p>
       )}
+      {data.corrected_hold && <p className="mt-1 text-sm" data-testid="schedule-corrected">{data.corrected_hold.words}</p>}
     </div>
   )
 }
@@ -289,8 +290,8 @@ export function SchedulePanel({ caseId, matter, canEdit }: { caseId: string; mat
   const data = schedule.data as Schedule
   return (
     <section className="space-y-3 rounded border bg-card p-3" data-guide="embezzlement-schedule" data-tour="total-schedule" aria-label="Schedule">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h4 className="min-w-0 flex-1 text-sm font-semibold">{data.title}</h4>
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between">
+        <h4 className="min-w-0 text-sm font-semibold">{data.title}</h4>
         {data.marked > 0 && (
           <Button
             size="sm"

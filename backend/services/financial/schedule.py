@@ -208,7 +208,7 @@ def classify(ledger, ids):
                 skip(row, 'put_back', f'Money paid back into {L.account(into["account_id"])}. It is shown as put back, '
                                       'not added.', pair_id=into['key'])
             else:
-                skip(row, 'moved_on', f'This leaves {L.person_whose(row["account_id"])} account, after the money left '
+                skip(row, 'moved_on', f'This leaves {L.account(row["account_id"])}, after the money left '
                                       f'{L.whose} accounts. Each sum is counted once, where it left.',
                      via=row['account_id'])
         elif kind in OWNER_KINDS + ('joint',):
@@ -458,6 +458,7 @@ def build(state, accounts, rows, decided, *, paid_to_owner=None, pooled=(), max_
         ready=bool(L.kind), sections=[dict(key=k, label=v.format(people=people, whose=L.whose)) for k, v in SECTIONS.items()],
         lines=lines, total=counted, p3=dict(count=weak_count, totals=weak), payments=len(every),
         left_owner=left_owner, arrived=arrived, marked=len(verdicts),
+        counted_parts={r['key']: minor for r, minor in every},
         not_added=not_added[:max_lines], not_added_count=len(not_added), put_back=put_back,
         explained=others['explained'], needs_record=others['needs_record'],
         pooled=_pooled(L, verdicts, put_back, pooled),
@@ -526,9 +527,42 @@ def _read(session, case_id, matter_id, max_lines=MAX_LINES):
         decided, _history = leads._decisions(session, case_id, matter_row.id, {r['key'] for r in rows})
         paid_to_owner, pooled, words = _owed(session, case_id, matter)
         view = build(state, accounts, rows, decided, paid_to_owner=paid_to_owner, pooled=pooled, max_lines=max_lines)
+        view['corrected_hold'] = _corrected_hold(session, rows, view)
+        del view['counted_parts']
     view.update(case_id=str(case_id), matter_id=str(matter_row.id), matter_title=matter.get('title'),
                 revision=matter.get('revision'), pooled_words=words)
     return view, rows
+
+
+def _corrected_hold(session, rows, view):
+    """Schedule payments left out of the total because a person corrected an amount on their statement, or None.
+
+    Recording a correction holds the whole statement at p3 until it is checked again, so the total falls by every
+    payment on it. That is said here with the sum including them, which moves by exactly the correction."""
+    if not view['p3']['count']:
+        return None
+    from postgres.models.financial import FinancialSourceDocument
+    ids = {i for line in view['lines'] if line['p3']['count'] for i in line['ids']}
+    weak = [r for r in rows if r['key'] in ids and str(r.get('proof_class') or '').lower() == 'p3']
+    documents = {uuid.UUID(str(r['source_document_id'])) for r in weak if r.get('source_document_id')}
+    held = {str(i) for i, metadata in session.execute(select(FinancialSourceDocument.id, FinancialSourceDocument.metadata_).where(
+        FinancialSourceDocument.id.in_(documents)))
+        if any(str(x).startswith('Corrected ledger reading') for x in ((metadata or {}).get('admissibility_reservations') or []))}
+    if not held:
+        return None
+    parts = view['counted_parts']
+    totals, count = defaultdict(int), 0
+    for r in weak:
+        if str(r['source_document_id']) in held and parts.get(r['key']):
+            totals[r['currency']] += parts[r['key']]
+            count += 1
+    both = {c: view['total'].get(c, 0) + totals.get(c, 0) for c in {**view['total'], **totals}}
+    one = count == 1
+    return dict(count=count, totals=dict(totals), with_them=both, statements=len(held), words=(
+        f'{count} payment{"" if one else "s"}, {_words(totals)}, {"is" if one else "are"} on '
+        f'{"a statement" if len(held) == 1 else f"{len(held)} statements"} where a person corrected an amount. A corrected statement is '
+        f'listed beside the total, not added, because it still has to be checked against its printed balances. '
+        f'With {"it" if one else "them"} the total would be {_words(both)}.'))
 
 
 def _owed(session, case_id, matter):
@@ -697,6 +731,8 @@ def export_xlsx(session, *, case_id, matter_id):
                       amount(line['p3']['totals'][currency], currency) if currency in line['p3']['totals'] else '', why])
     for currency, minor in sorted(view['total'].items()):
         add(top, ['', 'Total, each sum counted once', view['payments'], '', '', amount(minor, currency), currency], bold=True)
+    if view.get('corrected_hold'):
+        add(top, ['', view['corrected_hold']['words']])
     for currency, minor in sorted(view['put_back']['totals'].items()):
         add(top, ['', 'Put back from the trusted person\'s accounts (shown, not subtracted)', view['put_back']['count'], '', '',
                   amount(minor, currency), currency])

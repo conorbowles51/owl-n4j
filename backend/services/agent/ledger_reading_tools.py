@@ -668,7 +668,7 @@ def _schedule(session, case_id, matter_id, offset, limit):
                   lines_listed=min(25, l["count"])) for l in view["lines"]]
     return _paged(LEADS_SCHEMA, case_id, items, offset, limit,
                   _revision([[i["line"], i["title"], i["payments"], i["counted"], i["p3"]] for i in items] + [view["not_added_count"]]),
-                  matter_id=str(matter_id), title=view["title"], schedule_total=view["total"], p3=view["p3"],
+                  matter_id=str(matter_id), title=view["title"], schedule_total=view["total"], p3=view["p3"], corrected_hold=(view.get("corrected_hold") or {}).get("words"),
                   adds_zero=dict(count=view["not_added_count"], listed=min(25, view["not_added_count"]),
                                  payments=[cited(p) for p in view["not_added"][:25]]),
                   put_back=dict(count=view["put_back"]["count"], totals=view["put_back"]["totals"]), pooled=view["pooled"],

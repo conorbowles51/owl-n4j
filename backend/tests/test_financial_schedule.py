@@ -213,8 +213,21 @@ class StoredTests(MatterBase):
         cells = [c.value for sheet in book for line in sheet.iter_rows() for c in line]
         self.assertTrue(any(isinstance(c, str) and c.startswith('=SUM(A1) SHOP 400.00') for c in cells))   # the original stays
         self.assertTrue(all(c.data_type != 'f' for sheet in book for line in sheet.iter_rows() for c in line))
+        # The correction route holds a corrected statement at p3: the total says so and gives the sum with it.
+        self.assertIsNone(view['corrected_hold'])
+        self.document.metadata_ = {**(self.document.metadata_ or {}), 'admissibility_reservations': [
+            'Corrected ledger reading: printed running-balance chain requires revalidation.']}
+        for r in self.db.scalars(self.select(self.T)):
+            r.proof_class = 'p3'
+        self.document.proof_class = 'p3'
+        self.db.commit()
+        held = self.view()
+        self.assertEqual(held['total'], {})
+        self.assertEqual(held['corrected_hold']['with_them'], {'GBP': 470_00})
+        self.assertIn('where a person corrected an amount', held['corrected_hold']['words'])
+        self.assertNotIn('counted_parts', held)
         self.mark([str(replacement.id)], 'reopened')
-        self.assertEqual(self.view()['total'], {'GBP': 20_00})
+        self.assertEqual(self.view()['corrected_hold']['with_them'], {'GBP': 20_00})
 
     def test_only_a_person_decides_and_only_on_this_cases_payments(self):
         with self.assertRaises(M.MatterError):
