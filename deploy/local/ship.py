@@ -28,6 +28,7 @@ import sys
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 # (source folder, folder in the output). The engine's phone_media and ontology are read by the backend by path.
@@ -89,14 +90,33 @@ def without_notes(source: str, name: str) -> ast.Module:
     return tree
 
 
+def siblings_compiled(tree: ast.Module, path: Path) -> ast.Module:
+    """A migration that loads another one by file name loads its compiled file."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py") \
+                and path.with_name(node.value) in names_of(path.parent):
+            node.value += "c"
+    return tree
+
+
+@lru_cache(maxsize=None)
+def names_of(folder: Path) -> frozenset[Path]:
+    return frozenset(folder.glob("*.py"))
+
+
 def bytecode(out: Path) -> int:
     count = 0
+    for versions in out.rglob("versions"):
+        names_of(versions)  # before any source is removed
     for path in sorted(out.rglob("*.py")):
         relative = path.relative_to(out).as_posix()
         if any(relative.endswith(stub) for stub in OPEN_STUBS):
             continue
         source = path.read_text(encoding="utf-8")
-        code = compile(without_notes(source, relative), relative, "exec", dont_inherit=True, optimize=0)
+        tree = without_notes(source, relative)
+        if path.parent.name == "versions":
+            tree = siblings_compiled(tree, path)
+        code = compile(tree, relative, "exec", dont_inherit=True, optimize=0)
         data = importlib.util.MAGIC_NUMBER + (0b01).to_bytes(4, "little")  # hash-based, never checked: no source
         data += importlib.util.source_hash(source.encode()) + marshal.dumps(code)
         path.with_suffix(".pyc").write_bytes(data)

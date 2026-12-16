@@ -123,13 +123,16 @@ services:
     healthcheck: {test: [CMD, clamdcheck.sh], interval: 60s, timeout: 30s, start_period: 360s, retries: 5}
 
   migrate:
-    <<: *engine
+    # The database's shape, brought to this version before anything uses it. The backend's image: some steps use its code.
+    <<: *service
+    image: loupe/backend:${LOUPE_VERSION:-local}
     restart: "no"
-    command: [python, -m, alembic, -c, /backend/alembic.ini, upgrade, head]
+    command: [python, -m, alembic, -c, /srv/loupe/backend/alembic.ini, upgrade, head]
     environment:
-      <<: *engine-settings
+      <<: *model-settings
       DATABASE_URL: postgresql+psycopg://loupe:${POSTGRES_PASSWORD:?run ./loupe setup first}@postgres:5432/loupe
-      PYTHONPATH: /backend
+    volumes: [*models-file]
+    healthcheck: {disable: true}
     depends_on:
       postgres: {condition: service_healthy}
 
@@ -168,7 +171,7 @@ services:
       CORS_ORIGINS: http://127.0.0.1:${LOUPE_PORT:-8080},http://localhost:${LOUPE_PORT:-8080}
       UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN: "20"
       UVICORN_TIMEOUT_WORKER_HEALTHCHECK: "120"
-      PYTHONMALLOC: mimalloc
+      MALLOC_ARENA_MAX: "2"
       EVIDENCE_DATA_ROOT: /data/evidence
       LOUPE_OFFICE_VIEW_DIR: /data/evidence/_office-views
       LOUPE_CASE_EXPORT_DIR: /data/exports

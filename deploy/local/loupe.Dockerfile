@@ -23,6 +23,10 @@ RUN --mount=type=secret,id=licence_values --mount=type=secret,id=release_key \
     if [ "$LICENCE" = on ]; then python -B /src/licence/build/harden.py seal --package /out/backend/loupe_licence \
       --values /run/secrets/licence_values --key /run/secrets/release_key; fi
 
+# The code tree alone, to look at or to mount over an image while working on it: --target tree --output DIR
+FROM scratch AS tree
+COPY --from=code /out /
+
 # What both services need from Debian. No compiler, no git, no package lists.
 FROM ${PYTHON} AS system
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
@@ -85,11 +89,17 @@ COPY frontend_v2 ./
 ARG LOUPE_SHA=unknown
 # The release's own checks (types, lint) run before a commit is released; here the same commit is only bundled.
 RUN VITE_PHONE_LAYERS=on npx vite build && find dist -name '*.map' -delete \
+    && node -e "const c=require('crypto'),h=require('fs').readFileSync('dist/index.html','utf8');\
+       process.stdout.write([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>'sha256-'+c.createHash('sha256').update(m[1]).digest('base64')).join(''))" > /repo/page-script \
+    && test "$(grep -o sha256- /repo/page-script | wc -l)" = 1 \
     && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -exec gzip -9 -k {} +
 
 FROM ${NGINX} AS web
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
 COPY deploy/local/nginx.conf /etc/nginx/nginx.conf
 COPY --from=web-build /repo/frontend_v2/dist /srv/web
+COPY --from=web-build /repo/page-script /tmp/page-script
+# The page's one inline script (its colours, before anything is drawn) is allowed by its own digest.
+RUN sed -i "s|@PAGE_SCRIPT@|$(cat /tmp/page-script)|g" /etc/nginx/nginx.conf && rm /tmp/page-script && ! grep -q @PAGE_SCRIPT@ /etc/nginx/nginx.conf
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --retries=10 CMD wget -q -O /dev/null http://127.0.0.1:8080/version.json || exit 1

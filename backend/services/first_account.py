@@ -31,11 +31,14 @@ def make(db, email: str) -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    from postgres.session import SessionLocal
+    from postgres.session import get_db
 
-    email = argv[0] if argv else "admin@loupe.local"
-    with SessionLocal() as db:
-        password = make(db, email)
+    email = argv[0] if argv else "admin@loupe.machine"
+    sessions = get_db()
+    try:
+        password = make(next(sessions), email)
+    finally:
+        sessions.close()
     if password is None:
         print("This installation already has an account; nothing was changed.")
     else:

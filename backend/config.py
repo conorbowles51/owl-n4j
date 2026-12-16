@@ -13,7 +13,10 @@ ENV_PATH = BASE_DIR / ".env"
 if ENV_PATH.exists():
     load_dotenv(ENV_PATH)
 else:
-    load_dotenv()
+    # The nearest .env above this file, as load_dotenv() finds it. Named here because its own search reads the source
+    # path of the running code, which an image of compiled code does not have.
+    load_dotenv(next((str(folder / ".env") for folder in Path(__file__).resolve().parents
+                      if (folder / ".env").is_file()), ""))
 
 # The checkout holding this host's .env and data. A backend runs from a tree of code only (deploy/backend-tree.sh) whose
 # .env is a link back here, so paths stored or compared against the data folders stay what they always were.
