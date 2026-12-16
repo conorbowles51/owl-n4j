@@ -58,7 +58,7 @@ def _post(url: str, body: bytes, content_type: str, timeout: float) -> bytes:
 
 
 class Ollama:
-    def __init__(self, url: str, timeout: float = 1800):
+    def __init__(self, url: str, timeout: float = 3600):
         self.url = url.rstrip("/")
         self.timeout = timeout
         self._digests: dict[str, str] | None = None
