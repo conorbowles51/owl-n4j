@@ -171,3 +171,45 @@ def test_two_receipts_of_one_layout_are_not_copies(tmp_path):
     assert got["b"] == (None, 5)            # its own receipt, dated in the window
     assert got["c"] == ("a", 5)             # a copy dated in the window is not put behind one that is not
     assert got["d"] == ("a", 30)
+
+
+def test_old_copies_of_rows_that_still_exist_are_not_called_deleted(tmp_path):
+    """SQLite splits a full page and leaves the moved rows' old bytes behind. Nothing was deleted here, then one row is."""
+    import random
+    rnd, p = random.Random(3), tmp_path / "calls.db"
+    con = sqlite3.connect(p)
+    con.execute("PRAGMA secure_delete = OFF")           # some builds wipe freed space; the programs on a phone do not
+    con.execute("CREATE TABLE call (id INTEGER PRIMARY KEY, guid TEXT, number TEXT, country TEXT, name TEXT, note TEXT)")
+    ids = list(range(1, 400))
+    rnd.shuffle(ids)
+    for i in ids:
+        guid = "-".join("%0*X" % (n, rnd.getrandbits(4 * n)) for n in (8, 4, 4, 4, 12))
+        con.execute("INSERT INTO call VALUES (?, ?, ?, 'us', ?, ?)", (i, guid, f"+1304555{i:04d}", rnd.choice(["Mum", "Pia Marsh", "Theo Banks"]),
+                                                                      f"Running {i} minutes late"))
+    con.commit()
+    con.close()
+    assert messages.recover_deleted(p) == []
+    con = sqlite3.connect(p)
+    con.execute("PRAGMA secure_delete = OFF")
+    con.execute("UPDATE call SET note = 'The camera on the back gate is off' WHERE id = 200")
+    con.commit()
+    con.execute("DELETE FROM call WHERE id = 200")
+    con.commit()
+    con.close()
+    found = [e["text"] for e in messages.recover_deleted(p)]
+    assert any("The camera on the back gate is off" in t for t in found), found
+    assert len(found) <= 2, found
+
+
+def test_a_name_on_everything_does_not_raise_everything(tmp_path):
+    con = db.connect(tmp_path / "run.db")
+    for i in range(100):
+        sha = hashlib.sha256(str(i).encode()).hexdigest()
+        db.put(con, "record", {"record_id": f"r{i}", "kind": "file", "image_id": 1, "path": f"/{i}", "name": str(i), "sha256": sha, "size": 10,
+                               "true_type": "text/plain", "disposition": "read", "times": {}})
+        db.put(con, "extract", {"sha256": sha, "kind": "text", "text": "To: Tom Vale" + (". Dana Orrin was there." if i == 7 else "")})
+    brief = {"window": None, "terms": [{"term": "Tom Vale", "kind": "name", "auto": False}, {"term": "Dana Orrin", "kind": "name", "auto": False}]}
+    cuts.find_hits(con, brief)
+    cuts.finish(con, brief)
+    assert [r[0] for r in con.execute("SELECT record_id FROM record WHERE priority = 5")] == ["r7"]
+    assert con.execute("SELECT count(*) FROM hit WHERE term = 'Tom Vale'").fetchone()[0] == 100        # still shown on every file

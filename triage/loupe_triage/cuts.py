@@ -291,6 +291,10 @@ def finish(con, brief: dict) -> dict:
     for h in con.execute("SELECT record_id, term FROM hit ORDER BY term"):
         if h["term"] not in hits[h["record_id"]]:
             hits[h["record_id"]].append(h["term"])
+    # A name on everything (the drive owner's own, in every mail) does not help to choose what is read first.
+    queue = con.execute("SELECT count(*) FROM record WHERE disposition = 'read'").fetchone()[0]
+    found_in = collections.Counter(t for terms in hits.values() for t in terms)
+    everywhere = {t for t, n in found_in.items() if n > max(50, queue * 0.05)}
     counts, copies = collections.Counter(), []
     for r in con.execute("SELECT * FROM record WHERE disposition = 'read'").fetchall():
         rid, cls = r["record_id"], content_class(r["true_type"])
@@ -327,7 +331,7 @@ def finish(con, brief: dict) -> dict:
                 continue
         dates, inner = _dates(con, r)
         inside = window and any(window[0] <= t <= window[1] for t in dates)
-        named = hits.get(rid, [])
+        named = [t for t in hits.get(rid, []) if t not in everywhere]
         if inside and named:
             priority, why = 0, f"Dated in the brief's window and mentions {', '.join(named[:4])}."
         elif inside or named:

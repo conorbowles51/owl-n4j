@@ -463,6 +463,38 @@ def dump_db(path, limit: int = 2_000_000) -> tuple[str, bool]:
 _RUN = re.compile(rb"(?:[\x20-\x7e\t\n]|[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}){8,}")
 
 
+_GUID = re.compile(r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
+
+
+def unexplained(text: str, live: dict[str, list[str]], ends: dict[str, list[str]], haystack: str) -> list[str]:
+    """What is left of ``text`` after every value that a live row still holds is taken out of it.
+
+    When SQLite moves a row it leaves the old copy behind, its columns run together. Such a copy is not a deleted row.
+    ``live`` and ``ends`` hold the live values by their first and last 8 characters: newer data may have covered the
+    beginning of the first value in the text, or the end of the last."""
+    parts, start = [], 0
+    for j in range(len(text), 7, -1):
+        if any(v.endswith(text[:j]) for v in ends.get(text[j - 8:j], ())):
+            start = j
+            break
+    i = start
+    while i < len(text):
+        best = max((v for v in live.get(text[i:i + 8], ()) if text.startswith(v, i) or v.startswith(text[i:])), key=len, default=None)
+        if best:
+            parts.append(text[start:i])
+            i = start = min(i + len(best), len(text))
+        else:
+            i += 1
+    parts.append(text[start:])
+    left = []
+    for part in parts:
+        part = " ".join(_GUID.sub(" ", part).split())
+        # the ends can hold a piece of a live value whose other half was overwritten, and a stray byte of the row's header
+        if len(re.findall(r"[^\W\d_]", part)) >= 6 and not any(part[a:len(part) - b] in haystack for a in range(3) for b in range(3)):
+            left.append(part)
+    return left
+
+
 def recover_deleted(path) -> list[dict]:
     """Text left in the unused parts of a SQLite file: free pages, and the free space inside table pages.
 
@@ -517,17 +549,19 @@ def recover_deleted(path) -> list[dict]:
         finally:
             con.close()
     out, seen = [], set()
-    haystack = "\x00".join(live)
+    haystack, index, ends = "\x00".join(live), {}, {}
+    for v in live:
+        index.setdefault(v[:8], []).append(v)
+        ends.setdefault(v[-8:], []).append(v)
     for a, b in gaps:
         for m in _RUN.finditer(data, a, b):
             text = m.group(0).decode("utf-8", "replace").strip()
             if len(re.findall(r"[^\W\d_]", text)) < 6 or text in seen:
                 continue
-            # A record stores its columns with nothing between them, so compare after trimming a few characters.
-            core = text[4:-4] if len(text) > 24 else text
-            if core in haystack:
-                continue
             seen.add(text)
+            text = " ".join(unexplained(text, index, ends, haystack))
+            if not text:
+                continue
             out.append({"kind": "message", "thread": "Recovered from deleted space", "text": text, "deleted": 1,
                         "locator": f"byte {m.start()}", "sent_at": None, "sender": None})
     return out
