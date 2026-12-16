@@ -145,7 +145,7 @@ done
   || result CHECK "Network ports" "already in use:$taken" "Loupe needs them. Stop the program that uses them."
 
 # --- the models ---------------------------------------------------------------------------------------------------
-MODELS_GB=0; missing_gb=0; lock="$HERE/models.$PROFILE.lock"
+missing_gb=0; optional_gb=0; lock="$HERE/models.$PROFILE.lock"
 if [ -r "$lock" ] && [ -r "$HERE/model-files.sh" ]; then
   . "$HERE/model-files.sh"
   if have ollama; then result OK "Ollama" "$(quick ollama --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
@@ -163,7 +163,7 @@ if [ -r "$lock" ] && [ -r "$HERE/model-files.sh" ]; then
     gb=${gb%%.*}; f=$(model_file "$store" "$name")
     level=CHECK; get="Run: ollama pull $name"
     if [ -z "$store" ] || [ ! -r "$f" ]; then
-      missing_gb=$((missing_gb + gb + 1))
+      missing_gb=$((missing_gb + gb + 1)); [ "$needed" = yes ] || optional_gb=$((optional_gb + gb + 1))
       [ "$needed" = yes ] && result CHECK "Model $name" "not here yet, $gb GB" "$get" \
         || result CHECK "Model $name" "not here, $gb GB. Optional" "$get"
       continue
@@ -188,9 +188,10 @@ need_data=$((models + work + ${EVIDENCE_GB:-0} * 2))
 data_free=$(free_gb "$DATA"); root_free=$(free_gb "$docker_root"); data_free=${data_free:-0}; root_free=${root_free:-0}
 if same_fs "$DATA" "$docker_root"; then need_data=$((need_data + images)); fi
 words="$data_free GB free, $need_data GB planned"
-fix="Choose a larger disk with --data FOLDER, or leave out the two optional models (63 GB)."
+fix="Choose a larger disk with --data FOLDER."
+[ "$optional_gb" = 0 ] || fix="Choose a larger disk with --data FOLDER, or leave out the optional models ($optional_gb GB)."
 if [ "$data_free" -ge "$need_data" ]; then result OK "Space for models, databases and drive copies ($DATA)" "$words"
-elif [ "$data_free" -ge $((need_data - 63)) ] && [ "$PROFILE" = rocm ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
+elif [ "$data_free" -ge $((need_data - optional_gb)) ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
 else result STOP "Space for models, databases and drive copies ($DATA)" "$words" "$fix"; fi
 if ! same_fs "$DATA" "$docker_root"; then
   [ "$root_free" -ge "$images" ] && result OK "Space for program images ($docker_root)" "$root_free GB free, $images GB planned" \
