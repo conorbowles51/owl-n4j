@@ -23,5 +23,6 @@ RUN cd /build && python -m compileall -b -q loupe_vision && find loupe_vision -n
  && find loupe_vision -name __pycache__ -prune -exec rm -r {} +
 
 FROM libraries
-COPY weights.lock labels.txt NOTICE.md ./
+COPY weights.lock labels.txt ./
+COPY NOTICE.md NOTICE.txt
 COPY --from=compiled /build/loupe_vision/ loupe_vision/
