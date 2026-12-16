@@ -12,6 +12,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 START = "2048"
 
@@ -44,10 +45,18 @@ def main():
             if m:
                 listed.setdefault(m[4], []).append((bool(m[1]), m[2]))
         mine = [f for f in files if f["drive"] == drive]
+        work = tempfile.TemporaryDirectory(dir=root)
+        out("tsk_recover", "-a", "-o", START, raw, work.name)         # every file still there, in one pass
+        def same(path):
+            with open(path, "rb") as fh:
+                return hashlib.file_digest(fh, "sha256").hexdigest()
         for f in mine:
             hits = [addr for gone, addr in listed.get(f["path"], []) if gone == bool(f["deleted"])]
             if not hits:
                 bad.append(f"{drive}: not listed: {f['path']}")
+            elif not f["deleted"]:
+                if same(pathlib.Path(work.name) / f["path"]) != f["sha256"]:
+                    bad.append(f"{drive}: other bytes: {f['path']}")
             elif not any(hashlib.sha256(out("icat", "-r", "-o", START, raw, h)).hexdigest() == f["sha256"] for h in hits):
                 bad.append(f"{drive}: other bytes: {f['path']}")
         print(f"{drive}: {len(mine)} files placed, {sum(bool(f['deleted']) for f in mine)} of them deleted; checked each by path and SHA-256", flush=True)

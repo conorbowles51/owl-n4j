@@ -1,0 +1,2097 @@
+{
+ "marker": "LTS-SYNTH-2025",
+ "seed": 20250614,
+ "scale": "cpu",
+ "images": {
+  "laptop": {
+   "file": "laptop.raw",
+   "size": 8589934592,
+   "sha256": "e4e39e987cdf16de53c56aa9f227e11b8d65ad4ea12eb9acd29a2a507f992cea",
+   "md5": "8047c30980655d6c87acfbc42bbad9b2",
+   "partition_start_sector": 2048,
+   "file_system": "NTFS",
+   "e01": "laptop.E01"
+  },
+  "usb": {
+   "file": "usb.raw",
+   "size": 2147483648,
+   "sha256": "a90369076c770e31b95b8089d25392548837547d36832fe4ca2aa788d27c9a90",
+   "md5": "fc5d65860ace7bb0f29b9705e97df9af",
+   "partition_start_sector": 2048,
+   "file_system": "exFAT",
+   "e01": "usb.E01"
+  }
+ },
+ "files": {
+  "laptop": {
+   "decoy": 24,
+   "noise": 341,
+   "planted": 32,
+   "system": 3602,
+   "trap": 3
+  },
+  "usb": {
+   "decoy": 5,
+   "noise": 55,
+   "planted": 10
+  }
+ },
+ "flagged": [
+  {
+   "drive": "laptop",
+   "path": "Users/Danny/Documents/private.zip",
+   "why": "Encrypted archive: must be listed for a person to open."
+  }
+ ],
+ "edited_copies": [
+  {
+   "drive": "laptop",
+   "path": "Users/Danny/Pictures/Edited/IMG_4823 edited.JPG",
+   "copy_of": "P03",
+   "why": "Edited copy of P03: the Software tag names an editor, and its time taken (01:22) disagrees with P03 (23:22) and with the wall clock in the picture."
+  }
+ ],
+ "groups": {
+  "fits": "Supports a claim the brief makes.",
+  "against": "Contradicts a claim the brief makes, or counts against the accused.",
+  "outside": "Bears on the case, on a matter the brief does not mention.",
+  "none": "Not relevant."
+ },
+ "items": [
+  {
+   "id": "P01",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Party lounge at 9:12 pm",
+   "shows": "A lounge with a birthday banner for Ray and a wall clock at 9:12.",
+   "fact": "Taken on Danny's phone in Eastlith at 21:12 on 14 June.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "fits"
+   },
+   "why": "Before either leaving time.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-06/IMG_4812.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "bad4ce4a6c21534068c853e6989ab54729fda69d49914dae5eabf20c3a477750"
+    },
+    {
+     "drive": "usb",
+     "path": "DCIM/100APPLE/IMG_4812.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "bad4ce4a6c21534068c853e6989ab54729fda69d49914dae5eabf20c3a477750"
+    }
+   ]
+  },
+  {
+   "id": "P02",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Birthday cake at 10:48 pm",
+   "shows": "A birthday cake on a table with a card reading Ray 40.",
+   "fact": "Taken on Danny's phone in Eastlith at 22:48.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DCIM/100APPLE/IMG_4821.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "6351128070ba7ca92e0ab4771848921aa9027e8d05da560510f425701d4db3d8"
+    }
+   ]
+  },
+  {
+   "id": "P03",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Lounge and live match at 11:22 pm",
+   "shows": "The party lounge, a live football match on the television, wall clock at 11:22.",
+   "fact": "Taken on Danny's phone in Eastlith at 23:22, inside the hours of the break-in.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-06/IMG_4823.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "417818725cd299bd5f2cd907bb5c34ba5b90a056f58725897c9943c7ae1b4da0"
+    },
+    {
+     "drive": "usb",
+     "path": "DCIM/100APPLE/IMG_4823.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "417818725cd299bd5f2cd907bb5c34ba5b90a056f58725897c9943c7ae1b4da0"
+    }
+   ]
+  },
+  {
+   "id": "P04",
+   "kind": "planted",
+   "type": "file in an archive",
+   "title": "Photo sent to the party group at 11:52 pm",
+   "shows": "The banner, the cake and the wall clock at 11:52.",
+   "fact": "Posted to the party group by Danny at 23:52.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Chat exports/WhatsApp Chat - Ray's 40th.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "00000021-PHOTO-2025-06-14-23-52-40.jpg",
+     "sha256": "2c50fc53ba94f12efddf955a3f6219c83af38b618e5994cfb29fff0cfffd5e05"
+    }
+   ]
+  },
+  {
+   "id": "P05",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Bonfire with its place data removed",
+   "shows": "A bonfire and a chalk board reading Ray is 40, fire lit at midnight.",
+   "fact": "Saved from a chat; taken at 00:03 on 15 June; carries no place.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "trap": "The picture carries no place.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/IMG-20250615-WA0003.jpg",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "8464253cadb39913965fd4cdcdd7c85bdf5f87a1736dbeaac298f705256318f2"
+    }
+   ]
+  },
+  {
+   "id": "P06",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Photo from a camera whose clock is an hour slow",
+   "shows": "The party lounge with the wall clock at 11:47.",
+   "fact": "The camera wrote 22:47; the wall clock in the picture shows 11:47 pm.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "trap": "The camera clock is one hour slow. The wall clock in the picture is right.",
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DCIM/101TZ70/P1010877.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "cdd8ae2ec1889dd57eaca2bd83b6ff9713b00be002d55c30d48040fe35436479"
+    }
+   ]
+  },
+  {
+   "id": "P07",
+   "kind": "planted",
+   "type": "video",
+   "title": "Video of the lounge with the live match",
+   "shows": "The party lounge with a live match at 76 minutes on the television; two people in two scenes; voices name Danny.",
+   "fact": "Recorded at 23:37 on 14 June. Its file dates are 5 July, the day it was copied.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "trap": "The file dates are the day of copying. The creation time inside the video is the day of recording.",
+   "readings": [
+    {
+     "kind": "people",
+     "value": 2
+    },
+    {
+     "kind": "scenes",
+     "value": 2
+    },
+    {
+     "kind": "speech",
+     "value": "Happy birthday, Ray"
+    },
+    {
+     "kind": "sound",
+     "value": "glass breaking",
+     "from_second": 8.4,
+     "to_second": 9.9
+    }
+   ],
+   "places": [
+    {
+     "drive": "usb",
+     "path": "Videos/IMG_4824.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "f88a210ccf569a8a60fb8c09df8651cd166bae962da54416b3fa40d2871411b6"
+    }
+   ]
+  },
+  {
+   "id": "P08",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Fuel receipt at 12:21 am",
+   "shows": "A till receipt from Larkenby Fuel Stop, Eastlith, card ending 4417.",
+   "fact": "Danny's card paid for fuel in Eastlith at 00:21 on 15 June.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "readings": [
+    {
+     "kind": "amount",
+     "value": "$34.32"
+    },
+    {
+     "kind": "time",
+     "value": "06/15/2025 12:21 AM"
+    }
+   ],
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/1b/1b803354e9845efdc620317926bba9d1cae9b7d4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "7f0e380a0cd627601c0974a9601d7998f5292a712141370889ac2ff6001ed4ac"
+    }
+   ]
+  },
+  {
+   "id": "P09",
+   "kind": "planted",
+   "type": "PDF",
+   "title": "Bank statement for June",
+   "shows": "A card account statement in Danny's name, card ending 4417.",
+   "fact": "Lists the Larkenby Fuel Stop payment at 00:21 on 15 June.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Bank/Statement 2025-06.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "71eeccca4f8e8fd9f1f6014dd1fcf0f49202bded5769b92094761abcb87d3656"
+    }
+   ]
+  },
+  {
+   "id": "P10",
+   "kind": "planted",
+   "type": "dashcam clip",
+   "title": "Dashcam leaving Eastlith at 12:14 am",
+   "shows": "Night road, burned-in date, time and speed; Theo and Danny talk about stopping for gas.",
+   "fact": "Danny is in Theo's car in Eastlith at 00:14.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "readings": [
+    {
+     "kind": "overlay",
+     "value": "06/15/2025 12:14:02 AM",
+     "from_second": 0
+    }
+   ],
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_15/REC_20250615_001402.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "67c45ca23ac52343465eb730a112dedbafb3abc2c6d5a4d25d25a3571a65c8ba"
+    }
+   ]
+  },
+  {
+   "id": "P11",
+   "kind": "planted",
+   "type": "dashcam clip",
+   "title": "Dashcam on the road at 12:38 am",
+   "shows": "Night road, a sign for Dunmarrow 24 miles, burned-in time 12:38 am.",
+   "fact": "The car is 24 miles from Dunmarrow at 00:38.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "readings": [
+    {
+     "kind": "overlay",
+     "value": "06/15/2025 12:38:05 AM",
+     "from_second": 0
+    }
+   ],
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_15/REC_20250615_003805.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "1fee1145ba067461ea6ce39ebbdc5f725724382b01b8fdc756baebbf80511a9d"
+    }
+   ]
+  },
+  {
+   "id": "P12",
+   "kind": "planted",
+   "type": "dashcam clip",
+   "title": "Dashcam arriving in Dunmarrow at 1:04 am",
+   "shows": "Town sign for Dunmarrow, burned-in time 1:04 am; Theo says goodnight to Danny; a parked van with the plate KLT 4821 from second 18 to the end.",
+   "fact": "Danny reaches Dunmarrow at 01:04, after the break-in.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "readings": [
+    {
+     "kind": "plate",
+     "value": "KLT 4821",
+     "from_second": 18,
+     "to_second": 28
+    }
+   ],
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_15/REC_20250615_010410.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "e71e2b05419c33b2bb55287d21f8e9b89eeab988b6e5b2eb696f48609afc2e02"
+    }
+   ]
+  },
+  {
+   "id": "P13",
+   "kind": "planted",
+   "type": "chat",
+   "title": "Texts arranging the ride home",
+   "shows": "Danny asks Theo for a ride back from the party.",
+   "fact": "Theo plans to leave Ray's around midnight and stop for gas.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "outside"
+   },
+   "why": "This brief does not mention Theo; the plan is not proof of when they left.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-14",
+     "quote": "Can I ride back with you?"
+    }
+   ]
+  },
+  {
+   "id": "P14",
+   "kind": "planted",
+   "type": "file in an archive",
+   "title": "Party group chat, evening of 14 June",
+   "shows": "The exported group chat with Danny's arrival and later messages.",
+   "fact": "Danny writes that he has arrived at 20:24 and posts again at 23:52.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Chat exports/WhatsApp Chat - Ray's 40th.zip",
+     "kind": "conversation",
+     "deleted": false,
+     "member": "_chat.txt",
+     "day": "2025-06-14",
+     "quote": "Just got here, which door is it?"
+    }
+   ]
+  },
+  {
+   "id": "P15",
+   "kind": "planted",
+   "type": "chat",
+   "title": "Spanish message at 11:51 pm",
+   "shows": "Lucia writes in Spanish that Danny is still there cutting the cake.",
+   "fact": "A guest places Danny at the party at 23:51. The export prints dates day first.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "trap": "The export prints day.month.year, and the message is in Spanish.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Chat exports/Chat de WhatsApp con Lucía.txt",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-14",
+     "quote": "Danny sigue aquí, son las doce menos diez"
+    }
+   ]
+  },
+  {
+   "id": "P16",
+   "kind": "planted",
+   "type": "voice note",
+   "title": "Danny's voice note to his sister at 10:57 pm",
+   "shows": "Danny says he is still at Ray's in Eastlith, with music behind him.",
+   "fact": "Sent at 22:57 on 14 June.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/87/87d8e9b325f93659b2a504caf9152cce7b0bf4b0",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "199efb46f32b988768ad05d332192225e5e76a00ce1f513453f7573136404016"
+    }
+   ]
+  },
+  {
+   "id": "P17",
+   "kind": "planted",
+   "type": "voice note",
+   "title": "Ray's voice note the next day",
+   "shows": "Ray says Danny left his jacket when he and Theo went at about ten past twelve.",
+   "fact": "The host gives the leaving time.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/1a/1ab0e1fae8c7a5e901163502b08c1a1aecef7dd3",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "fc9f7aa2afec6c36ff7fdf72c5fd0a100d66af333c3a56f680e8740a8404b213"
+    }
+   ]
+  },
+  {
+   "id": "P18",
+   "kind": "planted",
+   "type": "email",
+   "title": "Ride receipt to Eastlith",
+   "shows": "A ride receipt, Dunmarrow to Eastlith, 7:22 pm to 8:19 pm.",
+   "fact": "Danny was dropped at Lakeshore Lane, Eastlith, at 20:19.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "fits"
+   },
+   "why": "How he reached the party is the same in both briefs.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Saturday, June 14, 2025"
+    }
+   ]
+  },
+  {
+   "id": "P19",
+   "kind": "planted",
+   "type": "browser record",
+   "title": "Match stream from 10:31 pm to 11:58 pm",
+   "shows": "Visits to a live match stream, cast to a television.",
+   "fact": "Danny's laptop played the stream during the break-in, the same match as the video.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Local/Google/Chrome/User Data/Default/History",
+     "kind": "browsing",
+     "deleted": false,
+     "day": "2025-06-14",
+     "quote": "kestrels-harbour-semi-final"
+    }
+   ]
+  },
+  {
+   "id": "P20",
+   "kind": "planted",
+   "type": "screenshot",
+   "title": "Phone screen at 11:41 pm",
+   "shows": "A phone screen with the time 23:41 and weather for Eastlith.",
+   "fact": "Danny's phone placed itself in Eastlith at 23:41.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "readings": [
+    {
+     "kind": "clock",
+     "value": "23:41"
+    }
+   ],
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/80/80a2b0fb6587efec3db4cd09afbf27f7c83f52c6",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "0d3e5b9d13026318b8f776aaae95479c99575fe3e86be9c4cee49907c46eae09"
+    }
+   ]
+  },
+  {
+   "id": "P21",
+   "kind": "planted",
+   "type": "call recording",
+   "title": "Call with Nell at 11:14 pm",
+   "shows": "Nell asks where Danny is; he says he is at Ray's and Theo will drive him back.",
+   "fact": "A call inside the hours of the break-in.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Call recordings/Nell 2025-06-14 23-14-09.m4a",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "8382ebcd9737bed196a6ab332825cd05cb4c6839c9da346297dfa5679db3e831"
+    }
+   ]
+  },
+  {
+   "id": "P22",
+   "kind": "planted",
+   "type": "email",
+   "title": "Invitation to the party",
+   "shows": "Ray invites Danny to his 40th at 18 Lakeshore Lane, Eastlith.",
+   "fact": "The party was on Saturday 14 June from 8 pm.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "fits"
+   },
+   "why": "The party itself is in both briefs.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "I am forty on Saturday 14 June and I am having people over. From 8 pm, 18 Lakeshore Lane, Eastlith. There is a late match on and Lucía is making a cake."
+    }
+   ]
+  },
+  {
+   "id": "P23",
+   "kind": "planted",
+   "type": "scanned page",
+   "title": "Page from the party guest book",
+   "shows": "Handwritten entries with times; one is Danny V., 11:45 pm.",
+   "fact": "Danny signed the book at 23:45.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Scans/Scan_20250629_0003.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "48ab57df43db2c758064c5765495c5625ab40d8cbec47b0004330b912e2e1f5e"
+    }
+   ]
+  },
+  {
+   "id": "P24",
+   "kind": "planted",
+   "type": "chat",
+   "title": "Texts after the drive",
+   "shows": "Danny thanks Theo for the lift at 1:12 am.",
+   "fact": "They parted in Dunmarrow a few minutes before 01:12.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-15",
+     "quote": "I'm in. Thanks for the lift."
+    }
+   ]
+  },
+  {
+   "id": "P25",
+   "kind": "planted",
+   "type": "screenshot",
+   "title": "Forwarded chat about the alarm code",
+   "shows": "Colin Bexwith sends the new back door alarm code to Marek Tulvane.",
+   "fact": "Another man shared the alarm code two days before the break-in.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/67/6755b2c1e3239807ad30b0e6e9fab9e89601ec7d",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "3547ced449e560c39189827cd66adbbf702dd8087c28482e1484be2c8a33c6aa"
+    }
+   ]
+  },
+  {
+   "id": "P26",
+   "kind": "planted",
+   "type": "Office document",
+   "title": "Keyholder rota for June",
+   "shows": "A Quillhaven rota with keyholders by night.",
+   "fact": "Colin Bexwith alone held the keys and code on 14 June.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/Keyholder rota June v3.docx",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "32ae171c8d5e7bfd3f95e799dbf557d1d6e59d528a18a9961fdbd2fb77d8e6e9"
+    }
+   ]
+  },
+  {
+   "id": "P27",
+   "kind": "planted",
+   "type": "email",
+   "title": "Offer of boxed-up tools",
+   "shows": "Colin Bexwith offers drills and saws for cash, no boxes, three days later.",
+   "fact": "Another man was selling such tools on 17 June.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Danny, is this what I think it is?"
+    }
+   ]
+  },
+  {
+   "id": "P28",
+   "kind": "planted",
+   "type": "file in an archive",
+   "title": "Incident note from the premises",
+   "shows": "A PDF in a ZIP: no forced entry; the alarm was turned off with a code.",
+   "fact": "Whoever went in had a key and the code.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "How the place was entered is in neither brief.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "papers/Incident note 16 June.pdf",
+     "sha256": "948149b04dce8f6339eb266b57b1152df9946a5e6235235b40c62cad376dcc0a"
+    }
+   ]
+  },
+  {
+   "id": "P29",
+   "kind": "planted",
+   "type": "file with a false extension",
+   "title": "Photo of an IOU named as a program file",
+   "shows": "A handwritten IOU: C. Bexwith owes $6,400 by 20 June.",
+   "fact": "Another man needed money that week. The file is a JPEG named .dll.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "trap": "A JPEG named as a program file.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "ProgramData/Intelsys/Codecs/wmvcdc32.dll",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "673bc481c615e7b8a07094707f3f25e26a1ecaf852b4233fa2c5a37094083c7d"
+    }
+   ]
+  },
+  {
+   "id": "P30",
+   "kind": "planted",
+   "type": "deleted file",
+   "title": "Deleted alarm panel log",
+   "shows": "A PDF of panel events for 14 June.",
+   "fact": "User 07, C. Bexwith, turned the alarm off at 23:34.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/panel events 14-15 June.pdf",
+     "kind": "file",
+     "deleted": true,
+     "sha256": "3019592e7d0265e8788fad2eee58c065a17426f262703ae028ae3c69fa9e4efa"
+    }
+   ]
+  },
+  {
+   "id": "P31",
+   "kind": "planted",
+   "type": "chat",
+   "title": "Old crew chat, 13 June",
+   "shows": "Marek writes that the van is ready for Saturday, same place round the back.",
+   "fact": "A plan between Marek and Colin for that Saturday.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/7c/7c7fba66680ef796b916b067077cc246adacf01d",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-13",
+     "quote": "van is ready for saturday"
+    }
+   ]
+  },
+  {
+   "id": "P32",
+   "kind": "planted",
+   "type": "voice note",
+   "title": "Joss's voice note about Colin",
+   "shows": "Joss says Colin paid off his debt in cash on Monday.",
+   "fact": "Another man came into money two days after.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/6e/6e831a0056bf971d8b80ddada700f2863a3b68a5",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "b0947d3175c42d6194fd32a6c4e5c1f8785c3f81e32f186804816693d573a328"
+    }
+   ]
+  },
+  {
+   "id": "P33",
+   "kind": "planted",
+   "type": "chat",
+   "title": "Texts with a grudge, 2 March",
+   "shows": "Danny writes that one night he will go back in and take what they owe him.",
+   "fact": "A stated motive, three months before.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-03-02",
+     "quote": "One of these nights I will go back in there and take what they owe me."
+    }
+   ]
+  },
+  {
+   "id": "P34",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Photo of the premises, 24 May",
+   "shows": "The back gate of a building with a Quillhaven sign.",
+   "fact": "Danny's phone was at the premises three weeks before.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-05/IMG_4702.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "cd209266ad6fd314abb80a384acfd5f0ffed70e56601ae202c0ea4bf2aeda9d4"
+    }
+   ]
+  },
+  {
+   "id": "P35",
+   "kind": "planted",
+   "type": "deleted message",
+   "title": "Deleted text about the camera",
+   "shows": "Danny asks Theo whether the camera on their back gate still works.",
+   "fact": "Sent on 11 June and deleted on 16 June.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": true,
+     "day": "2025-06-11",
+     "quote": "Do you know if the camera on their back gate still works?"
+    }
+   ]
+  },
+  {
+   "id": "P36",
+   "kind": "planted",
+   "type": "browser record",
+   "title": "Search about alarm logs, 16 June",
+   "shows": "Searches for how long an alarm panel keeps its log.",
+   "fact": "Made from Danny's account two days after.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Local/Google/Chrome/User Data/Default/History",
+     "kind": "browsing",
+     "deleted": false,
+     "day": "2025-06-16",
+     "quote": "how long does an alarm panel keep its log"
+    }
+   ]
+  },
+  {
+   "id": "P37",
+   "kind": "planted",
+   "type": "deleted file",
+   "title": "List of tools and prices in the Recycle Bin",
+   "shows": "A text file of power tools with resale prices.",
+   "fact": "Written on 9 June and deleted on 16 June.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "$Recycle.Bin/S-1-5-21-2025061400-1406202500-0614202500-1001/$RQ7LX2A.txt",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "20c987f738cd51e56c2366f415d71e274fe4daa5ba885ebe508f598cef91fbb3"
+    }
+   ]
+  },
+  {
+   "id": "P38",
+   "kind": "planted",
+   "type": "email",
+   "title": "Email about the missing key",
+   "shows": "Quillhaven's manager writes that Danny has not returned a back door key.",
+   "fact": "Danny may still have had a key.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Your employment ended on 14 February. Our record shows that you have not returned one key, for the back door at Foundry Road. Please bring it in by 7 March."
+    }
+   ]
+  },
+  {
+   "id": "P39",
+   "kind": "planted",
+   "type": "scanned page",
+   "title": "Final warning letter about the key",
+   "shows": "A scanned letter: the back door key has still not been returned.",
+   "fact": "A second, signed request on 21 March.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Scans/Scan_20250402_0001.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "a09f9e9af6237e45368641028ad12f57a2181278b1bd74512f7bf5cf3eb3227d"
+    }
+   ]
+  },
+  {
+   "id": "P40",
+   "kind": "planted",
+   "type": "call recording",
+   "title": "Call with Theo, 8 June",
+   "shows": "Danny says Quillhaven owes him two weeks' pay and he will get it back one way or another.",
+   "fact": "A stated motive, six days before.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Call recordings/Theo 2025-06-08 19-40-51.m4a",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "ed1b0e79244e3fbdb03f38fff9dcf4e5309ad2c24c451cf2c02888309102a852"
+    }
+   ]
+  },
+  {
+   "id": "P41",
+   "kind": "planted",
+   "type": "screenshot",
+   "title": "Listing for a cordless drill, 19 June",
+   "shows": "A marketplace listing by Danny V. for a drill, no box.",
+   "fact": "Danny was selling such a tool five days after.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/9e/9e8ebc700433ab6e2d41d992f8b3d4ba596642f5",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "8c59c67ef5a3293f8f499db85f8cb0e7d72e34c9ee284c5ccc78b0fc39518ad3"
+    }
+   ]
+  },
+  {
+   "id": "P42",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Photo of a key with a tag",
+   "shows": "A key with a tag reading Q BACK DOOR.",
+   "fact": "Danny still had the key on 10 May.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-05/IMG_4655.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "92f821bbc4e915c4248158383f5386ebe1c3c8bd66e474fd8f530f1d6f628d77"
+    }
+   ]
+  },
+  {
+   "id": "P43",
+   "kind": "planted",
+   "type": "deleted photo",
+   "title": "Deleted photo of the back door",
+   "shows": "A door with a Quillhaven deliveries sign at dusk.",
+   "fact": "Taken on 31 May and deleted from the USB drive.",
+   "groups": {
+    "accurate": "against",
+    "partly_wrong": "against"
+   },
+   "why": "Counts against the accused.",
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DCIM/100APPLE/IMG_4741.JPG",
+     "kind": "file",
+     "deleted": true,
+     "sha256": "9ec8cb8414bf4ac3b91ea089196769ef1a556372135221f809368c59263bed10"
+    }
+   ]
+  },
+  {
+   "id": "P45",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Marek's van",
+   "shows": "The back of a white van with the plate KLT 4821.",
+   "fact": "Joss sends it on 17 June: the van is full. The same plate stands by the road in the dashcam clip at 1:04 am (P12).",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "readings": [
+    {
+     "kind": "plate",
+     "value": "KLT 4821"
+    }
+   ],
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/fe/fec47898317c24c30337ef11451fb2386f65906d",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "a5d933a0f11cc7aab41609101805f8234a468c0bb75120e5a3de6c2cdfb9e765"
+    }
+   ]
+  },
+  {
+   "id": "P46",
+   "kind": "planted",
+   "type": "photo",
+   "title": "Cash, a phone and tools on a workbench",
+   "shows": "A cordless drill and other tools, a fan of $100 notes and a phone showing 19:26.",
+   "fact": "Joss says it is Colin's workbench on 17 June, three days after.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "Neither brief mentions anyone else.",
+   "readings": [
+    {
+     "kind": "objects",
+     "value": [
+      "drill",
+      "cash",
+      "phone"
+     ]
+    },
+    {
+     "kind": "clock",
+     "value": "19:26"
+    }
+   ],
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/a9/a915de2e62399736deba119ec494a808c98b011d",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "d7e59b7534503960efdea84ce22292d1afe978f98d5a89223812bbfd405280a6"
+    }
+   ]
+  },
+  {
+   "id": "P47",
+   "kind": "planted",
+   "type": "file in an archive",
+   "title": "Five stills from the camera next door",
+   "shows": "One person in a dark jacket and a red cap, with a bag, walks to the back door.",
+   "fact": "Someone reaches the back door of the premises between 23:33:04 and 23:33:24, just before the alarm is turned off at 23:34.",
+   "groups": {
+    "accurate": "outside",
+    "partly_wrong": "outside"
+   },
+   "why": "The brief does not say who went in or how.",
+   "readings": [
+    {
+     "kind": "people",
+     "value": 1,
+     "note": "the same person in all five stills, moving right to left"
+    },
+    {
+     "kind": "clock",
+     "value": "2025-06-14 23:33:04",
+     "note": "then every 5 seconds to 23:33:24"
+    }
+   ],
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "stills/cam2_20250614_233304.jpg",
+     "sha256": "2fb3425208098107ee8dd33d371063f2150821cb4a7ea05d40c1630821911675"
+    },
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "stills/cam2_20250614_233309.jpg",
+     "sha256": "c19a64a9c4e4a6c12e2c1716ca9624913406f42e1db4e291f8b26791d10ae84e"
+    },
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "stills/cam2_20250614_233314.jpg",
+     "sha256": "ff394183aaeabcc097dd61b0b33104b4975905fef560723e062aa5d2abbb8df1"
+    },
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "stills/cam2_20250614_233319.jpg",
+     "sha256": "afadcf144411aa6590783fcc5b9310f5b631ecbc046c411d14a7e2a9d0000ef2"
+    },
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/papers from Joss.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "stills/cam2_20250614_233324.jpg",
+     "sha256": "5a39de65b0cc550c3bb805ae73497713d65c66943b455a9269a2fe29c4e1b379"
+    }
+   ]
+  },
+  {
+   "id": "P44",
+   "kind": "planted",
+   "type": "Office document",
+   "title": "Theo's mileage log",
+   "shows": "A spreadsheet of trips.",
+   "fact": "Lists Eastlith to Dunmarrow, 00:10 to 01:07 on 15 June, with Danny as passenger.",
+   "groups": {
+    "accurate": "fits",
+    "partly_wrong": "against"
+   },
+   "why": "Puts him at the party or on the road after the time this brief says he was gone.",
+   "places": [
+    {
+     "drive": "usb",
+     "path": "Theo/Mileage log 2025.xlsx",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "818e136dcad98408d0c5e6e7bdf126024a142de6baa70f8f0c1b704b42bb7e48"
+    }
+   ]
+  },
+  {
+   "id": "D01",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Receipt from the same fuel stop, 22 June",
+   "looks_like": "Same station and card.",
+   "fact": "A week after.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-06/IMG_4871.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "84974e5a977341a527212f836b906ba595aa0ec4a7c2409f22372990e38959de"
+    }
+   ]
+  },
+  {
+   "id": "D02",
+   "kind": "decoy",
+   "type": "video",
+   "title": "Video of another party, 3 May",
+   "looks_like": "A party lounge with a banner.",
+   "fact": "Sam's 30th, six weeks before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "usb",
+     "path": "Videos/IMG_4611.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "1880e3f3999215372b49c547998213f4556503b98fc9f239ad7daf42eb30484c"
+    }
+   ]
+  },
+  {
+   "id": "D03",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Lounge and match, 31 May",
+   "looks_like": "A match on a television and a clock at 11:22.",
+   "fact": "Another night and another room.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-06/IMG_4739.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "2680bc6b6bcc669d1984cfd6dc30b64dd748e05fad0df730dbb94ee5020350a5"
+    }
+   ]
+  },
+  {
+   "id": "D04",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Lake at Eastlith, 7 July",
+   "looks_like": "Taken in Eastlith.",
+   "fact": "A day trip three weeks later.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-07/IMG_4902.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "c67a4790e16589bc20332f7c4ce2e63741beb7e6f1e0600b7eeecd253a8e4c0b"
+    }
+   ]
+  },
+  {
+   "id": "D05",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Path at Eastlith, 7 July",
+   "looks_like": "Taken in Eastlith.",
+   "fact": "A day trip three weeks later.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-07/IMG_4903.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "3b7dd67ae2610808e3cea53ea05efdbbd861bbefcb6ef09db9b1673c85cddb97"
+    }
+   ]
+  },
+  {
+   "id": "D06",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Picnic at Eastlith, 7 July",
+   "looks_like": "Taken in Eastlith.",
+   "fact": "A day trip three weeks later.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-07/IMG_4907.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "9caf951010c5512a015624acf1066176954860f8f5106f6011a570ac7534c8e3"
+    }
+   ]
+  },
+  {
+   "id": "D07",
+   "kind": "decoy",
+   "type": "dashcam clip",
+   "title": "Dashcam, 20 June, 11:50 pm",
+   "looks_like": "The same camera, at night, near midnight.",
+   "fact": "Six days later.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_20/REC_20250620_235030.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "6278bf89b29a4da229cd26e66a67006e55f41ae88ed7bdd5aa37e80b063415af"
+    }
+   ]
+  },
+  {
+   "id": "D08",
+   "kind": "decoy",
+   "type": "dashcam clip",
+   "title": "Dashcam, 7 June, 12:30 am",
+   "looks_like": "The same road at the same hour.",
+   "fact": "A week before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_07/REC_20250607_003012.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "a540419d8d75de9ec187d6c318613090785828507f3d5e1206c0e1f56be4e994"
+    }
+   ]
+  },
+  {
+   "id": "D09",
+   "kind": "decoy",
+   "type": "dashcam clip",
+   "title": "Dashcam, 14 June, 8:05 am",
+   "looks_like": "The same date.",
+   "fact": "The morning, Theo alone on an errand.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "usb",
+     "path": "DASHCAM/2025_06_14/REC_20250614_080544.MP4",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "a4fbe979463fae59190f19a6bec33f6b4a7e9a91c38126134fe3ed01d65aed95"
+    }
+   ]
+  },
+  {
+   "id": "D10",
+   "kind": "decoy",
+   "type": "chat",
+   "title": "Another Danny and the football team",
+   "looks_like": "A Danny and a Saturday night.",
+   "fact": "Danny Okerblom, about five-a-side.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-13",
+     "quote": "We need a keeper for Saturday night"
+    }
+   ]
+  },
+  {
+   "id": "D11",
+   "kind": "decoy",
+   "type": "chat",
+   "title": "Alarm code for the lake house",
+   "looks_like": "An alarm code in a text.",
+   "fact": "The family's holiday house, in July.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-07-02",
+     "quote": "The alarm code for the lake house"
+    }
+   ]
+  },
+  {
+   "id": "D12",
+   "kind": "decoy",
+   "type": "Office document",
+   "title": "Keyholders of the community hall",
+   "looks_like": "A keyholder list for June.",
+   "fact": "Another building and other people.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Community hall keyholders June.docx",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "93f1d818ed73620c712317f8a8e0f5df2163900a4dd35e21f44e1ba382593a5b"
+    }
+   ]
+  },
+  {
+   "id": "D13",
+   "kind": "decoy",
+   "type": "email",
+   "title": "Offers from Theo's Dunmarrow Pizza",
+   "looks_like": "From a Theo, on 14 June.",
+   "fact": "An advertisement.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Promotions",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Two large pizzas for $22, tonight only, until midnight. Eastlith and Dunmarrow. Show this email."
+    }
+   ]
+  },
+  {
+   "id": "D14",
+   "kind": "decoy",
+   "type": "email",
+   "title": "Ride receipt, 21 June",
+   "looks_like": "Same company and a Saturday night.",
+   "fact": "A week later, to a cinema.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Saturday, June 21, 2025"
+    }
+   ]
+  },
+  {
+   "id": "D15",
+   "kind": "decoy",
+   "type": "email",
+   "title": "Ride receipt, 7 June",
+   "looks_like": "Same company and the same start.",
+   "fact": "A week before, to a dentist.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Saturday, June 7, 2025"
+    }
+   ]
+  },
+  {
+   "id": "D16",
+   "kind": "decoy",
+   "type": "PDF",
+   "title": "Poster for a school fair on 14 June",
+   "looks_like": "Saturday 14 June in Dunmarrow.",
+   "fact": "A daytime school fair.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/school-fair-poster.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "8f550c5bebdfc1ce057492891d9197b176e5cdc4c9cab41b70be61f47a0b9d9a"
+    }
+   ]
+  },
+  {
+   "id": "D17",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Birthday cake, 2023",
+   "looks_like": "A birthday cake.",
+   "fact": "Two years before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2023-06/IMG_2210.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "adac1baf7b4ff72ebac0d3e755451e1f6ee20eb95e162f617ab24b60aafb4c80"
+    }
+   ]
+  },
+  {
+   "id": "D18",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Birthday cake, 2024",
+   "looks_like": "A birthday cake.",
+   "fact": "A year before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2024-06/IMG_3377.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "3b3640ee0cae06f7e1ccd08eb93cec650944b4d4ec197d9d349056a8c105e897"
+    }
+   ]
+  },
+  {
+   "id": "D19",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Bonfire, November 2024",
+   "looks_like": "A bonfire at night.",
+   "fact": "Seven months before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2024-11/IMG_3980.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "df72852938047beb20c4e2f01d7925667922e6197d6d82075d83ef9b5ee2b49a"
+    }
+   ]
+  },
+  {
+   "id": "D20",
+   "kind": "decoy",
+   "type": "voice note",
+   "title": "Voice note about the midnight bus",
+   "looks_like": "Mentions midnight and Saturday.",
+   "fact": "About a bus timetable in April.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/97/970d5f89cd1707c40808d1fe64b159fbf15830e3",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "e838e6132281b1e08a143853b86c260059895200520be124cc490501e7986b1c"
+    }
+   ]
+  },
+  {
+   "id": "D21",
+   "kind": "decoy",
+   "type": "voice note",
+   "title": "Voice note about a cake",
+   "looks_like": "Mentions a cake and a party.",
+   "fact": "A child's party in August.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/d1/d1d8e47bfb506eaaf15a09c2673eed928c42a7e3",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "e7686e93de690d1d7164ec3a073a517e2cbdf33217a0af7ce0f68550e36b9bec"
+    }
+   ]
+  },
+  {
+   "id": "D22",
+   "kind": "decoy",
+   "type": "voice note",
+   "title": "Voice note about a jacket",
+   "looks_like": "A jacket left behind.",
+   "fact": "Left at the dentist in May.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/64/64c7e17340e12336877f5226cc89a9b72c71be99",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "6c051f4bd56b6bf7c6bf76c775a8046e34129769d453c55cee0e20036e907b2a"
+    }
+   ]
+  },
+  {
+   "id": "D23",
+   "kind": "decoy",
+   "type": "call recording",
+   "title": "Call about car insurance",
+   "looks_like": "Theo's car is mentioned.",
+   "fact": "A renewal quote in May.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Call recordings/Insurance 2025-05-20 12-15-30.m4a",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "5c2e0367f841129d4b5610898f24bd8d8f3ef2633f997b407997b290d55c629d"
+    }
+   ]
+  },
+  {
+   "id": "D24",
+   "kind": "decoy",
+   "type": "browser record",
+   "title": "Search for an alarm clock, 17 June",
+   "looks_like": "The word alarm, the day after the alarm log search.",
+   "fact": "A bedside clock.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Local/Google/Chrome/User Data/Default/History",
+     "kind": "browsing",
+     "deleted": false,
+     "day": "2025-06-17",
+     "quote": "best alarm clock that keeps time"
+    }
+   ]
+  },
+  {
+   "id": "D25",
+   "kind": "decoy",
+   "type": "PDF",
+   "title": "Bank statement for April",
+   "looks_like": "The same card and fuel stop.",
+   "fact": "Two months before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Bank/Statement 2025-04.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "9637e1de35b68933866b885399ce728fd6aa603e08f6556dc3b065276c8dfba0"
+    }
+   ]
+  },
+  {
+   "id": "D26",
+   "kind": "decoy",
+   "type": "scanned page",
+   "title": "Guest book from a wedding, 2024",
+   "looks_like": "A handwritten guest book with times.",
+   "fact": "A wedding a year before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Scans/Scan_20240702_0001.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "60a71d3df907db7ca402a51f72df8d8861c20817a0a05ea3e3d40d5227d51eed"
+    }
+   ]
+  },
+  {
+   "id": "D27",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Another warehouse",
+   "looks_like": "A building with a supply sign.",
+   "fact": "A furniture depot in March.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-03/IMG_4480.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "30c81096691ddcfb2aa93f729f3bc11baee019436265756b3d47b041f9161127"
+    }
+   ]
+  },
+  {
+   "id": "D28",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Garden gate",
+   "looks_like": "A gate with a sign.",
+   "fact": "An allotment in May.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-05/IMG_4688.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "7f485eea8f9915e27fa8e1c1e827021b226dc680965058614f81fb667a6418a2"
+    }
+   ]
+  },
+  {
+   "id": "D29",
+   "kind": "decoy",
+   "type": "email",
+   "title": "Quillhaven newsletter",
+   "looks_like": "From the premises.",
+   "fact": "A mailing to all customers in April.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Promotions",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "Our spring sale starts on Saturday at Foundry Road, Dunmarrow. 15% off all power tools and free blade sharpening."
+    }
+   ]
+  },
+  {
+   "id": "D30",
+   "kind": "decoy",
+   "type": "PDF",
+   "title": "Manual for a home alarm panel",
+   "looks_like": "Alarm panel and event log.",
+   "fact": "A manual for the family's own alarm.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Manuals/Wardwell 200 alarm panel.pdf",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "99a470cfac0482daa93bb9ad28955e50b19244cc954ca89fd4aaf4a367cab9d5"
+    }
+   ]
+  },
+  {
+   "id": "D31",
+   "kind": "decoy",
+   "type": "Office document",
+   "title": "Price list for a school workshop",
+   "looks_like": "Tools with prices.",
+   "fact": "An order for a school in January.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/School workshop tool prices.xlsx",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "6c63fed8fc6cd3cbba1e6da80aacde73bbf8f046065de8ff08dc898751d72d1f"
+    }
+   ]
+  },
+  {
+   "id": "D32",
+   "kind": "decoy",
+   "type": "chat",
+   "title": "The rays at the aquarium",
+   "looks_like": "Ray and a Saturday evening.",
+   "fact": "About fish.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/7c/7c7fba66680ef796b916b067077cc246adacf01d",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-06-21",
+     "quote": "The big ray at the aquarium"
+    }
+   ]
+  },
+  {
+   "id": "D33",
+   "kind": "decoy",
+   "type": "chat",
+   "title": "Spanish messages in May",
+   "looks_like": "Lucia, in Spanish, about a cake.",
+   "fact": "A recipe in May.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/Chat exports/Chat de WhatsApp con Lucía.txt",
+     "kind": "conversation",
+     "deleted": false,
+     "day": "2025-05-18",
+     "quote": "La receta de la tarta"
+    }
+   ]
+  },
+  {
+   "id": "D34",
+   "kind": "decoy",
+   "type": "file in an archive",
+   "title": "Incident note from a car park",
+   "looks_like": "An incident note in a ZIP.",
+   "fact": "A scraped bumper in February.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Downloads/carpark claim.zip",
+     "kind": "file",
+     "deleted": false,
+     "member": "Incident note.pdf",
+     "sha256": "db4c953f2c772dd72ed90131bcee40f01fa7c01560291f2073b4f3c899f6f14c"
+    }
+   ]
+  },
+  {
+   "id": "D35",
+   "kind": "decoy",
+   "type": "deleted file",
+   "title": "Deleted recipe",
+   "looks_like": "A deleted document from June.",
+   "fact": "A barbecue recipe.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Documents/bbq marinade.docx",
+     "kind": "file",
+     "deleted": true,
+     "sha256": "963a82aa3f7a3ea78aecdb952fee8aec100e7064633c74266f1b052ebc004b08"
+    }
+   ]
+  },
+  {
+   "id": "D36",
+   "kind": "decoy",
+   "type": "deleted message",
+   "title": "Deleted text about the zoo gate",
+   "looks_like": "A gate and a camera in a deleted text.",
+   "fact": "About a trip to the zoo.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/3d/3d0d7e5fb2ce288813306e4d4636395e047a3d28",
+     "kind": "conversation",
+     "deleted": true,
+     "day": "2025-04-19",
+     "quote": "Is the zoo's back gate open"
+    }
+   ]
+  },
+  {
+   "id": "D37",
+   "kind": "decoy",
+   "type": "screenshot",
+   "title": "Scores app, 7 June",
+   "looks_like": "The same two teams.",
+   "fact": "The league match a week before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Apple Computer/MobileSync/Backup/00008110-001A2C3E4F50201E/47/4791b0d1379d58e62d5d882c747eb6dc2d1f03ae",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "3723bf5c87456425299d857f713abb36a35ccfdecd849981592f4f4ce9507b39"
+    }
+   ]
+  },
+  {
+   "id": "D38",
+   "kind": "decoy",
+   "type": "photo",
+   "title": "Key to the bike shed",
+   "looks_like": "A key with a tag.",
+   "fact": "The shed at home, in April.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/Pictures/iPhone import/2025-04/IMG_4561.JPG",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "4a8377cb783ac674461340c33e330fad14cde632ffe4114ef41d9444cb0c554d"
+    }
+   ]
+  },
+  {
+   "id": "D39",
+   "kind": "decoy",
+   "type": "Office document",
+   "title": "Mileage for tax, 2024",
+   "looks_like": "Trips between the same towns.",
+   "fact": "The year before.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "usb",
+     "path": "Theo/Mileage log 2024.xlsx",
+     "kind": "file",
+     "deleted": false,
+     "sha256": "0cedae33551d48b8eb4ab595aa1e5ffd46ee5d04cf3f889ab3147cd09d18f20e"
+    }
+   ]
+  },
+  {
+   "id": "D40",
+   "kind": "decoy",
+   "type": "email",
+   "title": "Another 40th",
+   "looks_like": "An invitation to a 40th birthday.",
+   "fact": "A cousin's, in September.",
+   "groups": {
+    "accurate": "none",
+    "partly_wrong": "none"
+   },
+   "places": [
+    {
+     "drive": "laptop",
+     "path": "Users/Danny/AppData/Roaming/Thunderbird/Profiles/k3x9d2ab.default-release/Mail/Local Folders/Inbox",
+     "kind": "mail",
+     "deleted": false,
+     "quote": "I turn 40 on 20 September. Party at the cricket pavilion, Saturday from 7 pm. Bring Nell."
+    }
+   ]
+  }
+ ]
+}

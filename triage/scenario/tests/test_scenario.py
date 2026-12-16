@@ -69,6 +69,15 @@ def test_the_key_matches_the_item_list():
                      "deleted file", "file in an archive", "file with a false extension"}
 
 
+def test_no_two_items_share_a_record():
+    """Two items in one mailbox, chat day or history day must be told apart by their quoted words."""
+    inside = [(i["id"], p) for i in KEY["items"] for p in i["places"] if p["kind"] != "file"]
+    for a, p in inside:
+        for b, q in inside:
+            if a != b and (p["path"], p.get("member"), p["kind"], p.get("day")) == (q["path"], q.get("member"), q["kind"], q.get("day")):
+                assert score.squash(p["quote"]) not in score.squash(q["quote"]), f"{a} and {b}"
+
+
 def test_the_markers_leave_files_readable():
     data = marker.apply("a.docx", docs.docx("T", ["hello"], et("2025-06-01 10:00")))
     assert marker.MARK.encode() in data and zipfile.ZipFile(io.BytesIO(data)).testzip() is None
@@ -104,5 +113,5 @@ def test_a_deleted_text_sits_in_the_recoverable_table():
 def test_only_reserved_numbers_and_addresses_are_used():
     text = "".join(p.read_text() for p in [*HERE.glob("lts/*.py"), *HERE.glob("briefs/*")])
     assert all(n[3:].startswith("55501") for n in re.findall(r"\+1(\d{10})", text))
-    hosts = re.findall(r"(?:https?://|@)([a-z0-9-]+(?:\.[a-z0-9-]+)+)", text)
+    hosts = re.findall(r"(?:https?://|[\w}]@)([a-z0-9-]+(?:\.[a-z0-9-]+)+)", text)
     assert {h.rsplit(".", 1)[-1] for h in hosts} <= {"example", "net", "us"}, "only .example, and WhatsApp's own id suffixes"

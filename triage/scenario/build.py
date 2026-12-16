@@ -127,7 +127,7 @@ def main():
                          "file_system": "NTFS" if drive == "laptop" else "exFAT"}
         lap(f"{drive} image")
         if not args.no_e01:
-            images[drive]["e01"] = disks.to_e01(raw, f"Synthetic {drive}").name
+            images[drive]["e01"] = disks.to_e01(raw, f"Synthetic {drive}", md5).name
             lap(f"{drive} E01")
     n = known_files(st, out / "known-files")
     write_briefs(out / "briefs")

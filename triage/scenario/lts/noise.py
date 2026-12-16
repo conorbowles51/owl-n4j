@@ -198,7 +198,13 @@ def mails(st, key, n, s):
         st.add("laptop", f"{root}/{box}", docs.mbox([m for m, _ in group]), et("2024-02-06 10:00"), et("2025-06-29 18:10"), cls="planted")
         for mail, item in group:
             if item:
-                key.at(item, "laptop", f"{root}/{box}", kind="mail", quote=mail["subject"])
+                key.at(item, "laptop", f"{root}/{box}", kind="mail", quote=own_line(mail, [m for m, _ in group]))
+
+
+def own_line(mail, mails):
+    """The first line of a mail that no other mail in the box holds. Two receipts can share a subject."""
+    others = [m["text"] for m in mails if m is not mail]
+    return next(l for l in mail["text"].split("\n") if len(l) > 20 and not any(l in t for t in others))
 
 
 def browsing(st, key, n, s):

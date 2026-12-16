@@ -60,6 +60,7 @@ def build(stage, drive, out, work, size):
     else:
         run("mkfs.exfat", "-L", spec["label"], part, env=env)
         loop = run("losetup", "-f", "--show", part).strip()
+        run("blockdev", "--setrw", loop)          # a loop device can keep the read-only flag of whoever used it before
         run("mount.exfat-fuse", "-o", "noatime", loop, mount, env=env)
     try:
         for f in files:
@@ -90,16 +91,21 @@ def build(stage, drive, out, work, size):
     return raw
 
 
-def to_e01(raw, name):
-    """An EnCase copy beside the raw image, then a check that the bytes inside still hash the same."""
+def to_e01(raw, name, md5):
+    """An EnCase copy beside the raw image. ewfverify checks that the bytes inside still hash the same. A copy that
+    already holds these bytes is kept."""
     target = raw.with_suffix("")
+    e01 = pathlib.Path(f"{target}.E01")
+    if e01.exists() and md5 in subprocess.run(["ewfinfo", e01], capture_output=True, text=True).stdout:
+        run("ewfverify", "-q", "-d", "sha256", e01)
+        return e01
     for old in raw.parent.glob(f"{raw.stem}.E[0-9][0-9]"):
         old.unlink()
     run("ewfacquire", "-u", "-q", "-t", target, "-f", "encase6", "-c", "deflate:fast", "-S", "4GiB", "-d", "sha256",
         "-C", "LTS-SYNTH-2025", "-D", name, "-E", raw.stem, "-e", "synthetic", "-N", "Synthetic test evidence",
         "-m", "fixed", "-M", "logical", raw, stdin=subprocess.DEVNULL)
-    run("ewfverify", "-q", "-d", "sha256", f"{target}.E01")
-    return pathlib.Path(f"{target}.E01")
+    run("ewfverify", "-q", "-d", "sha256", e01)
+    return e01
 
 
 def now_utc():
