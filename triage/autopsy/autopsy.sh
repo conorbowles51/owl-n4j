@@ -1,13 +1,19 @@
 #!/bin/bash
 # Open Autopsy on this desktop.   ./autopsy.sh <evidence folder> <cases folder>
+# With sudo it still runs as you: the word search does not start for the root user.
 # The evidence is mounted read-only and the program has no network.
 set -euo pipefail
 [ $# -eq 2 ] || { echo "Use: $0 <evidence folder> <cases folder>"; exit 2; }
 evidence=$(realpath -e "$1"); mkdir -p "$2"; cases=$(realpath -e "$2")
 case "$cases/" in "$evidence"/*) echo "The cases folder must not lie inside the evidence folder."; exit 2;; esac
 [ -n "${DISPLAY:-}" ] || { echo "Run this from a terminal on the desktop: no display was found."; exit 2; }
-auth=$(mktemp /tmp/autopsy-auth.XXXXXX); trap 'rm -f "$auth"' EXIT
+uid=${SUDO_UID:-$(id -u)}; gid=${SUDO_GID:-$(id -g)}
+[ "$uid" != 0 ] || { echo "Start this as an ordinary user, or with sudo from one."; exit 2; }
+[ "$(id -u)" != 0 ] || chown "$uid:$gid" "$cases"
+tmp=$(mktemp -d /tmp/autopsy.XXXXXX); trap 'rm -rf "$tmp"' EXIT; auth=$tmp/auth; touch "$auth"
+printf 'root:x:0:0::/root:/bin/bash\ninvestigator:x:%s:%s::/cases:/bin/bash\n' "$uid" "$gid" > "$tmp/passwd"
 xauth nlist "$DISPLAY" | sed 's/^..../ffff/' | xauth -f "$auth" nmerge - 2>/dev/null || true
+chmod 755 "$tmp"; chmod 644 "$tmp/passwd"; chmod 600 "$auth"; [ "$(id -u)" != 0 ] || chown "$uid:$gid" "$auth"
 docker run --rm --network none --hostname autopsy --add-host autopsy:127.0.0.1 --shm-size 1g -m "${AUTOPSY_MEMORY:-32g}" \
-  -u "$(id -u):$(id -g)" -e HOME=/cases -e DISPLAY -e XAUTHORITY=/tmp/.auth -v "$auth:/tmp/.auth:ro" -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
+  -u "$uid:$gid" -v "$tmp/passwd:/etc/passwd:ro" -e HOME=/cases -e DISPLAY -e XAUTHORITY=/tmp/.auth -v "$auth:/tmp/.auth:ro" -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
   -v "$evidence:/evidence:ro" -v "$cases:/cases" "${AUTOPSY_IMAGE:-loupe-autopsy:4.23.1}"

@@ -99,12 +99,29 @@ def _phash(job):
         return sha, None, None, f"The picture could not be opened: {type(e).__name__}: {e}"[:300]
 
 
+def numbers(text: str) -> set[str]:
+    """The dates, times, amounts and other numbers printed in a picture."""
+    return {w for w in (re.sub(r"^\W+|\W+$", "", t) for t in text.split()) if sum(c.isdigit() for c in w) >= 2}
+
+
+def same_numbers(a: set[str], b: set[str]) -> bool:
+    """Two receipts or forms of one layout look the same; their numbers tell them apart. Few numbers decide nothing."""
+    either = a | b
+    return len(either) < 3 or len(a & b) >= 0.6 * len(either)
+
+
 def near_copies(con, run: Path, workers: int) -> dict:
     rows = con.execute("""SELECT record_id, sha256, size, taken_at, path FROM record WHERE disposition = 'read'
                           AND true_type LIKE 'image/%' ORDER BY size DESC, path, record_id""").fetchall()
     con.execute("UPDATE record SET near_group = NULL, near_of = NULL")
     jobs = [(r["sha256"], str(run / "store" / r["sha256"][:2] / r["sha256"])) for r in rows]
-    hashes, counts = {}, collections.Counter()
+    hashes, counts, printed = {}, collections.Counter(), {}
+
+    def read_in(sha):
+        if sha not in printed:
+            printed[sha] = numbers(" ".join(e[0] or "" for e in con.execute("SELECT text FROM extract WHERE sha256 = ?", (sha,))))
+        return printed[sha]
+
     with ProcessPoolExecutor(workers) as pool:
         for (sha, value, size, err), r in zip(pool.map(_phash, jobs, chunksize=16), rows):
             hashes[r["record_id"]] = value
@@ -123,19 +140,23 @@ def near_copies(con, run: Path, workers: int) -> dict:
         if h is None:
             continue
         keys = [(h >> a) & ((1 << (b - a)) - 1) for a, b in cuts]
-        best = None
+        best, unlike = None, False
         for shelf, k in zip(shelves, keys):
-            for other, oh, path in shelf[k]:
+            for other, oh, sha in shelf[k]:
                 d = (h ^ oh).bit_count()
                 if d <= NEAR and (best is None or d < best[0]):
-                    best = (d, other, path)
+                    if same_numbers(read_in(r["sha256"]), read_in(sha)):
+                        best = (d, other)
+                    else:
+                        unlike = True
+        counts["alike_with_other_numbers"] += unlike and not best
         if best:
             con.execute("UPDATE record SET near_group = ?, near_of = ? WHERE record_id = ?", (best[1], best[1], r["record_id"]))
             con.execute("UPDATE record SET near_group = ? WHERE record_id = ?", (best[1], best[1]))
             counts["near_copies"] += 1
         else:
             for shelf, k in zip(shelves, keys):
-                shelf[k].append((r["record_id"], h, r["path"]))
+                shelf[k].append((r["record_id"], h, r["sha256"]))
     counts["fragments"] = fragments(con, run)
     con.commit()
     return dict(counts)
@@ -270,7 +291,7 @@ def finish(con, brief: dict) -> dict:
     for h in con.execute("SELECT record_id, term FROM hit ORDER BY term"):
         if h["term"] not in hits[h["record_id"]]:
             hits[h["record_id"]].append(h["term"])
-    counts = collections.Counter()
+    counts, copies = collections.Counter(), []
     for r in con.execute("SELECT * FROM record WHERE disposition = 'read'").fetchall():
         rid, cls = r["record_id"], content_class(r["true_type"])
         if r["encrypted"]:
@@ -307,11 +328,7 @@ def finish(con, brief: dict) -> dict:
         dates, inner = _dates(con, r)
         inside = window and any(window[0] <= t <= window[1] for t in dates)
         named = hits.get(rid, [])
-        if r["near_of"]:
-            twin = con.execute("SELECT path FROM record WHERE record_id = ?", (r["near_of"],)).fetchone()[0]
-            priority, why = 30, f"The start of {twin}, which is read first." if r["kind"] == "carved" and cls != "image" \
-                else f"Near copy of {twin}, which is read first."
-        elif inside and named:
+        if inside and named:
             priority, why = 0, f"Dated in the brief's window and mentions {', '.join(named[:4])}."
         elif inside or named:
             priority, why = 5, "Dated in the brief's window." if inside else f"Mentions {', '.join(named[:4])}."
@@ -325,9 +342,15 @@ def finish(con, brief: dict) -> dict:
             priority, why = 20, "Outside the brief's date window, kept lower."
         else:
             priority, why = 10, "No date window to compare it with." if not window else "It carries no date."
+        if r["near_of"]:
+            copies.append((rid, r["near_of"], priority, r["kind"] == "carved" and cls != "image"))
         db.update(con, rid, disposition="queued", reason_code="queued", reason="Goes to a model.", priority=priority,
                   priority_reason=why, route=route)
         counts[route] += 1
+    for rid, other, own, start in copies:       # a copy goes last only behind a file that stands at least as high as the copy would
+        twin = con.execute("SELECT path, disposition, priority FROM record WHERE record_id = ?", (other,)).fetchone()
+        if twin["disposition"] == "queued" and twin["priority"] <= own:
+            db.update(con, rid, priority=30, priority_reason=f"{'The start' if start else 'Near copy'} of {twin['path']}, which is read first.")
     con.commit()
     return dict(counts)
 

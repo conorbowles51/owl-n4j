@@ -55,8 +55,8 @@ encryption). `unallocated`: the byte ranges no file uses.
 | `disposition` | `queued`, `known`, `duplicate`, `container`, `set_aside`, `flagged`, `unreadable` (below) |
 | `reason_code`, `reason` | Short code, and the plain sentence shown to a person |
 | `duplicate_of` | `record_id` of the copy that goes forward |
-| `near_group`, `near_of` | Near-identical images: group id, and the representative's `record_id` |
-| `priority` | 0 first. 10 normal, 5 dated in the window or naming a term of the brief, 0 both, 20 outside the date window, 25 small image, program text or app database, 30 near copy of another image. Lower number is read earlier. Nothing in the queue is skipped. |
+| `near_group`, `near_of` | Near-identical images: group id, and the representative's `record_id`. Two pictures that look the same but carry other numbers (two receipts of one layout) are not near copies. |
+| `priority` | 0 first. 10 normal, 5 dated in the window or naming a term of the brief, 0 both, 20 outside the date window, 25 small image, program text or app database, 30 near copy of another image that stands at least as high as this one would. Lower number is read earlier. Nothing in the queue is skipped. |
 | `priority_reason` | Plain sentence |
 | `route` | `document`, `scan`, `mail`, `chat`, `browsing`, `image`, `audio`, `video`, or null when not queued |
 | `error` | Text of a read or parse failure, or null |

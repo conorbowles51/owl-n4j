@@ -1,6 +1,7 @@
 """Small parts with no disk image: the log, the known set, types, chats, deleted rows, the brief and its hits."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import sqlite3
@@ -9,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from loupe_triage import cuts, filetypes, messages, runlog
+from loupe_triage import cuts, db, filetypes, messages, runlog
 from loupe_triage.known import KnownSet
 
 DUBLIN = ZoneInfo("Europe/Dublin")
@@ -138,3 +139,35 @@ def test_contacts_name_a_number_and_a_number_under_two_names_names_nobody(tmp_pa
     names = messages.read_contacts(p)
     assert names == {"850000001": "Sam Roe"}
     assert names[messages.number_key("085-000 0001")] == "Sam Roe" and messages.number_key("73355") is None
+
+
+def test_two_receipts_of_one_layout_are_not_copies(tmp_path):
+    """The pictures are the same to the eye of a hash; the dates and amounts printed on them differ."""
+    from PIL import Image, ImageDraw
+
+    con, window = db.connect(tmp_path / "run.db"), ["2025-06-14T18:00:00Z", "2025-06-15T06:00:00Z"]
+
+    def picture(rid, quality, text, **cols):
+        im = Image.new("RGB", (600, 800), "white")
+        d = ImageDraw.Draw(im)
+        for i in range(14):
+            d.rectangle((40, 40 + i * 50, 200 + 23 * i, 60 + i * 50), fill="black")
+        im.save(tmp_path / "x.jpg", quality=quality)
+        data = (tmp_path / "x.jpg").read_bytes()
+        sha = hashlib.sha256(data).hexdigest()
+        (tmp_path / "store" / sha[:2]).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "store" / sha[:2] / sha).write_bytes(data)
+        db.put(con, "record", {"record_id": rid, "kind": "file", "image_id": 1, "path": "/" + rid, "name": rid, "sha256": sha, "size": len(data),
+                               "true_type": "image/jpeg", "disposition": "read", "times": {}, **cols})
+        db.put(con, "extract", {"sha256": sha, "kind": "ocr", "text": text})
+
+    picture("a", 95, "06/22/2025 06:51 8.115 118830")
+    picture("b", 85, "06/15/2025 12:21 9.482 204417", taken_at="2025-06-15T04:21:00Z")
+    picture("c", 70, "06/22/2025 06:51 8.115 118830", taken_at="2025-06-15T04:21:00Z")
+    picture("d", 60, "06/22/2025 06:51 8.115 118830")
+    assert cuts.near_copies(con, tmp_path, 1)["alike_with_other_numbers"] == 1
+    cuts.finish(con, {"window": window, "terms": []})
+    got = {r["record_id"]: (r["near_of"], r["priority"]) for r in con.execute("SELECT * FROM record")}
+    assert got["b"] == (None, 5)            # its own receipt, dated in the window
+    assert got["c"] == ("a", 5)             # a copy dated in the window is not put behind one that is not
+    assert got["d"] == ("a", 30)

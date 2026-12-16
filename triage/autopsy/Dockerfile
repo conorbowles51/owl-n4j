@@ -13,7 +13,7 @@ RUN cd /src && curl -fsSL -H 'Accept: application/octet-stream' -o a.zip https:/
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre openjfx testdisk libafflib0t64 libewf2 libvhdi1 libvmdk1 libheif1 \
-      gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav fonts-dejavu libgtk-3-0t64 libxtst6 libxxf86vm1 libpq5 procps \
+      gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav fonts-dejavu libgtk-3-0t64 libxtst6 libxxf86vm1 libpq5 procps lsof curl \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/usr/ /usr/
 COPY --from=build /opt/autopsy /opt/autopsy
