@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from services.agent.export_visuals import visual_svg, svg_png
 from services.pdf_fetch import data_only
+from loupe_licence.points import exports as licence_exports
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 BRAND_RED = "B41624"
@@ -220,6 +221,7 @@ def embed_html(embed):
 
 
 def document_html(title,payload,portable=True):
+    licence_exports.require()
     ensure_supported_glyphs(title,payload)
     title=str(payload.get("title") or title or "Loupe report")
     meta=metadata(payload)
@@ -430,6 +432,7 @@ def word_embed(document,embed):
 
 
 def document_docx(title,payload):
+    licence_exports.require()
     ensure_supported_glyphs(title,payload)
     from docx import Document
     from docx.shared import Mm,Pt,RGBColor

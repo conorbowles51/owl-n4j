@@ -140,7 +140,7 @@ def write_marks(lease_signature: str, seen: int) -> int:
         path = _mark_path(folder, lease_signature)
         temp = f"{path}.{os.getpid()}.{threading.get_ident()}"
         try:
-            os.makedirs(folder, exist_ok=True)
+            os.makedirs(folder, mode=0o700, exist_ok=True)
             with open(temp, "w", encoding="utf-8") as f:
                 json.dump({"seen": seen, "mac": _mark_mac(lease_signature, seen)}, f)
             os.replace(temp, path)
@@ -195,9 +195,9 @@ def examine(now: int, here: dict[str, str]) -> dict:
     if now < licence["not_before"]:
         raise LicenceLocked("not_yet")
     if now >= licence["expires"]:
-        raise LicenceLocked("licence_expired")
+        raise LicenceLocked("licence_expired", licence["expires"])
     if now >= lease["expires"]:
-        raise LicenceLocked("lease_expired")
+        raise LicenceLocked("lease_expired", lease["server_time"])
     return licence
 
 
@@ -225,7 +225,7 @@ class Gate:
         self._until = self._files_until = self._machine_until = 0.0
         self._here: dict[str, str] = {}
         self._licence: dict | None = None
-        self._refusal: str | None = None
+        self._refusal: tuple | None = None
 
     def licence(self) -> dict | None:
         """The licence body; None when this build does not enforce licences. LicenceLocked when locked."""
@@ -234,7 +234,7 @@ class Gate:
         with self._lock:
             tick = time.monotonic()
             if tick >= self._until:
-                self._licence, self._refusal = None, "check_failed"
+                self._licence, self._refusal = None, ("check_failed",)
                 try:
                     if tick >= self._files_until:
                         check_files()
@@ -245,12 +245,12 @@ class Gate:
                     self._licence = examine(int(time.time()), self._here)
                     self._refusal = None
                 except LicenceLocked as locked:
-                    self._refusal = locked.code
+                    self._refusal = (locked.code, locked.when)
                 except Exception:  # noqa: BLE001 - anything unexpected stays locked
-                    self._refusal = "check_failed"
+                    self._refusal = ("check_failed",)
                 self._until = tick + CHECK_SECONDS
             if self._refusal:
-                raise LicenceLocked(self._refusal)
+                raise LicenceLocked(*self._refusal)
             return self._licence
 
     def require(self) -> None:

@@ -146,6 +146,8 @@ export async function fetchAPI<T>(
         )
       }
 
+      if (response.status === 423) void import("./licence-lock").then((lock) => lock.showLicenceLocked())
+
       const detail = (errorData as { detail?: unknown })?.detail
       const message = apiErrorMessage(detail, response.status)
       failure = message

@@ -86,8 +86,10 @@ def make_heartbeat(write, clock=time.monotonic):
 def run_one(export_id: str) -> int:
     """The export process: claim the request, write the package, record the outcome. Exit 0 for any recorded outcome."""
     import config
+    from loupe_licence.points import exports as licence_exports
     from . import export as X
     from .stores import GraphStore, VectorStore
+    licence_exports.require()
     with _connect() as conn:
         claimed = conn.execute(
             "UPDATE case_exports SET status = 'running', attempts = attempts + 1, heartbeat_at = now(), error = NULL "

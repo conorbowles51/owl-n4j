@@ -8,6 +8,7 @@ import threading
 from typing import List, Dict, Optional
 
 from config import CHROMADB_HOST, CHROMADB_PORT
+from loupe_licence.points import search as licence_search
 
 
 class VectorDBService:
@@ -204,6 +205,7 @@ class VectorDBService:
         Returns:
             List of dicts with: id (entity_key), text, metadata, distance
         """
+        licence_search.require()
         if not self._entities_healthy:
             print("[VectorDB] Entity collection is unhealthy - skipping search. Check the chromadb Docker service.")
             return []
@@ -345,6 +347,7 @@ class VectorDBService:
         Returns:
             List of dicts with: id (chunk_id), text, metadata, distance
         """
+        licence_search.require()
         if not self._chunks_healthy:
             print("[VectorDB] Chunks collection is unhealthy - skipping search. Check the chromadb Docker service.")
             return []

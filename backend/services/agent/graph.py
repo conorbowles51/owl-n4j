@@ -37,6 +37,7 @@ from services.agent.model_payloads import (
 )
 from services.agent.run_record import call_facts
 from services.agent.tools import AgentToolContext, make_agent_tools
+from loupe_licence.points import agent as licence_agent
 
 
 logger = logging.getLogger(__name__)
@@ -101,6 +102,7 @@ def invoke_model(model: Any, messages: list[Any], *, note: Callable[[dict[str, A
                  sleep: Callable[[float], None] = time.sleep, attempts: int = MODEL_ATTEMPTS) -> Any:
     """``model.invoke(messages)``, tried up to ``attempts`` times. Before each new try the reader is told in plain
     words (services.agent.live_runs.progress_retrying), with the try number; after the last, ModelServiceError."""
+    licence_agent.require()
     from services.agent import live_runs
     for attempt in range(1, attempts + 1):
         try:
@@ -887,6 +889,7 @@ REREAD_CAP = 10
 def _free_call_refusal(name: str | None, tool_context: AgentToolContext) -> dict[str, Any] | None:
     """None when the call runs: an investigative tool, or a free one under its cap (counted here). Past the cap, the
     refusal the model reads instead of a result."""
+    licence_agent.require()
     from services.agent import fit
     from services.agent.deep_investigation import DEEP_TOOLS
     if name in DEEP_TOOLS:

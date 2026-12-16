@@ -216,7 +216,9 @@ def stream(runner, *, case_id, messages, artifact_preference="auto", max_tool_ca
            all_cases=False, on_progress=None, hidden_tools=frozenset(),
            checkpoint_callback=None, resume_checkpoint=None, automatic_windows=DEFAULT_WINDOWS,
            access_check=None, delivery_contract=None, steering=None, deep_plan=None, **_ignored):
+    from loupe_licence.points import agent as licence_agent
     from services.agent import graph as g, live_runs, fit, tool_groups
+    licence_agent.require()
     checkpoint = deepcopy(resume_checkpoint or {})
     if checkpoint and (checkpoint.get("version") != VERSION or checkpoint.get("case_id") != case_id
                        or checkpoint.get("all_cases", False) != bool(all_cases)

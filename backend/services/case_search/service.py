@@ -20,6 +20,7 @@ from services.case_search import net, rerank as R, units
 from services.case_search.net import KIND_LABEL, KINDS
 from services.case_search.shape import RESULT_KEYS, why_empty
 from services.case_search.understand import understand
+from loupe_licence.points import search as licence_search
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,7 @@ def ranked(conn, case_id, question: str, *, kinds: tuple[str, ...], areas=None, 
            date_to=None, rank: bool = True, phrase: bool = True, model_call: Callable[[str], str] | None = None,
            embed_query=None, collections=None, use_cache: bool = True, exact: bool = False) -> dict[str, Any]:
     """The whole ranked list (no units yet), cached for paging. ``exact``: words as typed (no loose forms)."""
+    licence_search.require()
     key = _key(case_id, question, kinds, areas, phone, person, date_from, date_to, rank, phrase, exact)
     now = time.time()
     if use_cache:
@@ -236,6 +238,7 @@ def search(conn, case_id, question: str, *, kinds: Iterable[str] | None = None, 
     ``min_grade``: ``strong`` or ``moderate`` pages only those grades;
     the others are still counted in ``grades`` and ``total``, and the result says how many are below the grade asked
     for. ``rank``/``phrase``: the model reranking and the other phrasings (both on by default)."""
+    licence_search.require()
     question = (question or "").strip()
     wanted = tuple(k for k in (kinds or KINDS) if k in KINDS) or KINDS
     unknown = [k for k in (kinds or []) if k not in KINDS]

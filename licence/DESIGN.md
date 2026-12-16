@@ -8,7 +8,7 @@ Loupe and the triage tool run on a client's machine only with a licence we issue
 |---|---|---|
 | Client package | `backend/loupe_licence/` | Reads and verifies the licence and lease; the check points; the renewal agent; the command line. Needs only `cryptography`. The backend imports it directly, the evidence engine through `/backend` on its path, and the triage image copies the folder. |
 | Activation server | `licence/server/` | Issues, renews and revokes. SQLite database, HTTPS, rate limit, audit log, admin command. |
-| Hardening step | `licence/build/harden.py` | Run while a shipped image is built: turns enforcement on, builds in the public keys and the server's certificate, compiles the package to native modules, signs the file list. |
+| Hardening step | `licence/tools/harden.py` | Run while a shipped image is built: turns enforcement on, builds in the public keys and the server's certificate, compiles the package to native modules, signs the file list. |
 
 ## Enforcement is set when an image is built, never by a setting
 
@@ -36,10 +36,11 @@ the host's board, GPUs and disks; `/etc/machine-id` is mounted read-only at `/ru
 
 ## Activation and leases
 
-1. `issue` on the server prints a single-use code (160 random bits; the database keeps only its hash).
-2. `loupe-licence activate CODE` sends the code, the part hashes and a nonce. The server binds the machine, and returns the
-   licence and first lease. The same code from the same machine returns the same licence (a lost reply is not a lost
-   code); from another machine it is refused.
+1. `loupe-licence issue` on the server prints a single-use code, valid for 7 days (160 random bits; the database keeps
+   only its hash).
+2. `python -m loupe_licence activate CODE` on the client's machine sends the code, the part hashes and a nonce. The server binds the machine, and returns the
+   licence and first lease. A used code is refused, except that the same machine may repeat it for an hour, so a lost
+   reply does not cost a new code.
 3. The agent renews every 6 hours. Default lease: 72 hours. A reply must carry the request's nonce.
 4. Revoking makes the next reply a signed lease with `revoked: true`, which locks at once; with the network cut, the last
    lease runs out.
@@ -74,8 +75,12 @@ compiling, so a shipped point depends on no other and patching one leaves the re
 | `worker` | every engine job, and the engine's model calls |
 | `triage` | the triage tool's start and each stage |
 
+While locked, the backend serves only the locked screen and starts no background work; once a licence is valid it stops,
+and its service manager starts it in full. Engine workers wait in the same way.
+
 Open when locked: health, `GET /api/licence/status`, and nothing else. A locked Loupe leaves case data untouched, and jobs
-wait; they are not marked failed. With the feature `export_after_expiry` (off by default) the case export stays open after
+wait; they are not marked failed. A file being read at the moment of the lock stops at its next model call and can be
+retried. With the feature `export_after_expiry` (off by default) the case export stays open after
 expiry, though not after a revocation.
 
 ## Keys

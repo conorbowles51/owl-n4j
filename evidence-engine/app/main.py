@@ -7,6 +7,8 @@ from arq.connections import RedisSettings
 from fastapi import FastAPI
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from loupe_licence import LicenceLocked
+from loupe_licence.points import api as licence_api
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.routes import claims, files, health, jobs, merge, phone, upload
@@ -49,6 +51,17 @@ async def require_service_key(request, call_next):
         if not secrets.compare_digest(supplied, settings.service_api_key):
             return JSONResponse(status_code=401, content={"detail": "Invalid service credential"})
     return await call_next(request)
+
+
+@app.middleware("http")
+async def require_licence(request, call_next):
+    if request.url.path not in {"/health", "/ready"}:
+        try:
+            licence_api.require()
+        except LicenceLocked as locked:
+            return JSONResponse(status_code=423, content={"detail": locked.message, "licence": locked.code})
+    return await call_next(request)
+
 
 logger = logging.getLogger("app.refusals")
 

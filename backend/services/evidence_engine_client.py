@@ -16,6 +16,7 @@ import httpx
 
 from services import request_speed
 from config import EVIDENCE_ENGINE_API_KEY, EVIDENCE_ENGINE_URL, EVIDENCE_ENGINE_TIMEOUT
+from loupe_licence.points import processing as licence_processing
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class _TimedClient(httpx.AsyncClient):
 
 def _get_client() -> httpx.AsyncClient:
     """Lazy-init a shared async HTTP client."""
+    licence_processing.require()
     global _client
     if _client is None:
         headers = (

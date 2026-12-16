@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from services.financial.export_manifest import manifest_for
+from loupe_licence.points import exports as licence_exports
 
 
 def _esc(val: Any) -> str:
@@ -219,6 +220,7 @@ def build_financial_export_html(
     entity_flow: dict | None = None,
     dataset_mode: str = "transactions",
 ) -> str:
+    licence_exports.require()
     ordered_transactions = _group_transactions_for_export(transactions)
     total_count = len(ordered_transactions)
     report_title = 'Other financial records' if dataset_mode == 'intelligence' else 'Financial records report'
@@ -516,6 +518,7 @@ def generate_financial_pdf(
     entity_flow: dict | None = None,
     dataset_mode: str = "transactions",
 ) -> bytes:
+    licence_exports.require()
     html = build_financial_export_html(
         transactions,
         case_name,

@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 import requests
 from openai import OpenAI
 
+from loupe_licence.points import models as licence_models
 from config import (
     ANTHROPIC_API_KEY,
     DEEPSEEK_API_KEY,
@@ -86,6 +87,7 @@ class LLMExecutionContext:
         """``reasoning_effort``: DeepSeek, thinking enabled at that effort, e.g. ``"max"`` for a draft a person
         reviews (Neil, 2026-11-04: "Deepseek at max performance"); an OpenAI GPT-5 model, one of
         ``OPENAI_REASONING_EFFORTS`` (any other value is not sent). Other providers ignore it."""
+        licence_models.require()
         self.last_prompt = prompt
         self.last_raw_response = None
         self.last_usage = None
@@ -203,6 +205,7 @@ class LLMExecutionContext:
         import base64
 
         prompt = writing_standard.reading_prompt(prompt)
+        licence_models.require()
         self.last_prompt = prompt
         self.last_raw_response = None
         self.last_usage = None

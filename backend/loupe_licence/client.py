@@ -17,6 +17,7 @@ from .errors import LicenceLocked
 
 PENDING = "pending.json"
 TIMEOUT = 30
+RENEW_SECONDS = 6 * 3600
 
 
 class CheckInFailed(RuntimeError):
@@ -54,13 +55,13 @@ def _installed() -> dict:
 
 def _write(name: str, value: dict) -> None:
     folder = core.licence_dir()
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
     path = os.path.join(folder, name)
     with open(path + ".new", "w", encoding="utf-8") as f:
         json.dump(value, f)
         f.flush()
         os.fsync(f.fileno())
-    os.chmod(path + ".new", 0o644)
+    os.chmod(path + ".new", 0o600)
     os.replace(path + ".new", path)
 
 
@@ -160,7 +161,9 @@ def status() -> dict:
     try:
         licence = _installed()
         answer.update(licence_id=licence["licence_id"], expires=licence["expires"])
-        answer["lease_expires"] = core.open_document("loupe-lease", core.load("lease.json"), B.LICENCE_KEYS)["expires"]
+        lease = core.open_document("loupe-lease", core.load("lease.json"), B.LICENCE_KEYS)
+        answer.update(last_renewal=lease["server_time"], next_renewal=lease["server_time"] + RENEW_SECONDS,
+                      lease_expires=lease["expires"])
     except (LicenceLocked, ValueError, KeyError, TypeError, AttributeError):
         pass
     return answer

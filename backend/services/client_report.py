@@ -20,6 +20,7 @@ from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 from postgres.models.client_report import ClientReport
+from loupe_licence.points import exports as licence_exports
 
 SECTION_KINDS = ["timeline", "entities", "dossiers", "findings", "theories", "notes", "evidence"]
 SECTION_TITLES = {
@@ -814,6 +815,7 @@ section.section { margin-top: 22px; } .keep { break-inside: avoid-page; } h2 { b
 
 def render_html(report: dict[str, Any], sections: list[dict[str, Any]], *, case_name: str, prepared_by: str,
                 prepared_at: datetime | None = None) -> str:
+    licence_exports.require()
     from services.snapshot_report import PRIVILEGE_BASIS, privilege_label
     marking = report.get("privilege_marking") or "unmarked"
     label = privilege_label(marking)
@@ -860,6 +862,7 @@ def render_html(report: dict[str, Any], sections: list[dict[str, Any]], *, case_
 
 
 def render_pdf(report: dict[str, Any], sections: list[dict[str, Any]], **kwargs: Any) -> bytes:
+    licence_exports.require()
     from weasyprint import HTML
 
     from services.pdf_fetch import deny_all
@@ -871,6 +874,7 @@ def render_docx(report: dict[str, Any], sections: list[dict[str, Any]], *, run: 
                 **kwargs: Any) -> bytes:
     """The same document as a Word file, for restyling: LibreOffice converts the report's HTML. The contents page
     lists the items without page numbers (Word numbers pages itself)."""
+    licence_exports.require()
     import os
     import subprocess
     import tempfile

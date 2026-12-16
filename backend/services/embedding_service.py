@@ -1,6 +1,7 @@
 """Platform-owned OpenAI embedding generation service."""
 
 from typing import List
+from loupe_licence.points import models as licence_models
 
 # Try to import OpenAI (optional)
 try:
@@ -71,6 +72,7 @@ class EmbeddingService:
         Returns:
             List of floats (embedding vector)
         """
+        licence_models.require()
         if not text or not text.strip():
             raise ValueError("Text cannot be empty")
         
@@ -132,6 +134,7 @@ class EmbeddingService:
         Returns:
             List of embedding vectors
         """
+        licence_models.require()
         if not texts:
             return []
         

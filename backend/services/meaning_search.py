@@ -30,6 +30,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 from uuid import UUID
+from loupe_licence.points import search as licence_search
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ def word_search_documents(
 
     Ranking counts each term's documents in the database (``matching_documents``: no text loaded); only the page's
     documents are then read through ``search_case_text`` for their hits."""
+    licence_search.require()
     from services.evidence_text_search_service import matching_documents, search_case_text
     case_uuid = case_id if isinstance(case_id, UUID) else UUID(str(case_id))
     searches, not_searched = _searches(query)
@@ -204,6 +206,7 @@ def exact_words_documents(db, *, case_id: str | UUID, query: str, limit: int, of
                           snippet_context: int = 300, max_matches_per_document: int = 3) -> dict[str, Any]:
     """The case's documents holding exactly these words (one literal phrase, any case), most occurrences first, paged
     by document with true totals. Counted in the database, so only the returned documents' text is read."""
+    licence_search.require()
     from services.evidence_text_search_service import matching_documents, search_case_text
     case_uuid = case_id if isinstance(case_id, UUID) else UUID(str(case_id))
     ranked = sorted(matching_documents(db, case_id=case_uuid, query=query),

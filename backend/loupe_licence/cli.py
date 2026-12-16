@@ -1,14 +1,14 @@
-"""python -m loupe_licence activate CODE | renew | status | agent | request FILE [CODE] | install FILE"""
+"""python -m loupe_licence activate CODE | renew | status [--json] | agent | request FILE [CODE] | install FILE"""
 import json
 import logging
 import random
 import sys
 import time
+from datetime import datetime, timezone
 
 from . import client
 from .errors import LicenceLocked
 
-RENEW_SECONDS = 6 * 3600
 RETRY_SECONDS = 600
 
 
@@ -19,7 +19,7 @@ def agent() -> None:
         wait = RETRY_SECONDS
         try:
             lease = client.renew()
-            wait = RENEW_SECONDS
+            wait = client.RENEW_SECONDS
             logging.info("licence check %s", "stopped by the server" if lease["revoked"] else "renewed")
         except LicenceLocked as locked:
             logging.warning("licence: %s", locked.message)
@@ -29,6 +29,23 @@ def agent() -> None:
         except Exception:  # noqa: BLE001 - the agent must outlive one bad cycle
             logging.exception("licence check not renewed")
         time.sleep(wait * random.uniform(0.95, 1.05))
+
+
+def describe(status: dict) -> str:
+    """The status in words, one fact per line."""
+    if not status["enforced"]:
+        return "This build of Loupe does not need a licence."
+
+    def moment(seconds: int) -> str:
+        return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    lines = [status["message"] if status["locked"] else "Loupe is licensed on this machine."]
+    if "licence_id" in status:
+        lines += [f"Licence:       {status['licence_id']}", f"Ends:          {moment(status['expires'])}"]
+    if "last_renewal" in status:
+        left = max(0, status["lease_expires"] - int(time.time())) // 3600
+        lines += [f"Last renewal:  {moment(status['last_renewal'])}", f"Next renewal:  {moment(status['next_renewal'])}",
+                  f"Offline time left: {left} hours"]
+    return "\n".join(lines)
 
 
 def main(argv: list[str]) -> int:
@@ -46,12 +63,12 @@ def main(argv: list[str]) -> int:
             client.install_file(rest[0])
         elif command == "agent" and not rest:
             agent()
-        elif command != "status" or rest:
+        elif command != "status" or rest not in ([], ["--json"]):
             print(__doc__, file=sys.stderr)
             return 2
     except (LicenceLocked, client.CheckInFailed) as exc:
         print(exc, file=sys.stderr)
         return 1
     answer = client.status()
-    print(json.dumps(answer, indent=1))
+    print(json.dumps(answer, indent=1) if rest == ["--json"] else describe(answer))
     return 1 if answer["locked"] else 0

@@ -21,10 +21,12 @@ from loupe_licence.documents import sign  # noqa: E402
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PARTS = {"machine_id", "board", "disk", "cpu", "gpu"}
 REQUEST_FIELDS = {"licence_id", "machine", "nonce", "version", "days"}
+CODE_SECONDS = 7 * 86400  # an unused code lapses
+REPEAT_SECONDS = 3600  # a lost reply: the same machine may send its code again for an hour
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS licences(id TEXT PRIMARY KEY, holder TEXT NOT NULL, issued INT NOT NULL,
   not_before INT NOT NULL, expires INT NOT NULL, features TEXT NOT NULL, lease_hours INT NOT NULL,
-  revoked INT, code_hash TEXT NOT NULL);
+  revoked INT, code_hash TEXT NOT NULL, code_until INT NOT NULL);
 CREATE TABLE IF NOT EXISTS machines(id INTEGER PRIMARY KEY, licence_id TEXT NOT NULL REFERENCES licences(id),
   parts TEXT NOT NULL, activated INT NOT NULL, retired INT);
 CREATE UNIQUE INDEX IF NOT EXISTS one_machine ON machines(licence_id) WHERE retired IS NULL;
@@ -121,9 +123,9 @@ class Store:
         licence_id = "".join(secrets.choice(ALPHABET) for _ in range(8))
         code = self._new_code(licence_id)
         with self._db() as db:
-            db.execute("INSERT INTO licences VALUES (?,?,?,?,?,?,?,NULL,?)", (
+            db.execute("INSERT INTO licences VALUES (?,?,?,?,?,?,?,NULL,?,?)", (
                 licence_id, holder, now, not_before or now, expires, json.dumps(sorted(features)), lease_hours,
-                _hash(code)))
+                _hash(code), now + CODE_SECONDS))
             self._audit(db, "issue", licence_id, f"expires {expires}")
         return licence_id, code
 
@@ -153,7 +155,8 @@ class Store:
             self._find(db, licence_id)
             db.execute("UPDATE machines SET retired=? WHERE licence_id=? AND retired IS NULL",
                        (int(self.clock()), licence_id))
-            db.execute("UPDATE licences SET code_hash=? WHERE id=?", (_hash(code), licence_id))
+            db.execute("UPDATE licences SET code_hash=?, code_until=? WHERE id=?",
+                       (_hash(code), int(self.clock()) + CODE_SECONDS, licence_id))
             self._audit(db, "rebind", licence_id)
         return code
 
@@ -163,6 +166,7 @@ class Store:
                                                  (licence_id, licence_id))]
             for row in found:
                 del row["code_hash"]
+                row["code_valid_until"] = row.pop("code_until")
                 row["features"] = json.loads(row["features"])
                 machine = db.execute("SELECT activated FROM machines WHERE licence_id=? AND retired IS NULL",
                                      (row["id"],)).fetchone()
@@ -191,7 +195,12 @@ class Store:
                         raise Refused("The activation code is not valid.")
                     if row["revoked"]:
                         raise Refused("This licence has been stopped.")
+                    if machine and (now > machine["activated"] + REPEAT_SECONDS
+                                    or not same_machine(json.loads(machine["parts"]), body["machine"])):
+                        raise Refused("This activation code has already been used.")
                     if machine is None:
+                        if now > row["code_until"]:
+                            raise Refused("This activation code has lapsed. Ask for a new one.")
                         if not same_machine(body["machine"], body["machine"]):
                             raise Refused("Too few of this machine's identifiers could be read to tie the licence to it.")
                         db.execute("INSERT INTO machines(licence_id, parts, activated) VALUES (?,?,?)",

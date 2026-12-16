@@ -1,13 +1,14 @@
 """What a locked check raises. ``code`` is stable; ``message`` is shown to the person."""
+from datetime import datetime, timezone
 
 MESSAGES = {
     "no_licence": "Loupe is not activated on this machine. Enter the activation code to start it.",
     "bad_licence": "The licence on this machine is not valid. Activate Loupe again.",
     "bad_lease": "The licence check on this machine is not valid. Connect to the activation server to renew it.",
     "not_yet": "The licence has not started yet.",
-    "licence_expired": "The licence has expired. Your case data is untouched. A renewed licence opens Loupe again.",
-    "lease_expired": "Loupe has not reached the activation server in time. Connect this machine to the internet, or "
-                     "load a renewal file.",
+    "licence_expired": "The licence ended on {day}. Your case data is untouched. A renewed licence opens Loupe again.",
+    "lease_expired": "Loupe could not renew its licence check since {time}. Connect this machine to the internet, or "
+                     "load a renewal file. Your case data is untouched.",
     "revoked": "The licence has been stopped. Your case data is untouched.",
     "other_machine": "This licence belongs to a different machine.",
     "clock": "This machine's clock is wrong. Set the correct time, then renew the licence check.",
@@ -20,10 +21,12 @@ MESSAGES = {
 
 
 class LicenceLocked(RuntimeError):
-    def __init__(self, code: str):
-        self.code = code
-        self.message = MESSAGES.get(code, MESSAGES["check_failed"])
+    def __init__(self, code: str, when: int = 0):
+        self.code, self.when = code, when
+        moment = datetime.fromtimestamp(when, timezone.utc)
+        self.message = MESSAGES.get(code, MESSAGES["check_failed"]).format(
+            day=f"{moment.day} {moment:%B %Y}", time=f"{moment.day} {moment:%B %Y, %H:%M} UTC")
         super().__init__(self.message)
 
     def __reduce__(self):
-        return (LicenceLocked, (self.code,))
+        return (LicenceLocked, (self.code, self.when))

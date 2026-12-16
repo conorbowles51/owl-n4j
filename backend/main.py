@@ -100,6 +100,12 @@ async def lifespan(app: FastAPI):
     """Handle startup and shutdown events."""
     from services.startup_secrets_warning import warn_when_not_enforced
     warn_when_not_enforced()
+    # Without a valid licence only the locked screen is served; no background work starts (services.licence_lock).
+    from services import licence_lock
+    if licence_lock.locked_at_start():
+        async with licence_lock.waiting_for_a_licence():
+            yield
+        return
     # Startup
     print("Starting Loupe API...")
     # The first SIGTERM/SIGINT marks the process as stopping and arms a
@@ -298,6 +304,9 @@ _validation_reply_without_input(app)
 # innermost layer: the timing middlewares below record the bytes actually sent and the compression time.
 from services.json_gzip import JSONGZipMiddleware
 app.add_middleware(JSONGZipMiddleware)
+# 423 on every request while the licence is not valid (services.licence_lock).
+from services.licence_lock import install as _install_licence_lock
+_install_licence_lock(app)
 # CORS middleware for React frontend
 app.add_middleware(
     CORSMiddleware,

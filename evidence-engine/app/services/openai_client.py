@@ -12,6 +12,7 @@ from openai import APIConnectionError, APITimeoutError, AsyncOpenAI
 from app.config import EMBEDDING_MODEL, settings
 from app.services.ai_model_policy import resolve_ai_model, resolve_provider_api_key
 from app.services.cost_tracking import CostOperationKind, record_ai_cost, record_openai_cost
+from loupe_licence.points import worker as licence_worker
 
 _client: AsyncOpenAI | None = None
 _client_key: str | None = None
@@ -129,6 +130,7 @@ async def chat_completion(
     workload: str | None = None,
     max_output_tokens: int | None = None,
 ) -> str:
+    licence_worker.require()
     resolved_provider, resolved_model = resolve_ai_model(
         workload,
         model=model,
@@ -840,6 +842,7 @@ async def _request_embedding_batch(
 
 async def embed_texts(texts: list[str], *, max_retries: int | None = None) -> list[list[float]]:
     """``max_retries=0`` is one request per batch (the pending-chunk sweep's probe); default is the client's."""
+    licence_worker.require()
     client = get_openai_client()
     if max_retries is not None:
         client = client.with_options(max_retries=max_retries)
@@ -951,6 +954,7 @@ async def transcribe_audio(
     progress_callback: AudioProgressCallback | None = None,
     known_speaker_references: dict[str, str] | None = None,
 ) -> AudioTranscriptionResult:
+    licence_worker.require()
     client = get_openai_client()
     model = settings.openai_transcription_model
     diarization_enabled = model == "gpt-4o-transcribe-diarize"

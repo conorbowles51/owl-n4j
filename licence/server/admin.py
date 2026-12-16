@@ -1,4 +1,4 @@
-"""loupe-licence-admin: issue, extend, stop and list licences. Run as root on the activation server."""
+"""loupe-licence: issue, extend, stop and list licences. Run as root on the activation server."""
 import argparse
 import json
 import os
@@ -9,7 +9,8 @@ from pathlib import Path
 os.umask(0o077)
 from store import Refused, from_environment  # noqa: E402
 
-TIMES = {"issued", "not_before", "expires", "revoked", "activated", "last_check_in", "lease_until", "at"}
+TIMES = {"issued", "not_before", "expires", "revoked", "activated", "last_check_in", "lease_until", "code_valid_until",
+         "at"}
 
 
 def day(text: str) -> int:
@@ -28,7 +29,7 @@ def shown(value, name=""):
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="loupe-licence-admin")
+    parser = argparse.ArgumentParser(prog="loupe-licence")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("issue", help="make a licence and its activation code")
     p.add_argument("--holder", required=True)
@@ -37,7 +38,7 @@ def main(argv=None) -> int:
     p.add_argument("--export-after-expiry", action="store_true")
     p = commands.add_parser("extend", help="set a new expiry date")
     p.add_argument("licence")
-    p.add_argument("--expires", required=True, type=day, metavar="YYYY-MM-DD")
+    p.add_argument("--to", dest="expires", required=True, type=day, metavar="YYYY-MM-DD")
     p = commands.add_parser("export-after-expiry", help="let cases be exported after the licence expires")
     p.add_argument("licence")
     p.add_argument("switch", choices=["on", "off"])
@@ -56,7 +57,8 @@ def main(argv=None) -> int:
         if args.command == "issue":
             features = ["loupe", "triage", *(["export_after_expiry"] if args.export_after_expiry else [])]
             licence_id, code = store.issue(args.holder, args.expires, features=features, lease_hours=args.lease_hours)
-            print(f"Licence {licence_id}\nActivation code (shown once): {code}")
+            print(f"Licence:         {licence_id}\nEnds:            {shown(args.expires, 'expires')}\nMachines:        1\n"
+                  f"Activation code: {code}\nThe code works once, within 7 days, and is not shown again.")
             return 0
         if args.command == "rebind":
             print(f"Activation code (shown once): {store.rebind(args.licence)}")

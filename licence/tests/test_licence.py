@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 REPO = Path(__file__).resolve().parents[2]
-for folder in ("backend", "licence/server", "licence/build"):
+for folder in ("backend", "licence/server", "licence/tools"):
     sys.path.insert(0, str(REPO / folder))
 
 from loupe_licence import _build, _core, client  # noqa: E402
@@ -96,8 +96,30 @@ def test_code_is_single_use_but_a_lost_answer_can_be_asked_again(world):
     client.activate(world.code)
     client.activate(world.code)
     world.parts = {k: v + "x" for k, v in HERE.items()}
-    with pytest.raises(server.Refused, match="different machine"):
+    with pytest.raises(server.Refused, match="already been used"):
         client.activate(world.code)
+    world.parts = dict(HERE)
+    world.clock.now += 3601
+    with pytest.raises(server.Refused, match="already been used"):
+        client.activate(world.code)
+
+
+def test_unused_code_lapses_after_seven_days(world):
+    world.clock.now += 7 * DAY + 1
+    with pytest.raises(server.Refused, match="lapsed"):
+        client.activate(world.code)
+
+
+def test_status_in_words(world, monkeypatch):
+    from loupe_licence import cli
+    monkeypatch.setattr(cli.time, "time", world.clock)
+    client.activate(world.code)
+    text = cli.describe(client.status())
+    assert "Loupe is licensed" in text and world.id in text and "Offline time left: 72 hours" in text
+    world.clock.now += 73 * 3600
+    assert "could not renew its licence check since" in cli.describe(client.status())
+    world.clock.now += 30 * DAY
+    assert re.search(r"The licence ended on \d+ \w+ 20\d\d\. Your case data is untouched", cli.describe(client.status()))
 
 
 def test_wrong_code_refused(world):
@@ -333,7 +355,7 @@ def shipped(tmp_path_factory):
     subprocess.run([sys.executable, "-c", (
         "import sys, json, pathlib; sys.path.insert(0, sys.argv[1]); import harden; "
         "harden.seal(pathlib.Path(sys.argv[2]), json.loads(sys.argv[3]), pathlib.Path(sys.argv[4]), [])"),
-        str(REPO / "licence/build"), str(package), json.dumps(values), str(root / "release.key")], check=True)
+        str(REPO / "licence/tools"), str(package), json.dumps(values), str(root / "release.key")], check=True)
     yield {"package": package, "store": s, "root": root, "values": values}
     running.should_exit = True
     thread.join(10)
@@ -365,7 +387,7 @@ def points(shipped, folder, patch=""):
 
 
 def test_shipped_build_is_compiled_and_locked(shipped):
-    done = subprocess.run([sys.executable, str(REPO / "licence/build/harden.py"), "verify", "--package",
+    done = subprocess.run([sys.executable, str(REPO / "licence/tools/harden.py"), "verify", "--package",
                            str(shipped["package"])], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert "9 check points locked" in done.stdout

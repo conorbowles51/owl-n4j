@@ -64,7 +64,9 @@ def list_exports(case_id: UUID, db: Session = Depends(get_db), user: User = Depe
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
 def request_export(case_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    from loupe_licence.points import exports as licence_exports
     from services.caseport.jobs import ACTIVE
+    licence_exports.require()
     case = _allowed(db, case_id, user)
     if db.query(CaseExport.id).filter(CaseExport.case_id == case_id, CaseExport.status.in_(ACTIVE)).first():
         raise HTTPException(status.HTTP_409_CONFLICT, "An export of this case is already running")

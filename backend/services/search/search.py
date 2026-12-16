@@ -30,6 +30,7 @@ from services.phone import streams
 from services.phone import time_display as T
 from services.phone.derive import IN_USE_ORDER
 from services.search import document_folds, number_words
+from loupe_licence.points import search as licence_search
 
 GROUPS = ("messages", "calls", "emails", "people", "records", "documents", "machine_text", "payments", "production_numbers")
 COMM_KINDS = {"messages": ["message", "chat_activity"], "calls": ["call", "voicemail"], "emails": ["email"]}
@@ -593,6 +594,7 @@ def _context(conn, case_id):
 
 
 def _group(conn, case_id, group, q, exact, phones, start, end, offset, limit, ctx, short):
+    licence_search.require()
     unprepared = None
     if group in COMM_KINDS:
         total, items = (0, []) if short else _comm(conn, case_id, group, q, exact, phones, start, end, offset, limit,
@@ -695,6 +697,7 @@ def freeze_group(db, user, case_id, q, group, *, exact=False, phones=None) -> di
     """A whole search group as one ``phone_selection`` (07 J-5, section 6.1): the message, call and email groups by the
     stream filter they count with, so every copy is held; the other phone groups by the records their hits name. The
     group's total and any hit with no phone record behind it come back as ``group_total`` and ``left_out``."""
+    licence_search.require()
     from services.phone import selections
     from services.phone.filters import StreamFilter
     conn = db.connection()

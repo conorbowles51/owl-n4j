@@ -16,11 +16,13 @@ from app.pipeline.batch_orchestrator import run_batch_pipeline
 from app.pipeline.merge_orchestrator import run_merge_pipeline
 from app.pipeline.orchestrator import run_pipeline
 from app.services.ingestion_control import run_controlled
+from app.services.licence_wait import licensed, wait_for_licence
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+@licensed
 async def process_file(ctx: dict, job_id: str) -> None:
     """Process a single file directly (for ad-hoc use)."""
     logger.info("Processing job %s", job_id)
@@ -60,6 +62,7 @@ async def process_file(ctx: dict, job_id: str) -> None:
     logger.info("Completed job %s", job_id)
 
 
+@licensed
 async def process_batch(ctx: dict, batch_id: str, case_id: str) -> None:
     """Process a batch of files: parallel extraction + unified dedup."""
     logger.info("Processing batch %s for case %s", batch_id, case_id)
@@ -68,6 +71,7 @@ async def process_batch(ctx: dict, batch_id: str, case_id: str) -> None:
     logger.info("Completed batch %s", batch_id)
 
 
+@licensed
 async def process_merge(ctx: dict, job_id: str, case_id: str) -> None:
     """Process an entity merge job: AI property merging + graph write."""
     logger.info("Processing merge job %s for case %s", job_id, case_id)
@@ -76,6 +80,7 @@ async def process_merge(ctx: dict, job_id: str, case_id: str) -> None:
     logger.info("Completed merge job %s", job_id)
 
 
+@licensed
 async def check_unreviewed_claims(ctx: dict, case_id: str) -> None:
     """Check the claims earlier ingestions left unreviewed in this case (app.services.claim_backfill), cheapest file
     first, until the case's AI spending limit."""
@@ -86,6 +91,7 @@ async def check_unreviewed_claims(ctx: dict, case_id: str) -> None:
     await checked_claims_graph.add_passed_claims(async_session, case_id, apply=True)
 
 
+@licensed
 async def process_phone_capture(ctx: dict, job_id: str, case_id: str) -> None:
     """Capture one phone report root (01 section 10)."""
     from app.phone.job import run_phone_capture
@@ -95,6 +101,7 @@ async def process_phone_capture(ctx: dict, job_id: str, case_id: str) -> None:
     logger.info("Completed phone capture job %s", job_id)
 
 
+@licensed
 async def process_phone_reparse(ctx: dict, run_id: str, case_id: str) -> None:
     """05 section 17.3: one re-parse run (pinned ALEAPP or iLEAPP), on the phone queue, one at a time."""
     import asyncio
@@ -115,6 +122,7 @@ async def process_phone_reparse(ctx: dict, run_id: str, case_id: str) -> None:
 def recovers(queue_name, then=None):
     """An on_startup hook: ARQ runs it before this worker polls, so it can tell a dead run from one of its own."""
     async def recover(ctx: dict) -> None:
+        await wait_for_licence()
         try:
             await recover_interrupted_work(ctx["redis"], queue_name)
         except Exception:
@@ -170,6 +178,7 @@ class PhoneCaptureWorkerSettings:
     """Phone extractions get their own slot so a long read never blocks statements or documents."""
     from app.services.processing_queues import PHONE_CAPTURE_QUEUE as queue_name
     from app.phone.recovery import recover_waiting_phone_jobs
+    on_startup = wait_for_licence
     functions = [process_phone_capture, process_phone_reparse]
     cron_jobs = [cron(recover_waiting_phone_jobs, minute=set(range(0, 60)), run_at_startup=True)]
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
