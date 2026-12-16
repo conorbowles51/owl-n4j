@@ -361,3 +361,15 @@ def test_two_runs_are_set_side_by_side_by_reading_and_by_place(setup, tmp_path):
     assert out["readings"]["description"] == {"both": 1, "same": 0} and len(out["differ"]) == 1
     assert out["readings"]["judgement, glance-1"] == {"both": 4, "same": 4}
     assert out["queues"]["b1"] == {"same_order": True, "shared_in_first_100": 4, "same_group": 4, "files": 4}
+
+
+def test_a_short_english_recording_gets_no_summary_where_the_settings_save_the_time(setup, monkeypatch):
+    monkeypatch.setattr(media, "wav", lambda f: b"\0" * 96044)
+    setup.con.execute("UPDATE record SET route = 'audio' WHERE record_id = 'pic1'")
+    setup.con.commit()
+    setup.config.limits["summarise"] = "needed"
+    read.read_all(setup.run, setup.config, say=quiet, routes=["audio"])
+    assert setup.servers.calls == ["speech"]
+    setup.config.limits["summarise"] = "all"
+    read.read_all(setup.run, setup.config, say=quiet, routes=["audio"])
+    assert setup.servers.calls == ["speech", "summary"]

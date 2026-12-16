@@ -158,7 +158,9 @@ class Reader:
                     "data": {"pages": total, "pages_read": len(parts), "pages_cut_short": clipped}}
         page = self.once(record, "image_text", "page", prompts.PAGE_VERSION, (limit,), make)
         ocr = extracted(self.con, record["sha256"])
-        self.summarise(record, (ocr or {}).get("text") or (page or {}).get("content") or "", "ocr" if ocr else "image_text")
+        text = ocr["text"] if ocr else (page["content"] or "") if page else ""
+        if not self.read_as_is(text, ocr["language"] if ocr else None):
+            self.summarise(record, text, "ocr" if ocr else "image_text")
 
     def summarise(self, record, text: str, basis: str) -> None:
         if not text.strip():
@@ -175,10 +177,14 @@ class Reader:
         shape = (size, hashlib.sha256(text.encode()).hexdigest())
         self.once(record, "summary", "summary", prompts.SUMMARY_VERSION, shape, make)
 
+    def read_as_is(self, text: str, language: str | None) -> bool:
+        """Short and in English: a person and the judge read the words themselves, where the settings save the time."""
+        return self.config.limits["summarise"] == "needed" and len(text) <= 3000 and (language or "en").casefold() in ("en", "english")
+
     def words(self, record) -> None:
         text = extracted(self.con, record["sha256"])
-        if text and self.config.limits["summarise"] == "needed" and len(text["text"]) <= 3000 and text["language"] in (None, "", "en"):
-            return              # short and in English: a person and the judge read the words themselves
+        if text and self.read_as_is(text["text"], text["language"]):
+            return
         if text:
             self.summarise(record, text["text"], text["kind"])
         else:
@@ -203,7 +209,7 @@ class Reader:
 
     def audio(self, record) -> None:
         heard = self.hear(record)
-        if heard:
+        if heard and not self.read_as_is(said(heard), heard["language"]):
             self.summarise(record, said(heard), "transcript")
 
     def video(self, record) -> None:
