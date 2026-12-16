@@ -19,7 +19,8 @@ read in part. Unknown keys are kept and ignored.
 ## `file`
 `kind` (`document`, `image`, `audio`, `video`), `true_type` (MIME, from the bytes), `name`, `sha256`, `md5`, `size`, and what
 applies of `pages`, `width`, `height`, `duration_ms`. `source` (optional): where the file came from, as one entry of `places` in
-`BUNDLE.md`. Width and height are those of the picture upright, after its stored rotation is applied.
+`BUNDLE.md`. `sha256`
+may be left out here when the document's own `source` states it. Width and height are those of the picture upright, after its stored rotation is applied.
 
 ## A layer
 
@@ -54,20 +55,22 @@ A box that cannot be trusted (outside the picture, or with no area) is left out 
 
 | Kind | Keys |
 |---|---|
-| `text` | `text`: the file's own words. One item a page, or a block. |
+| `text` | `text`: the file's own words, one item a page or a block. Left out when `text_anchors` places the item in the document's text. |
 | `ocr` | `text`: one printed line. `parsed`: optional list, below. `overlay`: true for words laid over a video by the camera. |
 | `description` | `text`: what is shown |
 | `objects` | `label`: one plain noun. Optional `text`: detail, such as a colour. |
 | `people` | `person`: "person 1". `text`: clothing and position. `sightings`: list of `{"anchor"}`. Never a name, an identity, an age or an ethnicity. The item's own anchor spans all sightings. |
 | `speech` | `speaker`: "speaker 1", or null when speakers were not told apart. `text`: the words in the language spoken. `language` (ISO 639-1). `translation`: optional `{"language", "text", "producer"}`, always beside the words, never instead of them. |
-| `scenes` | `number` (from 1). The anchor is the scene, with `frame_ms` its keyframe. `thumbnail`: optional `{"path", "sha256"}`, relative to the bundle or the case folder. |
+| `scenes` | `number` (from 1). The anchor is the scene, with `frame_ms` its keyframe. `thumbnail`: optional `{"path", "sha256"}`, relative to the bundle. Loupe makes its own from the video. |
 | `metadata` | `field` (`time`, `place`, `device`, `other`), `name` (the source's own field name), `source` (`file system`, `exif`, `container`, `overlay`), `printed` (as written), and where it can be worked out `utc` for a time or `lat`, `lon` for a place. Each source is its own item. They may disagree and are never merged. A clock with no stated zone has no `utc`. |
 | `events` | `text`: what happens. `rests_on`: ids of the items it was made from, at least one, each in this reading. |
 
 **`parsed`**: `{"type", "value", "printed"}`. `printed` is the exact part of `text`. `type` and the form of `value`:
 `date` (2025-06-14), `time` (23:41 or 23:41:07), `datetime` (2025-06-14T23:41:07), `plate` (capitals, no spaces), `phone`
 (digits, with a leading + when printed), `amount` ("12.50 EUR"; the currency only when printed), `speed` ("48 km/h"), `place`
-("53.35,-6.26"). A date that can be read two ways (04/05/2025) has `"unclear": true` and no `value`.
+("53.35,-6.26"). A value that cannot be trusted has
+`"unclear": true` and no `value`: a date that can be read two ways (04/05/2025) lists both under `could_be`, and a burned-in
+clock that does not run with the rest of the clip says why under `why`.
 
 ## The text, and how it points back
 `text` in the extracted document is what search and entity extraction read. `text_anchors` joins it to the items:

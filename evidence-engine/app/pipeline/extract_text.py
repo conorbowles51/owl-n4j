@@ -1213,6 +1213,8 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
                     parts.append("[Audio Transcription]\n" + audio_doc.text)
                     metadata["has_transcription"] = True
                     metadata["transcription"] = audio_doc.text
+                    metadata["audio_segments"] = audio_doc.metadata.get("transcription_segments") or []
+                    metadata["transcription_model"] = audio_doc.metadata.get("transcription_model")
                     metadata["transcription_status"] = "transcribed"
                 else:
                     # Not a failure: recorded in metadata, kept out of the text entity extraction reads.
@@ -1259,6 +1261,7 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
                 continue
             if text and text.strip():
                 frame_texts.append(f"[{frame['timestamp_str']}] {text.strip()}")
+                metadata.setdefault("frames", []).append({"time": frame["timestamp_str"], "text": text.strip()})
             else:
                 without_text += 1
 
@@ -1443,4 +1446,9 @@ async def extract_text(
     else:
         raise ValueError(f"Unsupported file type: {ext or '(no extension)'}")
 
-    return _sanitize_extracted(doc)
+    doc = _sanitize_extracted(doc)
+    if doc.metadata.get("file_type") in ("audio", "image", "video"):
+        # What was read, as layers whose items point to their place in the file (triage/READING-FORMAT.md).
+        from app.pipeline.reading_layers.assemble import attach
+        await asyncio.to_thread(attach, file_path, file_name, doc.metadata, doc.text)
+    return doc

@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     audio_transcription_max_single_seconds: int = 240
     audio_transcription_read_timeout_seconds: int = 900
 
+    # The layers of a picture, recording or video kept beside its text (app.pipeline.reading_layers), each item with its
+    # place in the file. Off = the text alone, exactly as before they existed.
+    reading_layers_enabled: bool = True
+
     # Video processing
     video_frame_interval: int = 30  # seconds between extracted frames
     video_max_frames: int = 50
