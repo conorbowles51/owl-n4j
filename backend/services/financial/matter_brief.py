@@ -279,7 +279,10 @@ def clean_items(brief, raw):
     owner_item = next((i for i in items if i['kind'] == 'owner'), None)
     trusted_item = next((i for i in items if i['kind'] == 'trusted'), None)
     # A name the brief writes in lower case is a description ("paralegal", "clients"): it reads as "the paralegal".
-    called = lambda item, default: default if not item else (item['name'] if item['name'][:1].isupper() else 'the ' + item['name'])
+    # One that already says whose ("her clients") keeps its own words.
+    whose = re.compile(r'(?:the|his|her|their|my|our|its|an?)\s', re.I)
+    called = lambda item, default: default if not item else (
+        item['name'] if item['name'][:1].isupper() or whose.match(item['name']) else 'the ' + item['name'])
     owner = called(owner_item, 'the owner')
     trusted = called(trusted_item, 'the trusted person')
     # Every brief about trusted money turns on permission and agreement, which statements never show: Loupe adds those

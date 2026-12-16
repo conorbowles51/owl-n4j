@@ -609,7 +609,7 @@ def look_for(matter, items, hits, kinds, *, questions=(), accounts=()):
                           'medical records and the people who saw them at the time', 'capacity|doctor|assessment|confused'),
              'intent': (f'Your brief asks what {who} meant to do.', 'messages, notes and interviews', f'{full}')}
     for q in questions:
-        topic = q.get('topic')
+        topic = {'consent': 'agreement'}.get(q.get('topic'), q.get('topic'))     # the brief's word for it
         same = next((c for c in out if c['key'] == topic), None)
         if same is not None:                    # the same question, raised by both: one card, marked as the brief's too
             same.update(from_brief=True, quote=q.get('quote'))

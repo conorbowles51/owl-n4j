@@ -103,6 +103,10 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(sorted(i['question'] for i in items if i['kind'] == 'cannot_answer'),
                          ['Did the clients agree to how the money was used?', 'Was each use of the money by the paralegal allowed?'])
 
+    def test_a_description_that_says_whose_keeps_its_own_words(self):
+        items, _ = B.clean_items('She took her clients\' money.', answer(dict(kind='owner', name='her clients', quote="her clients'")))
+        self.assertIn('Did her clients agree to how the money was used?', [i.get('question') for i in items])
+
     def test_an_answer_without_a_list_says_so(self):
         self.assertEqual(B.clean_items(BRIEF, {'answer': 'none'})[1][0]['why'], 'The answer held no list of items.')
 

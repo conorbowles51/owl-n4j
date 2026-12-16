@@ -154,7 +154,7 @@ class LookForTests(unittest.TestCase):
         self.assertEqual((sorted(card['payment_ids']), card['date_from'], card['date_to']), (['c1', 'c2'], '2025-06-06', '2025-12-27'))
 
     def test_a_question_the_brief_also_asks_is_one_card(self):
-        questions = [dict(id='q1', topic='agreement', question='Did Ruth agree?', quote='did she agree')]
+        questions = [dict(id='q1', topic='consent', question='Did Ruth agree?', quote='did she agree')]
         cards = C.look_for(matter(roles=[role('owner', 'Ruth Lowe')]), [], {}, NO_KINDS, questions=questions)
         same = [c for c in cards if c['key'] == 'agreement']
         self.assertEqual([(c['from_brief'], c['quote']) for c in same], [(True, 'did she agree')])
