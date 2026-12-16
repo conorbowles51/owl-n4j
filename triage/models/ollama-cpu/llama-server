@@ -1,6 +1,8 @@
 #!/bin/bash
 args=()
 while [ $# -gt 0 ]; do
-  if [ "$1" = --image-min-tokens ]; then args+=("$1" "${IMAGE_MIN_TOKENS:-256}"); shift 2; else args+=("$1"); shift; fi
+  if [ "$1" = --image-min-tokens ]; then args+=("$1" "${IMAGE_MIN_TOKENS:-256}"); shift 2; 
+  elif [ "$1" = -t ] || [ "$1" = --threads ]; then args+=("$1" "${MODEL_THREADS:-1}"); shift 2
+  else args+=("$1"); shift; fi
 done
 exec -a "$0" /usr/lib/ollama/llama-server.real "${args[@]}"

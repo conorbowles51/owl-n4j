@@ -5,7 +5,7 @@ ARG BASE=loupe-whisper:cpu
 FROM ${BASE}
 ARG LOCK=whisper-cpu.lock
 ARG MODEL=ggml-small.bin
-COPY --from=files ${MODEL} ggml-silero-v6.2.0.bin /models/
-COPY ${LOCK} /models/files.lock
-RUN cd /models && grep -vE '^(#|$)' files.lock | awk '{print $1"  "$2}' | sha256sum --quiet -c - && chmod -R a+rX,a-w /models
+COPY --from=files --chmod=444 ${MODEL} ggml-silero-v6.2.0.bin /models/
+COPY --chmod=444 ${LOCK} /models/files.lock
+RUN cd /models && grep -vE '^(#|$)' files.lock | awk '{print $1"  "$2}' | sha256sum --quiet -c -
 ENV WHISPER_MODEL=/models/${MODEL} WHISPER_ARGS="--vad-model /models/ggml-silero-v6.2.0.bin"

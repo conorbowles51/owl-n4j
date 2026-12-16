@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 
-RETRIES = 4
+RETRIES = 9          # about five minutes: a server that restarts comes back within it
 
 
 class ModelError(RuntimeError):
@@ -53,7 +53,7 @@ def _post(url: str, body: bytes, content_type: str, timeout: float) -> bytes:
             if attempt == RETRIES - 1:
                 raise ServerDown(f"The model server at {url} did not answer: {error}") from error
         time.sleep(wait)
-        wait *= 2
+        wait = min(60.0, wait * 2)
     raise ModelError("The model server did not answer.")
 
 
