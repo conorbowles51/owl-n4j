@@ -6,6 +6,8 @@ Does nothing when the installation already has an account. The password is not s
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import secrets
 import sys
 
@@ -31,14 +33,15 @@ def make(db, email: str) -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    from postgres.session import get_db
-
     email = argv[0] if argv else "admin@loupe.machine"
-    sessions = get_db()
-    try:
-        password = make(next(sessions), email)
-    finally:
-        sessions.close()
+    with contextlib.redirect_stdout(io.StringIO()):  # modules say what they found as they load: not for this reader
+        from postgres.session import get_db
+
+        sessions = get_db()
+        try:
+            password = make(next(sessions), email)
+        finally:
+            sessions.close()
     if password is None:
         print("This installation already has an account; nothing was changed.")
     else:

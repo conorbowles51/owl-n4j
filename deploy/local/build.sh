@@ -3,7 +3,7 @@
 #
 #   deploy/local/build.sh images            build and save every image into $OUT/images
 #   deploy/local/build.sh images backend    only those named: backend engine web postgres neo4j redis chromadb clamav
-#                                           ollama whisper whisper-vulkan
+#                                           ollama whisper whisper-vulkan vision
 #   deploy/local/build.sh manifest          $OUT/MANIFEST.sha256 over every file there, signed ($OUT/MANIFEST.sha256.sig)
 #
 # Settings (environment):
@@ -14,7 +14,6 @@
 #   LICENCE_VALUES   public values file, RELEASE_KEY the private key that signs shipped files and the manifest.
 #                    The key is read by the build as a secret: it is in no image, log or file this script writes.
 #   PROFILE          cpu or rocm: which Ollama image is saved
-#   WHISPER_MODELS   folder of the ggml model files
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/../.."
 OUT="${OUT:?set OUT to a folder outside the repository}"
@@ -53,6 +52,11 @@ support() { # support <target> [arguments]
 
 same() { docker image inspect "$2" >/dev/null 2>&1 || docker pull -q "$2"; docker tag "$2" "loupe/$1:$VERSION"; }
 
+made() { # made <name> <image another script built here>
+  docker image inspect "$2" >/dev/null 2>&1 || { echo "$2 is not built yet (triage/models/package)" >&2; exit 1; }
+  docker tag "$2" "loupe/$1:$VERSION"
+}
+
 image() {
   case "$1" in
     backend|engine|web) ours "$1" ;;
@@ -62,10 +66,10 @@ image() {
     neo4j) support neo4j -t "loupe/neo4j:$VERSION" ;;
     clamav) support clamav --no-cache -t "loupe/clamav:$VERSION" ;;  # no cache: today's definitions
     ollama) [ "$PROFILE" = rocm ] && same ollama ollama/ollama:0.40.22-rocm || same ollama ollama/ollama:0.40.22 ;;
-    whisper) support whisper --build-arg WHISPER=loupe-whisper:cpu --build-arg MODEL=ggml-small \
-               --build-context models="${WHISPER_MODELS:?}" -t "loupe/whisper:$VERSION" ;;
-    whisper-vulkan) support whisper --build-arg WHISPER=loupe-whisper:vulkan --build-arg MODEL=ggml-large-v3-turbo \
-               --build-context models="${WHISPER_MODELS:?}" -t "loupe/whisper-vulkan:$VERSION" ;;
+    # Speech and picture readers with their model files inside: triage/models/package makes them.
+    whisper) made whisper loupe-whisper:cpu-full ;;
+    whisper-vulkan) made whisper-vulkan loupe-whisper:vulkan-full ;;
+    vision) made vision "loupe-vision:${VISION_BUILD:-cpu}-full" ;;
     *) echo "unknown image $1" >&2; exit 1 ;;
   esac
 }
@@ -81,7 +85,7 @@ case "${1:-}" in
   images)
     shift
     speech=whisper; [ "$PROFILE" = rocm ] && speech=whisper-vulkan
-    [ $# -gt 0 ] || set -- postgres redis chromadb neo4j clamav "$speech" ollama web engine backend
+    [ $# -gt 0 ] || set -- postgres redis chromadb neo4j clamav "$speech" vision ollama web engine backend
     for name in "$@"; do image "$name"; [ "${SAVE:-1}" = 0 ] || save "$name"; done ;;
   manifest) manifest ;;
   *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;

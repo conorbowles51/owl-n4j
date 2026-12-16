@@ -71,6 +71,9 @@ COPY evidence-engine/leapp/ /opt/leapp/
 RUN sh /opt/leapp/install.sh /opt/leapp/pins.json && find /opt/leapp -name __pycache__ -prune -exec rm -rf {} +
 
 FROM system AS engine
+# What a camera or an editing program wrote into a picture.
+RUN apt-get update && apt-get install -y --no-install-recommends libimage-exiftool-perl \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 COPY --from=engine-packages /packages /usr/local
 COPY --from=engine-packages /opt/leapp /opt/leapp
 COPY --from=code /out/evidence-engine /app

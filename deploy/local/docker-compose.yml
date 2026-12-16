@@ -17,6 +17,7 @@ x-service: &service
 x-model-settings: &model-settings
   LOUPE_LOCAL_MODELS_FILE: /etc/loupe/models.json
   LOUPE_OFFLINE: "1"
+  LOUPE_READERS_URL: ${LOUPE_READERS_URL-http://vision:11520}
   LOUPE_LICENCE_DIR: /var/lib/loupe/licence
   AI_CREDENTIAL_ENCRYPTION_KEY: ${AI_CREDENTIAL_ENCRYPTION_KEY:?run ./loupe setup first}
   NEO4J_URI: bolt://neo4j:7687
@@ -250,6 +251,15 @@ services:
     profiles: [cpu]
     mem_limit: 4g
     cpus: ${WHISPER_CPUS:-3}
+
+  # Text with positions, objects, people, picture search and sounds, beside the describing model (triage/vision). Its
+  # model files are inside the image. It runs on processors on both kinds of machine.
+  vision:
+    <<: *service
+    image: loupe/vision:${LOUPE_VERSION:-local}
+    profiles: [cpu, rocm]
+    mem_limit: ${READERS_MEMORY:-12g}
+    cpus: ${READERS_CPUS:-4}
 
   # ---- models on two Radeon cards: text on the first, pictures and speech on the second
   ollama-text:
