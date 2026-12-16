@@ -10,14 +10,14 @@ import math
 from typing import Any, Iterable
 
 FORMAT, VERSION = "loupe-reading", 1
-KINDS = ("text", "ocr", "description", "objects", "people", "speech", "scenes", "metadata", "events")
+KINDS = ("text", "ocr", "description", "objects", "people", "speech", "sound", "scenes", "metadata", "embedding", "events", "checks")
 STATES = ("read", "partial", "failed", "not_run")
 FILE_KINDS = ("document", "image", "audio", "video")
 METADATA_FIELDS = ("time", "place", "device", "other")
 PARSED_TYPES = ("date", "time", "datetime", "plate", "phone", "amount", "speed", "place")
 # The key that holds an item's own words, by kind: what a person corrects, and what search reads.
 WORDS = {"text": "text", "ocr": "text", "description": "text", "objects": "label", "people": "text", "speech": "text",
-         "events": "text", "metadata": "printed"}
+         "sound": "label", "events": "text", "metadata": "printed"}
 
 
 class ReadingError(ValueError):
@@ -239,7 +239,7 @@ def problems(found: Any, text: str | None = None) -> list[str]:
             if sure is not None and not (isinstance(sure, (int, float)) and 0 <= sure <= 1):
                 wrong.append(f"{item_id} has a confidence outside 0 to 1 ({sure!r}).")
             kind = one.get("kind")
-            if kind in ("text", "ocr", "description", "objects", "speech", "events") and not words(kind, item):
+            if kind in ("ocr", "description", "objects", "speech", "sound", "events", "checks") and not words(kind, item):
                 wrong.append(f"{item_id} has no words.")
             if kind == "people":
                 if not str(item.get("person") or "").startswith("person "):
@@ -255,7 +255,7 @@ def problems(found: Any, text: str | None = None) -> list[str]:
                     wrong.append(f"{item_id} has a parsed value with no type or value.")
                 elif str(value.get("printed") or "") not in words(kind, item):
                     wrong.append(f"{item_id} has a parsed value that is not in its words ({value.get('printed')!r}).")
-            if kind == "events":
+            if kind in ("events", "checks"):
                 if not item.get("rests_on"):
                     wrong.append(f"{item_id} does not say what it rests on.")
                 cited += [(item_id, str(target)) for target in item.get("rests_on") or []]

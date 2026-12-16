@@ -53,6 +53,7 @@ from postgres.models.agent import (
     AgentRunItem,
 )
 from postgres.models.evidence import EvidenceClaim, EvidenceDocumentText, EvidenceFolder, EvidenceFile, IngestionLog
+from postgres.models.reading import EvidenceImageVector, EvidenceReading, EvidenceReadingLayer, EvidenceReadingReview
 from postgres.models.case_profile import (
     CaseProfile,
     CaseProfileAttribute,

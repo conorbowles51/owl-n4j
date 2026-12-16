@@ -30,6 +30,7 @@ from routers import (
     dossiers_router,
     auth_router,
     evidence_router,
+    evidence_readings_router,
     background_tasks_router,
     profiles_router,
     filesystem_router,
@@ -362,6 +363,7 @@ app.include_router(case_exports_router)
 app.include_router(dossiers_router)
 app.include_router(auth_router)
 app.include_router(evidence_router)
+app.include_router(evidence_readings_router)
 from routers.transcripts import router as transcripts_router
 app.include_router(transcripts_router)
 from routers.evidence_uploads import router as evidence_uploads_router

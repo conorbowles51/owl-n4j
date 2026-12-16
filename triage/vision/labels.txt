@@ -1,0 +1,48 @@
+# What the object reader looks for in every picture and still, one plain noun a line. A collection can name more.
+car
+truck
+van
+motorcycle
+bicycle
+boat
+license plate
+handgun
+rifle
+knife
+ammunition
+baton
+cash
+credit card
+bank check
+passport
+identity card
+receipt
+paper document
+notebook
+mobile phone
+laptop
+computer monitor
+external hard drive
+usb stick
+memory card
+camera
+backpack
+handbag
+suitcase
+plastic bag
+cardboard box
+safe
+key
+watch
+jewelry
+pill bottle
+pills
+syringe
+bag of white powder
+weighing scale
+cigarette
+beer bottle
+wine glass
+blood
+uniform
+police car

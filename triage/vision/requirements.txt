@@ -1,0 +1,10 @@
+# PyTorch and torchvision come with the base image (ROCm) or from the CPU index (see Dockerfile); never from here.
+transformers==4.57.6
+tokenizers==0.22.2
+safetensors==0.7.0
+sentencepiece==0.2.1
+protobuf==6.33.5
+rapidocr==3.10.1
+onnxruntime==1.23.2
+scipy==1.16.3
+Pillow==12.1.1

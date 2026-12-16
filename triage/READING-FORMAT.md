@@ -27,7 +27,7 @@ may be left out here when the document's own `source` states it. Width and heigh
 | Key | Meaning |
 |---|---|
 | `id` | Unique in the reading: the kind and a number, `ocr-1`. Two producers of one kind make two layers; neither replaces the other. |
-| `kind` | `text`, `ocr`, `description`, `objects`, `people`, `speech`, `scenes`, `metadata`, `events` |
+| `kind` | `text`, `ocr`, `description`, `objects`, `people`, `speech`, `sound`, `scenes`, `metadata`, `embedding`, `events`, `checks` |
 | `producer` | `made_by` (`model` or `program`), `name`, `version` (programs), `digest` (models: the full Ollama digest, or the SHA-256 of the model file), `prompt_version`, `settings` |
 | `state` | `read`; `partial` (some of it could not be read); `failed`; `not_run` (this kind applies to the file and was not made) |
 | `reason` | Plain words. Required unless `state` is `read`. |
@@ -63,6 +63,9 @@ A box that cannot be trusted (outside the picture, or with no area) is left out 
 | `speech` | `speaker`: "speaker 1", or null when speakers were not told apart. `text`: the words in the language spoken. `language` (ISO 639-1). `translation`: optional `{"language", "text", "producer"}`, always beside the words, never instead of them. |
 | `scenes` | `number` (from 1). The anchor is the scene, with `frame_ms` its keyframe. `thumbnail`: optional `{"path", "sha256"}`, relative to the bundle. Loupe makes its own from the video. |
 | `metadata` | `field` (`time`, `place`, `device`, `other`), `name` (the source's own field name), `source` (`file system`, `exif`, `container`, `overlay`), `printed` (as written), and where it can be worked out `utc` for a time or `lat`, `lon` for a place. Each source is its own item. They may disagree and are never merged. A clock with no stated zone has no `utc`. |
+| `sound` | `label`: what is heard, such as "dog barking", in the words of the model's own list. `confidence` is the model's. |
+| `embedding` | `vector`: the picture as numbers for image search, base64 of little-endian 16-bit floats of unit length; `phash`: its perceptual hash, 16 hex digits, for copies and near copies. One item a picture or still. Loupe keeps them apart from the reading and does not show them. |
+| `checks` | `text`: where two readers disagree, or a file's own dates do, in one plain sentence. `rests_on`: the ids that disagree. A program writes them and nothing settles them but a person. |
 | `events` | `text`: what happens. `rests_on`: ids of the items it was made from, at least one, each in this reading. |
 
 **`parsed`**: `{"type", "value", "printed"}`. `printed` is the exact part of `text`. `type` and the form of `value`:
@@ -83,7 +86,8 @@ text is listed in its layer all the same.
 2. Evidence words are copied, never reworded or corrected.
 3. No face recognition and no face matching. People in a picture are numbered.
 4. An item that cites another cites it by `id`. A citation to a missing id makes the layer invalid.
-5. Layers are added by version. `text`, `ocr`, `speech`, `scenes`, `description`, `metadata` and `events` have producers first;
+5. Several readers of one kind each write a layer, side by side. Where they disagree, both stay and `checks` says so.
+6. Layers are added by version. `text`, `ocr`, `speech`, `scenes`, `description`, `metadata` and `events` have producers first;
    `objects` and `people` follow the same shape.
 
 ## In the code

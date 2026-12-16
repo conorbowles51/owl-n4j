@@ -15,6 +15,7 @@ from routers.case_exports import router as case_exports_router
 from routers.dossiers import router as dossiers_router
 from routers.auth import router as auth_router
 from routers.evidence import router as evidence_router
+from routers.evidence_readings import router as evidence_readings_router
 from routers.background_tasks import router as background_tasks_router
 from routers.profiles import router as profiles_router
 from routers.filesystem import router as filesystem_router
@@ -82,6 +83,7 @@ __all__ = [
     "dossiers_router",
     "auth_router",
     "evidence_router",
+    "evidence_readings_router",
     "background_tasks_router",
     "profiles_router",
     "filesystem_router",
