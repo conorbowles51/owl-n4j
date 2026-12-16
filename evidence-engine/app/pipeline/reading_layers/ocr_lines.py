@@ -22,7 +22,8 @@ def ocr_producer(**more: Any) -> dict[str, Any]:
 def joined_lines(lines: list[dict[str, Any]], width: int, height: int) -> list[dict[str, Any]]:
     """The text reader's pieces (text, confidence, box as fractions) as whole printed lines, with the values in them."""
     pieces = [{"text": line["text"], "sure": line["confidence"], "left": line["box"][0] * width, "top": line["box"][1] * height,
-               "right": line["box"][2] * width, "bottom": line["box"][3] * height} for line in lines if line.get("box")]
+               "right": line["box"][2] * width, "bottom": line["box"][3] * height, "slope": line.get("slope", 0.0),
+               "tall": line["tall"] * height if line.get("tall") else None} for line in lines if line.get("box")]
     return [_finished(line, width, height) for line in _join(pieces)]
 
 
@@ -35,12 +36,20 @@ def _finished(line: dict[str, Any], width: int, height: int) -> dict[str, Any]:
 
 def _join(pieces: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Pieces Tesseract found apart on one printed line, joined: a date and the clock beside it, a label and the amount
-    at the far side of a receipt. Pieces far apart are joined only when the right-hand one is a value."""
+    at the far side of a receipt. Pieces far apart are joined only when the right-hand one is a value. Rows are told apart
+    along the tilt of the print: on a receipt photographed askew, the amount level with a label belongs to another row."""
     lines: list[dict[str, Any]] = []
-    for piece in sorted(pieces, key=lambda p: (p["top"], p["left"])):
+    tilt = _tilt(pieces)
+    if tilt is None:  # print that runs up the picture, or in many directions, has no rows to join along
+        return sorted(pieces, key=lambda p: (p["top"], p["left"]))
+    for piece in pieces:
+        half = min(piece.get("tall") or piece["bottom"] - piece["top"], piece["bottom"] - piece["top"]) / 2
+        row = (piece["top"] + piece["bottom"]) / 2 - tilt * (piece["left"] + piece["right"]) / 2
+        piece.update(up=row - half, down=row + half)
+    for piece in sorted(pieces, key=lambda p: (p["up"], p["left"])):
         for line in lines:
-            height = min(line["bottom"] - line["top"], piece["bottom"] - piece["top"])
-            overlap = min(line["bottom"], piece["bottom"]) - max(line["top"], piece["top"])
+            height = min(line["down"] - line["up"], piece["down"] - piece["up"])
+            overlap = min(line["down"], piece["down"]) - max(line["up"], piece["up"])
             if overlap < 0.6 * height:
                 continue
             first, second = (line, piece) if line["left"] <= piece["left"] else (piece, line)
@@ -48,16 +57,33 @@ def _join(pieces: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if gap < -height or (gap > 4 * height and not parse(second["text"])):
                 continue
             if any(other is not line and other["left"] >= first["right"] and other["right"] <= second["left"]
-                   and min(other["bottom"], piece["bottom"]) - max(other["top"], piece["top"]) > 0.5 * height for other in lines):
+                   and min(other["down"], piece["down"]) - max(other["up"], piece["up"]) > 0.5 * height for other in lines):
                 continue
             letters = len(line["text"]) + len(piece["text"])
             line.update(text=f"{first['text']} {second['text']}", left=first["left"], right=max(first["right"], second["right"]),
                         top=min(line["top"], piece["top"]), bottom=max(line["bottom"], piece["bottom"]),
+                        up=min(line["up"], piece["up"]), down=max(line["down"], piece["down"]),
                         sure=(line["sure"] * len(line["text"]) + piece["sure"] * len(piece["text"])) / letters)
             break
         else:
             lines.append(dict(piece))
-    return sorted(lines, key=lambda p: (p["top"], p["left"]))
+    return sorted(lines, key=lambda p: (p["up"], p["left"]))
+
+
+MOST_TILT = 0.35
+
+
+def _tilt(pieces: list[dict[str, Any]]) -> float | None:
+    """How far the print climbs or falls a pixel across: the middle slope of its lines, long ones counting for more."""
+    slopes = sorted((p["slope"], p["right"] - p["left"]) for p in pieces if p.get("slope") is not None)
+    if not slopes:
+        return None if any("slope" in p for p in pieces) else 0.0
+    half, so_far = sum(w for _, w in slopes) / 2, 0.0
+    for slope, width in slopes:
+        so_far += width
+        if so_far >= half:
+            return slope if abs(slope) <= MOST_TILT else None
+    return None
 
 
 def lines_from_words(words: dict[str, list], width: int, height: int) -> list[dict[str, Any]]:

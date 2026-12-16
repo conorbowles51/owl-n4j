@@ -457,3 +457,20 @@ def test_things_only_one_reader_sees_in_one_picture_are_one_line():
     same = [("vehicles", told, {"van"}), ("receipt", told, {"paper"}), ("license plate", told, {"number plates"}), ("red car", told, {"car"})]
     assert checks.things_not_found(same) == []
     assert checks.things_not_found([("car", told, {"card"})])
+
+
+def test_a_receipt_photographed_askew_keeps_each_amount_with_its_own_label():
+    """What the text reader gives for the planted receipt, which lies about three degrees turned: read level, the fuel
+    was given the water's price."""
+    found = [("06/15/2025", (0.3158, 0.2113, 0.4775, 0.2412), -0.0573, 0.0232), ("12:21 AM", (0.5142, 0.2044, 0.6467, 0.2338), -0.051, 0.0244),
+             ("$31.22", (0.69, 0.2556, 0.7925, 0.2844), -0.0413, 0.0257), ("UNLEADED 9.402 G", (0.1767, 0.2706, 0.4308, 0.3038), -0.0528, 0.0231),
+             ("$3.10", (0.7067, 0.2831, 0.7958, 0.3131), -0.0571, 0.0263), ("WATER 2 PK", (0.1775, 0.3019, 0.3417, 0.3325), -0.0564, 0.0238),
+             ("$34.32", (0.6958, 0.3313, 0.7983, 0.3619), -0.0579, 0.0263), ("TOTAL", (0.1808, 0.3531, 0.2675, 0.3812), -0.0588, 0.0244)]
+    lines = ocr_lines.joined_lines([{"text": t, "confidence": 1.0, "box": list(b), "slope": s, "tall": h} for t, b, s, h in found], 1200, 1600)
+    assert [line["text"] for line in lines] == ["06/15/2025 12:21 AM", "UNLEADED 9.402 G $31.22", "WATER 2 PK $3.10", "TOTAL $34.32"]
+    assert lines[3]["box"] == [0.1808, 0.3313, 0.7983, 0.3812] and "slope" not in lines[0]
+
+
+def test_print_that_runs_up_the_picture_is_not_joined():
+    found = [{"text": t, "confidence": 1.0, "box": b, "slope": None, "tall": 0.2} for t, b in (("TOTAL", [0.1, 0.1, 0.13, 0.3]), ("$5.00", [0.2, 0.1, 0.23, 0.3]))]
+    assert [line["text"] for line in ocr_lines.joined_lines(found, 1000, 1000)] == ["TOTAL", "$5.00"]

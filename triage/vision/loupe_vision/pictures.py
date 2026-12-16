@@ -71,7 +71,8 @@ def _ocr():
 
 
 def text(picture: Image.Image) -> list[dict[str, Any]]:
-    """Each printed line: text, confidence, box."""
+    """Each printed line: text, confidence, box; how far it climbs or falls (slope, in pixels) and how tall its print is,
+    as a fraction of the picture, so that a tilted receipt's amounts are put beside their own labels."""
     shown = np.asarray(picture)[:, :, ::-1]  # the models were trained on blue, green, red
     found = _ocr()(shown)
     if found is None or found.boxes is None:
@@ -81,7 +82,10 @@ def text(picture: Image.Image) -> list[dict[str, Any]]:
         across, down = corners[:, 0] / picture.width, corners[:, 1] / picture.height
         box = clean_box(across.min(), down.min(), across.max(), down.max())
         if str(words).strip():
-            lines.append({"text": str(words).strip(), "confidence": round(float(sure), 3), **({"box": box} if box else {})})
+            along, side = corners[1] - corners[0], corners[3] - corners[0]
+            lines.append({"text": str(words).strip(), "confidence": round(float(sure), 3), **({"box": box} if box else {}),
+                          "slope": round(float(along[1] / along[0]), 4) if along[0] > 0 else None,
+                          "tall": round(float(np.hypot(*side)) / picture.height, 5)})
     return lines
 
 
