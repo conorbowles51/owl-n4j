@@ -1,0 +1,23 @@
+# What goes in the package for a machine without graphics cards (rehearsal). See build-package.sh. @TAG@ is the version.
+image	loupe/backend:@TAG@
+image	loupe/engine:@TAG@
+image	loupe/web:@TAG@
+image	loupe/postgres:@TAG@
+image	loupe/neo4j:@TAG@
+image	loupe/redis:@TAG@
+image	loupe/chromadb:@TAG@
+image	loupe/clamav:@TAG@
+image	loupe/ollama:@TAG@
+image	loupe/whisper:@TAG@
+image	loupe/triage:@TAG@
+copy	deploy/local/docker-compose.yml	loupe/docker-compose.yml
+copy	deploy/local/.env.example	loupe/.env.example
+copy	deploy/local/loupe	loupe/loupe
+copy	deploy/local/models.cpu.json	loupe/models.cpu.json
+copy	deploy/client/hooks	hooks
+copy	triage/models/models.cpu.yaml	models/models.cpu.yaml
+copy	/mnt/owl-data/triage/scenario/tiny/laptop.E01	practice/laptop.E01
+copy	/mnt/owl-data/triage/scenario/tiny/usb.E01	practice/usb.E01
+copy	/mnt/owl-data/triage/scenario/tiny/answer-key.json	practice/answer-key.json
+copy	/mnt/owl-data/triage/scenario/tiny/briefs	practice/briefs
+copy	triage/scenario/score.py	practice/score.py

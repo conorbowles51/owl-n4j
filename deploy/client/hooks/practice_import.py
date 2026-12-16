@@ -2,27 +2,33 @@
 
   python - BUNDLE ANSWER-KEY-AS-JSON-TEXT [MINUTES]
 
-Makes a case called Practice, imports the bundle through Loupe's own import, waits until its files are processed, then
+With 0 MINUTES nothing is sent to the models. Makes a case called Practice, imports the bundle through Loupe's own import, waits until its files are processed, then
 looks for every planted item as a person would: the file is in the case, with its drive, path and hash, the reason it
 was picked, and the text Loupe holds for it. Prints one line per item and exits 1 when a planted item that was sent is
 not there."""
 import asyncio
+import email
+import email.policy
 import json
+import logging
 import re
 import sys
 import time
+from pathlib import Path
 
 from sqlalchemy import select
 
 import main  # noqa: F401 - every table is registered, as in the running backend
 from postgres.models.evidence import EvidenceDocumentText, EvidenceFile
 from postgres.models.user import User
-from postgres.session import SessionLocal
+from postgres.session import _get_session_local
 from services import triage_bundle, triage_import
 from services.background_task_storage import background_task_storage
 from services.case_service import create_case
 from services.evidence_job_sync import reconcile_case_jobs
 
+logging.disable(logging.WARNING)  # the report is for a person
+SessionLocal = _get_session_local()
 BUSY = ('queued', 'processing', 'unprocessed')
 
 
@@ -30,9 +36,15 @@ def squash(text):
     return re.sub(r'\s+', ' ', text or '').strip().lower()
 
 
-async def imported(name, case_id, user):
+def mail(raw):
+    message = email.message_from_bytes(raw, policy=email.policy.default)
+    body = message.get_body(('plain', 'html'))
+    return f"{message['subject']} {re.sub('<[^>]+>', ' ', body.get_content()) if body else ''}"
+
+
+async def imported(name, case_id, user, process):
     with SessionLocal() as db:
-        started = triage_import.start(name, case_id=case_id, user=user, process=True, session=SessionLocal, engine=db.get_bind())
+        started = triage_import.start(name, case_id=case_id, user=user, process=process, session=SessionLocal, engine=db.get_bind())
     await started.pop('coroutine')
     return triage_import.state(background_task_storage.get_task(started['id']))
 
@@ -75,7 +87,7 @@ async def run(name, key, minutes):
         case_id = create_case(db, db.merge(user), 'Practice', 'Invented evidence. Made by the install test.').id
         db.commit()
     began = time.monotonic()
-    state = await imported(name, case_id, user)
+    state = await imported(name, case_id, user, minutes > 0)
     if state['status'] != 'completed':
         raise SystemExit(f"NOT IMPORTED: {state['error']}")
     print(f"Import: {state['message']} {time.monotonic() - began:.0f} s.")
@@ -83,13 +95,20 @@ async def run(name, key, minutes):
         print(f"  refused: {file['path']}: {file['reason']}")
     for problem in state['processing_problems']:
         print(f'  not sent to processing: {problem}')
-    counts = await processed(case_id, minutes)
-    print('Files in the case:', ', '.join(f'{n} {s}' for s, n in counts.items()))
+    counts = await processed(case_id, minutes) if minutes else {}
+    if counts:
+        print('Files in the case:', ', '.join(f'{n} {s}' for s, n in counts.items()))
     with SessionLocal() as db:
         rows = [r for r in db.scalars(select(EvidenceFile).where(EvidenceFile.case_id == case_id, EvidenceFile.deleted_at.is_(None)))
                 if triage_bundle.KEY in (r.metadata_ or {})]
         texts = {i: squash(t) for i, t in db.execute(select(EvidenceDocumentText.evidence_file_id, EvidenceDocumentText.content)
                                                      .where(EvidenceDocumentText.evidence_file_id.in_([r.id for r in rows])))}
+        for row in rows:  # a chat, mailbox or browsing history: triage wrote it as plain text, readable before Loupe has read it
+            own = row.metadata_[triage_bundle.KEY].get('own', {})
+            if row.id not in texts and own.get('kind') == 'mail':
+                texts[row.id] = squash(mail(Path(row.stored_path).read_bytes()))
+            elif row.id not in texts and own.get('derived'):
+                texts[row.id] = squash(Path(row.stored_path).read_text('utf-8', 'replace'))
         lost, planted = [], [i for i in key['items'] if i['kind'] == 'planted']
         for item in planted:
             hit = found(item, rows, texts)

@@ -3,20 +3,19 @@
 # service, mounts no disk and opens no drive. It writes one folder of results and prints where it is.
 #
 #   bash preflight.sh [--profile rocm|cpu] [--out FOLDER] [--data FOLDER] [--activation-host HOST[:PORT]]
-#                     [--evidence-gb N] [--offline] [--benchmark]
+#                     [--evidence-gb N] [--offline]
 #
 #   --profile          rocm (the two AMD cards, the default) or cpu
 #   --data             where models, databases and case files will live (default /var/lib/loupe)
 #   --evidence-gb      total size of the drives to be imaged, so the space check can include their copies
 #   --activation-host  the activation server, to check that this machine reaches it
 #   --offline          skip every internet check
-#   --benchmark        after the install: time each model role on the dummy evidence
 #
 # Exit 0: nothing stops the install. Exit 1: at least one line says STOP. Exit 2: the command was wrong.
 # The report holds no serial number, user name, host name or file name from any drive.
 set -uo pipefail
 
-PROFILE=rocm; OUT=""; DATA=/var/lib/loupe; EVIDENCE_GB=""; ACTIVATION=""; OFFLINE=0; BENCH=0
+PROFILE=rocm; OUT=""; DATA=/var/lib/loupe; EVIDENCE_GB=""; ACTIVATION=""; OFFLINE=0
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROC="${PREFLIGHT_PROC:-/proc}"; SYS="${PREFLIGHT_SYS:-/sys}"; OSREL="${PREFLIGHT_OS_RELEASE:-/etc/os-release}"
 DEV="${PREFLIGHT_DEV:-/dev}"
@@ -31,7 +30,6 @@ while [ $# -gt 0 ]; do
     --evidence-gb) need "$@"; EVIDENCE_GB=$2; shift 2 ;;
     --activation-host) need "$@"; ACTIVATION=$2; shift 2 ;;
     --offline) OFFLINE=1; shift ;;
-    --benchmark) BENCH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -240,16 +238,6 @@ else
     if [ -n "$code" ] && [ "$code" != 000 ]; then result OK "Reaches the activation server" "yes"
     else result STOP "Reaches the activation server" "no" "Loupe cannot be activated without it. A firewall here may block the address or port."; fi
   else result CHECK "Reaches the activation server" "not checked" "Run again with --activation-host and the address we give you."; fi
-fi
-
-# --- speed ------------------------------------------------------------------------------------------------------
-if [ "$BENCH" = 1 ]; then
-  if [ -x "$HERE/models/benchmark.sh" ]; then
-    line ""; line "Speed of each model role on the dummy evidence:"
-    if "$HERE/models/benchmark.sh" --profile "$PROFILE" --out "$OUT" > "$OUT/benchmark.txt" 2>&1; then
-      sed 's/^/       /' "$OUT/benchmark.txt" | tee -a "$REPORT"; result OK "Speed test" "finished"
-    else tail -5 "$OUT/benchmark.txt" | sed 's/^/       /' | tee -a "$REPORT"; result STOP "Speed test" "failed" "The whole output is in $OUT/benchmark.txt"; fi
-  else result CHECK "Speed test" "not available in this folder" "It runs after the install, when the models are in place."; fi
 fi
 
 line ""

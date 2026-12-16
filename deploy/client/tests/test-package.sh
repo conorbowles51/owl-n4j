@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d "${TMPDIR:-/tmp}/package.X
 trap 'docker rmi -f "$IMG" >/dev/null 2>&1; rm -rf "$T"' EXIT
 ok(){ if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', expected '$3'"; sed 's/^/     /' "$T/log" | tail -5; fails=$((fails + 1)); fi; }
 export LOUPE_PACKAGE_KEY="$T/key/package.key" LOUPE_INSTALL_LOG="$T/install.log"
-build(){ bash "$here/build-package.sh" --contents "$T/contents" --out "$T/kit" > "$T/log" 2>&1; echo $?; }
+build(){ bash "$here/build-package.sh" --contents "$T/contents" --out "$T/kit" --tag 1 > "$T/log" 2>&1; echo $?; }
 run(){ bash "$T/kit/install.sh" --data "$T/data" "$@" > "$T/log" 2>&1; echo $?; }
 mkdir -p "$T/rootfs/etc" "$T/extra"; echo hello > "$T/rootfs/etc/hello"; echo one > "$T/extra/one"
 tar -C "$T/rootfs" -c . | docker import -c 'ENV A=1' - "$IMG" >/dev/null
