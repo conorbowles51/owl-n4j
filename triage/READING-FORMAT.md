@@ -56,7 +56,7 @@ A box that cannot be trusted (outside the picture, or with no area) is left out 
 | Kind | Keys |
 |---|---|
 | `text` | `text`: the file's own words, one item a page or a block. Left out when `text_anchors` places the item in the document's text. |
-| `ocr` | `text`: one printed line. `parsed`: optional list, below. `overlay`: true for words laid over a video by the camera. |
+| `ocr` | `text`: one printed line. `parsed`: optional list, below. `overlay`: true for words laid over a video by the camera. `reads_again`: the id of the line this one is a second reading of, by another reader; both stay, and `checks` says where they differ. |
 | `description` | `text`: what is shown |
 | `objects` | `label`: one plain noun. Optional `text`: detail, such as a colour. |
 | `people` | `person`: "person 1". `text`: clothing and position. `sightings`: list of `{"anchor"}`. Never a name, an identity, an age or an ethnicity. The item's own anchor spans all sightings. |
@@ -87,8 +87,8 @@ text is listed in its layer all the same.
 3. No face recognition and no face matching. People in a picture are numbered.
 4. An item that cites another cites it by `id`. A citation to a missing id makes the layer invalid.
 5. Several readers of one kind each write a layer, side by side. Where they disagree, both stay and `checks` says so.
-6. Layers are added by version. `text`, `ocr`, `speech`, `scenes`, `description`, `metadata` and `events` have producers first;
-   `objects` and `people` follow the same shape.
+6. What a model said and the reader did not keep as a finding is told in the layer's `notes`, in the model's words: a list of
+   what a picture does not show, or a printed word it named as an object.
 
 ## In the code
 `backend/services/readings/reading_format.py` checks a reading (`problems(reading)` gives the faults in words) and builds one

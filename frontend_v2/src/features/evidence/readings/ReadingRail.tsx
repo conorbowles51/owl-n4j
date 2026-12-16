@@ -77,7 +77,7 @@ export function ReadingRail({ evidenceId, reading, rows, chosen, now, onChoose, 
   }
 
   return (
-    <aside aria-label="What was read from this file" className="flex min-h-0 flex-col gap-2 border-t bg-background p-3 lg:border-l lg:border-t-0" data-tour="reading-rail">
+    <aside aria-label="What was read from this file" className="flex shrink-0 flex-col gap-2 border-t bg-background p-3 lg:min-h-0 lg:shrink lg:border-l lg:border-t-0" data-tour="reading-rail">
       {children}
       <div className="flex flex-wrap gap-1" role="group" aria-label="Show in the list" data-tour="reading-filters">
         {counts.map(([group, count]) => (
@@ -99,7 +99,7 @@ export function ReadingRail({ evidenceId, reading, rows, chosen, now, onChoose, 
           {failed.map((gap) => <p key={gap.id} className="break-words">{gap.words}</p>)}
         </div>
       )}
-      <div ref={scroll} className="min-h-24 flex-1 overflow-y-auto rounded-md border" data-testid="reading-list">
+      <div ref={scroll} className="h-[45vh] min-h-24 overflow-y-auto rounded-md border lg:h-auto lg:flex-1" data-testid="reading-list">
         {shown.length === 0 && <p className="p-3 text-xs text-muted-foreground">{rows.length === 0 ? "The readers found nothing in this file." : "Nothing in the list matches."}</p>}
         {virtual ? (
           <div className="relative w-full" style={{ height: list.getTotalSize() }}>
