@@ -2,10 +2,11 @@
 #   backend  the API and its background work      engine  evidence processing and its workers
 #   web      the built site behind nginx
 # No source, tests, history, documents or keys: deploy/local/ship.py makes the code tree and fails if any is left.
+# Base images are pinned by digest: every build starts from the same bytes, and needs no registry once it holds them.
 # One Python for both services (3.12, the engine's), so each module is compiled once.
-ARG PYTHON=python:3.12-slim
-ARG NODE=node:20-slim
-ARG NGINX=nginx:1.29-alpine
+ARG PYTHON=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+ARG NODE=node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0
+ARG NGINX=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 
 FROM ${PYTHON} AS code
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
