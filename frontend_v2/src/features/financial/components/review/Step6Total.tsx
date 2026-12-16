@@ -1,8 +1,8 @@
 import { dayText, minorText, type Matter } from "../../lib/matters"
+import { SchedulePanel } from "./SchedulePanel"
 import { useOwed, type OwedAccount, type OwedView } from "../../lib/owed"
 
 const money = (v: number | string | null | undefined) => minorText(v == null ? null : Number(v))
-const NOT_COUNTED = "border-l-4 border-l-zinc-400 bg-zinc-50 dark:bg-zinc-900/40"
 
 function owners(account: OwedAccount) {
   const names = account.owners.filter((o) => o.owed_minor > 0).map((o) => o.name)
@@ -73,17 +73,15 @@ function Sharing({ account, view }: { account: OwedAccount; view: OwedView }) {
   )
 }
 
-/** The total (step 6): for each account holding several people's money, the shortfall against what is owed to its
- * owners and how what is left would be shared under each rule. The schedule of amounts marked unexplained is a later
- * unit's and is said to be so. */
-export function Step6Total({ caseId, matter }: { caseId: string; matter: Matter; canEdit?: boolean }) {
+/** The total (step 6): the schedule of payments marked unexplained, each sum counted once, then, for each account
+ * holding several people's money, the shortfall against what is owed to its owners and how what is left would be shared
+ * under each rule. */
+export function Step6Total({ caseId, matter, canEdit = false }: { caseId: string; matter: Matter; canEdit?: boolean }) {
   const owed = useOwed(caseId, matter)
   const pooled = (owed.data?.accounts ?? []).filter((a) => a.kind === "pooled" && a.status !== "no_owners")
   return (
     <div className="space-y-3" data-guide="embezzlement-total">
-      <p className={`rounded p-3 text-sm ${NOT_COUNTED}`}>
-        The schedule of the amounts you mark unexplained, each sum counted once, comes in a later release.
-      </p>
+      <SchedulePanel caseId={caseId} matter={matter} canEdit={canEdit} />
       {owed.isLoading && <p className="text-sm text-muted-foreground">Working out what is owed to each owner…</p>}
       {owed.isError && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
@@ -112,9 +110,9 @@ export function Step6Total({ caseId, matter }: { caseId: string; matter: Matter;
             <Sharing account={a} view={owed.data} />
           </section>
         ))}
-      {owed.data && !pooled.length && (
+      {owed.data && !pooled.length && matter.accounts.some((a) => a.kind === "pooled") && (
         <p className="text-sm text-muted-foreground">
-          No account holding several people&apos;s money has its owners entered, so there is no shortfall to show here.
+          The account holding several people&apos;s money has no owners entered, so there is no shortfall to show. Enter whose money it holds on Follow the money.
         </p>
       )}
     </div>

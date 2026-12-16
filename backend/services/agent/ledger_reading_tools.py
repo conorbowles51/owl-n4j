@@ -651,11 +651,37 @@ def timeline_additions(session, *, case_id, start_date=None, end_date=None, even
 LEADS_SCHEMA = "loupe.agent.leads/1"
 
 
-def get_leads(session, *, case_id, matter_id=None, status=None, offset=0, limit=25):
+def _schedule(session, case_id, matter_id, offset, limit):
+    from services.financial import schedule as S
+    from services.financial.matters import MatterError
+    try:
+        view = S.schedule_view(session, case_id=case_id, matter_id=matter_id)
+    except (S.ScheduleError, MatterError) as exc:
+        raise LedgerReadingError(str(exc)) from exc
+
+    def cited(p):
+        return dict(citation="txn://%s" % p["id"], date=p["date"], amount_minor=p["amount_minor"],
+                    counted_minor=p["counted_minor"], currency=p["currency"], description=p["description"],
+                    account=p["account_label"], why_not_added=p["why"], href=payment_href(case_id, p["id"]))
+    items = [dict(line=l["number"], title=l["title"], payments=l["count"], counted=l["counted"], p3=l["p3"],
+                  reasons=l["reasons"], note=l["note"], doubt=l.get("doubt"), lines=[cited(p) for p in l["payments"][:25]],
+                  lines_listed=min(25, l["count"])) for l in view["lines"]]
+    return _paged(LEADS_SCHEMA, case_id, items, offset, limit,
+                  _revision([[i["line"], i["title"], i["payments"], i["counted"], i["p3"]] for i in items] + [view["not_added_count"]]),
+                  matter_id=str(matter_id), title=view["title"], schedule_total=view["total"], p3=view["p3"],
+                  adds_zero=dict(count=view["not_added_count"], listed=min(25, view["not_added_count"]),
+                                 payments=[cited(p) for p in view["not_added"][:25]]),
+                  put_back=dict(count=view["put_back"]["count"], totals=view["put_back"]["totals"]), pooled=view["pooled"],
+                  note=view["authorised"] + " " + view["rule"] + " " + view["coverage"] + " Never call the total a theft, a "
+                       "fraud or a loss. Cite each payment as its txn:// link.")
+
+
+def get_leads(session, *, case_id, matter_id=None, status=None, schedule=False, offset=0, limit=25):
     """The Review step's leads for a matter (services.financial.leads.review, the screen's own read): each lead with
     its check, reason, limitation, total, status, the decisions a person recorded and Loupe's proposals (never
     applied), and its payments cited as txn://<id>. Read only. With no matter id, the case's matters are listed with
-    their roles; with one matter, it is used."""
+    their roles; with one matter, it is used. ``schedule``: the lines of The total instead (services.financial.schedule),
+    the payments marked unexplained with each sum counted once."""
     from postgres.models.financial_matters import FinancialMatter
     from services.financial import leads as L
     from services.financial import matters as M
@@ -678,6 +704,8 @@ def get_leads(session, *, case_id, matter_id=None, status=None, offset=0, limit=
                                 % (len(matters), json.dumps(listed)), code="choose_matter")
         matter_id = matters[0].id
     matter_id = _uuid(matter_id, "matter identifier")
+    if schedule:
+        return _schedule(session, case_id, matter_id, offset, limit)
     try:
         found = L.review(session, case_id=case_id, matter_id=matter_id)
     except (L.LeadError, M.MatterError) as exc:

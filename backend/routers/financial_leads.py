@@ -4,7 +4,7 @@ person's decision on a lead. GET needs case view; POST needs case edit. Only a p
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from postgres.session import get_db
 from routers.case_access import case_access_dependency
 from routers.users import get_current_db_user
 from services.financial import leads as L
+from services.financial import schedule as S
 from services.financial.matters import MatterError
 from services.financial.quarantine_row import ActorError, actor_from_user
 
@@ -65,3 +66,54 @@ def post_lead_decision(matter_id: UUID, lead_id: str, body: LeadDecision, case_i
                         authority_id=body.authority_id, record=body.record, actor=actor_from_user(current_user))
     except (L.LeadError, MatterError, ActorError) as exc:
         _fail(exc)
+
+
+# The schedule (fraud plan U8): the payments marked unexplained, each sum counted once.
+
+class ScheduleDecision(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    decision: Literal['unexplained', 'reopened']
+    reason: str = Field(max_length=4000)
+    line_ids: list[str] = Field(min_length=1, max_length=S.MAX_DECIDE)
+
+
+@router.get('/{matter_id}/schedule')
+def get_schedule(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """The schedule: its lines with their payments, the total, what adds 0 and why, and money put back."""
+    try:
+        return S.schedule_view(db, case_id=case_id, matter_id=matter_id)
+    except (S.ScheduleError, MatterError) as exc:
+        _fail(exc)
+
+
+@router.get('/{matter_id}/schedule/payments')
+def find_schedule_payments(matter_id: UUID, case_id: UUID = Query(...), q: str = Query('', max_length=200),
+                           offset: int = Query(0, ge=0), limit: int = Query(S.MAX_FOUND, ge=1, le=200),
+                           db: Session = Depends(get_db)):
+    """Payments in the case a person can add to the schedule."""
+    try:
+        return S.find_payments(db, case_id=case_id, matter_id=matter_id, q=q, offset=offset, limit=limit)
+    except (S.ScheduleError, MatterError) as exc:
+        _fail(exc)
+
+
+@router.post('/{matter_id}/schedule/decisions')
+def post_schedule_decision(matter_id: UUID, body: ScheduleDecision, case_id: UUID = Query(...),
+                           db: Session = Depends(get_db), current_user=Depends(get_current_db_user)):
+    """A person adds payments to the schedule, or takes them out."""
+    try:
+        return S.decide(db, case_id=case_id, matter_id=matter_id, line_ids=body.line_ids, decision=body.decision,
+                        reason=body.reason, actor=actor_from_user(current_user))
+    except (S.ScheduleError, MatterError, ActorError) as exc:
+        _fail(exc)
+
+
+@router.get('/{matter_id}/schedule/export')
+def export_schedule(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """The whole schedule as a workbook, with the file, page and printed text of every statement line."""
+    try:
+        content = S.export_xlsx(db, case_id=case_id, matter_id=matter_id)
+    except (S.ScheduleError, MatterError) as exc:
+        _fail(exc)
+    return Response(content, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="schedule-{str(matter_id)[:8]}.xlsx"'})

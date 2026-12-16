@@ -143,7 +143,10 @@ describe("Owed against held (U7)", () => {
   })
 
   it("The total shows the shortfall and every sharing rule's figure, none chosen", async () => {
-    fetchAPI.mockResolvedValue(view)
+    fetchAPI.mockImplementation(async (url?: string) => {
+      if (url?.includes("/schedule")) throw new Error("not read in this test")
+      return view
+    })
     render(wrap(<Step6Total caseId="c1" matter={matter} />))
     expect(await screen.findByText(/Shortfall against what is owed to L Bell \(from the amounts you entered\)/)).toBeTruthy()
     for (const r of view.rules) expect(screen.getAllByText(r.label).length).toBeGreaterThan(0)

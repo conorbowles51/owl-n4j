@@ -351,6 +351,8 @@ class MoneyBetweenArgs(BaseModel):
 class LeadsArgs(BaseModel):
     matter_id: str | None = Field(None, description="The matter's id; omit when the case has one matter.")
     status: Literal["open", "explained", "unexplained", "needs_record"] | None = None
+    schedule: bool = Field(False, description="True: the schedule of payments marked unexplained, each sum counted "
+                                              "once, with its total.")
     offset: int = Field(0, ge=0)
     limit: int = Field(25, ge=1, le=100)
 
