@@ -33,9 +33,15 @@ def main(argv=None) -> int:
     b.add_argument("--samples", required=True, help="a finished triage run, or a folder of pictures, pages, sound, video and text")
     b.add_argument("--report", help="write the result here as JSON")
     b.add_argument("--seconds", type=int, default=120, help="stop a role after about this long")
+    q = sub.add_parser("compare", help="which readings and places in the queue two runs over the same evidence share")
+    q.add_argument("runs", nargs=2, help="two run folders")
     a = p.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
 
+    if a.cmd == "compare":
+        from .compare import compare
+        print(json.dumps(compare(*map(Path, a.runs)), indent=2))
+        return 0
     if a.cmd == "coverage":
         from .rank import coverage
         print(coverage(Path(a.out), a.brief_id))

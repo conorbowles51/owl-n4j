@@ -2,6 +2,7 @@
 import io
 import json
 import math
+import sqlite3
 import sys
 import threading
 import types
@@ -15,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from loupe_triage import db  # noqa: E402
 
 from loupe_models import config as settings  # noqa: E402
-from loupe_models import engine, media, prompts, rank, read  # noqa: E402
+from loupe_models import compare, engine, media, prompts, rank, read  # noqa: E402
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 BRIEF = {"brief_id": "b1", "timezone": "Europe/Dublin", "window": ["2025-06-14T17:00:00Z", "2025-06-15T05:00:00Z"], "terms": []}
@@ -345,3 +346,18 @@ def test_a_videos_layers_keep_their_times():
 def test_a_name_that_lies_about_the_type_gets_the_right_ending():
     assert engine.file_name({"name": "wmvcdc32.dll", "true_type": "image/jpeg", "sha256": "a"}) == "wmvcdc32.dll.jpg"
     assert engine.file_name({"name": "IMG_1.JPG", "true_type": "image/jpeg", "sha256": "a"}) == "IMG_1.JPG"
+
+
+def test_two_runs_are_set_side_by_side_by_reading_and_by_place(setup, tmp_path):
+    read.read_all(setup.run, setup.config, say=quiet)
+    rank.rank(setup.run, setup.config, say=quiet)
+    other = tmp_path / "again"
+    other.mkdir()
+    copy = sqlite3.connect(other / "run.db")
+    setup.con.backup(copy)
+    copy.execute("UPDATE reading SET content = 'other words' WHERE kind = 'description'")
+    copy.commit()
+    out = compare.compare(setup.run, other)
+    assert out["readings"]["description"] == {"both": 1, "same": 0} and len(out["differ"]) == 1
+    assert out["readings"]["judgement, glance-1"] == {"both": 4, "same": 4}
+    assert out["queues"]["b1"] == {"same_order": True, "shared_in_first_100": 4, "same_group": 4, "files": 4}

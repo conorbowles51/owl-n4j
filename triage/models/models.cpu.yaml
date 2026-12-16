@@ -13,8 +13,8 @@ roles:
     options: {num_ctx: 8192, num_predict: 400}
   summary:                     # says what a text, transcript or video holds
     server: text
-    model: qwen3:1.7b
-    digest: 8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
+    model: qwen3:4b            # the judge's model, as on the client's machine: a third model in memory only swaps the others out
+    digest: 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7
     options: {num_ctx: 8192, num_predict: 400}
   image:                       # pictures and video frames
     server: vision

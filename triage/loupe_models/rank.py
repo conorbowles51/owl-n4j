@@ -314,7 +314,7 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
 
     say("Reading every file against the brief")
     reader = Reader(run, config, con, say)
-    allowed = limits.get("judge_files") or len(items)
+    allowed = len(items) if limits.get("judge_files") is None else limits["judge_files"]
     started = time.monotonic()
     for n, item in enumerate(by_near, 1):
         guard()
@@ -344,7 +344,7 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
     glance_s, started = time.monotonic() - started, time.monotonic()
 
     linked = sorted((i for i in items if i["seen"] and i["seen"]["group"] != "none"), key=lambda i: (-i["score"], i["record"]["record_id"]))
-    most = limits.get("reason_files") or len(linked)
+    most = len(linked) if limits.get("reason_files") is None else limits["reason_files"]
     say(f"A second look at {min(most, len(linked))} of {len(linked)} files with a link")
     for n, item in enumerate(linked[:most], 1):
         guard()
