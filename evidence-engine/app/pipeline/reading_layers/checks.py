@@ -23,11 +23,16 @@ def things_not_found(named: list[tuple[str, dict[str, Any], set[str]]]) -> list[
     for thing, item, found in named:
         if not any(thing == one or thing in one or one in thing for one in found):
             missing.setdefault(thing, []).append(item)
-    items = []
+    together: dict[tuple[str, ...], list[str]] = {}
     for thing, at in missing.items():
+        together.setdefault(tuple(item["id"] for item in at), []).append(thing)
+    items = []
+    for ids, things in together.items():
+        at = missing[things[0]]
+        names = " and ".join(filter(None, [", ".join(f'"{t}"' for t in things[:-1]), f'"{things[-1]}"']))
         often = f" in {len(at)} of the pictures" if len(at) > 1 else ""
-        items.append({"anchor": dict(at[0]["anchor"]), "text": f"The description names \"{thing}\"{often}; the object reader does not find one.",
-                      "rests_on": [item["id"] for item in at]})
+        items.append({"anchor": dict(at[0]["anchor"]), "text": f"The description names {names}{often}; the object reader does not find {'one' if len(things) == 1 else 'them'}.",
+                      "rests_on": list(ids)})
     return items
 
 

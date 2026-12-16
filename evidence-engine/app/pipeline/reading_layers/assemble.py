@@ -171,16 +171,18 @@ async def image(file_path: str, file_name: str, metadata: dict[str, Any]) -> str
     the gap is said; a description that fails fails the file, as before."""
     picture = await asyncio.to_thread(upright, file_path)
     seen = await look.look(picture)
-    readers = ["text", "objects", "plates", "people", "vector", "hash"]
-    looked_for = await _labels(seen["things"])
-    answers = await specialists.picture(await asyncio.to_thread(_encoded, picture), readers, looked_for)
+    body = await asyncio.to_thread(_encoded, picture)
+    answers = await specialists.picture(body, ["text", "people", "vector", "hash"])
     lines, print_state = await _print_in(picture, {}, answers["text"])
+    await _sift(seen, lines)
+    looked_for = await _labels(seen["things"])
+    answers.update(await specialists.picture(body, ["objects", "plates"], looked_for))
     ocr = layer("ocr", 1, await _print_maker(), lines, state=print_state["state"], reason=print_state.get("reason"))
     plates = _one("ocr", 2, await specialists.made_by("plates"), answers["plates"], specialists.plate_items(answers["plates"], {}))
     pairs, fault = await _cuts(picture, ocr["items"])
     again, differ = _second_look(3, pairs, [fault] if fault else [])
     described = layer("description", 1, model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST),
-                      [{"anchor": {"whole": True}, "text": seen["description"]}] if seen["description"] else [])
+                      [{"anchor": {"whole": True}, "text": seen["description"]}] if seen["description"] else [], notes=_left_out([seen]))
     things = _one("objects", 1, await specialists.made_by("objects", least_confidence=answers["objects"].get("least"), looked_for=looked_for),
                   answers["objects"], specialists.object_items(answers["objects"], {}))
     persons = _one("people", 1, await specialists.made_by("people"), answers["people"], [
@@ -222,15 +224,38 @@ def _line(text: TextBuilder, item: dict[str, Any]) -> None:
     text.add(item["text"], item["id"])
 
 
-async def _labels(named: list[str]) -> list[str]:
-    """What the object reader is asked for: its standing list, then whatever the image model named."""
+async def _sift(seen: dict[str, Any], lines: list[dict[str, Any]]) -> None:
+    """Take out of what the image model names the words it only read in the picture: asked for as objects they crowd out the
+    real ones ("total" was drawn over a whole receipt), and each would be told as a difference. An object on the object
+    reader's standing list always stays: a gun under a sign that says GUN is still named."""
+    printed = " ".join(line["text"] for line in lines)
+    standing = await _standing()
+    seen["printed"] = [t for t in seen["things"] if t not in standing and look.only_printed(t, printed)]
+    seen["things"] = [t for t in seen["things"] if t not in seen["printed"]]
+
+
+def _left_out(seen: list[dict[str, Any]]) -> list[str] | None:
+    """What the image model said that is not kept as a finding, in its own words, for the layer's notes."""
+    words = list(dict.fromkeys(w for one in seen for w in one.get("left_out") or []))
+    printed = list(dict.fromkeys(t for one in seen for t in one.get("printed") or []))
+    notes = [f"Left out of the description, a list of what the picture does not show: {w[:400]}" for w in words]
+    if printed:
+        notes.append("Named by the image model as objects, and taken as printed words only: " + ", ".join(printed) + ".")
+    return notes or None
+
+
+async def _standing() -> list[str]:
     if not specialists.enabled():
         return []
     try:
-        standing = (await specialists.health()).get("labels") or []
+        return (await specialists.health()).get("labels") or []
     except specialists.VisionError:
-        standing = []
-    return list(dict.fromkeys([*standing, *named]))
+        return []
+
+
+async def _labels(named: list[str]) -> list[str]:
+    """What the object reader is asked for: its standing list, then whatever the image model named."""
+    return list(dict.fromkeys([*await _standing(), *named])) if specialists.enabled() else []
 
 
 def _one(kind: str, number: int, made: dict[str, Any], answer: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -323,8 +348,8 @@ async def video(file_path: str, file_name: str, metadata: dict[str, Any], hear: 
     described = layer("description", 1, model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST),
                       [{"anchor": anchor(**{**s["where"], "end_ms": s["until"]}), "text": s["seen"]["description"]}
                        for s in described_at if s["seen"]["description"]], state=state, reason=reason,
-                      notes=[f"{len(described_at)} of {len(stills)} stills are described: one for each time the picture changes, and at least one a minute."]
-                      if len(described_at) < len(stills) else None)
+                      notes=([f"{len(described_at)} of {len(stills)} stills are described: one for each time the picture changes, and at least one a minute."]
+                             if len(described_at) < len(stills) else []) + (_left_out([s["seen"] for s in described_at]) or []) or None)
     things = await of("objects", 1, "objects", lambda s: specialists.object_items(s["answers"]["objects"], s["where"]))
     vectors = await of("embedding", 1, "vector", lambda s: specialists.vector_items(s["answers"], s["where"]))
     facts = media_facts.metadata_layer(media_facts.container_facts(probed) + media_facts.overlay_facts(ocr), "ffprobe")
@@ -541,6 +566,7 @@ async def _stills(file_path: str, folder: str, frames: list[dict[str, int]]) -> 
         if still["describe"]:
             try:
                 still["seen"] = await look.look(picture)
+                await _sift(still["seen"], still["lines"])
                 still["look"] = {"state": "read"}
                 named = still["seen"]["things"]
             except unavailable:

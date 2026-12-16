@@ -91,7 +91,7 @@ def test_two_clocks_that_disagree_are_both_kept():
 
 def test_the_things_named_are_plain_nouns_each_once():
     seen = look.read_answer({"description": " A road at night. ", "things": ["Car", "car", " road  sign,", "x" * 60, ""]})
-    assert seen == {"description": "A road at night.", "things": ["car", "road sign"]}
+    assert seen == {"description": "A road at night.", "things": ["car", "road sign"], "left_out": []}
 
 
 def test_only_unsure_lines_get_a_second_look(monkeypatch):
@@ -395,11 +395,11 @@ def test_a_picture_has_every_layer_and_reads_hard_lines_twice(monkeypatch, tmp_p
 
     path = tmp_path / "p.png"
     Image.new("RGB", (400, 300), "white").save(path)
-    service = _Service()
+    service, asked = _Service(), []
 
     async def ask(where, body=None):
         if where.startswith("/image"):
-            assert "handgun" in where and "car" in where
+            asked.append(where)
             return {"readers": {"text": {"state": "read", "items": [{"text": "TOTAL", "confidence": 0.99, "box": [0.1, 0.5, 0.2, 0.55]},
                                                                   {"text": "$29.48", "confidence": 0.7, "box": [0.7, 0.5, 0.8, 0.55]}]},
                                 "objects": {"state": "read", "items": [], "least": 0.25}, "plates": {"state": "read", "items": []},
@@ -420,7 +420,37 @@ def test_a_picture_has_every_layer_and_reads_hard_lines_twice(monkeypatch, tmp_p
     found = metadata["reading"]
     assert problems(found, text) == []
     layers = {one["id"]: one for one in found["layers"]}
+    assert "objects" not in asked[0] and "handgun" in asked[1] and "car" in asked[1]    # the print is read before objects are asked for
     assert layers["ocr-1"]["items"][0]["text"] == "TOTAL $29.48" and layers["ocr-3"]["items"][0]["text"] == "TOTAL $29.43"
     assert [c["text"][:26] for c in layers["checks-1"]["items"]] == ["One line is read two ways:", "The description names \"han"]
     assert layers["embedding-1"]["state"] == "not_run" and "extraction_incomplete" not in metadata
     assert layers["people-1"]["items"][0]["anchor"] == {"box": [0.1, 0.1, 0.3, 0.9]}
+
+
+def test_printed_words_are_not_taken_for_things_and_absences_are_not_kept(monkeypatch):
+    receipt = "LARKSPUR FUEL STOP PUMP 2 UNLEADED COFFEE LG TOTAL $29.43 VISTACARD ****4417 APPROVED 118830"
+    named = ["receipt", "total", "fuel", "pump", "coffee", "vistacard", "approval", "number", "credit card", "handgun"]
+    assert [n for n in named if not look.only_printed(n, receipt)] == ["receipt", "credit card", "handgun"]
+    assert not look.only_printed("car", receipt) and not look.only_printed("gun", "GUNTHER LN")
+    said = look.read_answer({"things": [], "description": "A receipt from a fuel stop. The receipt is a paper document with no visible vehicles, "
+                             "number plates, weapons, bags, phones or bottles. The man wears no shirt and holds no bag."})
+    assert said["description"] == "A receipt from a fuel stop. The receipt is a paper document. The man wears no shirt and holds no bag."
+    assert said["left_out"] == ["no visible vehicles, number plates, weapons, bags, phones or bottles."]
+    seen = {"things": ["handgun", "total", "sign"], "left_out": []}
+    asyncio.run(assemble._sift(seen, [{"text": "HANDGUN SALE TOTAL"}]))
+    assert seen["things"] == ["sign"] and assemble._left_out([seen]) == [
+        "Named by the image model as objects, and taken as printed words only: handgun, total."]
+
+    async def standing():
+        return ["handgun"]
+    monkeypatch.setattr(assemble, "_standing", standing)
+    seen = {"things": ["handgun", "total"]}
+    asyncio.run(assemble._sift(seen, [{"text": "HANDGUN SALE TOTAL"}]))
+    assert seen["things"] == ["handgun"]
+
+
+def test_things_only_one_reader_sees_in_one_picture_are_one_line():
+    told = {"id": "description-1:1", "anchor": {"whole": True}}
+    [one] = checks.things_not_found([(thing, told, set()) for thing in ("receipt", "pen", "card")])
+    assert one["text"] == 'The description names "receipt", "pen" and "card"; the object reader does not find them.'
+    assert one["rests_on"] == ["description-1:1"]
