@@ -33,6 +33,7 @@ if [ ! -r "$KEY" ]; then
   echo "Made a signing key. It stays on this server: $KEY"
 fi
 
+umask 022
 mkdir -p "$OUT/images"; rm -f "$OUT"/MANIFEST.sha256*
 for f in install.sh preflight.sh image-drive.sh image-id.sh models.lock RUNBOOK.md; do install -m 644 "$REPO/deploy/client/$f" "$OUT/$f"; done
 : > "$OUT/images/.list"
@@ -68,6 +69,7 @@ done
 # A secret or a piece of case data must never be in here.
 found=$(grep -rIlE --exclude-dir=images --exclude-dir=known 'BEGIN [A-Z ]*PRIVATE KEY|sk-[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{30,}' "$OUT" || true)
 [ -z "$found" ] || die "a file holds what looks like a secret: $found"
+chmod -R u=rwX,go=rX "$OUT"
 { git -C "$REPO" rev-parse HEAD; date -u '+%Y-%m-%dT%H:%MZ'; } | paste -sd' ' > "$OUT/VERSION"
 openssl pkey -in "$KEY" -pubout -out "$OUT/signing.pub"
 echo "Hashing the package"

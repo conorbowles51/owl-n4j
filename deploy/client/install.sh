@@ -206,6 +206,7 @@ step_models(){
     if [ "$needed" != yes ]; then say "$name is not here. It is optional, and nothing waits for it."; continue; fi
     online "The model $name"
     have ollama || stop "the model $name is missing. Install Ollama, run: ollama pull $name"
+    systemctl start ollama 2>/dev/null || true
     say "Pulling $name, $gb GB"
     ollama pull "$name"
     store=$(model_store)
@@ -217,10 +218,11 @@ step_models(){
   done < "$lock"
   install -d -m 755 "$DATA/whisper"
   if ls "$KIT"/models/whisper/*.bin >/dev/null 2>&1; then cp -n "$KIT"/models/whisper/*.bin "$DATA/whisper/"; fi
-  if [ "$PROFILE" = rocm ]; then
-    [ -r "$KIT/models/ollama-cards.sh" ] || stop "models/ollama-cards.sh is missing from the install folder."
-    say "Starting one model server on each card. To undo: sudo bash $KIT/models/ollama-cards.sh remove"
-    bash "$KIT/models/ollama-cards.sh"
+  # The card servers that come with Loupe read these models and hold one card each. The machine's own Ollama would load
+  # the same models a second time, and two copies do not fit.
+  if systemctl is-active --quiet ollama 2>/dev/null; then
+    systemctl disable --now ollama
+    say "Stopped the machine's own Ollama service. To put it back: sudo systemctl enable --now ollama"
   fi
 }
 
@@ -240,23 +242,23 @@ step_autopsy(){
   bash "$KIT/autopsy/install-autopsy.sh"
 }
 
-# Filled in by the units that own them: each is a script in the install folder.
+# The steps that differ with the version of Loupe are scripts in the install folder.
 hook(){ # hook <folder/script> <args...>
   [ -r "$KIT/$1" ] || stop "$1 is missing from the install folder."
   local f=$1; shift
   LOUPE_PREFIX="$PREFIX" LOUPE_DATA="$DATA" LOUPE_PROFILE="$PROFILE" LOUPE_KIT="$KIT" LOUPE_MODELS="$(model_store)" bash "$KIT/$f" "$@"
 }
-step_loupe(){ install -d -m 755 "$PREFIX" "$DATA" "$DATA/imports" "$DATA/evidence-images" "$DATA/triage-runs"; hook loupe/setup.sh; }
+step_loupe(){ install -d -m 755 "$PREFIX" "$DATA" "$DATA/imports" "$DATA/evidence-images" "$DATA/triage-runs"; hook hooks/setup.sh; }
 step_activate(){
-  if hook licence/check.sh >/dev/null 2>&1; then say "This machine is already activated."; return; fi
+  if hook hooks/check-licence.sh >/dev/null 2>&1; then say "This machine is already activated."; return; fi
   if [ -z "$CODE" ]; then
     [ -t 0 ] || stop "an activation code is needed. Run again with --code."
     read -r -p "Activation code: " CODE
   fi
-  hook licence/activate.sh "$CODE"
+  hook hooks/activate.sh "$CODE"
 }
-step_start(){ hook loupe/start.sh; }
-step_test(){ hook test/smoke.sh; }
+step_start(){ hook hooks/start.sh; }
+step_test(){ hook hooks/practice.sh; }
 
 # --- run them ---------------------------------------------------------------------------------------------------
 say ""; say "Install started $(date -u '+%Y-%m-%d %H:%M') UTC, profile $PROFILE, data in $DATA"
