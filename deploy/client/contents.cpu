@@ -30,3 +30,4 @@ copy	/mnt/owl-data/triage/scenario/tiny/usb.E01	practice/usb.E01
 copy	/mnt/owl-data/triage/scenario/tiny/answer-key.json	practice/answer-key.json
 copy	/mnt/owl-data/triage/scenario/tiny/briefs	practice/briefs
 copy	triage/scenario/score.py	practice/score.py
+copy	triage/vision/NOTICE.md	NOTICE-readers.md

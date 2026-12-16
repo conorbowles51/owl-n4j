@@ -33,3 +33,4 @@ copy	/mnt/owl-data/triage/scenario/tiny/briefs	practice/briefs
 copy	triage/scenario/score.py	practice/score.py
 # Where the activation is asked for, for the readiness check
 # copy	<file with the host name>	activation-host
+copy	triage/vision/NOTICE.md	NOTICE-readers.md
