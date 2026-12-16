@@ -1,6 +1,9 @@
+import asyncio
+import random
 from typing import Any
 
 from neo4j import AsyncGraphDatabase, AsyncDriver
+from neo4j.exceptions import ClientError, TransientError
 
 from app.config import settings
 
@@ -40,6 +43,34 @@ async def execute_write(
     async with driver.session() as session:
         result = await session.run(query, parameters or {})
         await result.consume()
+
+
+SCHEMA_ATTEMPTS = 12
+_ALREADY_THERE = "Neo.ClientError.Schema.EquivalentSchemaRuleAlreadyExists"
+_schema_lock = asyncio.Lock()
+
+
+async def execute_schema(query: str) -> None:
+    """Run one CREATE INDEX or CREATE CONSTRAINT ... IF NOT EXISTS.
+
+    On an empty graph several batches, in several worker processes, create the same
+    indexes at the same moment. Neo4j then answers a loser with a deadlock, or with
+    "an equivalent rule already exists" in spite of IF NOT EXISTS. Neither is a fault
+    in the file being read: the first is tried again, the second means it is done.
+    """
+    async with _schema_lock:
+        for attempt in range(1, SCHEMA_ATTEMPTS + 1):
+            try:
+                await execute_write(query)
+                return
+            except ClientError as error:
+                if error.code == _ALREADY_THERE:
+                    return
+                raise
+            except TransientError:
+                if attempt == SCHEMA_ATTEMPTS:
+                    raise
+            await asyncio.sleep(min(2.0, 0.05 * 2 ** attempt) * random.uniform(0.5, 1.0))
 
 
 async def check_connection() -> bool:

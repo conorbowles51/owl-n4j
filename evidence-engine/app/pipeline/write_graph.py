@@ -38,52 +38,52 @@ async def _ensure_indexes() -> None:
     await ensure_identity_indexes()
     # Per-category case_id and key indexes
     for label in ENTITY_CATEGORIES:
-        await neo4j_client.execute_write(
+        await neo4j_client.execute_schema(
             f"CREATE INDEX IF NOT EXISTS FOR (n:{label}) ON (n.case_id)"
         )
-        await neo4j_client.execute_write(
+        await neo4j_client.execute_schema(
             f"CREATE INDEX IF NOT EXISTS FOR (n:{label}) ON (n.key)"
         )
 
     # Spatial indexes for mapable categories
     for label in GEOCODABLE_CATEGORIES:
-        await neo4j_client.execute_write(
+        await neo4j_client.execute_schema(
             f"CREATE INDEX IF NOT EXISTS FOR (n:{label}) ON (n.latitude, n.longitude)"
         )
 
     # Temporal indexes for all timeline categories
     for cat in _ontology.temporal_categories:
-        await neo4j_client.execute_write(
+        await neo4j_client.execute_schema(
             f"CREATE INDEX IF NOT EXISTS FOR (n:{cat}) ON (n.date)"
         )
 
     # Lookup indexes for specific categories
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:Vehicle) ON (n.registration_plate)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:CyberIdentity) ON (n.identity_type, n.handle)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:Company) ON (n.registration_number)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:Bank) ON (n.swift_bic)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:DigitalAccount) ON (n.account_type, n.handle)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:PhoneNumber) ON (n.number_e164)"
     )
-    await neo4j_client.execute_write(
+    await neo4j_client.execute_schema(
         "CREATE INDEX IF NOT EXISTS FOR (n:NetworkIdentifier) ON (n.identifier_type, n.value)"
     )
 
     # Fulltext index across all entity labels
     try:
         labels = "|".join(ENTITY_CATEGORIES)
-        await neo4j_client.execute_write(
+        await neo4j_client.execute_schema(
             f"CREATE FULLTEXT INDEX entity_fulltext IF NOT EXISTS "
             f"FOR (n:{labels}) ON EACH [n.name, n.description]"
         )
