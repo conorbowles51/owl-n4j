@@ -6,7 +6,7 @@ import json
 import pytest
 
 from app.pipeline import extract_text as reader
-from app.pipeline.reading_layers import assemble, events, look, media_facts, ocr_lines, people, scenes
+from app.pipeline.reading_layers import assemble, checks, events, look, media_facts, ocr_lines, scenes, specialists
 from services.readings.reading_format import covering, items, problems
 
 
@@ -89,36 +89,88 @@ def test_two_clocks_that_disagree_are_both_kept():
 
 # --- the image model's answer
 
-def test_boxes_become_fractions_and_a_broken_one_is_left_out():
-    answer = json.dumps({"description": " A road at night. ", "people": [{"looks": "red coat", "box": [0, 0, 100, 280]}],
-                         "objects": [{"label": "sign", "detail": "", "box": [500, 100, 400, 200]},
-                                     {"label": "car", "detail": "blue", "box": [56, 28, 112, 56]},
-                                     {"label": "car", "detail": "blue", "box": [56, 28, 112, 56]}]})
-    seen = look.read_answer(answer, (1120, 560), "qwen2.5vl:3b")
-    assert seen["description"] == "A road at night."
-    assert seen["people"][0]["box"] == [0.0, 0.0, 0.0893, 0.5]
-    assert seen["objects"] == [{"label": "sign"}, {"label": "car", "text": "blue", "box": [0.05, 0.05, 0.1, 0.1]}]
-    assert look.read_answer(answer, (1120, 560), "qwen3-vl:4b")["objects"][1]["box"] == [0.056, 0.028, 0.112, 0.056]
+def test_the_things_named_are_plain_nouns_each_once():
+    seen = look.read_answer({"description": " A road at night. ", "things": ["Car", "car", " road  sign,", "x" * 60, ""]})
+    assert seen == {"description": "A road at night.", "things": ["car", "road sign"]}
 
 
-# --- people
+def test_only_unsure_lines_get_a_second_look(monkeypatch):
+    from PIL import Image
 
-def _at(ms):
-    return {"start_ms": ms, "end_ms": ms + 1000, "frame_ms": ms}
+    asked = []
+
+    async def answer(content, name, schema, most):
+        asked.append(len(content) - 1)
+        return {"lines": ["DUB 4471"]}
+    monkeypatch.setattr(look, "_ask", answer)
+    lines = [{"text": "DU8 4471", "confidence": 0.6, "anchor": {"box": [0.1, 0.1, 0.4, 0.2]}}, {"text": "SURE", "confidence": 0.99, "anchor": {"box": [0.1, 0.3, 0.4, 0.4]}}]
+    pairs = asyncio.run(look.read_cuts(Image.new("RGB", (400, 300)), lines))
+    assert asked == [1] and pairs == [(lines[0], "DUB 4471")]
+    assert asyncio.run(look.read_cuts(Image.new("RGB", (400, 300)), lines[1:])) == [] and asked == [1]
 
 
-def test_one_person_on_two_frames_is_one_number_and_another_gets_their_own():
-    frames = [(_at(0), [{"text": "red coat and black hat", "box": [0.1, 0.1, 0.3, 0.9]}]),
-              (_at(1000), [{"text": "person in a red coat, black hat", "box": [0.12, 0.1, 0.32, 0.9]},
-                           {"text": "green shirt, glasses", "box": [0.6, 0.1, 0.8, 0.9]}])]
-    found = people.tracks(frames)
-    assert [(p["person"], len(p["sightings"])) for p in found] == [("person 1", 2), ("person 2", 1)]
-    assert found[0]["anchor"] == {"start_ms": 0, "end_ms": 2000}
+# --- print over time
+
+def test_a_sign_on_three_stills_is_one_item_and_a_clock_is_three():
+    def still(n):
+        where = {"start_ms": n * 5000, "end_ms": n * 5000 + 5000, "frame_ms": n * 5000}
+        return [{"text": "GATE 4", "confidence": 0.9, "anchor": {**where, "box": [0.1, 0.1, 0.3, 0.2]}},
+                {"text": f"12:00:0{n}", "confidence": 0.9, "anchor": {**where, "box": [0.1, 0.9, 0.3, 0.95]}}]
+    found = ocr_lines.joined_over_time([still(0), still(1), still(2)])
+    assert [(i["text"], i["anchor"]["start_ms"], i["anchor"]["end_ms"]) for i in found] == [
+        ("GATE 4", 0, 15000), ("12:00:00", 0, 5000), ("12:00:01", 5000, 10000), ("12:00:02", 10000, 15000)]
 
 
-def test_two_people_dressed_alike_are_never_joined_by_guess():
-    alike = [{"text": "white shirt"}, {"text": "white shirt"}]
-    assert len(people.tracks([(_at(0), alike), (_at(1000), alike)])) == 4
+# --- where readers disagree
+
+def _read(item_id, text="", frame=0, **more):
+    return {"id": item_id, "text": text, "anchor": {"start_ms": frame, "end_ms": frame + 1000, "frame_ms": frame}, **more}
+
+
+def test_a_thing_only_the_description_names_is_said_once():
+    told = [_read("description-1:1"), _read("description-1:2", frame=5000)]
+    found = checks.things_not_found([("handgun", told[0], {"car"}), ("handgun", told[1], set()), ("car", told[0], {"car", "police car"})])
+    assert len(found) == 1 and "handgun" in found[0]["text"] and found[0]["rests_on"] == ["description-1:1", "description-1:2"]
+
+
+def _clocked(printed_value):
+    return [_read("ocr-1:1", "clock", overlay=True, parsed=[{"type": "datetime", "value": printed_value, "printed": "clock"}])]
+
+
+def test_a_printed_clock_hours_apart_by_zone_is_no_disagreement_and_minutes_apart_is():
+    stated = [{"id": "metadata-1:1", "field": "time", "source": "container", "name": "creation_time", "printed": "2025-06-15T04:38:05Z", "utc": "2025-06-15T04:38:05Z"}]
+    assert checks.clocks_apart(_clocked("2025-06-15T00:38:20"), stated) == []
+    assert checks.clocks_apart(_clocked("2025-06-15T00:38:05"), stated, 20_000) == []
+    assert checks.clocks_apart(_clocked("2025-06-15T00:45:05"), stated)[0]["rests_on"] == ["ocr-1:1", "metadata-1:1"]
+    assert checks.clocks_apart(_clocked("2025-06-18T00:38:05"), stated)
+
+
+def test_a_picture_saved_again_by_an_editor_is_said():
+    facts = [{"id": f"metadata-2:{n}", "name": name, "printed": printed} for n, (name, printed) in enumerate(
+        [("ExifIFD:DateTimeOriginal", "2025:06:14 21:08:11"), ("IFD0:ModifyDate", "2025:06:20 10:00:00"), ("IFD0:Software", "Adobe Photoshop 25.1")], 1)]
+    assert [c["rests_on"] for c in checks.edited(facts)] == [["metadata-2:1", "metadata-2:2"], ["metadata-2:3"]]
+    assert checks.edited(facts[:1]) == []
+
+
+def test_two_readings_of_one_line_that_differ_only_in_spacing_agree():
+    first = {"id": "ocr-1:1", "text": "AB 12-34", "anchor": {"whole": True}}
+    assert checks.lines_read_twice([(first, {"id": "ocr-3:1", "text": "ab1234"})]) == []
+    assert checks.lines_read_twice([(first, {"id": "ocr-3:1", "text": "AB 12-84"})])[0]["rests_on"] == ["ocr-1:1", "ocr-3:1"]
+
+
+# --- the picture and sound readers
+
+def test_a_service_that_is_away_is_every_reader_saying_so(monkeypatch):
+    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://127.0.0.1:9")
+    found = asyncio.run(specialists.picture(b"x", ["text", "objects"]))
+    assert [found[name]["state"] for name in found] == ["failed", "failed"] and "did not answer" in found["text"]["reason"]
+
+
+def test_an_unsure_plate_keeps_its_characters_and_has_no_value():
+    found = {"items": [{"text": "abc-123", "value": "ABC123", "confidence": 0.95, "box": [0.1, 0.1, 0.2, 0.2]},
+                       {"text": "X1?", "value": "X1", "confidence": 0.5, "box": [0.1, 0.1, 0.2, 0.2], "unclear": "low"}]}
+    parsed = [i["parsed"][0] for i in specialists.plate_items(found, {})]
+    assert parsed[0] == {"type": "plate", "printed": "abc-123", "value": "ABC123"} and parsed[1]["unclear"] and "value" not in parsed[1]
 
 
 # --- events
@@ -216,18 +268,58 @@ def local(monkeypatch):
     return module
 
 
+class _Service:
+    """Answers as the vision service does, for a clip with one person, a car and a clock."""
+
+    def __init__(self):
+        self.asked = []
+        self.stamps = iter([f"06/15/2025 12:38:{at} AM" for at in ("05", "10", "13", "18")])
+        self.hashes = iter(["0" * 16, "0" * 15 + "1", "f" * 16, "f" * 15 + "e"])
+
+    async def __call__(self, path, body=None):
+        name, _, query = path.partition("?")
+        self.asked.append(path)
+        if name == "/health":
+            return {"device": "cpu", "labels": ["car"], "readers": {r: {"model": r, "digest": "ab"} for r in
+                    ("text", "objects", "plates", "people", "vector", "hash", "sound", "tracks")}}
+
+        def read(*found):
+            return {"state": "read", "items": list(found)}
+        if name == "/image" and "text" in query:
+            return {"readers": {"text": read({"text": next(self.stamps), "confidence": 0.98, "box": [0.01, 0.95, 0.3, 0.99]}),
+                                "vector": read("AAA="), "hash": read(next(self.hashes))}}
+        if name == "/image":
+            return {"readers": {"objects": read({"label": "car", "confidence": 0.8, "box": [0.1, 0.1, 0.4, 0.4]}),
+                                "plates": read({"text": "DUB 4471", "value": "DUB4471", "confidence": 0.97, "box": [0.2, 0.3, 0.3, 0.35]})}}
+        if name == "/people":
+            return read([{"box": [0.5, 0.2, 0.6, 0.9], "confidence": 0.9}], [{"box": [0.5, 0.2, 0.6, 0.9], "confidence": 0.9}])
+        if name == "/tracks":
+            return read([{"ms": f["ms"], **f["people"][0]} for f in json.loads(body)["frames"]])
+        if name == "/sound":
+            return read({"label": "Speech", "confidence": 0.9, "start_ms": 0, "end_ms": 4000}, {"label": "Siren", "confidence": 0.6, "start_ms": 6000, "end_ms": 9000})
+        raise AssertionError(path)
+
+
 def _video(monkeypatch, tmp_path, *, see, hear_text="We stop for gas."):
+    import io
+    import types
+
     from PIL import Image
 
-    def take(path, ms, out):
-        Image.new("RGB", (96, 54), (ms // 100 % 255, 0, 0)).save(out)
-    monkeypatch.setattr(scenes, "take_frame", take)
+    service = _Service()
+    monkeypatch.setattr(specialists, "_ask", service)
+    monkeypatch.setattr(specialists, "_health", {})
+    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://vision")
+    monkeypatch.setattr(specialists, "moving_frames", lambda path, per_second: iter([b"a", b"b"]))
+    monkeypatch.setattr(specialists, "subprocess", types.SimpleNamespace(PIPE=-1, DEVNULL=-3, Popen=lambda *a, **k: types.SimpleNamespace(
+        stdout=io.BytesIO(b"\0" * 100), wait=lambda: 0, poll=lambda: 0)))
+    monkeypatch.setattr(scenes, "take_frame", lambda path, ms, out: Image.new("RGB", (96, 54), (ms // 100 % 255, 0, 0)).save(out))
     monkeypatch.setattr(scenes, "cuts", lambda path, timeout: [8000])
+    monkeypatch.setattr(scenes, "limits", lambda: {"every_ms": 5000, "limit": 10})
     monkeypatch.setattr(media_facts, "probe", lambda path: {"format": {"tags": {"creation_time": "2025-06-15T04:38:05Z"}}})
+    monkeypatch.setattr(media_facts, "exiftool_layer", lambda path, number: media_facts.layer(
+        "metadata", number, media_facts.producer("program", "exiftool"), []))
     monkeypatch.setattr(reader, "_extract_audio_track", lambda path, out: "a.wav")
-    stamps = iter(["06/15/2025 12:38:05 AM", "06/15/2025 12:38:13 AM"])
-    monkeypatch.setattr(ocr_lines, "read_lines", lambda picture: ocr_lines.lines_from_words(
-        _words((next(stamps), 10, 950, 92)), 1000, 1000))
     monkeypatch.setattr(look, "look", see)
 
     async def hear(path):
@@ -235,29 +327,45 @@ def _video(monkeypatch, tmp_path, *, see, hear_text="We stop for gas."):
             {"start": 1, "end": 3, "text": hear_text, "speaker": "not_identified"}]})
 
     async def happens(layers):
-        return [{"anchor": {"start_ms": 0, "end_ms": 8000}, "text": "A road sign is passed.", "rests_on": [layers[1]["items"][0]["id"]]}], 0
+        return [{"anchor": {"start_ms": 0, "end_ms": 8000}, "text": "A road sign is passed.",
+                 "rests_on": [next(one for one in layers if one["kind"] == "ocr")["items"][0]["id"]]}], 0
     monkeypatch.setattr(events, "events", happens)
-    metadata = {"file_type": "video", "duration_seconds": 20.0, "width": 96, "height": 54, "has_audio": True}
+    metadata = {"file_type": "video", "duration_seconds": 18.0, "width": 96, "height": 54, "has_audio": True}
     text = asyncio.run(assemble.video("v.mp4", "v.mp4", metadata, hear))
-    return text, metadata
+    return text, metadata, service
+
+
+async def _a_dark_road(picture):
+    return {"description": "A dark road.", "things": ["handgun"]}
 
 
 def test_a_video_read_here_has_every_layer_and_each_passage_has_its_second(monkeypatch, tmp_path, local):
-    async def see(picture):
-        return {"description": "A dark road.", "people": [], "objects": [{"label": "road sign", "box": [0.1, 0.1, 0.2, 0.2]}]}
-    text, metadata = _video(monkeypatch, tmp_path, see=see)
+    text, metadata, service = _video(monkeypatch, tmp_path, see=_a_dark_road)
     found = metadata["reading"]
     assert problems(found, text) == []
-    assert {one["kind"]: one["state"] for one in found["layers"]} == dict.fromkeys(
-        ("scenes", "speech", "ocr", "description", "objects", "people", "metadata", "events"), "read")
-    clocks = [i for _, i in items(found, "ocr")]
+    layers = {one["id"]: one for one in found["layers"]}
+    assert {one["kind"] for one in found["layers"]} >= {"scenes", "speech", "sound", "ocr", "description", "objects", "people", "embedding", "metadata", "checks", "events"}
+    assert all(one["state"] == "read" for one in found["layers"])
+    clocks = layers["ocr-1"]["items"]
     assert [(i["overlay"], i["parsed"][0]["value"], i["anchor"]["start_ms"]) for i in clocks] == [
-        (True, "2025-06-15T00:38:05", 0), (True, "2025-06-15T00:38:13", 8000)]
+        (True, "2025-06-15T00:38:05", 0), (True, "2025-06-15T00:38:10", 5000), (True, "2025-06-15T00:38:13", 8000), (True, "2025-06-15T00:38:18", 13000)]
     place = text.index("12:38:13")
     assert covering(found, place, place + 8)[0]["anchor"]["frame_ms"] == 8200
-    assert "[00:01] We stop for gas." in text and "Speakers are not told apart." in found["layers"][1]["notes"]
-    assert {i["source"] for _, i in items(found, "metadata")} == {"container", "overlay"}
-    assert found["layers"][3]["producer"]["digest"] == "cd"
+    assert "[00:01] We stop for gas." in text and "Speakers are not told apart." in layers["speech-1"]["notes"]
+    assert [(p["person"], p["anchor"]["start_ms"], len(p["sightings"])) for p in layers["people-1"]["items"]] == [("person 1", 0, 2)]
+    assert "Siren" in text and "Speech" not in text.split("Sounds heard")[1].split("]\n")[1]
+    plate = layers["ocr-2"]["items"]
+    assert len(plate) == 1 and plate[0]["parsed"][0]["value"] == "DUB4471" and plate[0]["anchor"]["end_ms"] == 18000
+
+
+def test_a_still_like_the_last_is_read_and_not_described_again(monkeypatch, tmp_path, local):
+    _, metadata, service = _video(monkeypatch, tmp_path, see=_a_dark_road)
+    layers = {one["id"]: one for one in metadata["reading"]["layers"]}
+    assert [(i["anchor"]["start_ms"], i["anchor"]["end_ms"]) for i in layers["description-1"]["items"]] == [(0, 8000), (8000, 18000)]
+    assert "2 of 4 stills are described" in layers["description-1"]["notes"][0]
+    assert len(layers["objects-1"]["items"]) == 4
+    assert [c["text"] for c in layers["checks-1"]["items"]] == ["The description names \"handgun\" in 2 of the pictures; the object reader does not find one."]
+    assert any("handgun" in path for path in service.asked)
 
 
 def test_a_frame_the_model_could_not_describe_is_said_and_the_rest_is_kept(monkeypatch, tmp_path, local):
@@ -267,11 +375,11 @@ def test_a_frame_the_model_could_not_describe_is_said_and_the_rest_is_kept(monke
         calls.append(1)
         if len(calls) == 1:
             raise ValueError("no usable answer")
-        return {"description": "A dark road.", "people": [], "objects": []}
-    text, metadata = _video(monkeypatch, tmp_path, see=see)
+        return {"description": "A dark road.", "things": []}
+    text, metadata, _ = _video(monkeypatch, tmp_path, see=see)
     described = next(one for one in metadata["reading"]["layers"] if one["kind"] == "description")
     assert described["state"] == "partial" and len(described["items"]) == 1
-    assert text.startswith("[Not Read]\n1 of 2 frames could not be described: no usable answer")
+    assert text.startswith("[Not Read]\n") and "1 of 2 frames could not be described: no usable answer" in text
     assert metadata["extraction_incomplete"]
 
 
@@ -280,3 +388,39 @@ def test_a_model_server_that_is_down_stops_the_file_instead_of_leaving_holes(mon
         raise _Unreachable("down")
     with pytest.raises(_Unreachable):
         _video(monkeypatch, tmp_path, see=see)
+
+
+def test_a_picture_has_every_layer_and_reads_hard_lines_twice(monkeypatch, tmp_path, local):
+    from PIL import Image
+
+    path = tmp_path / "p.png"
+    Image.new("RGB", (400, 300), "white").save(path)
+    service = _Service()
+
+    async def ask(where, body=None):
+        if where.startswith("/image"):
+            assert "handgun" in where and "car" in where
+            return {"readers": {"text": {"state": "read", "items": [{"text": "TOTAL", "confidence": 0.99, "box": [0.1, 0.5, 0.2, 0.55]},
+                                                                  {"text": "$29.48", "confidence": 0.7, "box": [0.7, 0.5, 0.8, 0.55]}]},
+                                "objects": {"state": "read", "items": [], "least": 0.25}, "plates": {"state": "read", "items": []},
+                                "people": {"state": "read", "items": [{"box": [0.1, 0.1, 0.3, 0.9], "confidence": 0.9}]},
+                                "vector": {"state": "not_run", "reason": "Its model files are not installed.", "items": []},
+                                "hash": {"state": "read", "items": ["0" * 16]}}}
+        return await service(where, body)
+    monkeypatch.setattr(specialists, "_ask", ask)
+    monkeypatch.setattr(specialists, "_health", {})
+    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://vision")
+    monkeypatch.setattr(look, "look", _a_dark_road)
+
+    async def again(content, name, schema, most):
+        return {"lines": ["TOTAL $29.43"]}
+    monkeypatch.setattr(look, "_ask", again)
+    metadata = {}
+    text = asyncio.run(assemble.image(str(path), "p.png", metadata))
+    found = metadata["reading"]
+    assert problems(found, text) == []
+    layers = {one["id"]: one for one in found["layers"]}
+    assert layers["ocr-1"]["items"][0]["text"] == "TOTAL $29.48" and layers["ocr-3"]["items"][0]["text"] == "TOTAL $29.43"
+    assert [c["text"][:26] for c in layers["checks-1"]["items"]] == ["One line is read two ways:", "The description names \"han"]
+    assert layers["embedding-1"]["state"] == "not_run" and "extraction_incomplete" not in metadata
+    assert layers["people-1"]["items"][0]["anchor"] == {"box": [0.1, 0.1, 0.3, 0.9]}

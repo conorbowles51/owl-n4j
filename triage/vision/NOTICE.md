@@ -2,7 +2,7 @@
 
 | Reader | Model or method | Licence |
 |---|---|---|
-| Printed text, plate characters | PaddleOCR PP-OCRv5 models in ONNX form, run by RapidOCR on ONNX Runtime | Apache 2.0 (models, RapidOCR), MIT (ONNX Runtime) |
+| Printed text, plate characters | PaddleOCR PP-OCRv6 medium models in ONNX form, run by RapidOCR on ONNX Runtime | Apache 2.0 (models, RapidOCR), MIT (ONNX Runtime) |
 | Objects, plate finding | OWLv2, google/owlv2-base-patch16-ensemble | Apache 2.0 |
 | People | RT-DETR, PekingU/rtdetr_r50vd | Apache 2.0 |
 | People across frames | ByteTrack, Zhang and others 2022 (arXiv:2110.06864), written out from the paper | MIT (the authors' code) |

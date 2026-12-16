@@ -67,7 +67,7 @@ def _ocr():
         "Global.log_level": "error", "Global.text_score": TEXT_LEAST, "Global.max_side_len": 4000,
         "EngineConfig.onnxruntime.intra_op_num_threads": int(os.getenv("VISION_THREADS", "4")),
         "Det.model_path": str(folder / "det.onnx"), "Cls.model_path": str(folder / "cls.onnx"),
-        "Rec.model_path": str(folder / "rec.onnx"), "Rec.rec_keys_path": str(folder / "keys.txt")})
+        "Rec.model_path": str(folder / "rec.onnx")})
 
 
 def text(picture: Image.Image) -> list[dict[str, Any]]:

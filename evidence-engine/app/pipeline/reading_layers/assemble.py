@@ -10,6 +10,7 @@ Two ways in, one shape out:
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
 import re
@@ -17,7 +18,7 @@ import tempfile
 from typing import Any
 
 from app.config import settings
-from app.pipeline.reading_layers import KEY, events, look, media_facts, ocr_lines, people, scenes
+from app.pipeline.reading_layers import KEY, checks, events, look, media_facts, ocr_lines, scenes, specialists
 from app.utils.text_sanitize import sanitize_text
 from services.readings.parsed_values import parse
 from services.readings.reading_format import (
@@ -116,43 +117,144 @@ def _ocr_item(line: dict[str, Any], where: dict[str, Any]) -> dict[str, Any]:
     return {"anchor": anchor(**where, box=box) if where or box else {"whole": True}, **rest}
 
 
-# --- this machine's models: a picture --------------------------------------------------------------------------------------
+# --- this machine's models: one picture or still --------------------------------------------------------------------------
 
-async def image(file_path: str, file_name: str, metadata: dict[str, Any]) -> str:
-    """Read a picture; returns its text and puts the reading in ``metadata``. OCR that fails leaves the description, and
-    the gap is said; a description that fails fails the file, as before."""
-    picture = await asyncio.to_thread(upright, file_path)
-    gaps: list[str] = []
+def _encoded(picture: Any) -> bytes:
+    out = io.BytesIO()
+    picture.save(out, format="JPEG", quality=95, subsampling=0)
+    return out.getvalue()
+
+
+async def _print_in(picture: Any, where: dict[str, Any], answer: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """(printed lines, {state, reason}) from the text reader, or from Tesseract where that reader is not set up."""
+    if specialists.enabled():
+        return specialists.text_items(answer, where, picture.size), answer
     try:
         lines = await asyncio.to_thread(ocr_lines.read_lines, picture)
-        ocr = layer("ocr", 1, ocr_lines.ocr_producer(), [_ocr_item(line, {}) for line in lines])
     except Exception as exc:  # noqa: BLE001 - said with the file
-        reason = f"The words in the picture could not be read: {_why(exc)}"
-        gaps.append(reason)
-        ocr = layer("ocr", 1, ocr_lines.ocr_producer(), state="failed", reason=reason)
+        return [], {"state": "failed", "reason": f"The words in the picture could not be read: {_why(exc)}"}
+    return [_ocr_item(line, where) for line in lines], {"state": "read", "reason": None}
+
+
+async def _print_maker() -> dict[str, Any]:
+    return await specialists.made_by("text") if specialists.enabled() else ocr_lines.ocr_producer()
+
+
+async def _cuts(picture: Any, lines: list[dict[str, Any]]) -> tuple[list[tuple[dict[str, Any], str]], str | None]:
+    try:
+        return await look.read_cuts(picture, lines), None
+    except _unavailable():
+        raise
+    except Exception as exc:  # noqa: BLE001 - the text reader's lines stand without a second look
+        return [], f"The second look at unsure lines could not be made: {_why(exc)}"
+
+
+def _unavailable() -> type[Exception]:
+    from services import local_models
+
+    return local_models.LocalModelUnavailable
+
+
+def _second_look(number: int, pairs: list[tuple[dict[str, Any], str]], faults: list[str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The image model's readings of unsure lines as their own OCR layer, and where they differ."""
+    items = []
+    for first, words in pairs:
+        values = parse(words)
+        items.append({"anchor": dict(first["anchor"]), "text": words, "reads_again": first["id"], **({"parsed": values} if values else {})})
+    made = model_producer(settings.openai_vision_model, look.CUTS_VERSION, lines_less_sure_than=look.UNSURE)
+    one = layer("ocr", number, made, items, state="partial" if faults else "read", reason="; ".join(dict.fromkeys(faults))[:400] or None)
+    return one, checks.lines_read_twice([(first, second) for (first, _), second in zip(pairs, one["items"])])
+
+
+async def image(file_path: str, file_name: str, metadata: dict[str, Any]) -> str:
+    """Read a picture; returns its text and puts the reading in ``metadata``. A reader that fails leaves the others, and
+    the gap is said; a description that fails fails the file, as before."""
+    picture = await asyncio.to_thread(upright, file_path)
     seen = await look.look(picture)
-    made_by = model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST)
-    described = layer("description", 1, made_by, [{"anchor": {"whole": True}, "text": seen["description"]}] if seen["description"] else [])
-    things = layer("objects", 1, made_by, [_placed(o, {}) for o in seen["objects"]])
-    tracks = layer("people", 1, made_by, people.tracks([({"whole": True}, seen["people"])]), notes=[people.NOTE] if seen["people"] else None)
+    readers = ["text", "objects", "plates", "people", "vector", "hash"]
+    looked_for = await _labels(seen["things"])
+    answers = await specialists.picture(await asyncio.to_thread(_encoded, picture), readers, looked_for)
+    lines, print_state = await _print_in(picture, {}, answers["text"])
+    ocr = layer("ocr", 1, await _print_maker(), lines, state=print_state["state"], reason=print_state.get("reason"))
+    plates = _one("ocr", 2, await specialists.made_by("plates"), answers["plates"], specialists.plate_items(answers["plates"], {}))
+    pairs, fault = await _cuts(picture, ocr["items"])
+    again, differ = _second_look(3, pairs, [fault] if fault else [])
+    described = layer("description", 1, model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST),
+                      [{"anchor": {"whole": True}, "text": seen["description"]}] if seen["description"] else [])
+    things = _one("objects", 1, await specialists.made_by("objects", least_confidence=answers["objects"].get("least"), looked_for=looked_for),
+                  answers["objects"], specialists.object_items(answers["objects"], {}))
+    persons = _one("people", 1, await specialists.made_by("people"), answers["people"], [
+        {"anchor": anchor(box=p["box"]), "person": f"person {n}", "confidence": p["confidence"], "sightings": []}
+        for n, p in enumerate(answers["people"]["items"], 1)])
+    vector = _one("embedding", 1, await specialists.made_by("vector"), answers["vector"], specialists.vector_items(answers, {}))
     facts = media_facts.metadata_layer(media_facts.photo_facts(metadata.get("photo_data")), "Pillow")
     facts["producer"] = producer("program", "Loupe photo reader", settings={"reads": "EXIF"})
+    traces = await asyncio.to_thread(media_facts.exiftool_layer, file_path, 2)
+    found = {thing["label"] for thing in things["items"]}
+    flags = checks.checks_layer(
+        checks.clocks_apart(ocr["items"], facts["items"]), differ, checks.edited(traces["items"]),
+        checks.things_not_found([(thing, described["items"][0], found) for thing in seen["things"]])
+        if described["items"] and things["state"] == "read" else [])
 
+    layers = [ocr, plates, again, described, things, persons, vector, facts, traces, flags]
     text = TextBuilder()
-    if gaps:
-        text.add("[Not Read]\n" + "\n".join(gaps))
-        metadata.update(extraction_incomplete=True, extraction_gaps=gaps)
-    _section(text, "Words read from the picture by OCR", ocr["items"], lambda t, i: t.add(i["text"], i["id"]))
-    _section(text, f"Description by the image model {settings.openai_vision_model}, {NOT_CONFIRMED}", described["items"],
-             lambda t, i: t.add(i["text"], i["id"]))
-    _keep(metadata, {"kind": "image", "name": file_name, "width": picture.width, "height": picture.height},
-          [ocr, described, things, tracks, facts], text)
+    _say_gaps(text, metadata, layers, [])
+    _section(text, PRINT_HEADING, ocr["items"] + plates["items"], _line)
+    _section(text, f"The same lines read again by the image model {settings.openai_vision_model}, {NOT_CONFIRMED}", _new_words(again), _line)
+    _section(text, f"Description by the image model {settings.openai_vision_model}, {NOT_CONFIRMED}", described["items"], _line)
+    _section(text, OBJECTS_HEADING, _once_each(things["items"]), lambda t, i: t.add(i["label"], i["id"]))
+    _keep(metadata, {"kind": "image", "name": file_name, "width": picture.width, "height": picture.height}, layers, text)
     return text.text
 
 
-def _placed(thing: dict[str, Any], where: dict[str, Any]) -> dict[str, Any]:
-    box = thing.get("box")
-    return {"anchor": anchor(**where, box=box) if where or box else {"whole": True}, **{k: v for k, v in thing.items() if k != "box"}}
+PRINT_HEADING = "Words read from the picture by OCR"
+OBJECTS_HEADING = f"Objects found by the object reader, {NOT_CONFIRMED}"
+SOUNDS_HEADING = f"Sounds heard, named by the sound reader, {NOT_CONFIRMED}"
+TEXT_OBJECT_LEAST = 0.35    # surer than this, or an object stays in its layer and out of the searched text
+PLAIN_SOUNDS = {"Speech", "Music", "Silence", "Inside, small room", "Inside, large room or hall", "Inside, public space",
+                "Outside, urban or manmade", "Outside, rural or natural", "Narration, monologue", "Conversation", "Male speech, man speaking",
+                "Female speech, woman speaking", "Noise", "White noise", "Static", "Hum"}
+
+
+def _line(text: TextBuilder, item: dict[str, Any]) -> None:
+    text.add(item["text"], item["id"])
+
+
+async def _labels(named: list[str]) -> list[str]:
+    """What the object reader is asked for: its standing list, then whatever the image model named."""
+    if not specialists.enabled():
+        return []
+    try:
+        standing = (await specialists.health()).get("labels") or []
+    except specialists.VisionError:
+        standing = []
+    return list(dict.fromkeys([*standing, *named]))
+
+
+def _one(kind: str, number: int, made: dict[str, Any], answer: dict[str, Any], items: list[dict[str, Any]]) -> dict[str, Any]:
+    return layer(kind, number, made, items, state=answer["state"], reason=answer.get("reason"))
+
+
+def _new_words(again: dict[str, Any]) -> list[dict[str, Any]]:
+    return again["items"]
+
+
+def _once_each(things: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The surest of each label, sure enough to be searched."""
+    best: dict[str, dict[str, Any]] = {}
+    for thing in things:
+        if thing["confidence"] >= TEXT_OBJECT_LEAST and thing["confidence"] > best.get(thing["label"], {}).get("confidence", 0):
+            best[thing["label"]] = thing
+    return list(best.values())
+
+
+def _say_gaps(text: TextBuilder, metadata: dict[str, Any], layers: list[dict[str, Any]], gaps: list[str]) -> None:
+    """What was not read, at the top of the text and on the file. A reader not set up on this machine, and one with
+    nothing to work on, is said in its layer only."""
+    said = list(dict.fromkeys([*gaps, *(one["reason"] for one in layers if one["state"] in ("failed", "partial") and one.get("reason"))]))
+    if said:
+        text.add("[Not Read]\n" + "\n".join(said))
+        metadata.update(extraction_incomplete=True, extraction_gaps=said)
 
 
 def _section(text: TextBuilder, heading: str, items: list[dict[str, Any]], write: Any) -> None:
@@ -181,58 +283,148 @@ def _why(exc: BaseException) -> str:
 # --- this machine's models: a video -----------------------------------------------------------------------------------------
 
 async def video(file_path: str, file_name: str, metadata: dict[str, Any], hear: Any) -> str:
-    """Read a video: its sound (``hear`` is extract_text's audio reader), its scenes, and the frames of each scene.
+    """Read a video: its sound (``hear`` is extract_text's audio reader), its scenes, its stills and who moves through it.
     Every part that could not be read is a layer that says so and a line at the top of the text."""
-    from services import local_models
-
     gaps: list[str] = []
-    found = await asyncio.to_thread(media_facts.probe, file_path)
+    probed = await asyncio.to_thread(media_facts.probe, file_path)
     duration = int(float(metadata.get("duration_seconds") or 0) * 1000)
     with tempfile.TemporaryDirectory() as folder:
         speech = await _hear(file_path, folder, metadata, hear, gaps)
         scene_layer, frames = await _scenes(file_path, duration, metadata, gaps)
-        read = await _frames(file_path, folder, frames, gaps, local_models.LocalModelUnavailable)
-    metadata.update(frame_count=len(frames), frames_read=len(read["described"]), frames_failed=len(read["failures"]),
-                    frames_with_text=sum(bool(lines) for lines in read["lines"]), frame_provider="local_vision",
+        read = await _stills(file_path, folder, frames)
+    sounds = await specialists.sounds(file_path) if metadata.get("has_audio") else \
+        layer("sound", 1, await _maker("sound"), state="not_run", reason="The video has no sound.")
+    persons = await specialists.people(file_path, duration, metadata.get("width") or 0, metadata.get("height") or 0) if frames else \
+        layer("people", 1, await _maker("people"), state="not_run", reason="No frames could be taken from the video.")
+    stills = read["stills"]
+    described_at = [s for s in stills if s.get("seen")]
+    metadata.update(frame_count=len(frames), frames_read=len(stills), frames_failed=len(read["not_taken"]),
+                    frames_with_text=sum(bool(s["lines"]) for s in stills), frame_provider="local_vision",
                     image_model=settings.openai_vision_model)
 
-    ocr_lines.mark_overlays(read["lines"])
-    items = [_ocr_item(line, _where(frame)) for frame, lines in zip(read["read_frames"], read["lines"]) for line in lines]
+    ocr_lines.mark_overlays([s["lines"] for s in stills])
+    items = ocr_lines.joined_over_time([s["lines"] for s in stills])
     unclear = media_facts.check_clocks(items)
-    state, reason = read["ocr_state"]
-    ocr = layer("ocr", 1, ocr_lines.ocr_producer(), items, state=state, reason=reason,
+    state, reason = _gathered(read, [s["print"] for s in stills], "read for words")
+    ocr = layer("ocr", 1, await _print_maker(), items, state=state, reason=reason,
                 notes=[f"{unclear} burned-in clock {'reading does' if unclear == 1 else 'readings do'} not run with the clip and "
                        f"{'is' if unclear == 1 else 'are'} marked unclear."] if unclear else None)
-    made_by = model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST)
-    state, reason = read["look_state"]
-    described = layer("description", 1, made_by, [{"anchor": anchor(**_where(f)), "text": s["description"]}
-                      for f, s in read["described"] if s["description"]], state=state, reason=reason)
-    things = layer("objects", 1, made_by, [_placed(o, _where(f)) for f, s in read["described"] for o in s["objects"]],
-                   state=state, reason=reason)
-    tracks = people.tracks([(anchor(**_where(f)), s["people"]) for f, s in read["described"]])
-    persons = layer("people", 1, made_by, tracks, state=state, reason=reason, notes=[people.NOTE] if tracks else None)
-    facts = media_facts.metadata_layer(media_facts.container_facts(found) + media_facts.overlay_facts(ocr), "ffprobe")
-    happens = await _events([speech, ocr, described, persons], gaps, local_models.LocalModelUnavailable)
 
+    async def of(kind: str, number: int, reader: str, build: Any, **set_to: Any) -> dict[str, Any]:
+        state, reason = _gathered(read, [s["answers"][reader] for s in stills], "read for " + WHAT[reader])
+        return layer(kind, number, await _maker(reader, **set_to), [i for s in stills for i in build(s)], state=state, reason=reason)
+
+    plates = await of("ocr", 2, "plates", lambda s: specialists.plate_items(s["answers"]["plates"], s["where"]))
+    plates["items"] = _renumbered(plates["id"], ocr_lines.joined_over_time([[i for i in plates["items"] if i["anchor"]["frame_ms"] == s["where"]["frame_ms"]] for s in stills]))
+    again, differ = _second_look(3, [(line, words) for line, words in _kept_pairs(stills, ocr["items"])], [s["cut_fault"] for s in stills if s.get("cut_fault")])
+    state, reason = _gathered(read, [s["look"] for s in stills if s.get("look")], "described")
+    described = layer("description", 1, model_producer(settings.openai_vision_model, look.PROMPT_VERSION, longest_side=look.LONGEST),
+                      [{"anchor": anchor(**{**s["where"], "end_ms": s["until"]}), "text": s["seen"]["description"]}
+                       for s in described_at if s["seen"]["description"]], state=state, reason=reason,
+                      notes=[f"{len(described_at)} of {len(stills)} stills are described: one for each time the picture changes, and at least one a minute."]
+                      if len(described_at) < len(stills) else None)
+    things = await of("objects", 1, "objects", lambda s: specialists.object_items(s["answers"]["objects"], s["where"]))
+    vectors = await of("embedding", 1, "vector", lambda s: specialists.vector_items(s["answers"], s["where"]))
+    facts = media_facts.metadata_layer(media_facts.container_facts(probed) + media_facts.overlay_facts(ocr), "ffprobe")
+    traces = await asyncio.to_thread(media_facts.exiftool_layer, file_path, 2)
+    happens = await _events([speech, sounds, ocr, plates, described, persons], gaps, _unavailable())
+
+    found = {s["where"]["frame_ms"]: {i["label"] for i in s["answers"]["objects"]["items"]} for s in stills}
+    told = {i["anchor"]["frame_ms"]: i for i in described["items"]}
+    flags = checks.checks_layer(
+        checks.clocks_apart(ocr["items"], facts["items"], duration), differ, checks.edited(traces["items"]),
+        checks.things_not_found([(thing, told[s["where"]["frame_ms"]], found[s["where"]["frame_ms"]]) for s in described_at
+                                 if s["where"]["frame_ms"] in told and s["answers"]["objects"]["state"] == "read" for thing in s["seen"]["things"]]))
+
+    layers = [scene_layer, speech, sounds, ocr, plates, again, described, things, persons, vectors, facts, traces, flags, happens]
     text = TextBuilder()
-    if gaps:
-        text.add("[Not Read]\n" + "\n".join(gaps))
-        metadata.update(extraction_incomplete=True, extraction_gaps=gaps)
+    _say_gaps(text, metadata, layers, gaps)
     if speech["items"]:
         text.add(("\n\n" if text.length else "") + "[Audio Transcription]\n")
         write_speech(text, speech)
+    model = settings.openai_vision_model
 
     def timed(t: TextBuilder, item: dict[str, Any]) -> None:
-        t.add(f"[{clock(item['anchor']['start_ms'])}] ").add(item["text"], item["id"])
+        t.add(f"[{clock(item['anchor']['start_ms'])}] ").add(item.get("text") or item["label"], item["id"])
 
-    _section(text, "Words on screen, read by OCR", ocr["items"], timed)
-    model = settings.openai_vision_model
+    _section(text, "Words on screen, read by OCR", _without_every_tick(ocr["items"], scene_layer["items"]) + plates["items"], timed)
+    _section(text, f"The same lines read again by the image model {model}, {NOT_CONFIRMED}", _new_words(again), timed)
     _section(text, f"What the picture shows, described by the image model {model}, {NOT_CONFIRMED}", described["items"], timed)
+    _section(text, OBJECTS_HEADING, _when_first_seen(things["items"], settings.reading_still_every_seconds * 1000), timed)
+    _section(text, SOUNDS_HEADING, [i for i in sounds["items"] if i["label"] not in PLAIN_SOUNDS], timed)
     _section(text, f"What happens, put together from the readings above by the model {settings.openai_document_summary_model}, {NOT_CONFIRMED}",
              happens["items"], timed)
-    _keep(metadata, {"kind": "video", "name": file_name, "duration_ms": duration, **_size(metadata)},
-          [scene_layer, speech, ocr, described, things, persons, facts, happens], text)
+    _keep(metadata, {"kind": "video", "name": file_name, "duration_ms": duration, **_size(metadata)}, layers, text)
     return text.text
+
+
+WHAT = {"plates": "number plates", "objects": "objects", "vector": "image search"}
+OVERLAY_EVERY_MS = 60_000
+
+
+async def _maker(reader: str, **set_to: Any) -> dict[str, Any]:
+    """Who made a layer, also when the service is away: then the layer itself says it was not read."""
+    try:
+        return await specialists.made_by(reader, **set_to)
+    except specialists.VisionError:
+        return producer("program", "Loupe readers", settings={"reader": reader})
+
+
+def _gathered(read: dict[str, Any], answers: list[dict[str, Any]], what: str) -> tuple[str, str | None]:
+    """(state, reason) of one reader over the stills, with those that could not be taken."""
+    if not read["stills"] and not read["not_taken"]:
+        return "not_run", "No frames could be taken from the video."
+    bad = [a.get("reason") or "no reason given" for a in answers if a["state"] != "read"] + read["not_taken"]
+    total = len(answers) + len(read["not_taken"])
+    if not bad:
+        return "read", None
+    reasons = "; ".join(dict.fromkeys(bad))[:400]
+    if len(bad) == total and answers and not read["not_taken"] and {a["state"] for a in answers} == {"not_run"}:
+        return "not_run", reasons
+    return ("failed" if len(bad) == total else "partial"), f"{len(bad)} of {total} frames could not be {what}: {reasons}"
+
+
+def _renumbered(layer_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**item, "id": f"{layer_id}:{n}"} for n, item in enumerate(items, 1)]
+
+
+def _kept_pairs(stills: list[dict[str, Any]], kept: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
+    """The lines read twice, as they stand in the OCR layer (a line on several stills is one item there)."""
+    pairs = []
+    for still in stills:
+        for line, words in still.get("cuts") or []:
+            item = next((i for i in kept if i["text"] == line["text"] and i["anchor"]["start_ms"] <= line["anchor"]["start_ms"] < max(i["anchor"]["end_ms"], i["anchor"]["start_ms"] + 1)), None)
+            if item and not any(item is first for first, _ in pairs):
+                pairs.append((item, words))
+    return pairs
+
+
+def _without_every_tick(items: list[dict[str, Any]], scene_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The lines written in the text. A burned-in clock changes on every still: it is written at the start of each scene and
+    once a minute, and every reading of it stays in its layer."""
+    starts = {scene["anchor"]["start_ms"] for scene in scene_items}
+    written, last = [], None
+    for item in items:
+        at = item["anchor"]["start_ms"]
+        ticks = item.get("overlay") and any(v["type"] in ("datetime", "time") for v in item.get("parsed") or [])
+        if ticks and last is not None and at not in starts and at - last < OVERLAY_EVERY_MS and item is not items[-1]:
+            continue
+        last = at if ticks else last
+        written.append(item)
+    return written
+
+
+def _when_first_seen(things: list[dict[str, Any]], every_ms: int) -> list[dict[str, Any]]:
+    """An object on one still after another is written once, where it comes into the picture."""
+    written, last = [], {}
+    for thing in things:
+        if thing["confidence"] < TEXT_OBJECT_LEAST:
+            continue
+        at = thing["anchor"]["start_ms"]
+        if thing["label"] not in last or at - last[thing["label"]] > 2 * every_ms:
+            written.append(thing)
+        last[thing["label"]] = thing["anchor"]["end_ms"]
+    return written
 
 
 def _where(frame: dict[str, int]) -> dict[str, int]:
@@ -307,47 +499,75 @@ async def _scenes(file_path: str, duration: int, metadata: dict[str, Any], gaps:
     return layer("scenes", 1, made_by, items, state=state, reason=reason, notes=notes), frames
 
 
-async def _frames(file_path: str, folder: str, frames: list[dict[str, int]], gaps: list[str], unavailable: type[Exception]) -> dict[str, Any]:
-    """OCR and the image model over each frame. ``lines`` runs beside ``read_frames``."""
-    read: dict[str, Any] = {"read_frames": [], "lines": [], "described": [], "failures": []}
-    ocr_failed: list[str] = []
-    look_failed: list[str] = []
-    for number, frame in enumerate(frames):
-        out = os.path.join(folder, f"frame_{number:04d}.jpg")
+async def _stills(file_path: str, folder: str, frames: list[dict[str, int]]) -> dict[str, Any]:
+    """Every still read by every picture reader. The image model describes a still when the picture has changed since the
+    last one it described (by the perceptual hash), and at least once a minute: a camera on an empty yard is looked at
+    all the way through and not described seven hundred times."""
+    not_taken: list[str] = []
+    turn = asyncio.Semaphore(3)
+    unavailable = _unavailable()
+
+    async def open_still(number: int, frame: dict[str, int]) -> dict[str, Any] | None:
+        out = os.path.join(folder, f"frame_{number:05d}.jpg")
         fault = await asyncio.to_thread(scenes.take_frame, file_path, frame["frame_ms"], out)
         if fault:
-            read["failures"].append(f"frame not taken: {fault}")
-            continue
-        picture = await asyncio.to_thread(upright, out)
-        lines: list[dict[str, Any]] = []
-        try:
-            lines = await asyncio.to_thread(ocr_lines.read_lines, picture)
-        except Exception as exc:  # noqa: BLE001 - counted and said
-            ocr_failed.append(_why(exc))
-        read["read_frames"].append(frame)
-        read["lines"].append(lines)
-        try:
-            read["described"].append((frame, await look.look(picture)))
-        except unavailable:
-            raise
-        except Exception as exc:  # noqa: BLE001 - counted and said
-            logger.warning("Frame reading failed at %s: %s", clock(frame["frame_ms"]), _why(exc))
-            look_failed.append(_why(exc))
+            not_taken.append(f"frame not taken: {fault}")
+            return None
+        return {"where": _where(frame), "path": out, "scene": frame["scene"]}
 
-    def outcome(failed: list[str], what: str) -> tuple[str, str | None]:
-        failed = read["failures"] + failed
-        if not frames:
-            return "not_run", "No frames could be taken from the video."
-        if not failed:
-            return "read", None
-        reasons = "; ".join(dict.fromkeys(failed))[:400]
-        said = f"{len(failed)} of {len(frames)} frames could not be {what}: {reasons}"
-        gaps.append(said)
-        return ("failed" if len(failed) == len(frames) else "partial"), said
+    async def first_read(still: dict[str, Any]) -> None:
+        with open(still["path"], "rb") as handle:
+            body = handle.read()
+        still["answers"] = await specialists.picture(body, ["text", "vector", "hash"])
+        picture = await asyncio.to_thread(upright, still["path"])
+        still["lines"], still["print"] = await _print_in(picture, still["where"], still["answers"]["text"])
 
-    read["ocr_state"] = outcome(ocr_failed, "read for words")
-    read["look_state"] = outcome(look_failed, "described")
-    return read
+    async def second_read(still: dict[str, Any]) -> None:
+        picture = await asyncio.to_thread(upright, still["path"])
+        named: list[str] = []
+        if still["describe"]:
+            try:
+                still["seen"] = await look.look(picture)
+                still["look"] = {"state": "read"}
+                named = still["seen"]["things"]
+            except unavailable:
+                raise
+            except Exception as exc:  # noqa: BLE001 - counted and said
+                logger.warning("A still could not be described at %s: %s", clock(still["where"]["frame_ms"]), _why(exc))
+                still["look"] = {"state": "failed", "reason": _why(exc)}
+            if still["lines"]:
+                still["cuts"], still["cut_fault"] = await _cuts(picture, still["lines"])
+        with open(still["path"], "rb") as handle:
+            still["answers"].update(await specialists.picture(handle.read(), ["objects", "plates"], await _labels(named)))
+
+    async def each(work: Any, stills: list[dict[str, Any]]) -> None:
+        async def one(still: dict[str, Any]) -> None:
+            async with turn:
+                await work(still)
+        await asyncio.gather(*(one(still) for still in stills))
+
+    stills = [s for s in [await open_still(n, f) for n, f in enumerate(frames)] if s]
+    await each(first_read, stills)
+    last: dict[str, Any] | None = None
+    described = 0
+    for still in stills:
+        print_now = (still["answers"]["hash"]["items"] or [None])[0]
+        changed = (last is None or still["scene"] != last["scene"] or still["where"]["start_ms"] - last["where"]["start_ms"] >= DESCRIBE_EVERY_MS
+                   or print_now is None or scenes.bits_apart(print_now, last["print_then"]) > SAME_PICTURE_BITS)
+        still["describe"] = changed and described < settings.reading_most_descriptions
+        if still["describe"]:
+            described += 1
+            last = {"scene": still["scene"], "where": still["where"], "print_then": print_now}
+    starts = [s["where"]["start_ms"] for s in stills if s["describe"]] + [stills[-1]["where"]["end_ms"] if stills else 0]
+    for still in stills:
+        if still["describe"]:
+            still["until"] = next(at for at in starts if at > still["where"]["start_ms"]) if starts[-1] > still["where"]["start_ms"] else still["where"]["end_ms"]
+    await each(second_read, stills)
+    return {"stills": stills, "not_taken": not_taken}
+
+
+DESCRIBE_EVERY_MS = 60_000
+SAME_PICTURE_BITS = 8
 
 
 async def _events(layers: list[dict[str, Any]], gaps: list[str], unavailable: type[Exception]) -> dict[str, Any]:
@@ -375,7 +595,8 @@ async def recording(file_path: str, file_name: str, metadata: dict[str, Any], te
     found = metadata.get(KEY)
     if found:
         speech = next(one for one in found["layers"] if one["kind"] == "speech")
-        found["layers"].append(await _events([speech], [], local_models.LocalModelUnavailable))
+        sounds = await specialists.sounds(file_path)
+        found["layers"] += [sounds, await _events([speech, sounds], [], local_models.LocalModelUnavailable)]
 
 
 # --- layers from what another provider's reader made -----------------------------------------------------------------------

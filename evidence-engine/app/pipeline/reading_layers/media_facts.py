@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Any
 
-from services.readings.reading_format import anchor, layer, producer
+from services.readings.reading_format import layer, producer
 
 WHOLE = {"whole": True}
 _ISO6709 = re.compile(r"^([+-]\d{1,3}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)")
@@ -148,9 +148,37 @@ def check_clocks(lines: list[dict[str, Any]], tolerance: float = 2.0) -> int:
     return marked
 
 
+EXIFTOOL_TAGS = ("DateTimeOriginal", "CreateDate", "ModifyDate", "Software", "CreatorTool", "ProcessingSoftware", "HistoryAction",
+                 "HistorySoftwareAgent", "HistoryWhen", "DerivedFromDocumentID", "OriginalDocumentID", "Make", "Model", "SerialNumber",
+                 "LensModel", "GPSDateTime", "Encoder", "CompressorName", "MediaCreateDate")
+
+
+def exiftool_layer(path: str, number: int) -> dict[str, Any]:
+    """What exiftool finds of when the file was made, by what, and whether it was saved again. Each tag as it is printed."""
+    version = None
+    try:
+        version = subprocess.run(["exiftool", "-ver"], capture_output=True, text=True, timeout=60).stdout.strip()
+        done = subprocess.run(["exiftool", "-json", "-G1", "-struct", *(f"-{tag}" for tag in EXIFTOOL_TAGS), path],
+                              capture_output=True, text=True, timeout=300)
+        found = json.loads(done.stdout or "[{}]")[0]
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired) as exc:
+        missing = isinstance(exc, FileNotFoundError)
+        return layer("metadata", number, producer("program", "exiftool", version=version), state="not_run" if missing else "failed",
+                     reason="exiftool is not set up on this machine." if missing else f"exiftool could not read the file: {str(exc)[:200]}")
+    items = []
+    for name, value in found.items():
+        if ":" not in name or value in ("", None) or str(value).startswith(("0000:00:00", "1904:01:01")):
+            continue
+        tag = name.split(":", 1)[1]
+        field = "time" if "Date" in tag or tag == "HistoryWhen" else "device" if tag in ("Make", "Model", "SerialNumber", "LensModel") else "other"
+        printed = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        items.append(_fact(field, name, "exif" if not name.startswith(("QuickTime", "Track", "Matroska")) else "container", printed[:500]))
+    return layer("metadata", number, producer("program", "exiftool", version=version), items)
+
+
 def metadata_layer(items: list[dict[str, Any]], made_with: str) -> dict[str, Any]:
     return layer("metadata", 1, producer("program", made_with, version=program_version(made_with)), items)
 
 
-__all__ = ["anchor", "check_clocks", "container_facts", "metadata_layer", "overlay_facts", "photo_facts", "probe",
+__all__ = ["check_clocks", "container_facts", "metadata_layer", "overlay_facts", "photo_facts", "probe",
            "program_version"]

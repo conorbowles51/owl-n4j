@@ -8,6 +8,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get inst
     tesseract-ocr \
     tesseract-ocr-eng \
     tesseract-ocr-osd \
+    libimage-exiftool-perl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

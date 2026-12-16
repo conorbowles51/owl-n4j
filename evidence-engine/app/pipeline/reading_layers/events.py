@@ -29,7 +29,7 @@ SCHEMA = {"type": "object", "additionalProperties": False, "properties": {"event
         "properties": {"text": {"type": "string"}, "readings": {"type": "array", "items": {"type": "integer"}, "minItems": 1}},
         "required": ["text", "readings"]}}}, "required": ["events"]}
 
-SAYS = {"speech": "heard", "ocr": "printed", "description": "seen", "people": "person", "objects": "object"}
+SAYS = {"speech": "heard", "ocr": "printed", "description": "seen", "people": "person", "sound": "sound"}
 
 
 def _clock(ms: int) -> str:
@@ -45,10 +45,10 @@ def stretches(layers: list[dict[str, Any]]) -> list[list[tuple[str, dict[str, An
             continue
         for item in one["items"]:
             where, said = item["anchor"], words(one["kind"], item)
+            if one["kind"] == "people":
+                said = f"{item['person']} is in the picture"
             if where.get("start_ms") is None or not said:
                 continue
-            if one["kind"] == "people":
-                said = f"{item['person']}: {said}"
             rows.append((where["start_ms"], item["id"], where, f"{_clock(where['start_ms'])}-{_clock(where['end_ms'])} {SAYS[one['kind']]}: {said[:600]}"))
     rows.sort(key=lambda r: r[0])
     groups: list[list[tuple[str, dict[str, Any], str]]] = []

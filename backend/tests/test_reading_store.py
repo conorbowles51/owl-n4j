@@ -66,7 +66,7 @@ def kept(db, file, **kw):
     row = store.save(db, file, found, text)
     stored = db.get(EvidenceDocumentText, file.id)
     if stored is None:
-        db.add(EvidenceDocumentText(evidence_file_id=file.id, case_id=file.case_id, content=text, content_sha256="x",
+        db.add(EvidenceDocumentText(evidence_file_id=file.id, content=text, content_sha256="x",
                                     character_count=len(text), source_locations=[{"start_char": 0, "end_char": len(text)}]))
     db.flush()
     return found, text, row

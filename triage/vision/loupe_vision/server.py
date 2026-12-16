@@ -32,8 +32,8 @@ log = logging.getLogger("loupe_vision")
 MOST_BYTES = int(os.getenv("VISION_MOST_BYTES", str(256 * 1024 * 1024)))
 Image.MAX_IMAGE_PIXELS = 200_000_000
 READERS = {  # reader: (model as its makers name it, the file that is the model)
-    "text": ("PP-OCRv5", "ppocr/rec.onnx"), "objects": ("owlv2-base-patch16-ensemble", "owlv2/model.safetensors"),
-    "plates": ("owlv2-base-patch16-ensemble and PP-OCRv5", "ppocr/rec.onnx"), "people": ("rtdetr_r50vd", "rtdetr/model.safetensors"),
+    "text": ("PP-OCRv6 medium", "ppocr/rec.onnx"), "objects": ("owlv2-base-patch16-ensemble", "owlv2/model.safetensors"),
+    "plates": ("owlv2-base-patch16-ensemble and PP-OCRv6 medium", "ppocr/rec.onnx"), "people": ("rtdetr_r50vd", "rtdetr/model.safetensors"),
     "vector": ("siglip-so400m-patch14-384", "siglip/model.safetensors"), "hash": ("perceptual hash, 64 bits", None),
     "sound": ("PANNs CNN14", "panns/Cnn14.pth"), "tracks": ("ByteTrack", None)}
 _one_at_a_time = threading.Lock()
@@ -112,7 +112,7 @@ def health() -> dict[str, Any]:
         except ReaderUnavailable as exc:
             one.update(ready=False, reason=str(exc))
         readers[name] = one
-    return {"device": device(), "readers": readers, "ready": all(one["ready"] for one in readers.values())}
+    return {"device": device(), "labels": pictures.standing_labels(), "readers": readers, "ready": all(one["ready"] for one in readers.values())}
 
 
 def bench(seconds: float) -> dict[str, Any]:

@@ -89,5 +89,10 @@ def take_frame(path: str, ms: int, out: str) -> str | None:
     return done.stderr.decode("utf-8", "replace").strip()[:200] or "ffmpeg wrote no picture at this time"
 
 
+def bits_apart(one: str | None, other: str | None) -> int:
+    """How far two perceptual hashes are apart, of 64 bits."""
+    return (int(one, 16) ^ int(other, 16)).bit_count() if one and other else 64
+
+
 def limits() -> dict[str, Any]:
-    return {"every_ms": max(1, int(settings.video_frame_interval)) * 1000, "limit": max(1, int(settings.video_max_frames))}
+    return {"every_ms": max(1, int(settings.reading_still_every_seconds)) * 1000, "limit": max(1, int(settings.reading_most_stills))}
