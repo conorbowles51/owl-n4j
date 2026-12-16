@@ -604,6 +604,8 @@ async def recording(file_path: str, file_name: str, metadata: dict[str, Any], te
     text is the transcript as it was written, unchanged: the transcript review works on it."""
     from services import local_models
 
+    if metadata.get(KEY) or not settings.reading_layers_enabled:
+        return
     _attach_audio(file_path, file_name, metadata, text)
     found = metadata.get(KEY)
     if found:

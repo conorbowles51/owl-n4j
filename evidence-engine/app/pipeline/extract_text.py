@@ -1053,7 +1053,11 @@ async def _extract_image(file_path: str, file_name: str) -> ExtractedDocument:
         text = await asyncio.to_thread(_extract_text_tesseract, file_path)
         metadata["image_provider"] = "tesseract"
     elif provider == local_models.PROVIDER:
-        text = await _read_image_locally(file_path, file_name)
+        if settings.reading_layers_enabled:
+            from app.pipeline.reading_layers import assemble
+            text = await assemble.image(file_path, file_name, metadata)
+        else:
+            text = await _read_image_locally(file_path, file_name)
         metadata["image_provider"] = "local_vision"
         metadata["image_model"] = settings.openai_vision_model
     else:
@@ -1233,6 +1237,11 @@ async def _extract_video(file_path: str, file_name: str) -> ExtractedDocument:
         raise ValueError(
             f"Unsupported IMAGE_PROVIDER={settings.image_provider!r}; expected 'tesseract' or 'openai'"
         )
+
+    if provider == local_models.PROVIDER and settings.reading_layers_enabled:
+        from app.pipeline.reading_layers import assemble
+        text = await assemble.video(file_path, file_name, metadata, hear=_extract_audio)
+        return ExtractedDocument(text=text, metadata=metadata)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         # Audio track
@@ -1489,6 +1498,9 @@ async def extract_text(
     doc = _sanitize_extracted(doc)
     if doc.metadata.get("file_type") in ("audio", "image", "video"):
         # What was read, as layers whose items point to their place in the file (triage/READING-FORMAT.md).
-        from app.pipeline.reading_layers.assemble import attach
-        await asyncio.to_thread(attach, file_path, file_name, doc.metadata, doc.text)
+        from app.pipeline.reading_layers import assemble
+        if local_models.enabled() and doc.metadata["file_type"] == "audio":
+            await assemble.recording(file_path, file_name, doc.metadata, doc.text)
+        else:
+            await asyncio.to_thread(assemble.attach, file_path, file_name, doc.metadata, doc.text)
     return doc
