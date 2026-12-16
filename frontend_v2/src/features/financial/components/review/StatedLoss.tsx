@@ -137,6 +137,11 @@ function Group({ title, figure, tone, onOpen }: { title: string; figure: StatedF
         {figure.not_counted > 0 && `, ${figure.not_counted} of them read with too little support to add`}
       </summary>
       <div className="pt-2">
+        {figure.in_part > 0 && (
+          <p className="pb-1 text-xs text-muted-foreground">
+            {figure.in_part} {figure.in_part === 1 ? "deposit counts" : "deposits count"} in part: the rest may be cash already counted where it was withdrawn.
+          </p>
+        )}
         <Payments lines={figure.lines} total={figure.count} onOpen={onOpen} />
       </div>
     </details>
@@ -162,9 +167,6 @@ function LeftOut({ view, onOpen }: { view: StatedLossView; onOpen: Open }) {
           {leads.map((g) => (
             <Group key={g.lead_id} title={g.title} figure={g} tone={TONE.suggests} onOpen={onOpen} />
           ))}
-          <p className="text-xs text-muted-foreground">
-            A deposit with no source may be cash that a stated line already counts where it was withdrawn. Compare the dates before adding it.
-          </p>
         </div>
       )}
       {!groups.length && !leads.length && <p className="text-sm">No payment marked unexplained and no open lead is missing from the lines.</p>}

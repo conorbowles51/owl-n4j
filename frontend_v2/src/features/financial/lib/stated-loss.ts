@@ -41,7 +41,7 @@ export type TestedLine = {
   notes: string[]
   parts: StatedPart[]
 }
-export type StatedFigure = { count: number; totals: Totals; not_counted: number; lines: StatedPayment[]; lines_shown: number }
+export type StatedFigure = { count: number; totals: Totals; not_counted: number; in_part: number; lines: StatedPayment[]; lines_shown: number }
 export type StatedLossView = {
   lines: TestedLine[]
   stated: Totals

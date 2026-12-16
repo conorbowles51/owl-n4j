@@ -259,6 +259,29 @@ class OmittedTests(unittest.TestCase):
         self.assertEqual(out['unexplained']['totals'], {'USD': 12998})
         self.assertEqual([(g['count'], g['totals'], g['not_counted']) for g in out['open_leads']], [(2, {'USD': 700}, 1)])
 
+    def test_a_cash_deposit_is_set_against_cash_a_stated_line_already_counts(self):
+        b = Book()
+        cash = b.add(OWNER, '2025-06-01', -30000, 'ATM WITHDRAWAL')
+        deposit = b.add(OWN, '2025-06-03', 50000, 'CASH DEPOSIT')
+        b.lead([cash], check='cash')
+        b.lead([deposit], check='no_source', title='Deposits with no source')
+        lead = b.test(('Cash withdrawals', 30000))['omitted']['open_leads'][0]
+        self.assertEqual((lead['totals'], lead['in_part']), ({'USD': 20000}, 1))
+
+    def test_the_schedule_and_the_left_out_money_count_by_the_same_rules(self):
+        from services.financial.schedule import Ledger, classify
+        b = Book()
+        out, into = b.move(OWNER, SHELL, '2025-03-06', 245000, 'ACH DEBIT TARRANT SUPPLY LLC')
+        hop, end = b.move(SHELL, OWN, '2025-03-08', 240000, 'TRANSFER TO CHK 4400')
+        b.add(OWNER, '2025-04-01', -100, 'DEBIT CARD KIOSK')
+        b.decided = {k: dict(decision='unexplained', set_by='A Reviewer') for k in (out, into, hop, end)}
+        view = b.test(('Kiosk', 100))
+        state = dict(roles=[dict(role='owner', party=dict(name='Ruth Calloway')), dict(role='trusted', party=dict(name='Glen Tarrant'))],
+                     accounts=[dict(account_id=a, kind=k) for a, k in b.kinds.items()])
+        schedule = sum(v['counted_minor'] for v in classify(Ledger(state, ACCOUNTS, b.rows), b.decided).values())
+        self.assertEqual(view['omitted']['unexplained']['totals'], {'USD': schedule})
+        self.assertEqual(schedule, 245000)
+
 
 class WordsTests(unittest.TestCase):
     def test_no_finding_words_and_no_long_dashes(self):

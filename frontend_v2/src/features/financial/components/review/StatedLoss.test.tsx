@@ -24,7 +24,7 @@ const part = (over: Record<string, unknown>) => ({
   verdict: "supported", label: "Supported by the statements", tone: "ask", reason: "Arrived with Glen.", amount_minor: 150000, currency: "USD",
   count: 1, lines: [pay("t1", 150000)], lines_shown: 1, also_lines: [], source: null, settled_by: null, suggested: false, ...over,
 })
-const figure = (totals: Record<string, number>, lines: unknown[]) => ({ count: lines.length, totals, not_counted: 0, lines, lines_shown: lines.length })
+const figure = (totals: Record<string, number>, lines: unknown[]) => ({ count: lines.length, totals, not_counted: 0, in_part: 0, lines, lines_shown: lines.length })
 const view = (over: Record<string, unknown> = {}) => ({
   lines: [
     {

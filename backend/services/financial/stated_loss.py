@@ -136,6 +136,7 @@ class Records:
         self.matter, self.rows = data['matter'], data['rows']
         self.state, self.periods = data['state'], data['periods']
         self.index = {r['key']: r for r in self.rows}
+        self.account_list = data['accounts']
         self.accounts = Accounts(self.state, data['accounts'])
         self.kind = self.accounts.kind
         self.owner_side = self.accounts.of_kind(*OWNER_SIDE)
@@ -638,47 +639,54 @@ def _into_joint(i, row, credit, records, claims, mark, parts):
 def _left_out(records, claims):
     """Payments no stated line names: those a person marked unexplained, counted once; and open leads tied to the
     trusted circle, listed beside and never added to them."""
+    from services.financial.schedule import Ledger, classify
     covered = set(claims) | {records.partner[k]['key'] for k in claims if k in records.partner}
-    joint_into = {k for k, c in records.partner.items() if records.kind.get(c['account_id']) in OWNER_SIDE
-                  and records.kind.get(records.index[k]['account_id']) in OWNER_SIDE}
+    paid = {l['id']: next((o['name'] for o in a.get('owners') or [] if o['id'] == l.get('owner_id')), 'an owner')
+            for a in records.owed.get('accounts') or [] for l in (a.get('lines') or {}).get('paid') or []}
+    ledger = Ledger(records.state, records.account_list, records.rows, paid)
 
-    def counts(row):
-        if row['key'] in covered or row['key'] in joint_into:
-            return False
-        if row['direction'] == 'debit':
-            return row['account_id'] in records.owner_side
-        return row['account_id'] in records.own and row['key'] not in records.source_of
-    marked = [records.index[k] for k, d in records.decided.items() if d['decision'] == 'unexplained' and k in records.index
-              and counts(records.index[k])]
-    seen, open_leads = {r['key'] for r in marked}, []
+    def counted(ids):
+        """{payment id: the part of it that counts}, by the same rules as the schedule on The total, so the two never
+        differ: a sum counts once, where it left, and a cash deposit is first set against cash already counted."""
+        placed = classify(ledger, sorted(set(ids) | set(claims)))
+        return {k: v['counted_minor'] for k, v in placed.items() if v['counted_minor'] and k not in covered}
+    unexplained = {k for k, d in records.decided.items() if d['decision'] == 'unexplained' and k in records.index}
+    parts = counted(unexplained)
+    marked = [records.index[k] for k in unexplained if k in parts]
+    listed = {}
     for lead in records.leads:
         if lead.get('check') not in LEFT_OUT_CHECKS or lead.get('route') == 'own_pay' or lead.get('kind') in NOT_A_TIE:
             continue
-        rows = [records.index[i] for i in lead.get('transaction_ids') or [] if i in records.index]
-        rows = [r for r in rows if r['key'] not in seen and r['key'] not in records.decided and counts(r) and not records.explanation(r)
-                and not records.named_fee(r)]
+        listed[lead['id']] = [i for i in lead.get('transaction_ids') or [] if i in records.index and i not in records.decided
+                              and not records.explanation(records.index[i]) and not records.named_fee(records.index[i])]
+    open_parts = counted(unexplained | {i for ids in listed.values() for i in ids})
+    seen, open_leads = set(), []
+    for lead in records.leads:
+        rows = [records.index[i] for i in listed.get(lead['id']) or [] if i in open_parts and i not in seen]
         if not rows:
             continue
         seen |= {r['key'] for r in rows}
         rows.sort(key=lambda r: (r['chronology_date'] or '', r['key']))
-        open_leads.append(dict(lead_id=lead['id'], check=lead['check'], title=bare(lead['title']), **_figure(rows)))
+        open_leads.append(dict(lead_id=lead['id'], check=lead['check'], title=bare(lead['title']), **_figure(rows, open_parts)))
     marked.sort(key=lambda r: (r['chronology_date'] or '', r['key']))
     by = defaultdict(list)
     for r in marked:
         lead = records.tied.get(r['key']) or next((l for l in records.leads if r['key'] in (l.get('transaction_ids') or [])), None)
         by[bare(lead['title']) if lead else 'Other payments'].append(r)
-    return dict(unexplained=_figure(marked), unexplained_groups=[dict(title=t, **_figure(rs)) for t, rs in by.items()],
+    return dict(unexplained=_figure(marked, parts), unexplained_groups=[dict(title=t, **_figure(rs, parts)) for t, rs in by.items()],
                 open_leads=open_leads,
                 words='Payments marked unexplained on Review that no stated line names, each counted once. Open leads are listed beside '
                       'them and not added: nobody has decided them yet.')
 
 
-def _figure(rows):
+def _figure(rows, parts=None):
+    """The payments' sum per currency. ``parts``: {payment id: the part of it that counts}, where it is not all of it."""
     counted = [r for r in rows if not _weak(r)]
+    part = lambda r: int((parts or {}).get(r['key'], r['amount_minor']))
     totals = defaultdict(int)
     for r in counted:
-        totals[r['currency']] += int(r['amount_minor'])
-    return dict(count=len(rows), totals=dict(totals), not_counted=len(rows) - len(counted), lines=[_line(r) for r in rows[:MAX_LINES]],
+        totals[r['currency']] += part(r)
+    return dict(in_part=sum(part(r) != int(r['amount_minor']) for r in counted), count=len(rows), totals=dict(totals), not_counted=len(rows) - len(counted), lines=[_line(r) for r in rows[:MAX_LINES]],
                 lines_shown=min(len(rows), MAX_LINES))
 
 
