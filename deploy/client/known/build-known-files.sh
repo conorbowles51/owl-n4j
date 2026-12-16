@@ -19,18 +19,9 @@ import pathlib, sys
 import numpy
 parts, out, expected = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 total = 0
-
-
-def different(rows):
-    """Each row once, in order. Sorting on the first eight bytes is enough unless two files share them, which is checked."""
-    rows = rows[numpy.argsort(rows[:, 0])]
-    rows = rows[numpy.concatenate(([True], (rows[1:] != rows[:-1]).any(axis=1)))] if len(rows) else rows
-    return rows if (rows[1:, 0] > rows[:-1, 0]).all() else numpy.unique(rows, axis=0)
-
-
 with open(out, 'wb') as f:
     for part in sorted(parts.iterdir()):
-        rows = different(numpy.fromfile(part, dtype='>u8').reshape(-1, 4).astype('u8')).astype('>u8')
+        rows = numpy.unique(numpy.fromfile(part, dtype='>u8').reshape(-1, 4), axis=0)
         total += len(rows)
         f.write(rows.tobytes())
 print(f'Different files: {total:,}')

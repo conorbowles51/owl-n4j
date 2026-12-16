@@ -31,14 +31,5 @@ copy	/mnt/owl-data/triage/scenario/tiny/usb.E01	practice/usb.E01
 copy	/mnt/owl-data/triage/scenario/tiny/answer-key.json	practice/answer-key.json
 copy	/mnt/owl-data/triage/scenario/tiny/briefs	practice/briefs
 copy	triage/scenario/score.py	practice/score.py
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P01.jpg	practice/samples/P01.jpg
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P05.jpg	practice/samples/P05.jpg
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P07.mp4	practice/samples/P07.mp4
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P09.pdf	practice/samples/P09.pdf
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P16.opus	practice/samples/P16.opus
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P21.m4a	practice/samples/P21.m4a
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P23.pdf	practice/samples/P23.pdf
-copy	/mnt/owl-data/triage/scenario/cpu/originals/P37.txt	practice/samples/P37.txt
 # Where the activation is asked for, for the readiness check
 # copy	<file with the host name>	activation-host
-copy	triage/vision/NOTICE.md	NOTICE-readers.md

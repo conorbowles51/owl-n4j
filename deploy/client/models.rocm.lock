@@ -2,7 +2,7 @@
 # A digest is the SHA-256 of the model's manifest, the value "ollama list" shows the start of.
 # name	digest	needed (yes: the install stops without it; optional)	GB
 qwen3:30b-a3b	ad815644918f0eaab341c12b67837cc6dd4562342cdaf118f83d5d554cb37226	yes	18.6
-qwen3:32b	030ee887880fc378860c2dd35101da424377520441ae4bfe7be6deff8ade7840	yes	20.2
+qwen3:32b	030ee887880fc378860c2dd35101da424377520441ae4bfe7be6deff8ade7840	optional	20.2
 qwen2.5vl:7b	5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc	yes	6.0
 qwen2.5vl:32b	3edc3a52fe988de3e8ba4f99ac1f21a1bbc35e1af32a74983fe4e1667d6b6188	yes	21.2
 bge-m3:latest	7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab	yes	1.2

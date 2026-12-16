@@ -137,13 +137,12 @@ if have docker; then
   else result CHECK "Docker" "installed, but this user cannot reach it" "Run this check with sudo to see more."; fi
 else result CHECK "Docker" "not installed" "The install script installs it."; fi
 busy=$( (have ss && ss -Hltn || true) 2>/dev/null | awk '{print $4}' | sed 's/.*://' | sort -un)
-for p in ${PREFLIGHT_PORTS:-8443 8000 5432 7687 6379 11434 11435}; do
-  # The Ollama that comes with the models uses 11434; the install script stops it and runs one server per card.
-  [ "$p" = 11434 ] && have systemctl && quick systemctl is-active --quiet ollama && continue
+for p in ${PREFLIGHT_PORTS:-8080 8090}; do
+  [ -e /etc/loupe.conf ] && continue  # Loupe itself uses them
   printf '%s\n' "$busy" | grep -qx "$p" && taken="${taken:-} $p"
 done
 [ -z "${taken:-}" ] && result OK "Network ports" "free" \
-  || result CHECK "Network ports" "already in use:$taken" "Another program uses them. The install script names any it needs and stops."
+  || result CHECK "Network ports" "already in use:$taken" "Loupe needs them. Stop the program that uses them."
 
 # --- the models ---------------------------------------------------------------------------------------------------
 MODELS_GB=0; missing_gb=0; lock="$HERE/models.$PROFILE.lock"
@@ -180,7 +179,7 @@ fi
 parent(){ local p=$1; while [ ! -d "$p" ]; do p=$(dirname "$p"); done; echo "$p"; }
 free_gb(){ df -PB1000000000 "$(parent "$1")" 2>/dev/null | awk 'NR==2{print $4}'; }
 same_fs(){ [ "$(df -P "$(parent "$1")" | awk 'NR==2{print $1}')" = "$(df -P "$(parent "$2")" | awk 'NR==2{print $1}')" ]; }
-# Model sizes are read from the model library: 110 GB in all, 43 GB of it the optional large one; models already here
+# Model sizes are read from the model library: 110 GB in all, 63 GB of it the two optional ones; models already here
 # are not counted again. The other figures are planning room: program images 60 GB, databases and working files 100 GB.
 models=$missing_gb; images=60; work=100
 [ -r "$lock" ] || models=110
@@ -189,9 +188,9 @@ need_data=$((models + work + ${EVIDENCE_GB:-0} * 2))
 data_free=$(free_gb "$DATA"); root_free=$(free_gb "$docker_root"); data_free=${data_free:-0}; root_free=${root_free:-0}
 if same_fs "$DATA" "$docker_root"; then need_data=$((need_data + images)); fi
 words="$data_free GB free, $need_data GB planned"
-fix="Choose a larger disk with --data FOLDER, or leave out the optional large model (43 GB)."
+fix="Choose a larger disk with --data FOLDER, or leave out the two optional models (63 GB)."
 if [ "$data_free" -ge "$need_data" ]; then result OK "Space for models, databases and drive copies ($DATA)" "$words"
-elif [ "$data_free" -ge $((need_data - 43)) ] && [ "$PROFILE" = rocm ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
+elif [ "$data_free" -ge $((need_data - 63)) ] && [ "$PROFILE" = rocm ]; then result CHECK "Space for models, databases and drive copies ($DATA)" "$words" "$fix"
 else result STOP "Space for models, databases and drive copies ($DATA)" "$words" "$fix"; fi
 if ! same_fs "$DATA" "$docker_root"; then
   [ "$root_free" -ge "$images" ] && result OK "Space for program images ($docker_root)" "$root_free GB free, $images GB planned" \

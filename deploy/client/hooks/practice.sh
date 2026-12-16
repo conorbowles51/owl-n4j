@@ -21,7 +21,7 @@ part(){ echo; echo "-- $1"; }
     (cd "$LOUPE_PREFIX" && docker compose --env-file .env exec -T backend python - "$bundle" "$(cat "$from/answer-key.json")" "${LOUPE_PRACTICE_MINUTES:-120}" \
       < "$LOUPE_KIT/hooks/practice_import.py") || bad=1
   else echo "No bundle was made."; bad=1; fi
-  if [ -d "$from/samples" ]; then part "Speed of each model on this machine"; loupe-triage speed "$from/samples" || bad=1; fi
+  part "Speed of each model on this machine"; loupe-triage speed "$LOUPE_DATA/triage-runs/$name" || bad=1
   echo
   [ "$bad" = 0 ] && echo "PASSED" || echo "NOT PASSED. Do not start on real drives. Send us this report: $report. It holds practice data only."
 } > >(tee "$report") 2>&1

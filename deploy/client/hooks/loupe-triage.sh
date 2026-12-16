@@ -91,8 +91,8 @@ case "$what" in
     echo "In Loupe, open the case, then Evidence, Upload, From triage." ;;
   speed)
     name=$(full "$name"); [ -d "$name" ] || die "there is no folder $name."
-    extra=(-v "$name:/samples:ro" -v "$reports:/reports" --entrypoint python3)
-    tool -m loupe_models bench --samples /samples --report "/reports/loupe-speed-$(date -u +%Y%m%d-%H%M).json" ;;
+    extra=(-v "$name:/samples:ro" -v "$reports:/reports")
+    tool bench --samples /samples --report "/reports/loupe-speed-$(date -u +%Y%m%d-%H%M).json" ;;
   order)
     [ "${1:-}" = --brief ] && [ $# = 2 ] || die "name the brief: --brief FILE"
     brief_file "$2"
