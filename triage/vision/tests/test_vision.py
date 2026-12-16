@@ -98,6 +98,23 @@ def test_sound_in_neighbouring_windows_is_one_stretch(monkeypatch):
     assert sound.heard(wave) == [{"label": "Dog", "confidence": 0.8, "start_ms": 6000, "end_ms": 14000}]
 
 
+def test_a_short_sound_the_long_window_misses_is_kept_with_its_own_second(monkeypatch):
+    import torch
+
+    def model(pieces):
+        sure = torch.zeros(len(pieces), 2)
+        sure[:, 0] = 0.6
+        sure[:, 1] = (pieces.abs() > 0.5).float().mean(dim=1)     # weak in four seconds, strong in one
+        return sure
+
+    monkeypatch.setattr(sound, "_model", lambda: (model, ["Speech", "Glass"]))
+    wave = np.full(sound.RATE * 10, 0.1, dtype=np.float32)
+    wave[int(sound.RATE * 5):int(sound.RATE * 5.5)] = 0.9
+    speech, glass = sound.heard(wave)
+    assert (speech["label"], speech["start_ms"], speech["end_ms"]) == ("Speech", 0, 10000)
+    assert (glass["label"], glass["start_ms"], glass["end_ms"], glass["confidence"]) == ("Glass", 4500, 6000, 0.5)
+
+
 @pytest.fixture
 def address(monkeypatch):
     monkeypatch.setenv("VISION_WEIGHTS", "/nowhere")
