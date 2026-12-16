@@ -7,7 +7,10 @@ cp -r "$LOUPE_KIT/loupe/." "$LOUPE_PREFIX/"
 chmod 755 "$LOUPE_PREFIX/loupe"
 cp "$LOUPE_KIT/models/models.$LOUPE_PROFILE.yaml" "$LOUPE_PREFIX/triage-models.yaml"
 install -d -m 755 "$LOUPE_DATA/imports" "$LOUPE_DATA/reference"
-if [ -d "$LOUPE_KIT/reference" ]; then cp -rn "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/"; fi
+# Maps, place names, translation and picture search. On the same disk the files are shared, not stored twice.
+if [ -d "$LOUPE_KIT/reference" ]; then
+  cp -rnl "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/" 2>/dev/null || cp -rn "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/"
+fi
 (cd "$LOUPE_PREFIX" && ./loupe setup)
 
 set_to(){ # set_to <name> <value>: one line in .env
@@ -24,4 +27,3 @@ set_to LOUPE_VERSION "$(cat "$LOUPE_KIT/loupe/IMAGE-TAG")"
 install -m 755 "$LOUPE_KIT/hooks/loupe-command.sh" /usr/local/bin/loupe
 install -m 755 "$LOUPE_KIT/hooks/loupe-triage.sh" /usr/local/bin/loupe-triage
 printf 'LOUPE_PREFIX=%q\nLOUPE_DATA=%q\n' "$LOUPE_PREFIX" "$LOUPE_DATA" > /etc/loupe.conf
-echo "Loupe's settings are in $LOUPE_PREFIX/.env. Keep a copy of that file with the backups: the data cannot be read without it."

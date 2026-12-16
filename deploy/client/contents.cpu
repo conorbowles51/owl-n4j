@@ -7,17 +7,34 @@ image	loupe/neo4j:@TAG@
 image	loupe/redis:@TAG@
 image	loupe/chromadb:@TAG@
 image	loupe/clamav:@TAG@
-image	loupe/ollama:@TAG@
-image	loupe/whisper:@TAG@
 image	loupe/triage:@TAG@
+image	loupe-ollama:cpu	loupe/ollama:@TAG@
+image	loupe-whisper:cpu-full	loupe/whisper:@TAG@
+image	loupe-vision:cpu-full	loupe/vision:@TAG@
+image	loupe-autopsy:4.23.1
 copy	deploy/local/docker-compose.yml	loupe/docker-compose.yml
 copy	deploy/local/.env.example	loupe/.env.example
 copy	deploy/local/loupe	loupe/loupe
 copy	deploy/local/models.cpu.json	loupe/models.cpu.json
 copy	deploy/client/hooks	hooks
 copy	triage/models/models.cpu.yaml	models/models.cpu.yaml
+copy	triage/autopsy/install-autopsy.sh	autopsy/install-autopsy.sh
+copy	triage/autopsy/autopsy.sh	autopsy/autopsy.sh
+# Maps, place names, translation and picture search
+copy	/mnt/owl-data/triage/loupe-data	reference
+# Known files (NIST, made by known/build-known-files.sh)
+copy	/mnt/owl-data/triage/tr-install/known/nsrl-modern-min-2026.03.1.sha256.bin	known/nsrl-modern-min-2026.03.1.sha256.bin
+# Invented evidence and its answers
 copy	/mnt/owl-data/triage/scenario/tiny/laptop.E01	practice/laptop.E01
 copy	/mnt/owl-data/triage/scenario/tiny/usb.E01	practice/usb.E01
 copy	/mnt/owl-data/triage/scenario/tiny/answer-key.json	practice/answer-key.json
 copy	/mnt/owl-data/triage/scenario/tiny/briefs	practice/briefs
 copy	triage/scenario/score.py	practice/score.py
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P01.jpg	practice/samples/P01.jpg
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P05.jpg	practice/samples/P05.jpg
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P07.mp4	practice/samples/P07.mp4
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P09.pdf	practice/samples/P09.pdf
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P16.opus	practice/samples/P16.opus
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P21.m4a	practice/samples/P21.m4a
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P23.pdf	practice/samples/P23.pdf
+copy	/mnt/owl-data/triage/scenario/cpu/originals/P37.txt	practice/samples/P37.txt

@@ -5,6 +5,7 @@
 #   loupe licence request FILE CODE, then loupe licence install FILE      for a machine with no internet
 set -euo pipefail
 . /etc/loupe.conf
+unset LOUPE_DATA  # .env has its own line of that name, and Docker Compose would take this one first
 [ "$(id -u)" = 0 ] || exec sudo -- "$0" "$@"
 [ "${1:-}" = licence ] || exec "$LOUPE_PREFIX/loupe" "$@"
 shift; [ $# -gt 0 ] || set -- status

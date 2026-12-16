@@ -28,4 +28,11 @@ rm "$T/kit/extra/planted"; ok "put right, it passes" "$(run --only files)" 0
 echo "$(sha256sum /dev/null | cut -d' ' -f1)  nothing" >> "$T/kit/MANIFEST.sha256"; ok "a changed list stops it" "$(run --only files)" 1
 ok "and says it was not signed by us" "$(grep -c 'not signed by us' "$T/log")" 1
 printf -- '-----BEGIN %s KEY-----\n' PRIVATE > "$T/extra/oops"; ok "a package with a key in it is refused" "$(build)" 1
+printf 'image\t%s\tpackage-test-other:@TAG@\n' "$IMG" > "$T/contents"; rm -rf "$T/kit"
+ok "an image travels under the name Loupe asks for" "$(build) $(cut -f2 "$T/kit/images/images.tsv")" "0 package-test-other:1"
+docker rmi -f package-test-other:1 >/dev/null 2>&1
+# The log goes to us when something fails, so the one-time password is never in it.
+(LOG="$T/pw.log"; exec > >(tee >(sed -uE "$(sed -nE "s/^exec > >\(tee >\(sed -uE '([^']+)'.*/\1/p" "$here/install.sh")" >> "$LOG")) 2>&1
+  echo "  Password: abcde-12345"; echo "other line"; sleep 1) > "$T/log"
+ok "the password is on the screen and not in the log" "$(grep -c abcde "$T/log") $(grep -c abcde "$T/pw.log") $(grep -c 'other line' "$T/pw.log")" "1 0 1"
 [ "$fails" = 0 ] && echo "All passed." || { echo "$fails failed."; exit 1; }

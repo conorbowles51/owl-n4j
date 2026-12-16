@@ -5,7 +5,7 @@
 #   sudo bash deploy/client/build-package.sh --contents CONTENTS --out FOLDER --tag VERSION [--allow-unhardened]
 #
 # CONTENTS lists what goes in, one line each (words separated by tabs, # for a comment):
-#   image   <image name with tag>                      saved into images/ (Docker keeps the layers compressed)
+#   image   <image name with tag>   [name in the package]   saved into images/ (Docker keeps the layers compressed)
 #   copy    <file or folder>    <path in the package>  a path that does not start with / is taken from this repo
 #
 # Our own images must pass the licence check that is built into them; --allow-unhardened skips that,
@@ -49,6 +49,7 @@ while IFS=$'\t' read -r kind from to; do
     ''|'#'*) ;;
     image)
       docker image inspect "$from" >/dev/null 2>&1 || die "no image called $from"
+      if [ -n "${to:-}" ]; then to=${to//@TAG@/$TAG}; docker tag "$from" "$to"; from=$to; fi
       case "$from" in loupe/backend:*|loupe/engine:*|loupe/triage:*) [ "$HARDENED" = 0 ] || licensed "$from" || die "$from runs without a licence" ;; esac
       id=$(image_id "$from"); file="$(echo "$from" | sed 's,/,_,g; s,:,-,g')-${id:0:12}.tar"
       if [ ! -e "$OUT/images/$file" ]; then

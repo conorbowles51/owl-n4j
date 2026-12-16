@@ -7,7 +7,7 @@
 #   --profile      rocm (the two AMD cards, the default) or cpu
 #   --data         where databases, case files, models and drive copies live (default /var/lib/loupe)
 #   --code         the activation code we give you; asked for when it is needed
-#   --from/--only  start at, or run, one step: files check packages cards drives images models known autopsy loupe
+#   --from/--only  start at, or run, one step: files check packages cards drives images models known loupe autopsy
 #                  activate start test
 #   --go-anyway    continue although the readiness check says STOP
 #   --no-internet  take everything from this folder; stop when something is not in it
@@ -20,7 +20,7 @@ set -Eeuo pipefail
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX=/opt/loupe; DATA=/var/lib/loupe; PROFILE=rocm; CODE=""; FROM=""; ONLY=""; ANYWAY=0; NET=1
 LOG="${LOUPE_INSTALL_LOG:-/var/log/loupe-install.log}"
-STEPS=(files check packages cards drives images models known autopsy loupe activate start test)
+STEPS=(files check packages cards drives images models known loupe autopsy activate start test)
 
 usage(){ sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 need(){ [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a value" >&2; exit 2; }; }
@@ -45,7 +45,8 @@ for s in "$FROM" "$ONLY"; do
 done
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo." >&2; exit 2; }
 
-touch "$LOG"; chmod 600 "$LOG"; exec > >(tee -a "$LOG") 2>&1
+touch "$LOG"; chmod 600 "$LOG"; # The one-time password goes to the screen, never to the log.
+exec > >(tee >(sed -uE 's/^( *Password: ).*/\1(shown once on the screen; not kept here)/' >> "$LOG")) 2>&1
 NOW=start
 say(){ printf '%s\n' "$*"; }
 stop(){ trap - ERR; say ""; say "STOPPED at step '$NOW': $*"; say "Fix that, then run the same command again. Finished steps are not repeated."; sleep 0.2; exit 1; }
@@ -71,7 +72,7 @@ step_files(){
   say "Signed with key $(openssl pkey -pubin -in "$KIT/signing.pub" -outform DER | sha256sum | cut -c1-16). Compare it with the one in the runbook."
   local n; n=$(wc -l < "$KIT/MANIFEST.sha256")
   say "Checking $n files. This takes a few minutes."
-  (cd "$KIT" && sha256sum --check --strict --quiet MANIFEST.sha256) || stop "a file in the install folder is damaged or missing. Copy the folder again."
+  (cd "$KIT" && sha256sum --check --strict --quiet MANIFEST.sha256) || stop "a file in the install folder is damaged or missing. Run the download command again: it fetches only the files that are not right."
   local extra; extra=$(cd "$KIT" && find . -type f ! -name 'MANIFEST.sha256*' -printf '%P\n' | sort | comm -23 - <(cut -c67- MANIFEST.sha256 | sort))
   [ -z "$extra" ] || stop "the install folder holds files that are not ours: $(echo "$extra" | head -3 | tr '\n' ' ')"
   say "All $n files are as we made them."
@@ -104,7 +105,7 @@ docker_on_data_disk(){
 debs(){ ls "$KIT"/packages/"$1"/*.deb >/dev/null 2>&1; }
 step_packages(){
   export DEBIAN_FRONTEND=noninteractive
-  local tools=(ca-certificates curl gnupg openssl ewf-tools) missing=() p
+  local tools=(ca-certificates curl gnupg openssl ewf-tools tmux) missing=() p
   for p in "${tools[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
   if [ ${#missing[@]} -gt 0 ]; then
     if debs tools; then apt-get install -y --no-install-recommends "$KIT"/packages/tools/*.deb
