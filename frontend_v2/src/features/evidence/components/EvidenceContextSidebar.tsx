@@ -803,8 +803,9 @@ function DetailsPanelContent({
               <CollapsibleSection title="AI Summary">
                 <FileSummaryPanel
                   summary={file.summary}
-                  onOpenFile={(_, page) => {
+                  onOpenFile={(_, page, atSeconds) => {
                     setViewerPage(page ?? 1)
+                    setViewerTime(atSeconds)
                     setViewerOpen(true)
                   }}
                 />

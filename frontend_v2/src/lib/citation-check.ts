@@ -9,6 +9,8 @@ export interface CitationResolution {
   reason?: string
   page?: number
   page_given: boolean
+  /** a moment of a recording, in seconds */
+  at_seconds?: number
   evidence_file_id?: string
   filename?: string
   candidates?: { evidence_file_id: string; filename: string; uploaded_at?: string | null; size?: number }[]

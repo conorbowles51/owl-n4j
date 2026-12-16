@@ -15,6 +15,7 @@ const EvidenceExplorer = lazy(() =>
     default: m.EvidenceExplorer,
   }))
 )
+const PicturesPage = lazy(() => import("@/features/evidence/readings/PicturesPage"))
 const TextWorkbenchPage = lazy(() =>
   import("@/features/evidence/components/TextWorkbenchPage").then((m) => ({
     default: m.TextWorkbenchPage,
@@ -296,6 +297,7 @@ export function AppRoutes() {
             {/* Leads are a tab of the Corroborate page (lx-corroredo E) */}
             <Route path="leads" element={<Navigate to="../corroborate?tab=leads" replace />} />
             <Route path="evidence" element={<LazyPage><EvidenceExplorer /></LazyPage>} />
+            <Route path="evidence/pictures" element={<LazyPage><PicturesPage /></LazyPage>} />
             <Route path="evidence/:fileId/text" element={<LazyPage><TextWorkbenchPage /></LazyPage>} />
             <Route path="chat" element={<LazyPage><ChatPage /></LazyPage>} />
             <Route path="agent" element={<LazyPage><AgentPage /></LazyPage>} />

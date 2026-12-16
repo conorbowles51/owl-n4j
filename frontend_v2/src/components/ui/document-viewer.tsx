@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react"
+import { lazy, useState, useEffect, useRef, useCallback } from "react"
 import { useDocumentStep, useReportDocument } from "@/features/guidance/history/document-step"
 import {
   Dialog,
@@ -29,11 +29,16 @@ import {
   TranscriptReviewPane,
   type TranscriptCloseActions,
 } from "@/features/evidence/components/TranscriptReviewPane"
+import { LazyPanel } from "@/components/ui/lazy-panel"
 import { OpenFileLocationButton } from "@/features/evidence/components/OpenFileLocationButton"
 import type {
   TranscriptSegment,
   TranscriptSpeakerSettings,
 } from "@/types/evidence.types"
+
+const ReadingVideo = lazy(() => import("@/features/evidence/readings/ReadingVideo"))
+const ReadingImage = lazy(() => import("@/features/evidence/readings/ReadingImage"))
+const ReadingSounds = lazy(() => import("@/features/evidence/readings/ReadingSounds"))
 
 const IMAGE_EXTS = [
   ".jpg",
@@ -45,6 +50,8 @@ const IMAGE_EXTS = [
   ".webp",
   ".tiff",
   ".tif",
+  ".heic",
+  ".heif",
 ]
 const AUDIO_EXTS = [
   ".mp3",
@@ -58,7 +65,7 @@ const AUDIO_EXTS = [
   ".mpeg",
   ".mpga",
 ]
-const VIDEO_EXTS = [".mp4", ".webm", ".mov", ".avi", ".mkv", ".flv", ".wmv"]
+const VIDEO_EXTS = [".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv", ".flv", ".wmv", ".3gp", ".mts", ".m2ts"]
 const PDF_EXTS = [".pdf"]
 const TEXT_EXTS = [".txt", ".md", ".json", ".xml", ".csv", ".log"]
 
@@ -92,6 +99,8 @@ interface DocumentViewerProps {
   /** A line shown under the header, e.g. why the file opened at its start. */
   notice?: string
   initialTime?: number
+  /** The box in a picture a search hit was read from, as fractions of it. */
+  initialBox?: readonly number[]
   navigationKey?: string
   transcription?: string | null
   transcriptionSegments?: TranscriptSegment[]
@@ -113,6 +122,7 @@ export function DocumentViewer({
   initialPage = 1,
   notice,
   initialTime,
+  initialBox,
   navigationKey,
   transcription,
   transcriptionSegments,
@@ -142,6 +152,7 @@ export function DocumentViewer({
     return true
   }
   const [error, setError] = useState<string | null>(null)
+  const [playFrom, setPlayFrom] = useState<{ seconds: number; n: number } | null>(null)
   const [openFileError, setOpenFileError] = useState<string | null>(null)
   const [openingFile, setOpeningFile] = useState(false)
   const openFileAttempt = useRef(0)
@@ -175,8 +186,10 @@ export function DocumentViewer({
   const officeCopy = fileType === "office" && Boolean(evidenceId)
   const isPdf = fileType === "pdf" || officeCopy
   const usesPageImages = isPdf && Boolean(evidenceId)
+  // A video plays from its address: a blob would hold the whole file in memory before the first picture.
+  const readsVideo = fileType === "video" && Boolean(evidenceId)
   const shouldFetchBlob =
-    open && Boolean(documentUrl) && fileType !== "text" && !usesPageImages
+    open && Boolean(documentUrl) && fileType !== "text" && !usesPageImages && !readsVideo
   const {
     objectUrl: protectedUrl,
     loading: protectedLoading,
@@ -221,13 +234,17 @@ export function DocumentViewer({
 
   useEffect(() => {
     if (!open || fileType === "text") return
+    if (readsVideo) {
+      setLoading(false)
+      return
+    }
     if (protectedError) {
       setError("Failed to load document")
       setLoading(false)
       return
     }
     setLoading(protectedLoading || !protectedUrl)
-  }, [fileType, open, protectedError, protectedLoading, protectedUrl])
+  }, [fileType, open, readsVideo, protectedError, protectedLoading, protectedUrl])
 
   const displayUrl = fileType === "text" ? documentUrl : protectedUrl
   const pdfUrlWithPage =
@@ -270,6 +287,20 @@ export function DocumentViewer({
 
     switch (fileType) {
       case "image":
+        if (evidenceId && open)
+          return (
+            <LazyPanel words="Opening the picture…">
+              <ReadingImage
+                key={`${evidenceId}:${navigationKey ?? ""}`}
+                evidenceId={evidenceId}
+                caseId={caseId}
+                src={displayUrl ?? undefined}
+                name={documentName}
+                initialBox={initialBox}
+                onLoad={() => setLoading(false)}
+              />
+            </LazyPanel>
+          )
         return (
           <div className="flex h-full items-center justify-center bg-muted/50 p-4 overflow-auto">
             {displayUrl ? (
@@ -290,24 +321,32 @@ export function DocumentViewer({
       case "audio":
         if (evidenceId && caseId && open)
           return (
-            <TranscriptReviewPane
-              key={evidenceId}
-              evidenceId={evidenceId}
-              caseId={caseId}
-              registerCloseActions={registerCloseActions}
-              audioUrl={displayUrl ?? undefined}
-              documentName={documentName}
-              transcription={transcription}
-              segments={transcriptionSegments}
-              speakers={transcriptSpeakers}
-              speakerMerges={transcriptSpeakerMerges}
-              initialTime={initialTime}
-              onCanPlay={() => setLoading(false)}
-              onError={() => {
-                setLoading(false)
-                setError("Failed to load audio")
-              }}
-            />
+            <div className="flex h-full min-h-0 flex-col">
+              <LazyPanel words="Opening the sounds…">
+                <ReadingSounds evidenceId={evidenceId} onPlay={(seconds) => setPlayFrom((last) => ({ seconds, n: (last?.n ?? 0) + 1 }))} />
+              </LazyPanel>
+              <div className="min-h-0 flex-1">
+                <TranscriptReviewPane
+                  key={evidenceId}
+                  evidenceId={evidenceId}
+                  caseId={caseId}
+                  registerCloseActions={registerCloseActions}
+                  audioUrl={displayUrl ?? undefined}
+                  documentName={documentName}
+                  transcription={transcription}
+                  segments={transcriptionSegments}
+                  speakers={transcriptSpeakers}
+                  speakerMerges={transcriptSpeakerMerges}
+                  initialTime={initialTime}
+                  playFrom={playFrom}
+                  onCanPlay={() => setLoading(false)}
+                  onError={() => {
+                    setLoading(false)
+                    setError("Failed to load audio")
+                  }}
+                />
+              </div>
+            </div>
           )
         return (
           <AudioTranscriptViewer
@@ -328,6 +367,19 @@ export function DocumentViewer({
         )
 
       case "video":
+        if (evidenceId)
+          return open ? (
+            <LazyPanel words="Opening the video…">
+              <ReadingVideo
+                key={`${evidenceId}:${navigationKey ?? ""}`}
+                evidenceId={evidenceId}
+                caseId={caseId}
+                url={documentUrl}
+                name={documentName}
+                initialTime={initialTime}
+              />
+            </LazyPanel>
+          ) : null
         return (
           <div className="flex h-full items-center justify-center bg-black p-4">
             <video
@@ -420,7 +472,7 @@ export function DocumentViewer({
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           "h-[90vh] flex flex-col p-0 gap-0",
-          fileType === "audio"
+          ["audio", "video", "image"].includes(fileType)
             ? "w-[calc(100vw-2rem)] sm:w-[88vw] sm:max-w-[88vw]"
             : "w-[calc(100vw-2rem)] sm:w-[85vw] sm:max-w-[85vw] lg:w-[65vw] lg:max-w-[65vw]"
         )}

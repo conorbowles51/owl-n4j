@@ -241,6 +241,10 @@ export interface EvidenceTextSearchHit {
   highlight_start: number
   highlight_end: number
   page_number: number | null
+  /** where the words are in a recording, in seconds */
+  start_seconds?: number | null
+  /** where they are in a picture: left, top, right, bottom, as fractions of it */
+  box?: number[] | null
   location_label: string | null
   /** What read the text of this hit, when its place records it. */
   reader?: string | null

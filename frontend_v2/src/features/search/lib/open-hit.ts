@@ -31,7 +31,7 @@ export function hitPath(caseId: string, hit: SearchHit): string {
       // the Financial page on this payment: its details open at its statement page
       return paymentPath(caseId, String(p.transaction_id))
     case "document":
-      return `${c}/evidence?file=${enc(p.evidence_file_id)}${p.page ? `&page=${enc(p.page)}` : ""}`
+      return `${c}/evidence?file=${enc(p.evidence_file_id)}${p.page ? `&page=${enc(p.page)}` : ""}${p.start_seconds != null ? `&start_seconds=${enc(p.start_seconds)}` : ""}`
     default:
       return c
   }
@@ -45,6 +45,7 @@ export function meaningPath(caseId: string, cite: string): string {
   if (cite.startsWith("txn://")) return paymentPath(caseId, cite.slice(6))
   if (cite.startsWith("doc://")) {
     const [file, page] = cite.slice(6).split("/")
+    if (/^t\d/.test(page ?? "")) return `${c}/evidence?file=${encodeURIComponent(file)}&start_seconds=${encodeURIComponent(page.slice(1))}`
     return `${c}/evidence?file=${encodeURIComponent(file)}${page ? `&page=${encodeURIComponent(page)}` : ""}`
   }
   if (cite.startsWith("entity://")) return `${c}/graph?select=${encodeURIComponent(cite.slice(9))}`

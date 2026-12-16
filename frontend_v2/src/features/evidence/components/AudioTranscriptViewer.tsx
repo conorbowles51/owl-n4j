@@ -49,6 +49,8 @@ export interface AudioTranscriptViewerProps {
   onCanPlay?: () => void
   onError?: () => void
   initialTime?: number
+  /** Plays from here each time `n` changes: a sound chosen outside the transcript. */
+  playFrom?: { seconds: number; n: number } | null
 }
 
 const EMPTY_SEGMENTS: TranscriptSegment[] = []
@@ -101,6 +103,7 @@ export function AudioTranscriptViewer({
   onCanPlay,
   onError,
   initialTime,
+  playFrom,
   onTurnTextChange,
   onTurnSpeakerChange,
   onBodyTextChange,
@@ -188,6 +191,13 @@ export function AudioTranscriptViewer({
     if (audioRef.current) audioRef.current.currentTime = nextTime
     setCurrentTime(nextTime)
   }, [audioUrl, initialTime])
+
+  useEffect(() => {
+    if (!playFrom || !audioRef.current) return
+    audioRef.current.currentTime = playFrom.seconds
+    setCurrentTime(playFrom.seconds)
+    void audioRef.current.play()?.catch(() => {})
+  }, [playFrom])
 
   useEffect(() => {
     if (!followPlayback || activeSegmentIndex < 0) return

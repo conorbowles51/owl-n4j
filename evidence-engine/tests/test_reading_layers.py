@@ -161,7 +161,7 @@ def test_two_readings_of_one_line_that_differ_only_in_spacing_agree():
 # --- the picture and sound readers
 
 def test_a_service_that_is_away_is_every_reader_saying_so(monkeypatch):
-    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://127.0.0.1:9")
+    monkeypatch.setattr(specialists.settings, "loupe_readers_url", "http://127.0.0.1:9")
     found = asyncio.run(specialists.picture(b"x", ["text", "objects"]))
     assert [found[name]["state"] for name in found] == ["failed", "failed"] and "did not answer" in found["text"]["reason"]
 
@@ -309,7 +309,7 @@ def _video(monkeypatch, tmp_path, *, see, hear_text="We stop for gas."):
     service = _Service()
     monkeypatch.setattr(specialists, "_ask", service)
     monkeypatch.setattr(specialists, "_health", {})
-    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://vision")
+    monkeypatch.setattr(specialists.settings, "loupe_readers_url", "http://vision")
     monkeypatch.setattr(specialists, "moving_frames", lambda path, per_second: iter([b"a", b"b"]))
     monkeypatch.setattr(specialists, "subprocess", types.SimpleNamespace(PIPE=-1, DEVNULL=-3, Popen=lambda *a, **k: types.SimpleNamespace(
         stdout=io.BytesIO(b"\0" * 100), wait=lambda: 0, poll=lambda: 0)))
@@ -409,7 +409,7 @@ def test_a_picture_has_every_layer_and_reads_hard_lines_twice(monkeypatch, tmp_p
         return await service(where, body)
     monkeypatch.setattr(specialists, "_ask", ask)
     monkeypatch.setattr(specialists, "_health", {})
-    monkeypatch.setattr(specialists.settings, "loupe_vision_url", "http://vision")
+    monkeypatch.setattr(specialists.settings, "loupe_readers_url", "http://vision")
     monkeypatch.setattr(look, "look", _a_dark_road)
 
     async def again(content, name, schema, most):

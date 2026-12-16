@@ -363,6 +363,7 @@ export function citationHref(caseId: string, citation: string): string | null {
   if (scheme === "txn") return `/cases/${c}/financial?view=transactions&payment=${encodeURIComponent(rest)}`
   if (scheme === "doc") {
     const [file, page] = rest.split("/")
+    if (/^t\d/.test(page ?? "")) return `/cases/${c}/evidence?file=${encodeURIComponent(file)}&start_seconds=${encodeURIComponent(page.slice(1))}`
     return `/cases/${c}/evidence?file=${encodeURIComponent(file)}${page ? `&page=${encodeURIComponent(page)}` : ""}`
   }
   if (scheme === "rec") {

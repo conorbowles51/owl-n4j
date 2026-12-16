@@ -3,6 +3,7 @@
  * backend/services/case_citations.py).
  *
  * - doc://<evidence_file_id>/<page>, or doc://<evidence_file_id> when no page was given (never page 1).
+ *   doc://<evidence_file_id>/t<seconds> is a moment of a recording or a video.
  *   Older text names the file instead: doc://<url-encoded filename>[/<page>] and evidence://<filename>.
  * - txn://<transaction_id>: a ledger row; opens the Financial page on that row at its statement page.
  *   The Financial page payment links written before txn:// (/cases/<case>/financial?...&payment=<id>) are read as txn.
@@ -33,6 +34,8 @@ export type Citation =
       target: string
       byName: boolean
       page?: number
+      /** a moment of a recording, in seconds from its start */
+      atSeconds?: number
       legacy: boolean
     }
   | { scheme: "txn"; href: string; target: string; legacy: boolean; linkedCaseId?: string }
@@ -70,8 +73,14 @@ export function parseCitation(href: string | undefined | null): Citation | null 
     const legacy = href.startsWith("evidence://")
     let rest = href.slice(legacy ? 11 : 6)
     let page: number | undefined
+    let atSeconds: number | undefined
     if (!legacy) {
-      const suffix = /\/(\d*)$/.exec(rest)
+      const moment = /\/t(\d+(?:\.\d+)?)$/.exec(rest)
+      if (moment) {
+        rest = rest.slice(0, moment.index)
+        atSeconds = Number(moment[1])
+      }
+      const suffix = moment ? null : /\/(\d*)$/.exec(rest)
       if (suffix) {
         rest = rest.slice(0, suffix.index)
         const value = Number(suffix[1])
@@ -80,8 +89,8 @@ export function parseCitation(href: string | undefined | null): Citation | null 
     }
     const target = decode(rest).trim()
     if (!target) return null
-    if (UUID.test(target)) return { scheme: "doc", href, target: target.toLowerCase(), byName: false, page, legacy }
-    return { scheme: "doc", href, target, byName: true, page, legacy }
+    if (UUID.test(target)) return { scheme: "doc", href, target: target.toLowerCase(), byName: false, page, atSeconds, legacy }
+    return { scheme: "doc", href, target, byName: true, page, atSeconds, legacy }
   }
   const path = FINANCIAL_PATH.exec(appPath(href) ?? href)
   if (path) {
@@ -118,9 +127,19 @@ export function citationsAsWords(text: string | undefined | null): string {
   return (text ?? "").replace(INLINE_CITATION, "$1")
 }
 
-/** The doc:// citation of a file at a page, or of the file alone when no page is known. */
-export function docHref(evidenceFileId: string, page?: number | null) {
+/** The doc:// citation of a file at a page or a moment, or of the file alone when neither is known. */
+export function docHref(evidenceFileId: string, page?: number | null, atSeconds?: number | null) {
+  if (atSeconds !== undefined && atSeconds !== null) return `doc://${evidenceFileId}/t${atSeconds}`
   return page ? `doc://${evidenceFileId}/${page}` : `doc://${evidenceFileId}`
+}
+
+/** Where a citation points, as words after the file's name: ", p.4", ", 01:15", or nothing. */
+export function placeWords(page?: number, atSeconds?: number) {
+  if (atSeconds === undefined) return page === undefined ? "" : `, p.${page}`
+  const two = (n: number) => String(n).padStart(2, "0")
+  const whole = Math.floor(atSeconds)
+  const hours = Math.floor(whole / 3600)
+  return `, ${hours ? `${hours}:` : ""}${two(Math.floor((whole % 3600) / 60))}:${two(whole % 60)}`
 }
 
 /** A doc:// citation by filename, for sources that carry no file id. */

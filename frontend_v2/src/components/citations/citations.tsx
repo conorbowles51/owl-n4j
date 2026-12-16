@@ -3,12 +3,15 @@ import { QueryClientContext, useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { resolveCitations, type CitationResolution } from "@/lib/citation-check"
-import { citationHrefs, parseCitation, entityPath, paymentPath, type Citation } from "@/lib/citations"
+import { citationHrefs, parseCitation, entityPath, paymentPath, placeWords, type Citation } from "@/lib/citations"
 import { recordPath } from "@/lib/record-links"
 import { DocumentViewer } from "@/components/ui/document-viewer"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { evidenceAPI } from "@/features/evidence/api"
 import { PhoneRecordPanel } from "@/features/phones/components/RecordPanel"
+
+/** Files with no pages: that a citation gives none is not worth a notice. */
+const PAGELESS = /\.(jpe?g|png|gif|bmp|webp|tiff?|heic|heif|mp3|wav|ogg|flac|aac|m4a|opus|mp4|m4v|mov|avi|mkv|webm|3gp)$/i
 
 /** Shown when a citation names a file but no page: the file opens at its start, and says why. */
 export const PAGE_NOT_GIVEN = "Page not given: this citation names the file, not a page. It opens at the start."
@@ -27,6 +30,7 @@ interface ViewerState {
   evidenceId: string
   name: string
   page?: number
+  atSeconds?: number
 }
 
 /**
@@ -48,7 +52,7 @@ export function CitationProvider({
   const [record, setRecord] = useState<string | null>(null)
 
   const showDocument = (resolution: CitationResolution, evidenceId: string, name?: string) =>
-    setViewer({ evidenceId, name: name || resolution.filename || "Source file", page: resolution.page ?? undefined })
+    setViewer({ evidenceId, name: name || resolution.filename || "Source file", page: resolution.page ?? undefined, atSeconds: resolution.at_seconds ?? undefined })
 
   const open = async (href: string, known?: CitationResolution) => {
     const citation = parseCitation(href)
@@ -118,7 +122,7 @@ export function CitationProvider({
                   <span className="block text-xs text-muted-foreground">
                     {candidate.uploaded_at ? `Uploaded ${new Date(candidate.uploaded_at).toLocaleString("en-GB")}` : "Upload time not recorded"}
                     {candidate.size ? ` · ${candidate.size.toLocaleString("en-GB")} bytes` : ""}
-                    {choice?.page ? ` · opens at page ${choice.page}` : ""}
+                    {choice?.page || choice?.at_seconds !== undefined ? ` · opens at ${placeWords(choice.page, choice.at_seconds).slice(2).replace("p.", "page ")}` : ""}
                   </span>
                 </button>
               </li>
@@ -136,7 +140,9 @@ export function CitationProvider({
         documentUrl={viewer ? evidenceAPI.getFileUrl(viewer.evidenceId) : undefined}
         documentName={viewer?.name}
         initialPage={viewer?.page ?? 1}
-        notice={viewer && viewer.page === undefined ? PAGE_NOT_GIVEN : undefined}
+        initialTime={viewer?.atSeconds}
+        navigationKey={viewer ? `${viewer.evidenceId}:${viewer.page ?? ""}:${viewer.atSeconds ?? ""}` : undefined}
+        notice={viewer && viewer.page === undefined && viewer.atSeconds === undefined && !PAGELESS.test(viewer.name) ? PAGE_NOT_GIVEN : undefined}
       />
     </OpenerContext.Provider>
   )

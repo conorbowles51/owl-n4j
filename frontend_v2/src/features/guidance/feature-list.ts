@@ -33,6 +33,7 @@ const NOV17 = "17 Nov 2026"
 const NOV18 = "18 Nov 2026"
 const NOV20 = "20 Nov 2026"
 const NOV22 = "22 Nov 2026"
+const DEC16 = "16 Dec 2026"
 const ANSWER = "Part of how the agent reads the case and writes its answer; the person sees it in the answer text, not on a control."
 
 export const FEATURES: FeatureGuidance[] = [
@@ -55,6 +56,8 @@ export const FEATURES: FeatureGuidance[] = [
   { id: "phone-readiness", name: "Phone report readiness card", since: BEFORE, guide: { id: "evidence", heading: "Phone report readiness" }, tour: { area: "evidence", step: "Work in progress" }, next: "phone-imported", files: ["features/evidence/components/PhoneReadinessCard.tsx"], terms: [] },
   { id: "large-videos", name: "Large videos and File missing", since: BEFORE, guide: { id: "evidence", heading: "File missing" }, tour: { area: "evidence", step: "Photos, videos and missing files" }, files: ["features/evidence/components/FileRow.tsx"], terms: ["File missing"] },
   { id: "photo-data", name: "Photo data, photos on the Timeline and Map", since: BEFORE, guide: { id: "evidence", heading: "Photo data" }, tour: { area: "evidence", step: "Photos, videos and missing files" }, files: ["features/evidence/components/PhotoDataPanel.tsx"], terms: ["Photo data"] },
+  { id: "media-reading", name: "What was read in a video, picture or recording", since: DEC16, guide: { id: "evidence", heading: "What was read in a video, picture or recording" }, tour: { area: "evidence", step: "Photos, videos and missing files" }, files: ["features/evidence/readings/ReadingVideo.tsx", "features/evidence/readings/ReadingImage.tsx", "features/evidence/readings/ItemCard.tsx"], terms: [] },
+  { id: "find-pictures", name: "Find pictures by words, likeness or copy", since: DEC16, guide: { id: "evidence", heading: "Find pictures" }, tour: { area: "evidence", step: "Photos, videos and missing files" }, files: ["features/evidence/readings/PicturesPage.tsx"], terms: [] },
   { id: "unchecked-claims", name: "Unchecked claims on a file", since: BEFORE, guide: { id: "evidence", heading: "Unchecked claims on a file" }, tour: { area: "evidence", step: "Your files, as they came in" }, files: ["features/evidence/components/EvidenceContextSidebar.tsx"], terms: ["Unchecked claims"] },
   { id: "text-workbench", name: "The document text reader", since: BEFORE, guide: { id: "evidence", heading: "The document text reader" }, tour: { area: "text", step: "The page as it came in" }, files: ["features/evidence/components/TextWorkbenchPage.tsx"], terms: ["OCR"] },
   { id: "document-dates", name: "Dates read from a document (Read by Loupe, not confirmed)", since: NOV20, guide: { id: "evidence", heading: "Dates read from a document" }, tour: { area: "evidence", step: "Process a file to read it" }, files: ["features/evidence/components/DocumentDatesPanel.tsx"], terms: ["Read by Loupe not confirmed"] },

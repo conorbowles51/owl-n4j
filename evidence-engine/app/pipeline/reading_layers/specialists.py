@@ -31,13 +31,13 @@ class VisionError(RuntimeError):
 
 
 def enabled() -> bool:
-    return bool(settings.loupe_vision_url)
+    return bool(settings.loupe_readers_url)
 
 
 async def _ask(path: str, body: bytes | None = None) -> dict[str, Any]:
-    where = settings.loupe_vision_url.rstrip("/") + path
+    where = settings.loupe_readers_url.rstrip("/") + path
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(settings.loupe_vision_timeout, connect=10), trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(settings.loupe_readers_timeout, connect=10), trust_env=False) as client:
             reply = await (client.get(where) if body is None else client.post(where, content=body))
         found = reply.json()
     except (httpx.HTTPError, ValueError) as exc:

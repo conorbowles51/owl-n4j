@@ -2,7 +2,7 @@ import ReactMarkdown, { defaultUrlTransform } from "react-markdown"
 import type { Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { parseDocumentCitation } from "@/lib/summary-sources"
-import { appPath, parseCitation } from "@/lib/citations"
+import { appPath, parseCitation, placeWords } from "@/lib/citations"
 import { CitationLink, CitationScope, WithCitations } from "@/components/citations/citations"
 
 interface MarkdownSummaryProps {
@@ -10,7 +10,7 @@ interface MarkdownSummaryProps {
   sourceNumbers?: ReadonlyMap<string, number>
   /** Only for a summary of one open file: its citations open that file here. Otherwise every citation opens
    * through the enclosing CitationProvider, checked against the case. */
-  onOpenFile?: (filename: string, page?: number) => void
+  onOpenFile?: (filename: string, page?: number, atSeconds?: number) => void
 }
 
 /**
@@ -31,8 +31,7 @@ export function MarkdownSummary({
         const sourceNumber = sourceNumbers?.get(citation.filename)
         const label =
           sourceNumber === undefined ? undefined : `S${sourceNumber}`
-        const pageLabel =
-          citation.page === undefined ? "" : `, p.${citation.page}`
+        const pageLabel = placeWords(citation.page, citation.atSeconds)
         const className = label
           ? "inline-flex cursor-pointer whitespace-nowrap rounded-sm px-0.5 text-[11px] font-medium tabular-nums text-amber-600 hover:bg-amber-500/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 dark:text-amber-400"
           : "cursor-pointer text-amber-500 underline underline-offset-2 hover:text-amber-400"
@@ -58,7 +57,7 @@ export function MarkdownSummary({
                 ? `Open source ${label}: ${citation.filename}${pageLabel}`
                 : undefined
             }
-            onClick={() => onOpenFile(citation.filename, citation.page)}
+            onClick={() => (citation.atSeconds === undefined ? onOpenFile(citation.filename, citation.page) : onOpenFile(citation.filename, citation.page, citation.atSeconds))}
           >
             {label ? `[${label}${pageLabel}]` : children}
           </button>

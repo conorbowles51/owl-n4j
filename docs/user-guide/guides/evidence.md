@@ -90,6 +90,22 @@ The screen has three parts. The folder tree on the left keeps the production's o
 
 ***How to read the result.*** These values come from the file and no person has checked them. A camera's clock can be wrong, so treat the date taken as the camera's claim. If the panel says the photo's own data has not been read yet, process the file to read it.
 
+## What was read in a video, picture or recording
+
+***What it does.*** A processed video opens beside a list of everything read from it, in time order: events, scenes, speech, sounds, text on screen, number plates, people and objects. Choose a line and the video plays from that second. A picture shows a box over each thing that was read; click a box to see it. A recording shows the sounds heard in it above its transcript. A link in an answer or a report opens the file at the second it was taken from.
+
+***When to use it.*** Use it to check a reading against the picture before you rely on it, and to find one moment in a long video. The buttons above the list choose what it shows, and the switches under the picture choose which boxes are drawn.
+
+***How to read the result.*** Every line was written by a program or a model, and its card names which one. **Confirm** what is right and **Correct** what is wrong: search then finds your words, and the first reading stays beside them. People are numbered, never named, and the same person can have two numbers. **Differences** lists where two readers, or a file's own dates, do not agree; only a person can settle those. A note says what could not be read.
+
+## Find pictures
+
+***What it does.*** **Find pictures** in the Evidence tools finds photographs and moments of videos across the case. Describe what the picture shows, or open a picture and choose **Find pictures like this**. **Copies** lists photographs that are copies or near copies of each other, and says where their own dates, places or cameras differ.
+
+***When to use it.*** Use it when you know what a picture shows and not which file it is in, or to see whether a photograph was sent or saved more than once.
+
+***How to read the result.*** The closest come first, as a model sees it. It always gives an order, even when nothing in the case fits, so the last ones may have nothing to do with what you asked. It does not recognise faces. Files are included once they have been processed.
+
 ## Put files on the Timeline or in a Dossier
 
 ***What it does.*** From a row's menu, the file panel, or the bar for chosen files, three buttons put files to work. Add to Timeline puts each file on the case's Timeline with a link back to it. Add to event attaches files to an existing timeline event, which you find by name, date or type. Add to Dossier adds files to a dossier, or starts a new one; images also join the dossier's gallery.

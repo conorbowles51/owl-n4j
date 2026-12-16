@@ -30,6 +30,8 @@ interface ViewerTarget {
   evidenceId: string
   documentName: string
   page: number
+  startSeconds?: number
+  box?: number[]
   navigationKey: string
 }
 
@@ -278,6 +280,8 @@ export function TextSearchPanel({ caseId }: { caseId: string }) {
           ? `${document.document_name}.txt`
           : document.document_name,
       page: hit.page_number ?? 1,
+      startSeconds: hit.start_seconds ?? undefined,
+      box: hit.box ?? undefined,
       navigationKey: hit.id,
     })
   }
@@ -429,6 +433,8 @@ export function TextSearchPanel({ caseId }: { caseId: string }) {
         }
         documentName={viewerTarget?.documentName}
         initialPage={viewerTarget?.page}
+        initialTime={viewerTarget?.startSeconds}
+        initialBox={viewerTarget?.box}
         navigationKey={viewerTarget?.navigationKey}
       />
     </div>

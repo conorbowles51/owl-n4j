@@ -9,6 +9,7 @@ import {
   X,
   FolderPlus,
   HardDrive,
+  Image as ImageIcon,
   Upload,
   FolderUp,
   Smartphone,
@@ -39,6 +40,8 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@/components/ui/tooltip"
+import { Link } from "react-router-dom"
+import { picturesPath, usePictureStatus } from "../readings/pictures.api"
 import { useEvidenceStore } from "../evidence.store"
 import { useTriageImports } from "../hooks/use-triage-imports"
 import { useUploadToFolder } from "../hooks/use-upload-to-folder"
@@ -88,6 +91,7 @@ export function FileListToolbar({
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false)
   const [triageOpen, setTriageOpen] = useState(false)
   const triage = useTriageImports(caseId, triageOpen)
+  const pictures = usePictureStatus(caseId)
   // Opened from the Phones page's "Add a phone report" (Evidence ?add=phone): the menu waits for the person's choice,
   // because the browser opens a file picker only from their own click.
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("add") === "phone")
@@ -459,6 +463,12 @@ export function FileListToolbar({
           disabled={uploadMutation.isPending}
           onChange={handleArchiveChange}
         />
+
+        {!!pictures.data?.pictures && (
+          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+            <Link to={picturesPath(caseId)} data-tour="evidence-find-pictures"><ImageIcon className="size-3.5" />Find pictures</Link>
+          </Button>
+        )}
 
         <Tooltip>
           <TooltipTrigger asChild>

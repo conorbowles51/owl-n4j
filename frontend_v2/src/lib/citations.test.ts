@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { citationHrefs, citationsAsWords, entityPath, parseCitation } from "./citations"
+import { citationHrefs, citationsAsWords, docHref, entityPath, parseCitation, placeWords } from "./citations"
 
 const ID = "0b6c2a1e-7d4f-4c1a-9e2b-5f3a8c9d0e11"
 
@@ -11,6 +11,13 @@ describe("one citation parser", () => {
     expect(parseCitation("doc://March%20statement.pdf")).toMatchObject({ byName: true, page: undefined })
     expect(parseCitation("doc://report.pdf/0")).toMatchObject({ target: "report.pdf", page: undefined })
     expect(parseCitation("evidence://100%report.pdf")).toMatchObject({ target: "100%report.pdf", legacy: true })
+  })
+
+  it("reads a moment of a recording, and writes it", () => {
+    expect(parseCitation(`doc://${ID}/t75`)).toMatchObject({ scheme: "doc", target: ID, atSeconds: 75, page: undefined })
+    expect(parseCitation("doc://clip.mp4/t12.5")).toMatchObject({ target: "clip.mp4", byName: true, atSeconds: 12.5 })
+    expect(docHref(ID, null, 0)).toBe(`doc://${ID}/t0`)
+    expect([placeWords(4), placeWords(undefined, 75), placeWords(undefined, 3725), placeWords()]).toEqual([", p.4", ", 01:15", ", 1:02:05", ""])
   })
 
   it("reads txn://, the old Financial page payment link and rec://", () => {

@@ -64,7 +64,7 @@ A box that cannot be trusted (outside the picture, or with no area) is left out 
 | `scenes` | `number` (from 1). The anchor is the scene, with `frame_ms` its keyframe. `thumbnail`: optional `{"path", "sha256"}`, relative to the bundle. Loupe makes its own from the video. |
 | `metadata` | `field` (`time`, `place`, `device`, `other`), `name` (the source's own field name), `source` (`file system`, `exif`, `container`, `overlay`), `printed` (as written), and where it can be worked out `utc` for a time or `lat`, `lon` for a place. Each source is its own item. They may disagree and are never merged. A clock with no stated zone has no `utc`. |
 | `sound` | `label`: what is heard, such as "dog barking", in the words of the model's own list. `confidence` is the model's. |
-| `embedding` | `vector`: the picture as numbers for image search, base64 of little-endian 16-bit floats of unit length; `phash`: its perceptual hash, 16 hex digits, for copies and near copies. One item a picture or still. Loupe keeps them apart from the reading and does not show them. |
+| `embedding` | `vector`: the picture as numbers for image search, base64 of little-endian 16-bit floats of unit length; `phash`: its perceptual hash, 16 hex digits, for copies and near copies. One item a picture or still. Loupe keeps them apart from the reading, for the search of pictures and of copies, and does not show the numbers. |
 | `checks` | `text`: where two readers disagree, or a file's own dates do, in one plain sentence. `rests_on`: the ids that disagree. A program writes them and nothing settles them but a person. |
 | `events` | `text`: what happens. `rests_on`: ids of the items it was made from, at least one, each in this reading. |
 

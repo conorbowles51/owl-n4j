@@ -8,6 +8,7 @@ export interface DocumentCitation {
   /** the filename for a citation by name; the evidence file id for doc://<id> */
   filename: string
   page?: number
+  atSeconds?: number
   evidenceFileId?: string
 }
 
@@ -25,8 +26,8 @@ export function parseDocumentCitation(
   const citation = parseCitation(href)
   if (!citation || citation.scheme !== "doc") return null
   return citation.byName
-    ? { filename: citation.target, page: citation.page }
-    : { filename: citation.target, page: citation.page, evidenceFileId: citation.target }
+    ? { filename: citation.target, page: citation.page, atSeconds: citation.atSeconds }
+    : { filename: citation.target, page: citation.page, atSeconds: citation.atSeconds, evidenceFileId: citation.target }
 }
 
 const parser = unified().use(remarkParse).use(remarkGfm)

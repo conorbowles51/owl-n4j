@@ -146,8 +146,8 @@ class Settings(BaseSettings):
     # place in the file. Off = the text alone, exactly as before they existed.
     reading_layers_enabled: bool = True
     # The picture and sound readers on this machine (triage/vision). Empty = not set up; each of their layers says so.
-    loupe_vision_url: str = ""
-    loupe_vision_timeout: float = 900.0
+    loupe_readers_url: str = ""
+    loupe_readers_timeout: float = 900.0
     # Stills of a video for the layers: one at each change of scene and one every few seconds, thinned evenly past the most.
     reading_still_every_seconds: int = 5
     reading_most_stills: int = 1440

@@ -17,10 +17,10 @@ from sqlalchemy.orm import Session
 from config import DATA_HOME
 from postgres.models.user import User
 from postgres.session import get_db
-from routers.case_access import authorize_case, authorize_case_edit
+from routers.case_access import authorize_case, authorize_case_edit, authorize_case_view
 from routers.evidence import _evidence_record_for_id, _resolve_stored_path
 from routers.users import get_current_db_user
-from services.readings import store
+from services.readings import picture_search, store
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/evidence-readings", tags=["evidence"])
@@ -42,6 +42,35 @@ def _file(db: Session, evidence_id: str, user: User, *, edit: bool = False):
     else:
         authorize_case(db, record.case_id, user, ("case", "view"))
     return record
+
+
+@router.get("/pictures/status")
+def get_picture_search_status(case_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """How many pictures and video stills of a case can be searched, and whether words can be used."""
+    return picture_search.counts(db, authorize_case_view(db, case_id, user))
+
+
+@router.get("/pictures/search")
+def search_pictures(case_id: UUID = Query(...), q: str | None = Query(None, min_length=2, max_length=300),
+                    like: UUID | None = Query(None), ms: int | None = Query(None, ge=0), limit: int = Query(48, ge=1, le=200),
+                    offset: int = Query(0, ge=0), db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """Pictures and video stills of a case in order of how close they are to some words, or to a picture already in it."""
+    case_uuid = authorize_case_view(db, case_id, user)
+    words = (q or "").strip()
+    if bool(words) == bool(like):
+        raise HTTPException(status_code=422, detail="Search by words or by one picture.")
+    try:
+        if words:
+            return picture_search.by_words(db, case_uuid, words, limit=limit, offset=offset)
+        return picture_search.by_picture(db, case_uuid, like, ms, limit=limit, offset=offset)
+    except picture_search.SearchUnavailable as gone:
+        raise HTTPException(status_code=409, detail=str(gone)) from gone
+
+
+@router.get("/pictures/copies")
+def get_picture_copies(case_id: UUID = Query(...), db: Session = Depends(get_db), user: User = Depends(get_current_db_user)):
+    """Photographs of a case that are copies or near copies of each other, and where their own data differs."""
+    return picture_search.copies(db, authorize_case_view(db, case_id, user))
 
 
 @router.get("/{evidence_id}")

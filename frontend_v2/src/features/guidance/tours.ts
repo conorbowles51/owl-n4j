@@ -52,7 +52,7 @@ export const TOURS: Record<TourArea, Tour> = {
       { title: "Process a file to read it", body: "Processing finds the names, dates, places and payments in a file. Dates Loupe reads from a document are marked Read by Loupe, not confirmed, until you confirm them. Next steps appear when it finishes.", targets: ["text=Process"] },
       { title: "Work in progress", body: "The Jobs list shows what is being read and how long it has left. A phone report has its own card with the stage in words and the counts so far. You can keep working meanwhile.", targets: ['[data-guide="jobs-panel"]', '[data-panel-id="case-side-panel"]'] },
       { title: "Nothing deleted is lost", body: "Deleted files and folders wait in Deleted items for 30 days. Restore them from there, or delete them for good.", targets: ['[data-guide="evidence-deleted"]'] },
-      { title: "Photos, videos and missing files", body: "A photo's date, place and camera come from its own data and are marked as not checked. Videos are read in full, frames and a transcript. A file marked File missing is restored by uploading it again.", targets: ['[data-guide="evidence-upload"]', "text=Upload"] },
+      { title: "Photos, videos and missing files", body: "A photo's date, place and camera come from its own data and are marked as not checked. A processed video opens beside a list of what was read from it: choose a line to play from that second. Find pictures searches photographs and video stills by what they show. A file marked File missing is restored by uploading it again.", targets: ['[data-tour="evidence-find-pictures"]', '[data-guide="evidence-upload"]', "text=Upload"] },
       HISTORY,
     ],
   },
