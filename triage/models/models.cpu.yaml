@@ -8,8 +8,8 @@ servers:                       # each can be set by the variable after it
 roles:
   judge:                       # reads every file against the brief
     server: text
-    model: qwen3:1.7b
-    digest: 8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7
+    model: qwen3:4b
+    digest: 359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7
     options: {num_ctx: 8192, num_predict: 400}
   summary:                     # says what a text, transcript or video holds
     server: text
@@ -53,6 +53,7 @@ limits:
   chunk_overlap: 300
   judge_chunks: 3              # parts of a long text the judge reads, nearest the brief first
   summarise: needed            # needed: sound, video, scans, long or foreign text. all: every text as well
+  reason_files: 120            # files with a link that get a written reason, best first. null: all of them
   judge_files: null            # null: the judge reads every file in the queue
 threads: 1                     # per model. On our shared server 1 thread wrote 2.4 tokens a second and 2 wrote 1.0:
                                # threads wait for each other when other jobs hold the processors

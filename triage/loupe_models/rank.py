@@ -1,14 +1,16 @@
 """Stage 5: one queue, ordered by how much a person should look at each file, in three groups of equal weight.
 
 Two things decide the order. Meaning search compares every file with the brief and never misses a file for want of a
-keyword. The judge then reads each file against the brief and gives a group, a score, a reason and the words it rests
-on. A quote is kept only when those words are in the file. Files the judge calls unrelated stay in the queue, last.
+keyword. The judge then reads each file against the brief and names the link between them; how sure it is of a link is
+the score. For the files with a link it then writes the reason and the words it rests on. A quote is kept only when
+those words are in the file. Files with no link stay in the queue, last.
 """
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import time
 from pathlib import Path
@@ -27,6 +29,12 @@ GROUPS = ("fits", "against", "outside")
 EMBED_CHARS, EMBED_OVERLAP = 1500, 150
 # Share of the final score: the judge, the meaning search, and plain facts (dated in the window, words of the brief).
 WEIGHTS = {"judge": 0.7, "meaning": 0.2, "facts": 0.1}
+# Shown when the model named a link and wrote no reason: files with no link, and files past the limit on reasons.
+NO_REASON = {"unrelated": "The model found no link to the events.", "supports the brief": "Seems to support the brief. No reason was written for it.",
+             "contradicts the brief": "Seems to contradict the brief. No reason was written for it.",
+             "incriminates the accused": "Seems to point to the accused. No reason was written for it.",
+             "suggests a different culprit": "Seems to point to someone else. No reason was written for it.",
+             "other lead": "Seems to bear on the events. No reason was written for it."}
 VECTORS = """CREATE TABLE IF NOT EXISTS vector (text_hash TEXT, model_digest TEXT, vec BLOB,
              PRIMARY KEY (text_hash, model_digest))"""
 
@@ -204,30 +212,52 @@ def brief_queries(brief: dict) -> list[str]:
     return list(dict.fromkeys([brief["text"], *sentences]))
 
 
-def judge(reader: Reader, material: Material, parts: list[tuple[int, str]], total_parts: int) -> dict:
-    """Read the parts of one file against the brief. The strongest part speaks for the file."""
-    best, answers, settings = None, [], {}
-    evidence = material.evidence()
+def link_odds(answer) -> dict[str, float]:
+    """How likely the model held each link, from its own probabilities where it chose one. They add up to 1."""
+    written, chosen = "", answer.data["link"]
+    for token in answer.raw.get("logprobs") or []:
+        before, written = written, written + token["token"]
+        if re.search(r'"link"\s*:\s*"?$', before) and token["token"].strip().strip('"'):
+            odds = dict.fromkeys(prompts.LINKS, 0.0)
+            for option in token.get("top_logprobs") or []:
+                start = option["token"].strip().strip('"').casefold()
+                fitting = [k for k in odds if start and (k.startswith(start) or start.startswith(k))]
+                if fitting:
+                    odds[chosen if chosen in fitting else fitting[0]] += math.exp(option["logprob"])
+            total = sum(odds.values())
+            if total > 0:
+                return {k: round(v / total, 4) for k, v in odds.items()}
+    return {k: float(k == chosen) for k in prompts.LINKS}
+
+
+def glance(reader: Reader, material: Material, parts: list[tuple[int, str]], total_parts: int) -> dict:
+    """Name the link between one file and the brief. The part with the strongest link speaks for the file."""
+    best, settings = None, {}
     for n, (offset, text) in enumerate(parts, 1):
-        label = f" (part {n} of {total_parts})" if total_parts > 1 else ""
-        user = f"BRIEF\n{material.brief['text']}\n\nABOUT THE FILE\n{material.facts()}\n\nFILE{label}\n{text}"
-        answer = reader.ask("judge", prompts.JUDGE, user, prompts.JUDGE_SCHEMA)
-        settings = answer.settings
-        said = dict(answer.data)
-        said["score"] = max(0, min(10, int(said["score"])))
-        if said["group"] == "none":
-            said["score"] = min(said["score"], 2)
-        exact = find_quote(said["quote"], evidence) if said["quote"].strip() else None
-        said["quote_found"] = exact is not None if said["quote"].strip() else None
-        said["offset"] = offset
-        answers.append(said)
-        rank = (said["group"] != "none", said["score"])
-        if best is None or rank > best[0]:
-            best = (rank, said, exact)
-    _, said, exact = best
-    return {"group": said["group"], "score": said["score"], "reason": " ".join(said["reason"].split()), "quote": exact,
-            "shows": said["shows"], "frame_ms": material.moment(exact, said["shows"], said["reason"]),
-            "parts_read": len(parts), "parts": total_parts, "answers": answers, "settings": settings}
+        answer = reader.ask("judge", prompts.GLANCE, question(material, text, n, total_parts), prompts.GLANCE_SCHEMA, odds=True)
+        settings, odds = answer.settings, link_odds(answer)
+        sure = round(1 - odds["unrelated"], 4)
+        if best is None or sure > best["sure"]:
+            groups = {g: sum(v for k, v in odds.items() if prompts.LINKS[k] == g) for g in GROUPS}
+            group = max(GROUPS, key=groups.get) if sure > 0.5 else "none"
+            link = max((k for k in odds if prompts.LINKS[k] == group), key=odds.get)
+            best = {"sure": sure, "group": group, "link": link, "odds": odds, "part": n, "offset": offset}
+    return {**best, "parts_read": len(parts), "parts": total_parts, "settings": settings}
+
+
+def question(material: Material, text: str, n: int, total: int) -> str:
+    label = f" (part {n} of {total})" if total > 1 else ""
+    return f"BRIEF\n{material.brief['text']}\n\nABOUT THE FILE\n{material.facts()}\n\nFILE{label}\n{text}"
+
+
+def explain(reader: Reader, material: Material, text: str, link: str) -> dict:
+    """The reason for one file and the words it rests on."""
+    answer = reader.ask("judge", prompts.REASON, question(material, text, 1, 1) + f"\n\nHOW IT SEEMS TO BEAR ON THE EVENTS\n{link}",
+                        prompts.REASON_SCHEMA)
+    exact = find_quote(answer.data["quote"], material.evidence())
+    reason = " ".join(answer.data["reason"].split())
+    return {"reason": reason, "quote": exact, "quote_given": answer.data["quote"], "frame_ms": material.moment(exact, reason),
+            "settings": answer.settings}
 
 
 def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda: None, say=print) -> dict:
@@ -277,39 +307,61 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
     for n, item in enumerate(by_near, 1):
         guard()
         record = item["record"]
-        material = Material(con, record, brief)
-        facts = (0.5 if material.in_window() else 0.0) + min(0.5, 0.25 * len(material.hits()))
-        result, error = None, None
+        material = item["material"] = Material(con, record, brief)
+        item["facts"] = (0.5 if material.in_window() else 0.0) + min(0.5, 0.25 * len(material.hits()))
+        item["error"] = item["seen"] = None
         if not item["parts"]:
-            error = f"A picture of {record['width']} by {record['height']} pixels, too small to describe." if too_small(record, config) \
+            item["error"] = f"A picture of {record['width']} by {record['height']} pixels, too small to describe." if too_small(record, config) \
                 else "No model could read this file, so it was not compared with the brief."
         elif n > allowed:
-            error = f"Beyond the {allowed} files nearest the brief, so the judge did not read it."
+            item["error"] = f"Beyond the {allowed} files nearest the brief, so it was not compared with it."
         else:
             shape = (brief["text"], material.facts(), [t for _, t in item["parts"]], limits["chunk_chars"])
 
-            def make(item=item, material=material) -> dict:
-                said = judge(reader, material, item["parts"], item["total_parts"])
-                return {"content": said["reason"], "settings": said.pop("settings"), "data": said}
-            made = reader.once(record, "judgement", "judge", prompts.JUDGE_VERSION, shape, make)
+            def look(item=item, material=material) -> dict:
+                said = glance(reader, material, item["parts"], item["total_parts"])
+                return {"content": said["link"], "settings": said.pop("settings"), "data": said}
+            made = reader.once(record, "judgement", "judge", prompts.GLANCE_VERSION, shape, look)
             if made:
-                result, version = json.loads(made["data"]), made["stage_version"]
+                item["seen"], item["made"], item["shape"] = json.loads(made["data"]), made, shape
             else:
-                error = "The model's answer could not be used. Run the ranking again to retry."
-        strength = result["score"] / 10 if result else 0.0
-        score = WEIGHTS["judge"] * strength + WEIGHTS["meaning"] * item["near_share"] + WEIGHTS["facts"] * facts
-        item["row"] = {
-            "brief_id": brief_id, "record_id": record["record_id"], "grp": result["group"] if result else "none",
-            "score": round(score, 4), "reason": result["reason"] if result else error, "quote": result and result["quote"],
-            "frame_ms": result and result["frame_ms"], "model": spec["model"] if result else None,
-            "model_digest": spec["digest"] if result else None, "prompt_version": prompts.JUDGE_VERSION if result else None,
-            "settings": json.loads(made["settings"]) if result else None, "stage_version": version if result else RANK_VERSION,
-            "created": now(), "error": error,
-            "data": {"nearness": round(item["near"], 4), "nearness_place": item["near_place"], "judge_score": result and result["score"],
-                     "facts": facts, "parts_read": result["parts_read"] if result else 0, "parts": item["total_parts"],
-                     "shows": result and result["shows"], "weights": WEIGHTS, "rank_version": RANK_VERSION}}
+                item["error"] = "The model's answer could not be used. Run the ranking again to retry."
+        sure = item["seen"]["sure"] if item["seen"] else 0.0
+        item["score"] = round(WEIGHTS["judge"] * sure + WEIGHTS["meaning"] * item["near_share"] + WEIGHTS["facts"] * item["facts"], 4)
         if n % 25 == 0:
             say(f"  {n} of {len(items)}")
+    glance_s, started = time.monotonic() - started, time.monotonic()
+
+    linked = sorted((i for i in items if i["seen"] and i["seen"]["group"] != "none"), key=lambda i: (-i["score"], i["record"]["record_id"]))
+    most = limits.get("reason_files") or len(linked)
+    say(f"Writing the reason for {min(most, len(linked))} of {len(linked)} files with a link")
+    for n, item in enumerate(linked[:most], 1):
+        guard()
+        seen = item["seen"]
+        text = next(t for o, t in item["parts"] if o == seen["offset"])
+
+        def why(item=item, text=text, seen=seen) -> dict:
+            said = explain(reader, item["material"], text, seen["link"])
+            return {"content": said["reason"], "settings": said.pop("settings"), "data": said}
+        made = reader.once(item["record"], "judgement", "judge", prompts.REASON_VERSION, (*item["shape"], seen["link"], seen["offset"]), why)
+        if made:
+            item["why"] = json.loads(made["data"])
+        if n % 25 == 0:
+            say(f"  {n} of {min(most, len(linked))}")
+
+    for item in items:
+        seen, why, made = item["seen"], item.get("why"), item.get("made")
+        item["row"] = {
+            "brief_id": brief_id, "record_id": item["record"]["record_id"], "grp": seen["group"] if seen else "none", "score": item["score"],
+            "reason": why["reason"] if why else item["error"] or NO_REASON[seen["link"]], "quote": why and why["quote"],
+            "frame_ms": why and why["frame_ms"], "model": spec["model"] if seen else None, "model_digest": spec["digest"] if seen else None,
+            "prompt_version": f"{prompts.GLANCE_VERSION}, {prompts.REASON_VERSION}" if why else prompts.GLANCE_VERSION if seen else None,
+            "settings": json.loads(made["settings"]) if seen else None, "stage_version": made["stage_version"] if seen else RANK_VERSION,
+            "created": now(), "error": item["error"],
+            "data": {"nearness": round(item["near"], 4), "nearness_place": item["near_place"], "sure": seen and seen["sure"],
+                     "link": seen and seen["link"], "odds": seen and seen["odds"], "facts": item["facts"], "explained": bool(why),
+                     "parts_read": seen["parts_read"] if seen else 0, "parts": item["total_parts"], "weights": WEIGHTS,
+                     "rank_version": RANK_VERSION}}
     rows = sorted((i["row"] for i in items), key=lambda r: (-r["score"], r["record_id"]))
     con.execute("DELETE FROM ranking WHERE brief_id = ?", (brief_id,))
     for position, r in enumerate(rows, 1):
@@ -320,7 +372,8 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
            "judged_now": reader.made, "failed": reader.failed,
            "not_judged": sum(r["error"] is not None for r in rows),
            "read_in_part": sum(0 < r["data"]["parts_read"] < r["data"]["parts"] for r in rows),
-           "seconds": {"meaning": round(meaning_s, 1), "judge": round(time.monotonic() - started, 1)}}
+           "explained": sum(r["data"]["explained"] for r in rows),
+           "seconds": {"meaning": round(meaning_s, 1), "judge": round(glance_s, 1), "reasons": round(time.monotonic() - started, 1)}}
     con.close()
     return out
 

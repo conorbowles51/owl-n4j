@@ -42,8 +42,8 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
         return 1
 
     def judge(t: str) -> float:
-        chat("judge", prompts.JUDGE, "BRIEF\nA person says they were at a party in another town on Saturday night, when a shop "
-             f"was broken into.\n\nABOUT THE FILE\nKind: document\n\nFILE\n{t}", prompts.JUDGE_SCHEMA)
+        chat("judge", prompts.GLANCE, "BRIEF\nA person says they were at a party in another town on Saturday night, when a shop "
+             f"was broken into.\n\nABOUT THE FILE\nKind: document\n\nFILE\n{t}", prompts.GLANCE_SCHEMA)
         return 1
 
     def embed(t: str) -> float:

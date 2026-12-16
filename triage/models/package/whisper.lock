@@ -1,0 +1,3 @@
+# SHA-256, file, where it comes from
+1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69 ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin

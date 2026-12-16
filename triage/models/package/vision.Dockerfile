@@ -1,0 +1,11 @@
+# The picture and sound readers with their model files inside, so nothing is ever fetched on the client's machine.
+#   docker build -f triage/models/package/vision.Dockerfile --build-arg BASE=loupe-vision:cpu \
+#     --build-context weights=<folder from triage/vision/get-weights.sh> -t loupe-vision:cpu-full triage/vision
+ARG BASE=loupe-vision:cpu
+FROM ${BASE}
+COPY --from=weights / /weights/
+COPY weights.lock /weights/weights.lock
+# Every file is the one weights.lock names, and there is no other.
+RUN cd /weights && grep -vE '^(#|$)' weights.lock | awk '{print $1"  "$2}' > /tmp/sums && sha256sum --quiet -c /tmp/sums \
+ && [ "$(find . -type f ! -name weights.lock | wc -l)" = "$(wc -l < /tmp/sums)" ] && rm /tmp/sums && chmod -R a+rX,a-w /weights
+ENV HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1

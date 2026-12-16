@@ -1,6 +1,7 @@
 """Stages 4 and 5 against stand-in model servers: what is stored, what resumes, what is refused, how the queue is ordered."""
 import io
 import json
+import math
 import sys
 import threading
 import types
@@ -25,7 +26,7 @@ class Servers:
     """Ollama and whisper.cpp, answering by simple rules. ``calls`` counts what was asked."""
 
     def __init__(self, digests):
-        self.calls, self.digests, self.bad_json = [], digests, 0
+        self.calls, self.digests, self.bad_json, self.bad_quote = [], digests, 0, False
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -53,14 +54,14 @@ class Servers:
                     outer.calls.append("embed")
                     return self.reply({"embeddings": [[t.lower().count("party") + 0.1, t.lower().count("code") + 0.1] + [0.0] * 1022 for t in body["input"]]})
                 user, schema = body["messages"][-1]["content"], body.get("format")
-                kind = "page" if schema is None else "judge" if "group" in schema["properties"] else \
+                kind = "page" if schema is None else "judge" if "link" in schema["properties"] else "reason" if "reason" in schema["properties"] else \
                     "image" if "description" in schema["properties"] else "summary"
                 outer.calls.append(kind)
-                if kind == "judge":
+                if kind in ("judge", "reason"):
                     file = user.split("\nFILE", 1)[1]
-                    group, quote = ("fits", "at the party") if "party" in file else ("against", "I will take what I am owed") \
-                        if "owed" in file else ("outside", "The code is 4417") if "4417" in file else ("none", "nothing of the sort")
-                    answer = {"shows": "x", "group": group, "score": 9 if group != "none" else 7, "reason": "Because.", "quote": quote}
+                    link, quote = ("supports the brief", "at the party") if "party" in file else ("incriminates the accused", "I will take what I am owed") \
+                        if "owed" in file else ("suggests a different culprit", "The code is 4417") if "4417" in file else ("unrelated", "")
+                    answer = {"link": link} if kind == "judge" else {"quote": quote if not outer.bad_quote else "not in there", "reason": "Because."}
                 elif kind == "image":
                     answer = {"description": "A receipt on a table.", "visible_text": "00:22 Diesel", "shown_time": "00:22"}
                 elif kind == "summary":
@@ -71,7 +72,10 @@ class Servers:
                 if outer.bad_json:
                     outer.bad_json -= 1
                     text = text[:20]
-                self.reply({"message": {"content": text}, "done_reason": "stop"})
+                odds = {"unrelated": 0.9, "supports the brief": 0.06} if answer.get("link") == "unrelated" else {answer.get("link"): 0.8, "unrelated": 0.1}
+                logprobs = [{"token": '{"link":"', "top_logprobs": []},
+                            {"token": "x", "top_logprobs": [{"token": (k or "x")[:4], "logprob": math.log(v)} for k, v in odds.items()]}]
+                self.reply({"message": {"content": text}, "done_reason": "stop", "logprobs": logprobs if kind == "judge" else None})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -181,8 +185,9 @@ def test_the_queue_is_ranked_in_three_groups_and_every_file_has_a_place(setup):
     assert (rows["doc1"]["grp"], rows["doc2"]["grp"], rows["doc3"]["grp"]) == ("fits", "against", "none")
     assert rows["doc1"]["position"] == 1 and rows["doc2"]["position"] == 2
     assert rows["doc1"]["quote"] == "at the  party"           # as the file has it, not as the model typed it
-    assert rows["doc3"]["quote"] is None                      # not in the file, so it is not shown as a quote
-    assert json.loads(rows["doc3"]["data"])["judge_score"] == 2
+    assert rows["doc3"]["quote"] is None and rows["doc3"]["reason"] == "The model found no link to the events."
+    assert json.loads(rows["doc3"]["data"])["sure"] == 0.0625 and json.loads(rows["doc1"]["data"])["sure"] == 0.8889
+    assert setup.servers.calls.count("judge") == 4 and setup.servers.calls.count("reason") == 2
     line = rank.coverage(setup.run)
     assert line.startswith("4 files: 4 for the models. 4 read by a model; 4 compared with the brief: 1 fit it, 1 go against it")
 
@@ -240,7 +245,22 @@ def test_frames_over_the_limit_are_thinned_across_the_whole_video(monkeypatch):
 
 
 def test_prompts_ask_for_the_same_weight_on_both_sides():
-    assert "contradicts it matters as much" in prompts.JUDGE
+    assert "contradicts it matters as much" in prompts.GLANCE
+    assert set(prompts.LINKS.values()) == {"fits", "against", "outside", "none"}
+
+
+def test_a_quote_that_is_not_in_the_file_is_not_shown(setup):
+    setup.servers.bad_quote = True
+    rank.rank(setup.run, setup.config, say=quiet)
+    assert setup.con.execute("SELECT count(*) FROM ranking WHERE quote IS NOT NULL").fetchone()[0] == 0
+
+
+def test_a_file_past_the_limit_on_reasons_keeps_its_group_and_says_so(setup):
+    setup.config.limits["reason_files"] = 1
+    out = rank.rank(setup.run, setup.config, say=quiet)
+    assert out["explained"] == 1
+    row = setup.con.execute("SELECT grp, reason FROM ranking WHERE record_id = 'doc2'").fetchone()
+    assert tuple(row) == ("against", "Seems to point to the accused. No reason was written for it.")
 
 
 def test_threads_change_the_speed_and_not_the_reading(setup):

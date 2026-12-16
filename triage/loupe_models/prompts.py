@@ -31,22 +31,34 @@ SUMMARY_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}
                                                    "times": _LIST},
                   "required": ["summary", "people", "places", "times"]}
 
-JUDGE_VERSION = "judge-1"
-JUDGE = f"""You sort files from a computer for an investigator. You get the investigator's brief and one file. {RULE}
+# How a file can bear on the brief, as the model is asked it, and the group a person sees. Concrete links are answered
+# better than group names: on 14 probe files qwen3:4b named 6 groups right with vaguer links and 10 with these.
+LINKS = {"unrelated": "none", "supports the brief": "fits", "contradicts the brief": "against",
+         "incriminates the accused": "against", "suggests a different culprit": "outside", "other lead": "outside"}
+
+GLANCE_VERSION = "glance-1"
+GLANCE = f"""You sort files from a computer for an investigator. You get the investigator's brief and one file. {RULE}
 The brief may be wrong or incomplete. A file that contradicts it matters as much as one that supports it.
-shows: what the file shows, in at most 15 words.
-group: choose one.
-  fits: supports something the brief says.
-  against: contradicts the brief, or points to the accused person doing it.
-  outside: bears on the same events but on something the brief does not mention, such as another person with a motive \
-or a way in.
-  none: has nothing to do with the events. Bills, work, ordinary family news, and the same people or places at \
-unrelated times are none.
-score: 0 to 10, how much an investigator should look at this file. none scores 0 to 2. Direct bearing on who was where \
-at the time, or who planned or did it, scores 8 to 10, whichever group it is in.
-reason: one sentence of at most 20 words, starting with a capital letter: why it is worth looking at, or why it is not.
-quote: at most 15 words copied exactly from the file that the choice rests on, or an empty string."""
-JUDGE_SCHEMA = {"type": "object", "properties": {
-    "shows": {"type": "string"}, "group": {"type": "string", "enum": ["fits", "against", "outside", "none"]},
-    "score": {"type": "integer", "minimum": 0, "maximum": 10}, "reason": {"type": "string"},
-    "quote": {"type": "string"}}, "required": ["shows", "group", "score", "reason", "quote"]}
+Most files on a computer are unrelated.
+link: how the file bears on the events in the brief. Choose one.
+  unrelated: bills, work, shopping, family news, ordinary pictures, and the same people or places on other days with \
+nothing about the events.
+  supports the brief: backs up something the brief says about who was where, or when, such as a ride, a receipt, a \
+picture or a message from that evening or the day after.
+  contradicts the brief: shows that something the brief says is wrong.
+  incriminates the accused: a grudge, a plan, a search or a purchase that prepares for it, or a sign that the accused \
+was there.
+  suggests a different culprit: someone else had a motive, a plan or a way in. A message that only names or comes from \
+someone else is not this.
+  other lead: anything else that bears on the events."""
+GLANCE_SCHEMA = {"type": "object", "properties": {"link": {"type": "string", "enum": list(LINKS)}}, "required": ["link"]}
+
+REASON_VERSION = "reason-1"
+REASON = f"""You tell an investigator why one file from a computer is worth looking at. You get the investigator's brief, \
+one file, and how the file seems to bear on the events. {RULE}
+The brief may be wrong or incomplete. Never call the file proof of anything.
+quote: at most 15 words copied exactly from the file that matter most, or an empty string.
+reason: one sentence of at most 25 words, starting with a capital letter: what the file shows, with its date, and why \
+it matters."""
+REASON_SCHEMA = {"type": "object", "properties": {"quote": {"type": "string"}, "reason": {"type": "string"}},
+                 "required": ["quote", "reason"]}

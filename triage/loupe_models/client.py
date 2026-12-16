@@ -86,7 +86,7 @@ class Ollama:
         return found
 
     def chat(self, model: str, system: str, user: str, *, options: dict, images: list[bytes] | None = None,
-             schema: dict | None = None, think: bool | None = False) -> Answer:
+             schema: dict | None = None, think: bool | None = False, odds: bool = False) -> Answer:
         message: dict = {"role": "user", "content": user}
         if images:
             message["images"] = [base64.b64encode(i).decode() for i in images]
@@ -97,6 +97,8 @@ class Ollama:
             body["think"] = think
         if schema is not None:
             body["format"] = schema
+        if odds:
+            body |= {"logprobs": True, "top_logprobs": 20}
         start = time.monotonic()
         reply = json.loads(_post(self.url + "/api/chat", json.dumps(body).encode(), "application/json", self.timeout))
         text = (reply.get("message") or {}).get("content", "").strip()

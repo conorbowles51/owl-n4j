@@ -108,20 +108,20 @@ class Reader:
 
     # --- asking -----------------------------------------------------------------------------------------------------
 
-    def ask(self, role: str, system: str, user: str, schema=None, images=None):
+    def ask(self, role: str, system: str, user: str, schema=None, images=None, odds=False):
         spec = self.config.role(role)
         client = self.config.client(role)
         held = client.digest(spec["model"])
         if held != spec["digest"]:
             raise ModelError(f"{spec['model']} on the server is {held[:12]}; the settings pin {spec['digest'][:12]}.")
         try:
-            return client.chat(spec["model"], system, user, options=self.config.options(role), schema=schema, images=images)
+            return client.chat(spec["model"], system, user, options=self.config.options(role), schema=schema, images=images, odds=odds)
         except ModelError as error:
             # A small model can repeat itself until it runs out of room. One more try with repeats discouraged.
             if schema is None or "The answer from" not in str(error):
                 raise
             return client.chat(spec["model"], system, user, options={**self.config.options(role), "repeat_penalty": 1.3},
-                               schema=schema, images=images)
+                               schema=schema, images=images, odds=odds)
 
     # --- routes -----------------------------------------------------------------------------------------------------
 
