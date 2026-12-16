@@ -1,0 +1,95 @@
+# The images a client's machine runs. Built here, saved to files, never pushed anywhere (deploy/local/build.sh).
+#   backend  the API and its background work      engine  evidence processing and its workers
+#   web      the built site behind nginx
+# No source, tests, history, documents or keys: deploy/local/ship.py makes the code tree and fails if any is left.
+# One Python for both services (3.12, the engine's), so each module is compiled once.
+ARG PYTHON=python:3.12-slim
+ARG NODE=node:20-slim
+ARG NGINX=nginx:1.29-alpine
+
+FROM ${PYTHON} AS code
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir "cython==3.3.2" "setuptools>=75,<81" "cryptography==50.0.0"
+COPY deploy/local/ship.py deploy/local/native.txt /build/
+COPY . /src
+# "values.json" holds the licence's public values only. LICENCE=off makes an image for our own tests; never shipped.
+ARG LICENCE=on
+ARG NATIVE_JOBS=2
+RUN --mount=type=secret,id=licence_values \
+    if [ "$LICENCE" = on ]; then set -- --licence-values /run/secrets/licence_values; else set -- --no-licence; fi; \
+    python -B /build/ship.py --repo /src --out /out --native /build/native.txt --jobs "$NATIVE_JOBS" "$@"
+# The signed list of shipped files is made with the release key, which exists only while this line runs.
+RUN --mount=type=secret,id=licence_values --mount=type=secret,id=release_key \
+    if [ "$LICENCE" = on ]; then python -B /src/licence/build/harden.py seal --package /out/backend/loupe_licence \
+      --values /run/secrets/licence_values --key /run/secrets/release_key; fi
+
+# What both services need from Debian. No compiler, no git, no package lists.
+FROM ${PYTHON} AS system
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && apt-get install -y --no-install-recommends \
+      ffmpeg tesseract-ocr tesseract-ocr-eng tesseract-ocr-osd tesseract-ocr-spa \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    ANONYMIZED_TELEMETRY=False DO_NOT_TRACK=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
+    LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false OTEL_SDK_DISABLED=true
+
+FROM ${PYTHON} AS backend-packages
+COPY backend/requirements.txt /tmp/requirements.txt
+# Speech runs in whisper.cpp, so openai-whisper (and the CUDA torch it brings) is left out; torch for processors only.
+RUN grep -v '^openai-whisper' /tmp/requirements.txt > /tmp/r.txt && echo 'torch==2.11.0+cpu' >> /tmp/r.txt \
+    && pip install --no-cache-dir --no-compile --prefix /packages --extra-index-url https://download.pytorch.org/whl/cpu \
+         -r /tmp/r.txt \
+    && find /packages -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
+
+FROM system AS backend
+# Office viewing copies (LibreOffice), report PDFs (Pango), signed time stamps (OpenSSL).
+RUN apt-get update && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui \
+      libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core fonts-liberation openssl \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+COPY --from=backend-packages /packages /usr/local
+COPY --from=code /out /srv/loupe
+ARG LOUPE_SHA=unknown
+ENV LOUPE_APP_SHA=${LOUPE_SHA} HOME=/var/lib/loupe/home
+WORKDIR /srv/loupe/backend
+EXPOSE 8002
+HEALTHCHECK --interval=30s --timeout=20s --start-period=300s --retries=10 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/api/health', timeout=15)"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8002"]
+
+FROM ${PYTHON} AS engine-packages
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential git && rm -rf /var/lib/apt/lists/*
+COPY evidence-engine/pyproject.toml /tmp/engine/pyproject.toml
+# The dependencies alone: the project itself is the compiled code, not an installed package.
+RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('/tmp/engine/pyproject.toml','rb'))['project']['dependencies']))" \
+      > /tmp/r.txt && pip install --no-cache-dir --no-compile --prefix /packages -r /tmp/r.txt \
+    && find /packages -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
+COPY evidence-engine/leapp/ /opt/leapp/
+RUN sh /opt/leapp/install.sh /opt/leapp/pins.json && find /opt/leapp -name __pycache__ -prune -exec rm -rf {} +
+
+FROM system AS engine
+COPY --from=engine-packages /packages /usr/local
+COPY --from=engine-packages /opt/leapp /opt/leapp
+COPY --from=code /out/evidence-engine /app
+COPY --from=code /out/backend /backend
+COPY --from=code /out/shared /shared
+ARG LOUPE_SHA=unknown
+ENV LOUPE_APP_SHA=${LOUPE_SHA} PYTHONPATH=/app:/backend
+WORKDIR /app
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM ${NODE} AS web-build
+WORKDIR /repo/frontend_v2
+COPY frontend_v2/package.json frontend_v2/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend_v2 ./
+ARG LOUPE_SHA=unknown
+# The release's own checks (types, lint) run before a commit is released; here the same commit is only bundled.
+RUN VITE_PHONE_LAYERS=on npx vite build && find dist -name '*.map' -delete \
+    && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -exec gzip -9 -k {} +
+
+FROM ${NGINX} AS web
+RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
+COPY deploy/local/nginx.conf /etc/nginx/nginx.conf
+COPY --from=web-build /repo/frontend_v2/dist /srv/web
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --retries=10 CMD wget -q -O /dev/null http://127.0.0.1:8080/version.json || exit 1

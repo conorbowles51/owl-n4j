@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# Loupe on this machine. Run from the folder that holds docker-compose.yml.
+#
+#   ./loupe load [FOLDER]   load the image files (default ../images) into Docker
+#   ./loupe setup           make .env with new secrets (kept if it is already there)
+#   ./loupe start           start everything and wait until it is healthy; makes the one account the first time
+#   ./loupe health          exit 0 when every part is healthy and the models answer; otherwise say what is not
+#   ./loupe stop            stop everything; nothing is deleted
+#   ./loupe status          each part, its state and its memory
+#   ./loupe logs [PART]     the last lines of a part
+#   ./loupe account EMAIL   make the first account (only while there is none); prints its password once
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+compose() { docker compose --env-file .env "$@"; }
+say() { printf '%s\n' "$*"; }
+fail() { printf 'Not done: %s\n' "$*" >&2; exit 1; }
+setting() { sed -n "s/^$1=//p" .env | tail -1; }
+secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+
+load() {
+  local folder="${1:-../images}" file found=0
+  [ -d "$folder" ] || fail "there is no folder $folder"
+  for file in "$folder"/*.tar.zst "$folder"/*.tar.gz; do
+    [ -f "$file" ] || continue
+    found=1; say "Loading $(basename "$file")"
+    case "$file" in
+      *.zst) if command -v zstd >/dev/null; then zstd -dc "$file" | docker load -q; else docker load -q -i "$file"; fi ;;
+      *) docker load -q -i "$file" ;;
+    esac
+  done
+  [ "$found" = 1 ] || fail "no image files in $folder"
+}
+
+setup() {
+  if [ -f .env ]; then say "Settings kept: .env is already there."; return; fi
+  umask 077
+  cp .env.example .env.new
+  local name
+  for name in POSTGRES_PASSWORD NEO4J_PASSWORD AUTH_SECRET_KEY AI_CREDENTIAL_ENCRYPTION_KEY EVIDENCE_ENGINE_API_KEY; do
+    sed -i "s/^$name=.*/$name=$(secret)/" .env.new
+  done
+  for name in render:RENDER_GID video:VIDEO_GID; do
+    gid="$(getent group "${name%%:*}" | cut -d: -f3 || true)"
+    [ -z "$gid" ] || sed -i "s/^${name##*:}=.*/${name##*:}=$gid/" .env.new
+  done
+  mv .env.new .env
+  mkdir -p import data
+  say "Settings made: .env (readable by this account only). Keep a copy of it with the backups: the data cannot be read without it."
+}
+
+wait_healthy() {
+  local until=$((SECONDS + ${LOUPE_START_SECONDS:-1800}))
+  while [ $SECONDS -lt $until ]; do
+    if parts_healthy quiet; then return 0; fi
+    sleep 5
+  done
+  parts_healthy; return 1
+}
+
+parts_healthy() {
+  local bad
+  bad="$(compose ps -a --format '{{.Service}} {{.State}} {{.Health}} {{.ExitCode}}' | awk '
+    $1=="migrate" { if ($2!="exited" || $NF!=0) print "  " $1 ": " $2; next }
+    $2!="running" || $3=="starting" || $3=="unhealthy" { print "  " $1 ": " $2 " " ($3 ~ /[a-z]/ ? $3 : "") }')"
+  [ -n "$(compose ps -q backend)" ] || bad="${bad}  nothing is running"
+  [ -z "$bad" ] && return 0
+  [ "${1:-}" = quiet ] || say "Not healthy yet:
+$bad"
+  return 1
+}
+
+models_answer() { compose exec -T backend python -m services.local_check "$@"; }
+
+account() {
+  local email="${1:-$(setting LOUPE_ACCOUNT_EMAIL)}"
+  compose exec -T backend python -m services.first_account "$email"
+}
+
+start() {
+  [ -f .env ] || setup
+  compose up -d --no-build
+  say "Starting. The first start takes a few minutes."
+  wait_healthy || fail "some parts did not become healthy (./loupe logs PART shows why)"
+  account
+  say "Loupe is ready at http://127.0.0.1:$(setting LOUPE_PORT)"
+}
+
+case "${1:-help}" in
+  load) shift; load "$@" ;;
+  setup) setup ;;
+  start) start ;;
+  health) parts_healthy && models_answer ;;
+  stop) compose stop ;;
+  status) compose ps -a; docker stats --no-stream $(compose ps -q) ;;
+  logs) shift; compose logs --tail 200 "$@" ;;
+  account) shift; account "$@" ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

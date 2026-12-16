@@ -1,0 +1,21 @@
+# Only what the images are made from. Everything else (history, documents, deployment tooling, keys) stays out.
+*
+!backend
+!evidence-engine
+!shared/writing-standard.json
+!frontend_v2
+!licence/build
+!deploy/local
+**/__pycache__
+**/*.pyc
+**/.env*
+**/node_modules
+**/dist
+**/storybook-static
+**/tests
+**/*.md
+backend/benchmarks
+backend/Dockerfile
+evidence-engine/evals
+evidence-engine/Dockerfile
+deploy/local/images

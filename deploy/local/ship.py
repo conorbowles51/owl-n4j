@@ -1,0 +1,185 @@
+"""Makes the code tree of a shipped image: compiled code only, no source, tests, documents or tooling.
+
+  ship.py --repo /src --out /out --licence-values values.json | --no-licence  [--native patterns.txt] [--jobs N]
+
+What it does, in order, and refuses to finish if any step leaves something behind:
+1. copies the packages the images run, without tests, benchmarks, notes and the scripts nothing calls;
+2. writes source-digests.json (the SHA-256 of every source file) beside each package, for services/own_source.py;
+3. turns licence enforcement on and compiles the licence package to native code (licence/build/harden.py);
+4. compiles the modules named in the native list to native code with Cython;
+5. compiles everything else to Python bytecode, without docstrings that only explain the code, and removes the source.
+
+Bytecode is not encryption: a determined reader can recover readable code from it. Native modules are much harder to
+read. Which modules are native is measured and listed in native.txt.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import fnmatch
+import hashlib
+import importlib.util
+import json
+import marshal
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+# (source folder, folder in the output). The engine's phone_media and ontology are read by the backend by path.
+PACKAGES = (("backend", "backend"), ("evidence-engine/app", "evidence-engine/app"),
+            ("evidence-engine/alembic", "evidence-engine/alembic"))
+FILES = (("evidence-engine/alembic.ini", "evidence-engine/alembic.ini"),
+         ("shared/writing-standard.json", "shared/writing-standard.json"))
+LEFT_OUT = {"tests", "benchmarks", "__pycache__", "evaluation", "evals"}
+LEFT_OUT_FILES = ("*.md", "*.pyc", "*.jsonl", "Dockerfile*", "requirements*.txt", "pytest.ini", ".*", "conftest.py")
+# The only scripts the running backend imports (grep "from scripts." backend/services backend/routers).
+SCRIPTS = {"__init__.py", "backfill_case_ids.py", "backfill_chunk_embeddings.py", "backfill_entity_metadata.py",
+           "backfill_document_summaries.py"}
+OPEN_STUBS = {"loupe_licence/__init__.py", "loupe_licence/__main__.py", "loupe_licence/points/__init__.py"}
+
+
+def copy(repo: Path, out: Path) -> None:
+    for source, target in PACKAGES:
+        for folder, folders, names in os.walk(repo / source):
+            relative = Path(folder).relative_to(repo / source)
+            folders[:] = sorted(f for f in folders if f not in LEFT_OUT and not f.startswith("."))
+            for name in sorted(names):
+                if any(fnmatch.fnmatch(name, pattern) for pattern in LEFT_OUT_FILES):
+                    continue
+                if source == "backend" and relative.parts[:1] == ("scripts",) and name not in SCRIPTS:
+                    continue
+                goal = out / target / relative / name
+                goal.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(Path(folder, name), goal)
+    for source, target in FILES:
+        (out / target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(repo / source, out / target)
+    for ini in ("backend/alembic.ini", "evidence-engine/alembic.ini"):
+        text = (out / ini).read_text().replace("[alembic]\n", "[alembic]\nsourceless = true\n", 1)
+        lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+        lines = ["sqlalchemy.url =" if line.startswith("sqlalchemy.url") else line for line in lines]
+        (out / ini).write_text("\n".join(lines) + "\n")
+
+
+def digests(out: Path) -> None:
+    for package in ("backend", "evidence-engine"):
+        root = out / package
+        found = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                 for path in sorted(root.rglob("*.py"))}
+        (root / "source-digests.json").write_text(json.dumps(found, indent=0, sort_keys=True))
+
+
+def without_notes(source: str, name: str) -> ast.Module:
+    tree = ast.parse(source, filename=name)
+    if "__doc__" in source or "StructuredTool" in source:  # command-line help; what a model is told a tool does
+        return tree
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if getattr(node, "decorator_list", None):
+                continue  # a decorator may hand the text on: a route's description, a tool's instructions
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                node.body = body[1:] or [ast.copy_location(ast.Pass(), body[0])]
+    return tree
+
+
+def bytecode(out: Path) -> int:
+    count = 0
+    for path in sorted(out.rglob("*.py")):
+        relative = path.relative_to(out).as_posix()
+        if any(relative.endswith(stub) for stub in OPEN_STUBS):
+            continue
+        source = path.read_text(encoding="utf-8")
+        code = compile(without_notes(source, relative), relative, "exec", dont_inherit=True, optimize=0)
+        data = importlib.util.MAGIC_NUMBER + (0b01).to_bytes(4, "little")  # hash-based, never checked: no source
+        data += importlib.util.source_hash(source.encode()) + marshal.dumps(code)
+        path.with_suffix(".pyc").write_bytes(data)
+        path.unlink()
+        count += 1
+    return count
+
+
+def native(out: Path, patterns: list[str], jobs: int) -> int:
+    wanted = []
+    for package in ("backend", "evidence-engine"):
+        root = out / package
+        for path in sorted(root.rglob("*.py")):
+            relative = path.relative_to(root).as_posix()
+            if "loupe_licence" in relative or path.name in ("__init__.py", "__main__.py"):
+                continue
+            if any(fnmatch.fnmatch(f"{package}/{relative}", p) for p in patterns if not p.startswith("!")) \
+                    and not any(fnmatch.fnmatch(f"{package}/{relative}", p[1:]) for p in patterns if p.startswith("!")):
+                wanted.append((root, relative))
+
+    import sysconfig
+    include = [sysconfig.get_paths()["include"]]
+    suffix = sysconfig.get_config_var("EXT_SUFFIX")
+
+    def one(item):
+        root, relative = item
+        started = time.monotonic()
+        name = relative[:-3].replace("/", ".")
+        with tempfile.TemporaryDirectory() as temp:
+            c = Path(temp, "m.c")
+            subprocess.run([sys.executable, "-m", "cython", "-3", "--module-name", name, "-X", "annotation_typing=False",
+                            "-X", "emit_code_comments=False", "-X", "binding=True", relative, "-o", str(c)],
+                           cwd=root, check=True, capture_output=True, text=True)
+            goal = root / relative
+            so = goal.with_name(goal.stem + suffix)
+            subprocess.run(["gcc", "-shared", "-fPIC", "-O1", "-g0", "-w", "-s", *(f"-I{i}" for i in include), str(c),
+                            "-o", str(so)], check=True, capture_output=True, text=True)
+        goal.unlink()
+        return relative, round(time.monotonic() - started, 1), so.stat().st_size
+
+    with ThreadPoolExecutor(jobs) as pool:
+        for relative, seconds, size in pool.map(one, wanted):
+            print(f"native {relative} {seconds}s {size // 1024} KB", flush=True)
+    return len(wanted)
+
+
+def check(out: Path) -> None:
+    wrong = []
+    for path in out.rglob("*"):
+        relative = path.relative_to(out).as_posix()
+        if path.is_dir():
+            if path.name in LEFT_OUT or path.name == ".git":
+                wrong.append(relative)
+        elif path.suffix == ".py" and not any(relative.endswith(stub) for stub in OPEN_STUBS):
+            wrong.append(relative)
+        elif path.suffix in (".c", ".pem", ".key", ".md", ".ts", ".tsx", ".map") or path.name.startswith(".env"):
+            wrong.append(relative)
+    if wrong:
+        raise SystemExit(f"left in the shipped tree: {wrong[:20]}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    licence = parser.add_mutually_exclusive_group(required=True)
+    licence.add_argument("--licence-values", type=Path)
+    licence.add_argument("--no-licence", action="store_true", help="an image for our own tests; never shipped")
+    parser.add_argument("--native", type=Path)
+    parser.add_argument("--jobs", type=int, default=2)
+    args = parser.parse_args()
+    copy(args.repo, args.out)
+    digests(args.out)
+    if not args.no_licence:
+        subprocess.run([sys.executable, str(args.repo / "licence/build/harden.py"), "build", "--package",
+                        str(args.out / "backend/loupe_licence"), "--values", str(args.licence_values)], check=True)
+    if args.native:
+        patterns = [line.strip() for line in args.native.read_text().splitlines()
+                    if line.strip() and not line.startswith("#")]
+        print(native(args.out, patterns, args.jobs), "modules compiled to native code")
+    print(bytecode(args.out), "modules compiled to bytecode")
+    check(args.out)
+
+
+if __name__ == "__main__":
+    main()

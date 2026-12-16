@@ -1,0 +1,6 @@
+# Modules compiled to native code (deploy/local/ship.py); everything else ships as bytecode. "!" leaves one out.
+# The licence package is always native and is not listed here. Request handlers (routers) are left as bytecode: the
+# web framework reads their signatures.
+backend/services/local_models.py
+backend/services/offline.py
+backend/services/own_source.py
