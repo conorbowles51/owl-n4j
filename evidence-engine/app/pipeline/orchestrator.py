@@ -163,6 +163,7 @@ async def run_pipeline(job_id: str, db: AsyncSession) -> None:
                 job.id, job.file_path, job.file_name, job.case_id, job.source_evidence_file_id,
                 revision_id=(job.pipeline_state or {}).get('transcript_revision_id'),
                 extractor=extract_text,
+                supplied=(job.pipeline_state or {}).get('supplied_reading'),
                 progress_callback=report_pdf_progress,
             )
             if doc.metadata.get('transcript_revision_id'):

@@ -47,6 +47,7 @@ export interface EvidenceFile {
   no_text?: boolean
   /** Processed, but some parts were not read for people, places and facts; says which and how to read them. */
   partly_read?: string | null
+  from_triage?: boolean
   duplicate_of?: string | null
   created_at: string
   processed_at?: string | null
@@ -358,6 +359,7 @@ export interface EvidenceFileRecord {
   no_text?: boolean
   /** Processed, but some parts were not read for people, places and facts; says which and how to read them. */
   partly_read?: string | null
+  from_triage?: boolean
   is_duplicate: boolean
   duplicate_of: string | null
   is_relevant: boolean

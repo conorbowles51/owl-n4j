@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from services.transcript_review import is_audio, summary, ensure_source, feature_enabled
 
 from postgres.models.evidence import EvidenceFile
-from services import ai_budget, evidence_engine_client, evidence_signature, phone_files
+from services import ai_budget, evidence_engine_client, evidence_signature, phone_files, triage_bundle
 from services.evidence_db_storage import EvidenceDBStorage
 from services.evidence_job_sync import reconcile_case_jobs
 from services.financial.admission_gate import gate_document_processing
@@ -597,6 +597,12 @@ def _prepare_files(
             if reading_mode not in ("automatic", "page_images"):
                 raise ValueError("Unknown PDF reading method")
             snapshot["pdf_reading_mode"] = reading_mode
+
+        if preparation_mode == "full" and not force_reprocess:
+            # What triage read in a picture, recording or video is used as it is; "process again" reads the file anew.
+            supplied = triage_bundle.supplied_reading(ef)
+            if supplied:
+                snapshot["supplied_reading"] = supplied
 
         file_tuples.append(
             (

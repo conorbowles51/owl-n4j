@@ -1136,6 +1136,7 @@ class EvidenceDBStorage:
             "file_missing_since": file_missing_since(ef),
             **file_check_fields(ef),
             "partly_read": (ef.metadata_ or {}).get('partly_read'),
+            "from_triage": 'triage' in (ef.metadata_ or {}),
             "size": ef.size,
             "sha256": ef.sha256,
             "status": ef.status,
@@ -1176,7 +1177,8 @@ class EvidenceDBStorage:
             "longitude": ef.longitude,
             "has_geotag": ef.has_geotag,
             "tags": list(ef.tags or []),
-            "metadata": dict(ef.metadata_ or {}),
+            # Every list row carries this: what triage recorded is read from its own route (services/triage_bundle.py).
+            "metadata": {key: value for key, value in (ef.metadata_ or {}).items() if key != 'triage'},
         }
 
     @staticmethod

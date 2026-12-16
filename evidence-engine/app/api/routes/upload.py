@@ -197,6 +197,7 @@ async def upload_files(
                     **({"ingestion_request_id": ingestion_request_id} if ingestion_request_id else {}),
                     **({"pdf_reading_mode": reading_mode} if preparation_mode == "pdf_review" else {}),
                     **({'transcript_revision_id': metadata['transcript_revision_id']} if (metadata or {}).get('transcript_revision_id') else {}),
+                    **({'supplied_reading': metadata['supplied_reading']} if preparation_mode == 'full' and isinstance((metadata or {}).get('supplied_reading'), dict) else {}),
                 },
                 file_size=file_size,
                 mime_type=mime_type,

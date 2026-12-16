@@ -70,10 +70,13 @@ async def prepare_audio_review(job, update_status):
         transcription=get_transcription(doc), transcription_segments=get_transcription_segments(doc))
 
 
-async def ingestion_document(job_id, file_path, file_name, case_id, evidence_id, revision_id=None, progress_callback=None, extractor=extract_text):
+async def ingestion_document(job_id, file_path, file_name, case_id, evidence_id, revision_id=None, progress_callback=None, extractor=extract_text, supplied=None):
     if revision_id:
         return await load_saved_document(revision_id, evidence_id, case_id, file_path)
-    doc = await extractor(file_path, file_name, progress_callback=progress_callback)
+    from app.pipeline.supplied_reading import document_from
+    doc = await document_from(supplied, file_path, file_name, case_id)
+    if doc is None:
+        doc = await extractor(file_path, file_name, progress_callback=progress_callback)
     if evidence_id and doc.metadata.get('file_type') == 'audio' and feature_enabled():
         revision_id = await save_machine_document(job_id, evidence_id, case_id, doc)
         saved = await load_saved_document(revision_id, evidence_id, case_id, file_path)

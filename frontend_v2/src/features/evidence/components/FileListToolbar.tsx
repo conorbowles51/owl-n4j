@@ -8,6 +8,7 @@ import {
   Search,
   X,
   FolderPlus,
+  HardDrive,
   Upload,
   FolderUp,
   Smartphone,
@@ -39,7 +40,9 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip"
 import { useEvidenceStore } from "../evidence.store"
+import { useTriageImports } from "../hooks/use-triage-imports"
 import { useUploadToFolder } from "../hooks/use-upload-to-folder"
+import { TriageImportDialog } from "./TriageImportDialog"
 import { useGuardedProcess } from "../hooks/use-guarded-process"
 import { ProcessHoldDialog } from "./ProcessHoldDialog"
 import { toast } from "sonner"
@@ -83,6 +86,8 @@ export function FileListToolbar({
   // The pickers open from inside the menu's select (the browser needs the click in the person's gesture), so the menus
   // are closed here: left open, a modal menu keeps the rest of the page hidden from assistive technology.
   const [uploadMenuOpen, setUploadMenuOpen] = useState(false)
+  const [triageOpen, setTriageOpen] = useState(false)
+  const triage = useTriageImports(caseId, triageOpen)
   // Opened from the Phones page's "Add a phone report" (Evidence ?add=phone): the menu waits for the person's choice,
   // because the browser opens a file picker only from their own click.
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("add") === "phone")
@@ -377,6 +382,12 @@ export function FileListToolbar({
               <FileArchive className="size-3.5" />
               ZIP file
             </DropdownMenuItem>
+            {triage.data?.available && (
+              <DropdownMenuItem onSelect={() => setTriageOpen(true)} data-tour="evidence-upload-triage">
+                <HardDrive className="size-3.5" />
+                From triage
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         {/* 07 J-1a: the phone start, named without the vendor. Same inputs as Upload; the server detects the report. */}
@@ -419,6 +430,7 @@ export function FileListToolbar({
             </DropdownMenuLabel>
           </DropdownMenuContent>
         </DropdownMenu>
+        {triageOpen && <TriageImportDialog caseId={caseId} open onOpenChange={setTriageOpen} />}
         <input
           ref={fileInputRef}
           type="file"

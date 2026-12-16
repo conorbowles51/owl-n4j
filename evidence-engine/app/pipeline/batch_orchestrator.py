@@ -158,7 +158,8 @@ async def _write_job_status(job_id, status, progress, message, error_message, en
         await db.commit()
 
 
-@checkpointed("file-extraction-v2")
+# The supplied reading belongs to the job, whose id is in the key: leaving it out keeps the saved work of paused jobs.
+@checkpointed("file-extraction-v2", ignore=("supplied_reading",))
 async def _extract_file(
     job_id: uuid.UUID,
     file_path: str,
@@ -173,6 +174,7 @@ async def _extract_file(
     effective_mandatory_instructions: list | None = None,
     effective_special_entity_types: list | None = None,
     transcript_revision_id: str | None = None,
+    supplied_reading: dict | None = None,
 ) -> tuple[
     list[RawEntity],
     list[RawRelationship],
@@ -209,6 +211,7 @@ async def _extract_file(
         doc = await ingestion_document(
             job_id, file_path, file_name, case_id, source_evidence_file_id,
             revision_id=transcript_revision_id, extractor=extract_text,
+            supplied=supplied_reading,
             progress_callback=report_pdf_progress,
         )
         if doc.metadata.get('transcript_revision_id'):
@@ -536,6 +539,7 @@ async def run_batch_pipeline(
             "requested_by_user_id": str(job.requested_by_user_id) if job.requested_by_user_id else None,
             "source_evidence_file_id": str(job.source_evidence_file_id) if job.source_evidence_file_id else None,
             'transcript_revision_id': (job.pipeline_state or {}).get('transcript_revision_id'),
+            'supplied_reading': (job.pipeline_state or {}).get('supplied_reading'),
         }
         for job in jobs
     ]
@@ -577,6 +581,7 @@ async def run_batch_pipeline(
                         effective_mandatory_instructions=ji.get("effective_mandatory_instructions"),
                         effective_special_entity_types=ji.get("effective_special_entity_types"),
                         transcript_revision_id=ji.get('transcript_revision_id'),
+                        supplied_reading=ji.get('supplied_reading'),
                     )
                 except Exception as failure:
                     provider = credit_refusal_provider(failure)

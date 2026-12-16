@@ -77,6 +77,7 @@ import { toast } from "sonner"
 import { textWorkbenchHref } from "../lib/text-workbench-link"
 import { FileAddActions } from "./FileAddActions"
 import { PhotoDataPanel } from "./PhotoDataPanel"
+import { TriageSourcePanel } from "./TriageSourcePanel"
 import { DocumentDatesPanel } from "./DocumentDatesPanel"
 import { useCase } from "@/features/cases/hooks/use-cases"
 import { useCasePermissions } from "@/features/cases/hooks/use-case-permissions"
@@ -641,6 +642,7 @@ function DetailsPanelContent({
               <AddToReport caseId={caseId} label="Add its summary to report" items={[{ type: "evidence", id: file.id }]} />
             </div>
           )}
+          {!phoneRow && file.from_triage && <TriageSourcePanel fileId={file.id} />}
           {mediaType === "image" && !fileMissing && (
             <PhotoDataPanel caseId={caseId} fileId={file.id} canEdit={canEdit} />
           )}

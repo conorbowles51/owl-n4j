@@ -187,6 +187,7 @@ def _evidence_record_from_db(record) -> dict:
         "statement_root_evidence_id": lineage_id(record),
         "statement_parent_evidence_id": (record.metadata_ or {}).get('statement_parent_evidence_id'),
         "partly_read": (record.metadata_ or {}).get('partly_read'),
+        "from_triage": 'triage' in (record.metadata_ or {}),
         "id": str(record.id),
         "case_id": str(record.case_id),
         "original_filename": record.original_filename,
@@ -600,6 +601,7 @@ class EvidenceRecord(BaseModel):
     search_pending_chunks: int = 0  # chunks of this file waiting for their meaning-search vector
     no_text: bool = False  # its stored text is empty: no page held text the reading could find
     partly_read: Optional[str] = None  # parts the engine could not read for people and facts, in plain words
+    from_triage: bool = False  # chosen on a drive in triage; GET /{id}/triage holds its source (services/triage_bundle)
     is_duplicate: bool = False
     duplicate_of: Optional[str] = None
     is_relevant: bool = False
@@ -973,6 +975,21 @@ def document_text_matches(
     )
     response.headers["Cache-Control"] = "no-store"
     return result
+
+
+@router.get("/{evidence_id}/triage")
+def triage_source(
+    evidence_id: str,
+    current_user: User = Depends(get_current_db_user),
+    db: Session = Depends(get_db),
+):
+    """Where a file chosen in triage came from on the drive, and what models read in it (services/triage_bundle.py).
+    ``{"places": [], "judged": [], "readings": [], "own": {}}`` for a file that came any other way."""
+    from services import triage_bundle
+    record = _evidence_record_for_id(db, evidence_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Evidence not found")
+    return triage_bundle.detail(record) or {"sha256": record.sha256, "places": [], "judged": [], "readings": [], "own": {}}
 
 
 @router.get("/{evidence_id}/text-pages")
