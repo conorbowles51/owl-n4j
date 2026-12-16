@@ -14,7 +14,6 @@ from pathlib import Path
 
 from . import __version__, cuts, db, guard, listing, readers, runlog
 from .pipeline import Run
-from .report import given_name
 
 DERIVED = ("conversation", "browsing", "calls")
 VERSION = 1
@@ -262,7 +261,7 @@ def make(args) -> None:
 
 def shown_name(r) -> str:
     """A name Loupe can show, with the extension the content calls for when the record has none."""
-    name = re.sub(r"[\x00-\x1f/\\]", "_", given_name(r) or "").strip() or r["sha256"][:12]
+    name = re.sub(r"[\x00-\x1f/\\]", "_", db.given_name(r) or "").strip() or r["sha256"][:12]
     want = {"mail": ".eml", "conversation": ".txt", "browsing": ".txt", "calls": ".txt"}.get(r["kind"], "")
     return name if not want or name.lower().endswith(want) else name + want
 

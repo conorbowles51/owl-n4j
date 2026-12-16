@@ -1,0 +1,8 @@
+*
+!triage
+!backend/loupe_licence
+!licence/tools/harden.py
+triage/autopsy
+triage/tests
+**/__pycache__
+**/*.md

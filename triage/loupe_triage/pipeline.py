@@ -9,7 +9,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import __version__, carve as carving, cuts, db, expand, extract, guard, listing, media, readers, runlog
+from . import __version__, carve as carving, cuts, db, expand, extract, filetypes, guard, listing, media, readers, runlog
 
 STAGES = ["intake", "list", "read", "carve", "open", "text", "metadata", "near", "order"]
 
@@ -129,6 +129,24 @@ def export_records(run: Run) -> None:
     os.replace(tmp, run.dir / "records.jsonl")
 
 
+def reading_list(run: Run) -> int:
+    """What Loupe's reader still has to read, in the order of the queue: ``python -m app.read_file --list <run>/documents/to-read.jsonl``."""
+    folder = run.dir / "documents"
+    folder.mkdir(exist_ok=True)
+    seen, rows = set(), run.con.execute("""SELECT sha256, name, alias, route, kind, true_type, ext_mismatch FROM record WHERE disposition = 'queued' AND sha256 IS NOT NULL
+                                           ORDER BY priority, image_id, path, record_id""").fetchall()
+    with open(folder / "to-read.jsonl.part", "w", encoding="utf-8") as f:
+        for r in rows:
+            out = folder / f"{r['sha256']}.json"
+            if r["sha256"] in seen or out.exists():
+                continue
+            seen.add(r["sha256"])
+            f.write(json.dumps({"path": str((run.dir / "store" / r["sha256"][:2] / r["sha256"]).absolute()), "out": str(out.absolute()),
+                                "name": filetypes.reading_name(db.given_name(r), r["true_type"] or "", r["kind"], bool(r["ext_mismatch"])), "route": r["route"], "sha256": r["sha256"]}, ensure_ascii=False) + "\n")
+    os.replace(folder / "to-read.jsonl.part", folder / "to-read.jsonl")
+    return len(seen)
+
+
 def triage(args) -> None:
     guard.require()
     run = Run(args.out, args.operator, create=True)
@@ -184,6 +202,7 @@ def triage(args) -> None:
     run.stage("order", lambda: order(run, brief_now), say="Ordering the queue by the brief")
     shutil.rmtree(work, ignore_errors=True)
     export_records(run)
+    reading_list(run)
     check_after(run)
     run.note("run finished", records=cuts.accounting(con)["total"])
     total = cuts.accounting(con)
@@ -203,6 +222,7 @@ def reorder(args) -> None:
     brief = set_brief(run, args.brief)
     run.stage("order", lambda: order(run, brief), say="Ordering the queue by the brief")
     export_records(run)
+    reading_list(run)
 
 
 def verify(args) -> None:

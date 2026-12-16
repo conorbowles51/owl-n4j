@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -87,3 +88,8 @@ def get(con, key: str, default=None):
 
 def put_run(con, key: str, value) -> None:
     con.execute("INSERT OR REPLACE INTO run VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+
+
+def given_name(r) -> str:
+    """The name a person knows: a phone backup or the Recycle Bin renames files, and ``alias`` holds the first name."""
+    return re.split(r"[/\\]", r["alias"])[-1] if r["alias"] else r["name"]

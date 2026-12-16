@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import csv
 import json
-import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,11 +59,6 @@ def _data(path: Path) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def given_name(r) -> str:
-    """The name a person knows: a phone backup or the Recycle Bin renames files, and ``alias`` holds the first name."""
-    return re.split(r"[/\\]", r["alias"])[-1] if r["alias"] else r["name"]
-
-
 def item(con, run: Path, r, rank) -> dict:
     reads, frames = [], []
     for m in con.execute("SELECT * FROM reading WHERE sha256 = ? ORDER BY started, kind", (r["sha256"],)):
@@ -95,7 +89,7 @@ def item(con, run: Path, r, rank) -> dict:
     out = {k: r[k] for k in ("record_id", "kind", "path", "alias", "name", "partition", "fs_address", "locator", "sha256", "md5", "size", "true_type",
                              "taken_at", "internal_at", "crtime", "mtime", "atime", "ctime", "lat", "lon", "device", "disposition", "reason",
                              "priority", "priority_reason", "route", "error")}
-    out.update(id=out.pop("record_id"), name=given_name(r), image=r["image_id"], deleted=bool(r["deleted"]), mismatch=bool(r["ext_mismatch"]), parent=up[0] if up else None,
+    out.update(id=out.pop("record_id"), name=db.given_name(r), image=r["image_id"], deleted=bool(r["deleted"]), mismatch=bool(r["ext_mismatch"]), parent=up[0] if up else None,
                times=json.loads(r["times"] or "{}"), readings=reads, layers=layers, texts=texts,
                hits=[dict(h) for h in con.execute("SELECT term, kind, count, sample, where_found w FROM hit WHERE record_id = ? ORDER BY term", (r["record_id"],))],
                copies=[c[0] for c in con.execute("SELECT path FROM record WHERE duplicate_of = ? ORDER BY path LIMIT 50", (r["record_id"],))],
