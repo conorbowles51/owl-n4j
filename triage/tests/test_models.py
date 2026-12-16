@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from loupe_triage import db  # noqa: E402
 
 from loupe_models import config as settings  # noqa: E402
-from loupe_models import compare, engine, media, prompts, rank, read  # noqa: E402
+from loupe_models import bench, compare, engine, media, prompts, rank, read  # noqa: E402
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 BRIEF = {"brief_id": "b1", "timezone": "Europe/Dublin", "window": ["2025-06-14T17:00:00Z", "2025-06-15T05:00:00Z"], "terms": []}
@@ -42,7 +42,7 @@ class Servers:
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.reply({"models": [{"name": n, "digest": d} for n, d in outer.digests.items()]})
+                self.reply({"models": [{"name": n, "digest": d, "size": 100, "size_vram": 100} for n, d in outer.digests.items()]})
 
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"]))
@@ -373,3 +373,13 @@ def test_a_short_english_recording_gets_no_summary_where_the_settings_save_the_t
     setup.config.limits["summarise"] = "all"
     read.read_all(setup.run, setup.config, say=quiet, routes=["audio"])
     assert setup.servers.calls == ["speech", "summary"]
+
+
+def test_the_speed_test_times_every_role_on_a_finished_run_and_says_what_it_could_not(setup, monkeypatch):
+    monkeypatch.setattr(media, "page", lambda *a: b"jpeg")
+    out = bench.bench(setup.config, setup.run, seconds=5, say=quiet)
+    assert set(out["roles"]) == {"image", "page", "summary", "judge", "embed"}
+    assert all(r["rate"] > 0 and r["calls"] >= 3 for r in out["roles"].values())
+    assert [f["role"] for f in out["failed"]] == ["speech"] and "holds nothing" in out["failed"][0]["why"]
+    monkeypatch.setenv("LOUPE_READERS_URL", "http://127.0.0.1:9")
+    assert "did not answer" in bench.bench(setup.config, setup.run, seconds=5, say=quiet)["failed"][-1]["why"]

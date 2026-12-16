@@ -13,16 +13,18 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 VISION_WEIGHTS=/weights
 EXPOSE 11520
-HEALTHCHECK --interval=30s --timeout=10s --start-period=60s CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:11520/health', timeout=8)"
-CMD ["python", "-m", "loupe_vision.server"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s CMD python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:11520/health', timeout=8)"
+CMD ["python3", "-m", "loupe_vision.server"]
 
 # Our code is compiled here, so no layer of the image that is shipped holds its source.
 FROM libraries AS compiled
 COPY loupe_vision/ /build/loupe_vision/
-RUN cd /build && python -m compileall -b -q loupe_vision && find loupe_vision -name '*.py' -delete \
+RUN cd /build && python3 -m compileall -b -q loupe_vision && find loupe_vision -name '*.py' -delete \
  && find loupe_vision -name __pycache__ -prune -exec rm -r {} +
 
 FROM libraries
 COPY weights.lock labels.txt ./
 COPY NOTICE.md NOTICE.txt
 COPY --from=compiled /build/loupe_vision/ loupe_vision/
+# The compiled code and every library load on this base. The ROCm base has python3 and no python.
+RUN python3 -c "import torch, torchvision, transformers, rapidocr, scipy, loupe_vision.server; print(torch.__version__)"

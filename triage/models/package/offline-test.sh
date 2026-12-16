@@ -18,8 +18,8 @@ if [ "$kind" = whisper ]; then
   docker exec -i $name sh -c 'cat > /tmp/a.wav' < "$sound"
   inside curl -fsS -F file=@/tmp/a.wav -F vad=true -F response_format=json http://127.0.0.1:8080/inference
 else
-  for _ in $(seq 150); do inside python -c "import urllib.request as u;u.urlopen('http://127.0.0.1:11520/health',timeout=5)" 2>/dev/null && break; sleep 4; done
-  inside python -c "
+  for _ in $(seq 150); do inside python3 -c "import urllib.request as u;u.urlopen('http://127.0.0.1:11520/health',timeout=5)" 2>/dev/null && break; sleep 4; done
+  inside python3 -c "
 import json,urllib.request as u
 print(u.urlopen('http://127.0.0.1:11520/health',timeout=30).read().decode())
 print(u.urlopen(u.Request('http://127.0.0.1:11520/bench?seconds=${SECONDS_EACH:-5}',data=b'',method='POST'),timeout=3600).read().decode())"
