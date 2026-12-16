@@ -10,6 +10,7 @@ import hashlib
 import json
 import threading
 import time
+import zlib
 from pathlib import Path
 
 from loupe_triage import db
@@ -36,6 +37,24 @@ def clock(ms: int) -> str:
     return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60:02d}:{s % 60:02d}"
 
 
+def unclear(segment: dict) -> bool:
+    """Whisper's own signs that it is inventing: unlikely words, or the same words over and over."""
+    text = segment["text"].encode()
+    return (segment.get("avg_logprob") or 0) < -1.0 or (len(text) > 60 and len(text) / len(zlib.compress(text)) > 2.4)
+
+
+def said(transcript: dict | None) -> str:
+    """The clear part of a transcript, with its times. Unclear lines stay in the transcript and go to no other model."""
+    if not transcript:
+        return ""
+    return "\n".join(f"[{clock(s['start_ms'])}] {s['text']}" for s in json.loads(transcript["segments"] or "[]") if not s["unclear"])
+
+
+def too_small(record, config: Config) -> bool:
+    size = config.limits["smallest_picture"]
+    return record["route"] == "image" and bool(record["width"] and record["height"]) and max(record["width"], record["height"]) < size
+
+
 def extracted(con, sha256: str) -> dict | None:
     """The text taken from the file without a model: its own text first, else the OCR."""
     rows = {r["kind"]: dict(r) for r in con.execute("SELECT * FROM extract WHERE sha256 = ?", (sha256,))}
@@ -50,7 +69,7 @@ class Reader:
 
     def __init__(self, run: Path, config: Config, con, say=print):
         self.run, self.config, self.con, self.say = run, config, con, say
-        self.made = self.kept = self.failed = 0
+        self.made = self.kept = self.failed = self.small = 0
         self.seconds: dict[str, float] = {}
 
     # --- storing ----------------------------------------------------------------------------------------------------
@@ -113,6 +132,9 @@ class Reader:
                          "tokens_in": answer.tokens_in, "tokens_out": answer.tokens_out}}
 
     def image(self, record) -> None:
+        if too_small(record, self.config):
+            self.small += 1
+            return
         side = self.config.role("image")["side"]
         self.once(record, "description", "image", prompts.IMAGE_VERSION, (),
                   lambda: self.look(media.picture(stored(self.run, record["sha256"]), side), prompts.IMAGE))
@@ -168,21 +190,21 @@ class Reader:
 
     def hear(self, record) -> dict | None:
         def make() -> dict:
-            file = stored(self.run, record["sha256"])
-            settings = {"temperature": "0.0", "temperature_inc": "0.0", "language": "auto"}
-            reply = self.config.client("speech").transcribe(media.wav(file), settings)
+            settings = self.config.role("speech")["options"]
+            sound = media.wav(stored(self.run, record["sha256"]))
+            reply = self.config.client("speech").transcribe(sound, settings)
             segments = [{"start_ms": int(s["start"] * 1000), "end_ms": int(s["end"] * 1000), "speaker": None,
-                         "text": s["text"].strip(), "no_speech": round(s.get("no_speech_prob") or 0, 3)}
-                        for s in reply.get("segments") or [] if s["text"].strip()]
-            return {"content": "\n".join(f"[{clock(s['start_ms'])}] {s['text']}" for s in segments), "segments": segments,
-                    "language": reply.get("detected_language") or reply.get("language"), "settings": settings,
-                    "data": {"seconds": reply.get("duration")}}
+                         "text": s["text"].strip(), "unclear": unclear(s)} for s in reply.get("segments") or [] if s["text"].strip()]
+            return {"content": "\n".join(f"[{clock(s['start_ms'])}] {'(unclear) ' if s['unclear'] else ''}{s['text']}" for s in segments),
+                    "segments": segments, "language": reply.get("detected_language") if segments else None, "settings": settings,
+                    "data": {"seconds": round((len(sound) - 44) / 32000, 1), "speech_seconds": round(sum(s["end_ms"] - s["start_ms"] for s in segments) / 1000, 1),
+                             "voice_digest": self.config.role("speech")["voice_digest"]}}
         return self.once(record, "transcript", "speech", "none", (), make)
 
     def audio(self, record) -> None:
         heard = self.hear(record)
         if heard:
-            self.summarise(record, heard["content"], "transcript")
+            self.summarise(record, said(heard), "transcript")
 
     def video(self, record) -> None:
         limits, side = self.config.limits, self.config.role("image")["side"]
@@ -211,7 +233,7 @@ class Reader:
         if not seen or json.loads(seen["data"])["sound"]:
             heard = self.hear(record)
         both = "\n\n".join(p for p in ("PICTURE\n" + seen["content"] if seen else "",
-                                       "SOUND\n" + heard["content"] if heard and heard["content"] else "") if p)
+                                       "SOUND\n" + said(heard) if said(heard) else "") if p)
         self.summarise(record, both, "frames and transcript")
 
     def read(self, record) -> None:
@@ -233,7 +255,7 @@ def queue(con, routes) -> list:
 
 def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None, guard=lambda: None, say=print) -> dict:
     """Read the queue. The picture lane and the text lane run side by side: they use different models."""
-    totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "files": 0, "seconds": {}}, threading.Lock(), []
+    totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "small": 0, "files": 0, "seconds": {}}, threading.Lock(), []
 
     def lane(names) -> None:
         con = db.connect(run / "run.db")
@@ -249,7 +271,7 @@ def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None
                 if errors:
                     break
             with lock:
-                for k in ("made", "kept", "failed"):
+                for k in ("made", "kept", "failed", "small"):
                     totals[k] += getattr(reader, k)
                 totals["files"] += len(rows)
                 for k, v in reader.seconds.items():

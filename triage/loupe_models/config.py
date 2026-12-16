@@ -37,7 +37,7 @@ class Config:
 
     def options(self, role: str) -> dict:
         """What is sent to the server. Threads change the speed, not the reading, so they are no part of its version."""
-        return {**(self.roles[role].get("options") or {}), **({"num_thread": self.threads} if self.threads else {})}
+        return {**self.roles[role]["options"], **({"num_thread": self.threads} if self.threads else {})}
 
     def stage_version(self, base: str, *parts) -> str:
         """``base`` plus a hash of the settings that shape the output, so a changed setting is a new reading."""
@@ -57,6 +57,11 @@ def load(path: str | Path) -> Config:
                   bool(data.get("side_by_side")), str(path))
 
 
+def _sha256(file: Path) -> str:
+    with open(file, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
 def check(config: Config, speech_files: str | None = None) -> list[dict]:
     """One line per role: is the server up, is the model there, is it the pinned one."""
     out = []
@@ -73,11 +78,9 @@ def check(config: Config, speech_files: str | None = None) -> list[dict]:
                 client.alive()
                 line["ok"] = True
                 if speech_files:
-                    file = Path(speech_files) / role["file"]
-                    with open(file, "rb") as f:
-                        held = hashlib.file_digest(f, "sha256").hexdigest()
-                    line["ok"] = held == role["digest"]
-                    line["why"] = "" if line["ok"] else f"{file} is not the pinned file."
+                    wrong = [n for n, d in ((role["file"], role["digest"]), (role["voice_file"], role["voice_digest"]))
+                             if _sha256(Path(speech_files) / n) != d]
+                    line["ok"], line["why"] = not wrong, f"Not the pinned file: {', '.join(wrong)}" if wrong else ""
                 else:
                     line["why"] = "Server up. Its model file was not checked."
         except (ModelError, OSError) as error:

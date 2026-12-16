@@ -39,7 +39,12 @@ roles:
     model: whisper.cpp ggml-large-v3-turbo
     file: ggml-large-v3-turbo.bin
     digest: 1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69
+    options:                   # sent with every recording. Voice detection first: without it Whisper invents words for music
+      {vad: "true", vad_threshold: "0.35", temperature: "0.0", temperature_inc: "0.2", language: auto}
+    voice_file: ggml-silero-v6.2.0.bin
+    voice_digest: 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
 limits:
+  smallest_picture: 64         # pictures under this many pixels both ways are icons: listed, not described
   page_limit: 25               # scanned pages the vision model reads per file; OCR reads every page
   frame_limit: 240             # frames per video
   frame_every_s: 5             # a frame at least this often, until the limit

@@ -6,7 +6,7 @@
 name: tr-models
 services:
   ollama:
-    image: ollama/ollama:0.40.22
+    image: loupe-ollama:cpu            # docker build -t loupe-ollama:cpu triage/models/ollama-cpu
     container_name: tr-ollama
     ports: ["127.0.0.1:11500:11434"]
     volumes: ["/mnt/owl-data/triage/ollama:/root/.ollama"]
@@ -31,6 +31,7 @@ services:
     environment:
       WHISPER_MODEL: /models/ggml-small.bin
       WHISPER_THREADS: "2"
+      WHISPER_ARGS: "--vad-model /models/ggml-silero-v6.2.0.bin"
     cgroup_parent: tr-models.slice
     cpus: 3
     cpuset: "3-5"

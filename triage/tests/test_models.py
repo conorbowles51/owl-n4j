@@ -247,3 +247,20 @@ def test_threads_change_the_speed_and_not_the_reading(setup):
     read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
     setup.config.threads = 3
     assert read.read_all(setup.run, setup.config, say=quiet, routes=["image"])["kept"] == 1
+
+
+def test_speech_whisper_made_up_is_kept_and_marked_but_reaches_no_other_model():
+    gibberish = {"text": "pin " * 40, "avg_logprob": -0.2}
+    assert read.unclear(gibberish) and read.unclear({"text": "hello", "avg_logprob": -1.4})
+    assert not read.unclear({"text": "It is half time in the match, I will ring you tomorrow about lunch.", "avg_logprob": -0.1})
+    segments = [{"start_ms": 0, "text": "pin pin", "unclear": True}, {"start_ms": 61000, "text": "Back at ten.", "unclear": False}]
+    assert read.said({"segments": json.dumps(segments)}) == "[01:01] Back at ten."
+
+
+def test_an_icon_is_listed_with_its_reason_and_no_model_is_asked(setup):
+    setup.con.execute("UPDATE record SET width = 32, height = 32 WHERE record_id = 'pic1'")
+    setup.con.commit()
+    done = read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    assert done["small"] == 1 and setup.servers.calls == []
+    rank.rank(setup.run, setup.config, say=quiet)
+    assert "too small to describe" in setup.con.execute("SELECT reason FROM ranking WHERE record_id = 'pic1'").fetchone()[0]

@@ -10,6 +10,7 @@ services:
     environment:
       WHISPER_MODEL: /models/ggml-large-v3-turbo.bin
       WHISPER_THREADS: "8"
+      WHISPER_ARGS: "--vad-model /models/ggml-silero-v6.2.0.bin"
       GGML_VK_VISIBLE_DEVICES: "${WHISPER_CARD:-1}"
     devices: ["/dev/dri:/dev/dri"]
     group_add: ["${RENDER_GID:-992}", "${VIDEO_GID:-44}"]

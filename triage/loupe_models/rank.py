@@ -21,7 +21,7 @@ from loupe_triage import db
 from . import RANK_VERSION, prompts
 from .client import ModelError, ServerDown
 from .config import Config
-from .read import Reader, clock, extracted, now
+from .read import Reader, extracted, now, said, too_small
 
 GROUPS = ("fits", "against", "outside")
 EMBED_CHARS, EMBED_OVERLAP = 1500, 150
@@ -132,8 +132,9 @@ class Material:
             parts.append(("Words in the picture:\n" if self.record["route"] == "image" else "") + self.own)
         elif "image_text" in read:
             parts.append(read["image_text"]["content"])
-        if "transcript" in read and read["transcript"]["content"]:
-            parts.append(f"What is said in it:\n{read['transcript']['content']}")
+        if "transcript" in read:
+            words = said(read["transcript"])
+            parts.append(f"What is said in it:\n{words}" if words else "No clear speech was found in the sound.")
         if "summary" in read and (self.record["route"] in ("audio", "video") or len(self.own) > 3000 or self._foreign()):
             parts.append(f"In short (by a model): {read['summary']['content']}")
         return "\n\n".join(parts)
@@ -278,7 +279,8 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
         facts = (0.5 if material.in_window() else 0.0) + min(0.5, 0.25 * len(material.hits()))
         result, error = None, None
         if not item["parts"]:
-            error = "No model could read this file, so it was not compared with the brief."
+            error = f"A picture of {record['width']} by {record['height']} pixels, too small to describe." if too_small(record, config) \
+                else "No model could read this file, so it was not compared with the brief."
         elif n > allowed:
             error = f"Beyond the {allowed} files nearest the brief, so the judge did not read it."
         else:

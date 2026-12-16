@@ -18,14 +18,14 @@ roles:
     options: {num_ctx: 8192, num_predict: 400}
   image:                       # pictures and video frames
     server: vision
-    model: qwen2.5vl:3b
-    digest: fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1
+    model: qwen3-vl:2b-instruct
+    digest: afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e
     options: {num_ctx: 8192, num_predict: 400}
-    side: 672                  # longest side sent to the model, in pixels
+    side: 800                  # longest side sent to the model, in pixels
   page:                        # scanned pages
     server: vision
-    model: qwen2.5vl:3b
-    digest: fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1
+    model: qwen3-vl:2b-instruct
+    digest: afc393e3572c07db0bc84aa460d928a16c75f3fbb9ca9e0dccc4fbd2dafb573e
     options: {num_ctx: 8192, num_predict: 1200}
     side: 1120
   embed:
@@ -39,7 +39,12 @@ roles:
     model: whisper.cpp ggml-small
     file: ggml-small.bin
     digest: 1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b
+    options:                   # sent with every recording. Voice detection first: without it Whisper invents words for music
+      {vad: "true", vad_threshold: "0.35", temperature: "0.0", temperature_inc: "0.2", language: auto}
+    voice_file: ggml-silero-v6.2.0.bin
+    voice_digest: 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
 limits:
+  smallest_picture: 64         # pictures under this many pixels both ways are icons: listed, not described
   page_limit: 3                # scanned pages the vision model reads per file; OCR reads every page
   frame_limit: 5               # frames per video
   frame_every_s: 20            # a frame at least this often, until the limit

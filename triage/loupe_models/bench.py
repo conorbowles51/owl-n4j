@@ -53,7 +53,7 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
 
     def speech(f: Path) -> float:
         sound = media.wav(f)
-        config.client("speech").transcribe(sound, {"temperature": "0.0", "temperature_inc": "0.0", "language": "auto"})
+        config.client("speech").transcribe(sound, config.role("speech")["options"])
         return len(sound) / 32000 / 60
 
     jobs = {"image": (image, of(PICTURES)), "page": (page, of(PAGES) or of(PICTURES)), "summary": (summary, texts),
