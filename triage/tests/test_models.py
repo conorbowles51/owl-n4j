@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from loupe_triage import db  # noqa: E402
 
 from loupe_models import config as settings  # noqa: E402
-from loupe_models import media, prompts, rank, read  # noqa: E402
+from loupe_models import engine, media, prompts, rank, read  # noqa: E402
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 BRIEF = {"brief_id": "b1", "timezone": "Europe/Dublin", "window": ["2025-06-14T17:00:00Z", "2025-06-15T05:00:00Z"], "terms": []}
@@ -264,3 +264,55 @@ def test_an_icon_is_listed_with_its_reason_and_no_model_is_asked(setup):
     assert done["small"] == 1 and setup.servers.calls == []
     rank.rank(setup.run, setup.config, say=quiet)
     assert "too small to describe" in setup.con.execute("SELECT reason FROM ranking WHERE record_id = 'pic1'").fetchone()[0]
+
+
+def document(sha, kind, layers, state="read"):
+    return {"format": "loupe-extracted-document", "version": 1, "source": {"sha256": sha}, "state": state, "reason": None, "text": "Full text.",
+            "metadata": {}, "tables": [], "reader": {"name": "Loupe evidence engine", "models": []}, "read_at": "2026-12-16T00:00:00Z",
+            "reading": {"format": "loupe-reading", "version": 1, "file": {"kind": kind}, "layers": layers}}
+
+
+def layer(kind, items, digest="d" * 64):
+    return {"id": f"{kind}-1", "kind": kind, "state": "read", "producer": {"made_by": "model", "name": "m", "digest": digest,
+            "prompt_version": "p-1", "settings": {"seed": 7}}, "items": items}
+
+
+def test_a_file_loupes_reader_has_read_is_taken_and_not_read_again(setup):
+    sha = ("pic1" * 16)[:64]
+    assert engine.work_list(setup.run, read.queue(setup.con, engine.ROUTES), "/run") == 3
+    line = [json.loads(x) for x in (setup.run / "documents/list.jsonl").read_text().splitlines()]
+    assert {"path": f"/run/store/{sha[:2]}/{sha}", "name": "pic1.jpg", "out": f"/run/documents/{sha}.json"} in line
+    doc = document(sha, "image", [layer("description", [{"id": "d:1", "anchor": {"whole": True}, "text": "A party."}]),
+                                  layer("ocr", [{"id": "o:1", "anchor": {"page": 1}, "text": "HAPPY 40TH"}])])
+    (setup.run / f"documents/{sha}.json").write_text(json.dumps(doc))
+    for made, kept in ((3, 0), (0, 3)):
+        done = read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+        assert (done["made"], done["kept"], done["adopted"]) == (made, kept, 1)
+    assert setup.servers.calls == []
+    row = setup.con.execute("SELECT * FROM reading WHERE kind = 'description'").fetchone()
+    assert (row["content"], row["model_digest"], row["prompt_version"], json.loads(row["settings"])) == ("A party.", "d" * 64, "p-1", {"seed": 7})
+    rank.rank(setup.run, setup.config, say=quiet)
+    assert setup.con.execute("SELECT grp FROM ranking WHERE record_id = 'pic1'").fetchone()[0] == "fits"
+
+
+def test_a_document_of_another_file_is_refused_and_the_file_is_read_here(setup):
+    sha = ("pic1" * 16)[:64]
+    (setup.run / "documents").mkdir()
+    (setup.run / f"documents/{sha}.json").write_text(json.dumps(document("0" * 64, "image", [])))
+    done = read.read_all(setup.run, setup.config, say=quiet, routes=["image"])
+    assert done["adopted"] == 0 and setup.servers.calls == ["image"]
+
+
+def test_a_videos_layers_keep_their_times():
+    doc = document("x", "video", [layer("description", [{"id": "d:1", "anchor": {"start_ms": 0, "end_ms": 9000, "frame_ms": 4000}, "text": "A road."}]),
+                                  layer("ocr", [{"id": "o:1", "anchor": {"start_ms": 0, "end_ms": 9000, "frame_ms": 4000}, "text": "23:41 48 km/h"}]),
+                                  layer("speech", [{"id": "s:1", "anchor": {"start_ms": 2000, "end_ms": 3000}, "text": "Nearly home.", "speaker": None}])])
+    rows = {r["kind"]: r for r in engine.readings(doc, read.clock)}
+    assert rows["description"]["content"] == "[00:04] A road. Words shown: 23:41 48 km/h"
+    assert rows["description"]["keyframes"][0]["ms"] == 4000
+    assert rows["transcript"]["content"] == "[00:02] Nearly home."
+
+
+def test_a_name_that_lies_about_the_type_gets_the_right_ending():
+    assert engine.file_name({"name": "wmvcdc32.dll", "true_type": "image/jpeg", "sha256": "a"}) == "wmvcdc32.dll.jpg"
+    assert engine.file_name({"name": "IMG_1.JPG", "true_type": "image/jpeg", "sha256": "a"}) == "IMG_1.JPG"

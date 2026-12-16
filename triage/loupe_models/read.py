@@ -15,7 +15,7 @@ from pathlib import Path
 
 from loupe_triage import db
 
-from . import READ_VERSION, media, prompts
+from . import READ_VERSION, engine, media, prompts
 from .client import ModelError, ServerDown
 from .config import Config
 
@@ -69,7 +69,7 @@ class Reader:
 
     def __init__(self, run: Path, config: Config, con, say=print):
         self.run, self.config, self.con, self.say = run, config, con, say
-        self.made = self.kept = self.failed = self.small = 0
+        self.made = self.kept = self.failed = self.small = self.adopted = 0
         self.seconds: dict[str, float] = {}
 
     # --- storing ----------------------------------------------------------------------------------------------------
@@ -236,8 +236,47 @@ class Reader:
                                        "SOUND\n" + said(heard) if said(heard) else "") if p)
         self.summarise(record, both, "frames and transcript")
 
+    def adopt(self, record) -> bool:
+        """Take what Loupe's reader made of this file. True when that covers it, so no other model need look."""
+        try:
+            found = engine.load(self.run, record["sha256"])
+        except (engine.DocumentError, ValueError, KeyError) as error:
+            self.say(f"  {record['path']}: {error}")
+            found = None
+        if not found:
+            return False
+        doc, digest = found
+        refused = doc["state"] == "refused"
+        models = (doc.get("reader") or {}).get("models") or []
+        whole = {"kind": "document", "content": doc["text"], "model": (doc.get("reader") or {}).get("name") or "Loupe evidence engine",
+                 "model_digest": digest, "prompt_version": "none", "settings": {"models": models},
+                 "data": {"file": f"documents/{record['sha256']}.json", "state": doc["state"], "reason": doc["reason"]},
+                 "error": f"Loupe's reader refused it: {doc['reason']}" if refused else None}
+        for row in [whole, *([] if refused else engine.readings(doc, clock))]:
+            version = f"reader+{digest[:8]}"
+            key = (record["sha256"], row["kind"], row["model_digest"], row["prompt_version"], version)
+            if self.con.execute("""SELECT 1 FROM reading WHERE sha256 = ? AND kind = ? AND model_digest = ? AND prompt_version = ?
+                                   AND stage_version = ?""", key).fetchone():
+                self.kept += 1
+                continue
+            db.put(self.con, "reading", {"reading_id": hashlib.sha256("|".join(key).encode()).hexdigest()[:20], "sha256": record["sha256"],
+                                         "record_id": record["record_id"], "route": record["route"], "stage_version": version,
+                                         "started": doc.get("read_at"), "finished": doc.get("read_at"), **row}, replace=True)
+            self.made += 1
+        self.con.commit()
+        self.adopted += not refused
+        have = {r[0] for r in self.con.execute("SELECT kind FROM reading WHERE sha256 = ? AND error IS NULL", (record["sha256"],))}
+        needs = {"image": {"description"}, "video": {"description"}, "audio": {"transcript"}}.get(record["route"], set())
+        if refused or not needs <= have:
+            return False
+        if record["route"] in ("audio", "video", "scan"):
+            self.summarise(record, doc["text"], "the reader's document")
+        return True
+
     def read(self, record) -> None:
         route = record["route"]
+        if route in engine.ROUTES and not too_small(record, self.config) and self.adopt(record):
+            return
         if route in TEXT_ROUTES:
             self.words(record)
         elif route in ("image", "scan", "audio", "video"):
@@ -255,7 +294,7 @@ def queue(con, routes) -> list:
 
 def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None, guard=lambda: None, say=print) -> dict:
     """Read the queue. The picture lane and the text lane run side by side: they use different models."""
-    totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "small": 0, "files": 0, "seconds": {}}, threading.Lock(), []
+    totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "small": 0, "adopted": 0, "files": 0, "seconds": {}}, threading.Lock(), []
 
     def lane(names) -> None:
         con = db.connect(run / "run.db")
@@ -271,7 +310,7 @@ def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None
                 if errors:
                     break
             with lock:
-                for k in ("made", "kept", "failed", "small"):
+                for k in ("made", "kept", "failed", "small", "adopted"):
                     totals[k] += getattr(reader, k)
                 totals["files"] += len(rows)
                 for k, v in reader.seconds.items():

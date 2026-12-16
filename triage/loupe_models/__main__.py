@@ -17,6 +17,8 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="are the servers up and the pinned models there")
     c.add_argument("--speech-files", help="folder holding the whisper.cpp model file, to check its hash")
+    w = sub.add_parser("list", help="write the list of files for Loupe's own reader")
+    w.add_argument("--seen-at", help="the run folder's path inside the engine container")
     r = sub.add_parser("read", help="read every queued file; a stopped run continues")
     r.add_argument("--route", action="append", help="only this kind; repeat for more")
     r.add_argument("--limit", type=int, help="only the first N files of each lane")
@@ -24,7 +26,7 @@ def main(argv=None) -> int:
     k.add_argument("--brief-id")
     v = sub.add_parser("coverage", help="the line of counts")
     v.add_argument("--brief-id")
-    for s in (r, k, v):
+    for s in (w, r, k, v):
         s.add_argument("--out", required=True, help="the run folder")
         s.add_argument("--operator", default=os.environ.get("TRIAGE_OPERATOR"))
     b = sub.add_parser("bench", help="time every role on sample files")
@@ -53,6 +55,16 @@ def main(argv=None) -> int:
         if a.report:
             Path(a.report).write_text(json.dumps(result, indent=2) + "\n")
         return 0 if not result["failed"] else 1
+
+    if a.cmd == "list":
+        from loupe_triage import db
+
+        from .engine import work_list
+        from .read import too_small
+        con = db.connect(Path(a.out) / "run.db")
+        rows = con.execute("SELECT * FROM model_queue ORDER BY priority, record_id").fetchall()
+        print(f"{work_list(Path(a.out), rows, a.seen_at, lambda r: too_small(r, config))} files for the reader")
+        return 0
 
     from loupe_triage import db, guard
     from loupe_triage.runlog import RunLog

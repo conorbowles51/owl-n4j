@@ -132,6 +132,8 @@ class Material:
             parts.append(("Words in the picture:\n" if self.record["route"] == "image" else "") + self.own)
         elif "image_text" in read:
             parts.append(read["image_text"]["content"])
+        elif "document" in read and not {"description", "transcript"} & set(read):
+            parts.append(read["document"]["content"])
         if "transcript" in read:
             words = said(read["transcript"])
             parts.append(f"What is said in it:\n{words}" if words else "No clear speech was found in the sound.")
