@@ -179,3 +179,14 @@ def get_owed(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(
         return S.owed_view(db, case_id=case_id, matter_id=matter_id)
     except S.SeveralOwnersError as exc:
         _fail(exc)
+
+
+@router.get('/{matter_id}/stated-loss')
+def get_stated_loss(matter_id: UUID, case_id: UUID = Query(...), db: Session = Depends(get_db)):
+    """A loss figure or schedule someone else stated (fraud plan U9), tested line by line: each line's verdicts with
+    their reasons and statement lines, and the money the lines leave out. Read-only."""
+    from services.financial import stated_loss as T
+    try:
+        return T.verdicts_view(db, case_id=case_id, matter_id=matter_id)
+    except T.StatedLossError as exc:
+        _fail(exc)

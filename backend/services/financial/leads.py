@@ -44,7 +44,7 @@ from services.financial.lead_checks import CHECKS
 DECISIONS = {'explained': 'Explained', 'unexplained': 'Unexplained', 'needs_record': 'Needs a record',
              'reopened': 'Back on the open list'}
 PAIR_WINDOW_DAYS = 7          # an owner payment and its arrival in the trusted person's account
-REIMBURSE_WINDOW_DAYS = 14    # his own payment to one of the owner's payees, before the repayment
+REIMBURSE_WINDOW_DAYS = 14    # their own payment to one of the owner's payees, before the repayment
 MAX_LINES_IN_LIST = 100       # payments per lead in the list; the rest open page by page
 MAX_LEADS = 2000              # leads per matter in one answer; more is refused with words, never clipped
 LIMITATION_PAIR = ('Paired by exact amount within 7 days either side, one payment to one arrival. A transfer that was '
@@ -291,7 +291,7 @@ def proposals(rows, ctx, pairs):
 
     * allowed payment: a payment to the trusted person equal to an allowed payment, on or after its start; recurring
       pay takes the first equal payment in each period, a one-off payment one equal payment, nearest its date.
-    * reimbursement: a payment to the trusted person equal to a payment from his own account, up to 14 days before,
+    * reimbursement: a payment to the trusted person equal to a payment from their own account, up to 14 days before,
       to a payee the owner's own accounts also pay.
     * gift habit: with gifts allowed, a check or payment to the trusted person after the date the access began,
       equal to one of the same form the owner made before it.
@@ -337,7 +337,7 @@ def proposals(rows, ctx, pairs):
                     and any(_same_payee(words, p) for p in owner_payees):
                 out[r['key']].append(dict(
                     kind='reimbursement', label='reimbursement',
-                    words=(f'Repays {_money(o["amount_minor"], o["currency"])} the trusted person paid from his own account '
+                    words=(f'Repays {_money(o["amount_minor"], o["currency"])} the trusted person paid from their own account '
                            f'to {" ".join(words).title()} on {_fmt_date(o["chronology_date"])}, a payee the owner\'s '
                            'accounts also pay'), authority_id=None, source=None, basis_ids=[o['key']]))
                 taken.add(r['key'])

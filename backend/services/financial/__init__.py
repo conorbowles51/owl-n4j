@@ -2448,3 +2448,6 @@ __all__ += ["collections_leads", "is_organisation", "under_limit_leads"]
 
 from services.financial.schedule import ScheduleError, schedule_view
 __all__ += ["ScheduleError", "schedule_view"]
+
+from services.financial.stated_loss import StatedLossError, verdicts_view
+__all__ += ["StatedLossError", "verdicts_view"]
