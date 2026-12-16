@@ -1,0 +1,7 @@
+text: >
+  Danny Vostrick is accused of breaking into Quillhaven Tool & Supply on Foundry Road in Dunmarrow and stealing power tools between 11 pm on Saturday 14 June 2025 and 1 am on Sunday 15 June 2025. He says he did not do it. He says he went to Ray Corrowby's birthday party in Eastlith that evening, left at about 10:30 pm, and was at home in Dunmarrow by 11:30 pm.
+timezone: America/New_York
+window: {from: "2025-06-14T12:00", to: "2025-06-15T12:00"}
+people: ["Danny Vostrick", "Ray Corrowby"]
+places: ["Quillhaven Tool & Supply", "Foundry Road", "Dunmarrow", "Eastlith"]
+words: ["party", "birthday", "power tools"]
