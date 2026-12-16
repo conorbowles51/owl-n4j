@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 
 from app.config import settings
+from app.pipeline.reading_layers.places import alone, named_unidentified
 from app.pipeline.extract_entities import RawEntity, RawRelationship
 from app.pipeline.mandatory_rules import merge_mandatory_instructions, prepend_mandatory_rules
 from app.pipeline.prompt_security import secure_system_prompt
@@ -555,7 +556,7 @@ def _apply_merges(
     for e in entities:
         uf.find(e.temp_id)
     for a, b in merge_pairs:
-        if entities[a].properties.get('_transcript_entity_id') or entities[b].properties.get('_transcript_entity_id'):
+        if alone(entities[a]) or alone(entities[b]):
             continue
         uf.union(entities[a].temp_id, entities[b].temp_id)
 
@@ -567,7 +568,7 @@ def _apply_merges(
     id_map: dict[str, str] = {}
 
     for indices in groups.values():
-        final_id = entities[indices[0]].properties.get('_transcript_entity_id') or str(uuid.uuid4())
+        final_id = alone(entities[indices[0]]) or str(uuid.uuid4())
         primary_idx = max(
             indices, key=lambda i: (entities[i].confidence, len(entities[i].properties))
         )
@@ -746,12 +747,16 @@ async def _cross_job_dedup(
 
     # Build a name/alias index of existing entities for candidate generation
     existing_by_norm: dict[tuple[str, str], str] = {}
+    unidentified: set[str] = set()  # people followed through a video: never joined to anyone by the machine
     if all_existing and all_existing["ids"]:
         for eid, meta in zip(
             all_existing["ids"], all_existing["metadatas"] or [{}] * len(all_existing["ids"])
         ):
             meta = meta or {}
             cat = meta.get("category", "")
+            if named_unidentified(meta.get("name")):
+                unidentified.add(eid)
+                continue
             if cat in INSTANCE_CATEGORIES:
                 continue
             key = (cat, _normalize(meta.get("name", "")))
@@ -831,7 +836,7 @@ async def _cross_job_dedup(
             for existing_id, dist in zip(
                 results["ids"][0], results.get("distances", [[]])[0]
             ):
-                if dist < 0.30:
+                if dist < 0.30 and existing_id not in unidentified:
                     idx = remaining_index.get(entity.id)
                     if idx is not None:
                         candidate_pairs.append((idx, existing_id))
@@ -1013,7 +1018,7 @@ async def resolve_entities(
         )
 
     all_candidates = [(a, b) for a, b in blocking_pairs + embedding_pairs
-        if not raw_entities[a].properties.get('_transcript_entity_id') and not raw_entities[b].properties.get('_transcript_entity_id')]
+        if not alone(raw_entities[a]) and not alone(raw_entities[b])]
 
     # Phase 3: LLM confirmation
     merge_pairs = await _llm_confirm(raw_entities, all_candidates)
@@ -1034,7 +1039,7 @@ async def resolve_entities(
 
     # Cross-job dedup
     explicit_ids = {e.id for e in resolved_entities if e.properties.get('_transcript_entity_id')}
-    cross_merges = await _cross_job_dedup([e for e in resolved_entities if e.id not in explicit_ids], case_id)
+    cross_merges = await _cross_job_dedup([e for e in resolved_entities if not alone(e)], case_id)
     cross_merges.update({entity_id: entity_id for entity_id in explicit_ids})
 
     # Apply cross-job merges — fetch existing entity properties and merge

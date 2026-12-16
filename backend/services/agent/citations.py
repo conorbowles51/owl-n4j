@@ -13,7 +13,7 @@ _DOC_LINK = re.compile(r"\]\(\s*<?doc://([^)>]*?)>?\s*\)")
 
 def _encode(target: str) -> str:
     head, slash, tail = target.rpartition("/")
-    filename, page = (head, tail) if slash and tail.strip().isdigit() else (target, "")
+    filename, page = (head, tail) if slash and re.fullmatch(r"t?\d+", tail.strip()) else (target, "")
     encoded = quote(unquote(filename.strip()), safe="")
     return f"](doc://{encoded}/{page.strip()})" if page else f"](doc://{encoded})"
 

@@ -145,6 +145,9 @@ def _hit(
         "highlight_end": highlight_end,
         "page_number": location.get("page_number") if location else None,
         "location_label": location.get("label") if location else None,
+        # a moment of a recording, or a place in a picture: the hit opens there
+        "start_seconds": location.get("start_seconds") if location else None,
+        "box": location.get("box") if location else None,
         "reader": reader_of(location)["words"] if location else None,
         # a phone thread document's line names its record, so the hit opens the record (02 section 9.7)
         "location_kind": location.get("kind") if location else None,

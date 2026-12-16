@@ -420,19 +420,20 @@ def _documents(conn, case_id, q, exact, offset, limit):
         "AND " + cond + " ORDER BY lower(f.original_filename), f.id LIMIT :lim OFFSET :off"), p).fetchall()
     out = []
     for r in rows:
-        snip, page = None, None
+        snip, page, at = None, None, -1
         if not exact and r.content_folded is not None and fq:
             at = r.content_folded.find(fq)
             if at >= 0:
                 s, e = F.original_span(r.fold_map, at, at + len(fq))
-                snip, page = _cut(r.content, s, e), _page(r.source_locations, s)
+                snip, page, at = _cut(r.content, s, e), _page(r.source_locations, s), s
         if snip is None:
             snip = snippet(r.content, q, exact) or {"before": "", "match": "", "after": r.content[:120]}
             at = r.content.lower().find(fq_exact) if exact else -1
             page = _page(r.source_locations, at) if at >= 0 else None
         out.append({"kind": "document", "title": r.original_filename, "snippet": snip, "page": page,
                     "record_uid": None, "evidence_file_id": str(r.id),
-                    "open": {"screen": "document", "params": {"evidence_file_id": str(r.id), "page": page}}})
+                    "open": {"screen": "document", "params": {"evidence_file_id": str(r.id), "page": page,
+                                                              **_moment(r.source_locations, at)}}})
     return total, out, unprepared
 
 
@@ -451,6 +452,13 @@ def _production_numbers(conn, case_id, q, offset, limit):
                       "open": {"screen": "document", "params": {"evidence_file_id": hit["evidence_file_id"],
                                                                 "page": hit["page"]}}})
     return found["total"], items
+
+
+def _moment(locations, at):
+    """{start_seconds} of the recording's words a hit is in, or nothing."""
+    from services.evidence_text_search_service import _location_for_match
+    found = _location_for_match(locations, at) if at >= 0 else None
+    return {"start_seconds": found["start_seconds"]} if found and found.get("start_seconds") is not None else {}
 
 
 def _page(locations, at):

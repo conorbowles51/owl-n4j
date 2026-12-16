@@ -1247,6 +1247,9 @@ RELATIONSHIP PROPERTIES: (relationships have no custom properties, only use type
                             page_info = f" (page {page_start})"
                     else:
                         page_info = f" (page {page_start})"
+                from services.case_citations import chunk_moment, clock
+                if (moment := chunk_moment(metadata)) is not None:
+                    page_info = f" (from {clock(moment)} to {clock(int(metadata.get('end_ms') or 0) // 1000)} of the recording)"
                 distance = chunk.get("distance")
                 doc_marker = " [SELECTED DOCUMENT]" if chunk.get("_doc_scoped") else ""
                 lines.append(f"--- Passage {i}: {doc_name}{page_info}{doc_marker} ---")
@@ -2836,6 +2839,10 @@ Only include candidates with score >= 5."""
                 twin = by_record.get(uid)
             elif cite.startswith("doc://"):
                 file_id, _, page = cite[6:].partition("/")
+                moment = page[1:] if page.startswith("t") and page[1:].isdigit() else None
+                if moment:
+                    page = ""
+                    meta["start_ms"] = int(moment) * 1000
                 meta.update({"evidence_file_id": file_id, "page_start": page or None})
                 twin = by_page.get((file_id, page or ""))
             elif cite.startswith(("txn://", "entity://")):

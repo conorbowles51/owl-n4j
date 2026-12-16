@@ -6,6 +6,7 @@ Three schemes name the object a claim rests on:
   given: the file opens with "page not given", never at a page nobody cited. Older answers name the file instead of
   its id (``doc://<url-encoded filename>[/<page>]``); such a link still opens when exactly one visible file of the case
   has that name, and offers the files to choose from when several do. It is never resolved by guessing one of them.
+  ``doc://<evidence_file_id>/t<seconds>`` a moment of a recording or video: the player opens at that second.
 - ``txn://<transaction_id>`` a ledger row; it opens the Financial page on that row, at its statement page.
 - ``rec://<record_uid>[#<field>]`` a phone record (03 section 11.5).
 - ``entity://<graph key>`` a graph entity; it opens the Graph page with that entity selected.
@@ -36,6 +37,10 @@ _HOSTED_LINK = re.compile(r"(\]\(\s*<?)((?:https?|doc|evidence|rec|txn|entity):/
 _FINANCIAL_PATH = re.compile(rf"^(?:https?://[^/]+)?/cases/({UUID_TEXT})/financial\?(\S*)$")
 _PAYMENT_PARAM = re.compile(rf"(?:^|&)payment=({UUID_TEXT})(?:&|$)")
 
+_MOMENT = re.compile(r"^t\d{1,6}$")
+# [clip.mp4, 01:15](doc://<id>/t60): a moment's link whose words end with a time of their own
+_MOMENT_LINK = re.compile(r"(\[[^\]]*?\b(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s*\]\(\s*<?doc://[^)>\s]+?/t)\d{1,6}(?=>?\s*\))")
+
 NOT_IN_CASE = "Not in this case."
 OTHER_CASE = "A payment of another case: it opens in that case, where that case's own access applies."
 PAGE_NOT_GIVEN = "Page not given."
@@ -54,6 +59,7 @@ class Citation:
     field: str | None = None
     legacy: bool = False
     linked_case_id: str | None = None
+    at_seconds: int | None = None
 
     def key(self) -> str:
         return self.href
@@ -87,10 +93,12 @@ def parse_citation(href: str | None) -> Citation | None:
     if href.startswith("doc://") or href.startswith("evidence://"):
         legacy = href.startswith("evidence://")
         rest = href[len("evidence://"):] if legacy else href[6:]
-        page = None
+        page = at = None
         head, slash, tail = rest.rpartition("/")
         if not legacy and slash and tail.strip().isdigit():
             rest, page = head, _page(tail.strip())
+        elif not legacy and slash and _MOMENT.match(tail.strip()):
+            rest, at = head, int(tail.strip()[1:])
         elif not legacy and slash and not tail:
             rest = head
         target = rest.strip()
@@ -101,8 +109,8 @@ def parse_citation(href: str | None) -> Citation | None:
         if not target:
             return None
         if _UUID.match(target):
-            return Citation(href, "doc", target.lower(), page=page, legacy=legacy)
-        return Citation(href, "doc", target, by_name=True, page=page, legacy=legacy)
+            return Citation(href, "doc", target.lower(), page=page, legacy=legacy, at_seconds=at)
+        return Citation(href, "doc", target, by_name=True, page=page, legacy=legacy, at_seconds=at)
     match = _FINANCIAL_PATH.match(app_path(href) or href)
     if match:
         payment = _PAYMENT_PARAM.search(match.group(2))
@@ -128,8 +136,19 @@ def citations_in(text: str | None) -> list[Citation]:
     return list(seen.values())
 
 
-def doc_href(evidence_file_id: Any, page: int | None = None) -> str:
-    return f"doc://{evidence_file_id}/{page}" if page else f"doc://{evidence_file_id}"
+def doc_href(evidence_file_id: Any, page: int | None = None, at_seconds: int | None = None) -> str:
+    if page:
+        return f"doc://{evidence_file_id}/{page}"
+    return f"doc://{evidence_file_id}" + (f"/t{at_seconds}" if at_seconds is not None else "")
+
+
+def open_at_the_time_written(text: str) -> str:
+    """A passage of a recording covers a minute or so and its lines carry their times. Where the words of a moment's link
+    end with a time, the link opens at that time: what is written and what opens are the same."""
+    def set_to(match: re.Match) -> str:
+        hours, minutes, seconds = (int(part or 0) for part in match.group(2, 3, 4))
+        return f"{match.group(1)}{hours * 3600 + minutes * 60 + seconds}"
+    return _MOMENT_LINK.sub(set_to, text)
 
 
 def txn_href(transaction_id: Any) -> str:
@@ -147,6 +166,7 @@ class Resolution:
     reason: str | None = None
     page: int | None = None
     page_given: bool = False
+    at_seconds: int | None = None
     evidence_file_id: str | None = None
     filename: str | None = None
     candidates: list[dict[str, Any]] = _field(default_factory=list)
@@ -284,7 +304,7 @@ def resolve_citations(session, case_id, citations: Iterable[Citation]) -> list[R
     for c in citations:
         r = Resolution(href=c.href, scheme=c.scheme, status="ok", legacy=c.legacy or c.by_name)
         if c.scheme == "doc":
-            r.page, r.page_given = c.page, c.page is not None
+            r.page, r.page_given, r.at_seconds = c.page, c.page is not None, c.at_seconds
             if not c.by_name:
                 if c.target in by_id:
                     r.evidence_file_id, r.filename = c.target, by_id[c.target]
@@ -356,7 +376,7 @@ def check_text(session, case_id, text: str | None) -> dict[str, Any]:
     for r in resolutions:
         by_scheme[r.scheme] = by_scheme.get(r.scheme, 0) + 1
     return {**counts, "by_scheme": by_scheme, "page_not_given": sum(
-        1 for r in resolutions if r.scheme == "doc" and r.status == "ok" and not r.page_given),
+        1 for r in resolutions if r.scheme == "doc" and r.status == "ok" and not r.page_given and r.at_seconds is None),
             "problems": [r.to_json() for r in resolutions if r.status in ("not_in_case", "ambiguous")]}
 
 
@@ -366,7 +386,7 @@ def canonicalize(session, case_id, text: str | None) -> str:
     becomes ``txn://``. A link to a Loupe page written with a host (``https://example.com/cases/...``) becomes the
     in-app path. A name several files share, anything not in the case, and a payment link that carries another case
     stay as written for the check to mark. Page numbers are never added or changed."""
-    text = _strip_link_hosts(link_bare_citations(text or ""))
+    text = open_at_the_time_written(_strip_link_hosts(link_bare_citations(text or "")))
     citations = citations_in(text)
     wanted = [c for c in citations if (c.scheme == "doc" and c.by_name and not c.legacy) or
               (c.scheme == "txn" and c.legacy)]
@@ -377,7 +397,7 @@ def canonicalize(session, case_id, text: str | None) -> str:
         if r.status != "ok":
             continue
         if c.scheme == "doc" and r.evidence_file_id:
-            rewrite[c.href] = doc_href(r.evidence_file_id, c.page)
+            rewrite[c.href] = doc_href(r.evidence_file_id, c.page, c.at_seconds)
         elif c.scheme == "txn":
             rewrite[c.href] = txn_href(c.target)
     if not rewrite:
@@ -417,7 +437,7 @@ def encode_filename_links(text: str | None) -> str:
     def encode(match: re.Match) -> str:
         target = match.group(1)
         head, slash, tail = target.rpartition("/")
-        name, page = (head, tail) if slash and tail.strip().isdigit() else (target, "")
+        name, page = (head, tail) if slash and (tail.strip().isdigit() or _MOMENT.match(tail.strip())) else (target, "")
         encoded = quote(unquote(name.strip()), safe="")
         return f"](doc://{encoded}/{page.strip()})" if page else f"](doc://{encoded})"
     return re.sub(r"\]\(\s*<?doc://([^)>]*?)>?\s*\)", encode, text or "")
@@ -433,17 +453,28 @@ def chunk_page(metadata: dict[str, Any]) -> int | None:
     return page if page >= 1 else None
 
 
+def chunk_moment(metadata: dict[str, Any]) -> int | None:
+    """The second a passage of a recording starts at; None for a passage that has a page or no time."""
+    try:
+        return int(metadata["start_ms"]) // 1000 if chunk_page(metadata) is None else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def clock(seconds: int) -> str:
+    return (f"{seconds // 3600}:" if seconds >= 3600 else "") + f"{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
 def chunk_cite(metadata: dict[str, Any]) -> str | None:
     """The doc:// citation of a document passage: by evidence file id when the passage carries one, else by name."""
-    page = chunk_page(metadata)
+    page, at = chunk_page(metadata), chunk_moment(metadata)
     file_id = str(metadata.get("evidence_file_id") or "").strip()
     if _UUID.match(file_id):
-        return doc_href(file_id.lower(), page)
+        return doc_href(file_id.lower(), page, at)
     name = str(metadata.get("filename") or metadata.get("doc_name") or metadata.get("file_name") or "").strip()
     if not name:
         return None
-    encoded = quote(name, safe="")
-    return f"doc://{encoded}/{page}" if page else f"doc://{encoded}"
+    return doc_href(quote(name, safe=""), page, at)
 
 
 _ANY_LINK = re.compile(r"\[([^\]]*)\]\(\s*<?((?:doc|txn|rec|entity|evidence)://[^)>\s]*)>?(?:\s+\"[^\"]*\")?\s*\)")

@@ -236,3 +236,38 @@ class LedgerRowCitationTests(LedgerToolFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --- a moment of a recording
+
+MOMENT_FILE = "0b6c1d2e-3f40-4a51-8b62-7c83d94ea5f6"
+
+
+def test_a_moment_of_a_recording_is_cited_and_read_back():
+    from services.case_citations import chunk_cite, chunk_moment, doc_href, parse_citation
+    passage = {"evidence_file_id": MOMENT_FILE, "start_ms": 75_400, "end_ms": 99_000}
+    cite = chunk_cite(passage)
+    assert cite == f"doc://{MOMENT_FILE}/t75" == doc_href(MOMENT_FILE, at_seconds=75)
+    found = parse_citation(cite)
+    assert (found.target, found.page, found.at_seconds) == (MOMENT_FILE, None, 75)
+    assert parse_citation(doc_href(MOMENT_FILE, at_seconds=0)).at_seconds == 0
+    assert chunk_moment({"page_start": 3, "start_ms": 5000}) is None and chunk_cite({"evidence_file_id": MOMENT_FILE, "page_start": 3}).endswith("/3")
+    named = parse_citation("doc://party%20clip.mp4/t12")
+    assert (named.target, named.by_name, named.at_seconds) == ("party clip.mp4", True, 12)
+
+
+def test_a_link_opens_at_the_time_its_words_give():
+    from services.case_citations import citations_in, encode_filename_links, open_at_the_time_written
+    said = f"They stop for gas [clip.mp4, 01:15](doc://{MOMENT_FILE}/t60) and leave [clip.mp4, 1:02:03](doc://{MOMENT_FILE}/t60)."
+    assert [c.at_seconds for c in citations_in(open_at_the_time_written(said))] == [75, 3723]
+    for kept in (f"[clip.mp4](doc://{MOMENT_FILE}/t60)", f"[memo.pdf, 01:15](doc://{MOMENT_FILE}/3)", f"[at 01:15 he left](doc://{MOMENT_FILE}/t60)"):
+        assert open_at_the_time_written(kept) == kept
+    assert encode_filename_links("[a](doc://party clip.mp4/t12)") == "[a](doc://party%20clip.mp4/t12)"
+    from services.agent.citations import link_document_citations
+    assert link_document_citations("[a](doc://party clip.mp4/t12)") == "[a](doc://party%20clip.mp4/t12)"
+
+
+def test_an_answer_that_cites_a_second_of_a_passage_used_that_passage():
+    from services.agent.run_record import _doc_ref
+    kind, ref, alts, label = _doc_ref({"id": "c1", "metadata": {"doc_name": "clip.mp4", "evidence_file_id": MOMENT_FILE, "start_ms": 60000, "end_ms": 90000}})
+    assert (kind, ref, label) == ("document", "clip.mp4#t60", "clip.mp4") and f"doc://{MOMENT_FILE}/t75" in alts and f"doc://{MOMENT_FILE}/t91" not in alts

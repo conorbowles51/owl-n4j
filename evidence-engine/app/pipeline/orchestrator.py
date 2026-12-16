@@ -35,7 +35,7 @@ from app.services.credit_refusal import credit_refusal_provider, hold_for_credit
 from app.services.ingestion_checkpoints import IngestionPaused
 from app.services.cost_tracking import ingestion_cost_context
 from app.services.ai_model_policy import get_ai_runtime_snapshot, load_ai_model_policy
-from app.services.evidence_document_text import store_photo_data, upsert_evidence_document_text
+from app.services.evidence_document_text import store_photo_data, store_reading, upsert_evidence_document_text
 from app.services.evidence_table_geometry import replace_evidence_table_geometry
 from app.services.redis_client import publish_progress
 from app.services.pipeline_run_state import (
@@ -169,6 +169,8 @@ async def run_pipeline(job_id: str, db: AsyncSession) -> None:
             if doc.metadata.get('transcript_revision_id'):
                 job.pipeline_state = {**job.pipeline_state, 'transcript_revision_id': doc.metadata['transcript_revision_id'],
                     'transcript_input_format': doc.metadata.get('transcript_input_format')}
+            if job.source_evidence_file_id:
+                await store_reading(db, evidence_file_id=job.source_evidence_file_id, engine_job_id=job.id, doc=doc)
             chunk_evidence_file_id = str(job.source_evidence_file_id or job.id)
             chunk_revision_id = get_document_revision_id(doc)
             if job.source_evidence_file_id:

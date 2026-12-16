@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 from sqlalchemy import text
 
+from services.case_citations import doc_href
 from services.embed_all.core import Item
 
 AREAS = ("ledger", "accounts", "judgements", "trails", "statement_pages", "casework", "timeline", "parties",
@@ -259,7 +260,8 @@ def relationship_item(case_id, row: dict, docs: dict) -> Item | None:
         sid = str(loc.get("source_document_id") or "")
         fid = docs.get(sid) or (sid if sid in docs.values() else None)
         if fid:
-            cite = "doc://%s/%s" % (fid, loc.get("page_start") or "")
+            seconds = loc.get("start_seconds")
+            cite = doc_href(fid, loc.get("page_start") or None, None if seconds is None else int(seconds))
             break
     return Item("relationships", str(row["id"]), body, title="%s %s %s" % (row.get("a") or "?", kind, row.get("b") or "?"),
                 cite=cite or "/cases/%s/graph" % case_id, as_read=True, person=_join(row.get("a"), row.get("b")))

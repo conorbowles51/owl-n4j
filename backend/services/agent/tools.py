@@ -44,6 +44,11 @@ _GRAPH_MONEY = re.compile(r"(?i)(TRANSFERRED_TO|FinancialTransaction|amount|SENT
 _AGGREGATE = re.compile(r"(?i)\b(sum|avg|count)\s*\(")
 
 
+def _second(match: dict[str, Any]) -> int | None:
+    """The second of a recording a word hit is heard or seen at."""
+    return None if match.get("start_seconds") is None else int(match["start_seconds"])
+
+
 def graph_money_query(query: str) -> bool:
     """A Cypher that reads graph money and aggregates it (a sum, average or count over amounts or payments)."""
     return bool(_GRAPH_MONEY.search(query or "") and _AGGREGATE.search(query or ""))
@@ -2567,7 +2572,7 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
                 results.append({k: v for k, v in {
                     "evidence_file_id": doc["evidence_file_id"], "filename": doc["filename"],
                     "page": match.get("page_number"), "record_uid": match.get("record_uid"),
-                    "cite": (doc_href(doc["evidence_file_id"], match.get("page_number"))
+                    "cite": (doc_href(doc["evidence_file_id"], match.get("page_number"), _second(match))
                              if doc.get("evidence_file_id") else None),
                     "location": match.get("location_label"), "folder_path": doc.get("folder_path"),
                     "read_by": match.get("reader"),
@@ -2624,7 +2629,7 @@ def make_agent_tools(context: AgentToolContext) -> list[StructuredTool]:
             "evidence_file_id": doc["evidence_file_id"], "filename": doc["filename"],
             "folder_path": doc["folder_path"], "page": match.get("page_number"),
             "location": match.get("location_label"), "record_uid": match.get("record_uid"),
-            "cite": doc_href(doc["evidence_file_id"], match.get("page_number")),
+            "cite": doc_href(doc["evidence_file_id"], match.get("page_number"), _second(match)),
             "read_by": match.get("reader"), "snippet": sanitize_text(match.get("snippet")),
             "document_hits": doc["total_matches"],
         }.items() if value is not None} for doc in found["documents"] for match in doc["matches"]]

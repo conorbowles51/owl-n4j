@@ -19,6 +19,7 @@ from typing import Any, Callable, Iterable
 
 from sqlalchemy import text
 
+from services.case_citations import chunk_moment, doc_href
 from services.embed_all import phone as phone_area
 from services.embed_all.core import COLLECTION
 from services.embed_all.sources import AREAS
@@ -289,8 +290,8 @@ def meaning_hits(case_id, query_vector, items_collection, chunks_collection, are
                 area = "phone_text" if is_phone else "documents"
                 if area not in chunk_areas:
                     continue
-                cite = meta.get("url") if is_phone else "doc://%s/%s" % (
-                    meta.get("evidence_file_id") or meta.get("doc_id"), meta.get("page_start") or "")
+                file_id = meta.get("evidence_file_id") or meta.get("doc_id")
+                cite = meta.get("url") if is_phone else doc_href(file_id, meta.get("page_start") or None, chunk_moment(meta))
                 hits.append({"area": area, "key": "%s:%s" % (meta.get("evidence_file_id"), meta.get("chunk_index")),
                              "title": meta.get("doc_name") or meta.get("file_name") or "", "cite": cite or "",
                              "text": doc, "distance": dist, "person": "", "as_read": False})

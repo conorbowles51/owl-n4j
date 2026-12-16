@@ -62,6 +62,12 @@ def reader_of(location: dict[str, Any] | None) -> dict[str, Any]:
                         machine_read=True, model=None, confidence=None, low_confidence=False)
         return dict(kind="unrecorded", words="Read from the image by software or a model (which one was not recorded), "
                     "not confirmed by a person", machine_read=True, model=None, confidence=None, low_confidence=False)
+    if kind in ("moment", "box"):
+        model, read_as = location.get("reader_model"), location.get("read_as")
+        done = {"speech": "Heard by a speech model", "ocr": "Read from the picture by a text reader", "people": "Followed through the picture by a program",
+                "objects": "Found in the picture by an object reader", "sound": "Heard by a sound reader"}.get(read_as, "Written by a model")
+        return dict(kind="ocr" if read_as == "ocr" else "model", words=f"{done} ({model or 'not recorded'}), not confirmed by a person",
+                    machine_read=True, model=model, confidence=None, low_confidence=False)
     if kind == "phone_record":
         return dict(kind="phone", words="Written from the phone's records", machine_read=False, model=None,
                     confidence=None, low_confidence=False)

@@ -136,6 +136,9 @@ def build_canonical_document_text(doc: ExtractedDocument) -> CanonicalDocumentTe
             }
             location.update({key: value for key, value in reader.items() if value})
             locations.append(location)
+            from app.pipeline.reading_layers.places import text_locations
+
+            locations.extend(text_locations(doc))
 
         if file_type == 'audio':
             for turn in doc.metadata.get('transcript_turns') or []:
@@ -193,6 +196,39 @@ async def upsert_evidence_document_text(
     if commit:
         await db.commit()
     return canonical
+
+
+async def store_reading(db: AsyncSession, *, evidence_file_id: uuid.UUID | str, engine_job_id: uuid.UUID | str, doc: ExtractedDocument) -> bool:
+    """Keep the layered reading beside the file, as it was made, and put what people have corrected in it before into the
+    text the rest of the pipeline reads. Runs before the text is saved. Auxiliary: a failure is logged and costs the
+    layers only, never the ingestion."""
+    found = (doc.metadata or {}).get("reading")
+    if not found:
+        return False
+
+    def keep(session: Any) -> tuple[str, dict[str, Any]] | None:
+        from postgres.models.evidence import EvidenceFile
+        from services.readings import store
+
+        file = session.get(EvidenceFile, uuid.UUID(str(evidence_file_id)))
+        if file is None:
+            return None
+        store.save(session, file, found, doc.text, engine_job_id=str(engine_job_id))
+        if found["file"].get("kind") == "audio":  # a recording's words are corrected in its transcript
+            return doc.text, found
+        return store.corrected_for_processing(session, file.id, found, doc.text)
+
+    try:
+        kept = await db.run_sync(keep)
+        await db.commit()
+    except Exception:
+        logging.getLogger(__name__).exception("The reading of file %s could not be kept", evidence_file_id)
+        await db.rollback()
+        return False
+    if kept is None:
+        return False
+    doc.text, doc.metadata["reading"] = kept
+    return True
 
 
 async def store_photo_data(db: AsyncSession, *, evidence_file_id: uuid.UUID | str, doc: ExtractedDocument) -> bool:

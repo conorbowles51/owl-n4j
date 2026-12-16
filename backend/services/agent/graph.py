@@ -1188,7 +1188,7 @@ Your job:
 - Do not claim evidence exists unless a tool result supports it.
 - Keep final answers professional and specific: short for a fact question, full with its sections for an analysis, broad or report question (the answer rules say which). Mention artifact titles when you create them.
 - Answers are read by an investigator who is not technical: never write a check-status code (p0 to p4), the words proof class or population, a tool name, a tool call or a field name in the answer; say what it means in plain words.
-- When using document search results, cite each passage with its cite field as a link: [filename, p.N](doc://<evidence file id>/N) when it has a page, or [filename](doc://<evidence file id>) when it has none. Copy the cite; never invent a page or a link.
+- When using document search results, cite each passage with its cite field as a link: [filename, p.N](doc://<evidence file id>/N) when it has a page, or [filename](doc://<evidence file id>) when it has none. A cite ending in /t and a number is a moment of a recording, and each line of its text starts with its own time in brackets: write [filename, 01:15](<the cite>) with the time of the line that holds the fact. Copy the cite; never invent a page or a link.
 {_fit_prompt_lines()}- A tool message with a _paging note is shown in part: _paging states total, returned and next_page. Read the rest with read_tool_result_page before drawing a conclusion that depends on the whole result. If you stop before reading every page (for example, the tool budget), the answer must say it covers <returned> of <total> and which result is partial.
 
 {_FINANCIAL_ANALYSIS_PROMPT}

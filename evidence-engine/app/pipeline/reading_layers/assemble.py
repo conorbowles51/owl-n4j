@@ -18,7 +18,7 @@ import tempfile
 from typing import Any
 
 from app.config import settings
-from app.pipeline.reading_layers import KEY, checks, events, look, media_facts, ocr_lines, scenes, specialists
+from app.pipeline.reading_layers import KEY, checks, events, look, media_facts, ocr_lines, places, scenes, specialists
 from app.utils.text_sanitize import sanitize_text
 from services.readings.parsed_values import parse
 from services.readings.reading_format import (
@@ -203,6 +203,8 @@ async def image(file_path: str, file_name: str, metadata: dict[str, Any]) -> str
     _section(text, f"The same lines read again by the image model {settings.openai_vision_model}, {NOT_CONFIRMED}", _new_words(again), _line)
     _section(text, f"Description by the image model {settings.openai_vision_model}, {NOT_CONFIRMED}", described["items"], _line)
     _section(text, OBJECTS_HEADING, _once_each(things["items"]), lambda t, i: t.add(i["label"], i["id"]))
+    if persons["items"]:
+        text.add(("\n\n" if text.length else "") + f"[People found in the picture, not identified: {len(persons['items'])}]")
     _keep(metadata, {"kind": "image", "name": file_name, "width": picture.width, "height": picture.height}, layers, text)
     return text.text
 
@@ -351,11 +353,22 @@ async def video(file_path: str, file_name: str, metadata: dict[str, Any], hear: 
     _section(text, f"The same lines read again by the image model {model}, {NOT_CONFIRMED}", _new_words(again), timed)
     _section(text, f"What the picture shows, described by the image model {model}, {NOT_CONFIRMED}", described["items"], timed)
     _section(text, OBJECTS_HEADING, _when_first_seen(things["items"], settings.reading_still_every_seconds * 1000), timed)
+    _people(text, persons["items"])
     _section(text, SOUNDS_HEADING, [i for i in sounds["items"] if i["label"] not in PLAIN_SOUNDS], timed)
     _section(text, f"What happens, put together from the readings above by the model {settings.openai_document_summary_model}, {NOT_CONFIRMED}",
              happens["items"], timed)
     _keep(metadata, {"kind": "video", "name": file_name, "duration_ms": duration, **_size(metadata)}, layers, text)
     return text.text
+
+
+def _people(text: TextBuilder, found: list[dict[str, Any]]) -> None:
+    """Those in the picture longest, each on a line that joins to their track. The rest are counted."""
+    longest = sorted(found, key=lambda p: p["anchor"]["start_ms"] - p["anchor"]["end_ms"])[:places.MOST_PEOPLE]
+    shown = [p for p in found if any(p is one for one in longest)]
+    _section(text, "People followed through the picture by place and movement. Nobody is identified", shown, lambda t, p: t.add(
+        f"[{clock(p['anchor']['start_ms'])}] {places.UNIDENTIFIED} {p['person'].rsplit(' ', 1)[-1]}, in the picture until {clock(p['anchor']['end_ms'])}", p["id"]))
+    if len(found) > len(shown):
+        text.add(f"\n{len(found) - len(shown)} more were in the picture for a shorter time.")
 
 
 WHAT = {"plates": "number plates", "objects": "objects", "vector": "image search"}

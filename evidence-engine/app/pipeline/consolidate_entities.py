@@ -19,6 +19,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.ontology.schema_builder import get_consolidation_schema
+from app.pipeline.reading_layers.places import alone
 from app.pipeline.extract_entities import (
     RawEntity,
     RawRelationship,
@@ -428,8 +429,8 @@ async def consolidate_entities(
         return entities, relationships
 
     initial_count = len(entities)
-    bound = [e for e in entities if e.properties.get('_transcript_entity_id')]
-    entities = [e for e in entities if not e.properties.get('_transcript_entity_id')]
+    bound = [e for e in entities if alone(e)]
+    entities = [e for e in entities if not alone(e)]
 
     # Pass 1: Deterministic
     entities, relationships, _, det_merges = _deterministic_consolidate(

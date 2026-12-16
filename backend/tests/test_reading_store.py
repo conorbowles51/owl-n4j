@@ -173,3 +173,17 @@ def test_the_routes_show_review_and_refuse(db, file, monkeypatch):
     assert client.post(f"{base}/items/ocr-7:1/review", json={"verdict": "confirm"}).status_code == 404
     assert client.get(f"/api/evidence-readings/{uuid4()}").status_code == 404
     assert asked == [("case", "view"), "edit", "edit", "edit"]
+
+
+def test_a_correction_moves_the_places_word_search_opens_at(db, file):
+    found, text, _ = kept(db, file)
+    stored = db.get(EvidenceDocumentText, file.id)
+    second = found["text_anchors"][1]
+    stored.source_locations = [{"kind": "video", "start_char": 0, "end_char": len(text)},
+                               {"kind": "moment", "item": "ocr-1:2", "start_seconds": 5.0, "start_char": second["start_char"], "end_char": second["end_char"]}]
+    db.flush()
+    say(db, file, "ocr-1:1", "correct", "06/15/2025 00:38:05 as printed")
+    from services.evidence_text_search_service import _hit
+    at = stored.content.index("DUB 4471")
+    hit = _hit(file.id, stored.content, stored.source_locations, at, at + 8)
+    assert hit["start_seconds"] == 5.0 and stored.source_locations[0]["end_char"] == len(stored.content)

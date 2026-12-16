@@ -37,7 +37,7 @@ from app.pipeline.resolve_relationships import resolve_relationships
 from app.pipeline.write_graph import write_graph
 from app.services.cost_tracking import ingestion_cost_context
 from app.services.ai_model_policy import get_ai_runtime_snapshot, load_ai_model_policy
-from app.services.evidence_document_text import store_photo_data, upsert_evidence_document_text
+from app.services.evidence_document_text import store_photo_data, store_reading, upsert_evidence_document_text
 from app.services.evidence_table_geometry import replace_evidence_table_geometry
 from app.services.redis_client import publish_progress
 from app.services.pipeline_run_state import (
@@ -222,6 +222,8 @@ async def _extract_file(
                     'transcript_input_format': doc.metadata.get('transcript_input_format')}
                 await input_db.commit()
         if source_evidence_file_id:
+            async with async_session() as reading_db:
+                await store_reading(reading_db, evidence_file_id=source_evidence_file_id, engine_job_id=job_id, doc=doc)
             async with async_session() as text_db:
                 await upsert_evidence_document_text(
                     text_db,

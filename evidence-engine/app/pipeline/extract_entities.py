@@ -1226,10 +1226,11 @@ def _dedup_within_file(
     if not entities:
         return entities, relationships
 
+    from app.pipeline.reading_layers.places import alone
     # Group by (category, normalized_name)
     groups: dict[tuple[str, str], list[int]] = {}
     for i, e in enumerate(entities):
-        key = (e.category, _normalize_name(e.name), e.properties.get('_transcript_entity_id'))
+        key = (e.category, _normalize_name(e.name), alone(e))
         groups.setdefault(key, []).append(i)
 
     id_remap: dict[str, str] = {}  # old temp_id → surviving temp_id
@@ -1478,6 +1479,12 @@ async def extract_entities_and_relationships(
     if any(chunk.metadata.get('transcript_turns') for chunk in chunks):
         from app.pipeline.transcript_bindings import locate_transcript_quotes
         locate_transcript_quotes(all_entities + all_relationships, chunks)
+    from app.pipeline.reading_layers import places
+    places.locate(all_entities + all_relationships, chunks)
+    kept_ids = {entity.temp_id for entity in all_entities}
+    all_entities = places.entities(all_entities, chunks, file_name)
+    gone = kept_ids - {entity.temp_id for entity in all_entities}
+    all_relationships = [r for r in all_relationships if r.source_entity_id not in gone and r.target_entity_id not in gone]
     # Deduplicate entities extracted from overlapping chunks
     all_entities, all_relationships = _dedup_within_file(all_entities, all_relationships)
 

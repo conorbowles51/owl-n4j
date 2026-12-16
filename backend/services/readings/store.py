@@ -158,12 +158,16 @@ def _rewrite_search_text(db, row: EvidenceReading) -> None:
     stored = db.get(EvidenceDocumentText, row.evidence_file_id)
     if stored is None or row.file.get("kind") == "audio":
         return
-    text, _ = with_corrections(as_reading(row), row.text, reviews(db, row.evidence_file_id))
+    text, moved = with_corrections(as_reading(row), row.text, reviews(db, row.evidence_file_id))
     if text == stored.content:
         return
+    now = {span["item"]: span for span in moved}
     locations = [dict(loc) for loc in stored.source_locations or []]
-    if len(locations) == 1 and locations[0].get("start_char") == 0:
-        locations[0]["end_char"] = len(text)
+    for loc in locations:
+        if loc.get("item") in now:
+            loc.update(start_char=now[loc["item"]]["start_char"], end_char=now[loc["item"]]["end_char"])
+        elif loc.get("start_char") == 0 and not loc.get("item"):
+            loc["end_char"] = len(text)
     stored.content, stored.content_sha256 = text, hashlib.sha256(text.encode("utf-8")).hexdigest()
     stored.character_count, stored.source_locations = len(text), locations
 

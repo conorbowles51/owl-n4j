@@ -702,6 +702,8 @@ class TextSearchHit(BaseModel):
     highlight_end: int
     page_number: Optional[int] = None
     location_label: Optional[str] = None
+    start_seconds: Optional[float] = None
+    box: Optional[List[float]] = None
     # a line of a phone conversation names its record (02 section 9.7)
     location_kind: Optional[str] = None
     record_uid: Optional[str] = None

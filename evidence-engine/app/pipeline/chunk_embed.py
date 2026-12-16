@@ -6,6 +6,7 @@ from typing import Any
 import re
 
 from app.pipeline.extract_text import ExtractedDocument
+from app.pipeline.reading_layers import places
 from app.services.chroma_client import get_or_create_collection, upsert_embeddings
 from app.services.embedding_refusal import is_embedding_refusal
 from app.services.evidence_document_text import build_canonical_document_text
@@ -14,6 +15,8 @@ from app.services.pending_chunks import drop_embedded_chunks, publish_pending_re
 
 CHUNK_SIZE = 6000  # ~1500 tokens
 CHUNK_OVERLAP = 800  # ~200 tokens
+# A video's readings are short lines, many to a minute: smaller pieces keep a search hit near its moment.
+VIDEO_CHUNK_SIZE, VIDEO_CHUNK_OVERLAP = 2000, 200
 logger = logging.getLogger(__name__)
 
 
@@ -141,7 +144,12 @@ def chunk_document(
 
     # Chunk main text
     if doc.text.strip():
-        for start, end in split_text(doc.text):
+        sizes = ((VIDEO_CHUNK_SIZE, VIDEO_CHUNK_OVERLAP) if doc.metadata.get("file_type") == "video" and doc.metadata.get("reading")
+                 else (CHUNK_SIZE, CHUNK_OVERLAP))
+        for start, end in split_text(doc.text, *sizes):
+            held = places.spans(doc, start, end)
+            turns = [span for span in doc.metadata.get("transcript_turns") or []
+                     if span["start_char"] < end and span["end_char"] > start]
             page_start, page_end = _page_range_for_span(start, end, page_map)
             chunks.append(
                 TextChunk(
@@ -156,8 +164,9 @@ def chunk_document(
                         "file_type": doc.metadata.get("file_type"),
                         "page_start": page_start,
                         "page_end": page_end,
-                        **({'transcript_turns': [span for span in doc.metadata['transcript_turns']
-                                if span['start_char'] < end and span['end_char'] > start],
+                        **places.stretch(held, turns),
+                        **({"reading_spans": held} if held else {}),
+                        **({'transcript_turns': turns,
                             'transcript_revision_id': doc.metadata['transcript_revision_id']}
                            if doc.metadata.get('transcript_turns') else {}),
                     },
@@ -296,6 +305,8 @@ async def chunk_and_embed(
                     "is_table": c.is_table,
                     "page_start": c.metadata.get("page_start"),
                     "page_end": c.metadata.get("page_end"),
+                    "start_ms": c.metadata.get("start_ms"),
+                    "end_ms": c.metadata.get("end_ms"),
                 }.items()
                 if v is not None
             }

@@ -228,7 +228,16 @@ def _doc_ref(item: dict[str, Any]):
     page = meta.get("page_start") or meta.get("page") or meta.get("page_number")
     file_id = meta.get("evidence_file_id") or meta.get("doc_id")
     alts = [str(item["id"])] if item.get("id") else []
-    if page not in (None, ""):
+    from services.case_citations import chunk_moment, doc_href
+    moment = chunk_moment(meta)
+    if moment is not None:
+        # every second of the passage's stretch is this passage: a link opens at the time of the line it cites
+        last = max(moment, int(meta.get("end_ms") or 0) // 1000)
+        ref = "%s#t%s" % (name, moment)
+        alts += [doc_href(key, at_seconds=second) for key in (quote(str(name), safe=""), file_id) if key
+                 for second in range(moment, min(last, moment + 600) + 1)]
+        label = str(name)
+    elif page not in (None, ""):
         ref = "%s#p%s" % (name, page)
         alts += ["%s, p.%s" % (name, page), "doc://%s/%s" % (quote(str(name), safe=""), page)]
         if file_id:
