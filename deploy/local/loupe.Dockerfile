@@ -95,14 +95,14 @@ COPY frontend_v2/package.json frontend_v2/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend_v2 ./
 ARG LOUPE_SHA=unknown
-# The web server reads the files as another user, so they are made readable whatever the checkout's modes are.
+# Our team's test pack and checklists are not the product's guides. The web server reads the files as another user, so they are made readable whatever the checkout's modes are.
 # The release's own checks (types, lint) run before a commit is released; here the same commit is only bundled.
 RUN VITE_PHONE_LAYERS=on npx vite build && find dist -name '*.map' -delete \
     && node -e "const c=require('crypto'),h=require('fs').readFileSync('dist/index.html','utf8');\
        process.stdout.write([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>'sha256-'+c.createHash('sha256').update(m[1]).digest('base64')).join(''))" > /repo/page-script \
     && test "$(grep -o sha256- /repo/page-script | wc -l)" = 1 \
     && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -exec gzip -9 -k {} + \
-    && chmod -R a+rX dist
+    && rm -rf dist/docs/financial-testing dist/docs/*/*-team-checklist.md && chmod -R a+rX dist
 
 FROM ${NGINX} AS web
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
