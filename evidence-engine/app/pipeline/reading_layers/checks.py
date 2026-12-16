@@ -17,11 +17,32 @@ def _letters(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
+# words for one kind of thing, so that a "vehicle" in the description is no difference from a van the object reader found
+KINDS = [{"vehicle", "car", "van", "truck", "lorry", "suv", "pickup", "pickup truck", "bus", "motorcycle", "sedan"},
+         {"paper", "document", "receipt", "letter", "note", "ticket", "invoice", "bill", "form", "papers"},
+         {"phone", "mobile phone", "cell phone", "smartphone", "cellphone"},
+         {"gun", "handgun", "pistol", "rifle", "shotgun", "firearm", "revolver", "weapon"},
+         {"number plate", "license plate", "licence plate", "registration plate", "plate"},
+         {"money", "cash", "banknote", "bank note", "note", "dollar bill", "bill"},
+         {"screen", "monitor", "television", "tv", "laptop", "computer", "tablet"}]
+
+
+def _one_of(thing: str) -> str:
+    thing = thing.lower()
+    return thing[:-1] if thing.endswith("s") and not thing.endswith("ss") and len(thing) > 3 else thing
+
+
+def _same_thing(a: str, b: str) -> bool:
+    a, b = _one_of(a), _one_of(b)
+    first, second = set(a.split()), set(b.split())
+    return first <= second or second <= first or any(a in kind and b in kind for kind in KINDS)
+
+
 def things_not_found(named: list[tuple[str, dict[str, Any], set[str]]]) -> list[dict[str, Any]]:
-    """``named``: (a thing the description names, the description item, the things the object reader found there)."""
+    """``named``: (a thing the image model names, the description item, the things the object reader found there)."""
     missing: dict[str, list[dict[str, Any]]] = {}
     for thing, item, found in named:
-        if not any(thing == one or thing in one or one in thing for one in found):
+        if not any(_same_thing(thing, one) for one in found):
             missing.setdefault(thing, []).append(item)
     together: dict[tuple[str, ...], list[str]] = {}
     for thing, at in missing.items():
@@ -31,7 +52,7 @@ def things_not_found(named: list[tuple[str, dict[str, Any], set[str]]]) -> list[
         at = missing[things[0]]
         names = " and ".join(filter(None, [", ".join(f'"{t}"' for t in things[:-1]), f'"{things[-1]}"']))
         often = f" in {len(at)} of the pictures" if len(at) > 1 else ""
-        items.append({"anchor": dict(at[0]["anchor"]), "text": f"The description names {names}{often}; the object reader does not find {'one' if len(things) == 1 else 'them'}.",
+        items.append({"anchor": dict(at[0]["anchor"]), "text": f"The image model names {names}{often}; the object reader does not find {'one' if len(things) == 1 else 'them'}.",
                       "rests_on": list(ids)})
     return items
 

@@ -364,7 +364,7 @@ def test_a_still_like_the_last_is_read_and_not_described_again(monkeypatch, tmp_
     assert [(i["anchor"]["start_ms"], i["anchor"]["end_ms"]) for i in layers["description-1"]["items"]] == [(0, 8000), (8000, 18000)]
     assert "2 of 4 stills are described" in layers["description-1"]["notes"][0]
     assert len(layers["objects-1"]["items"]) == 4
-    assert [c["text"] for c in layers["checks-1"]["items"]] == ["The description names \"handgun\" in 2 of the pictures; the object reader does not find one."]
+    assert [c["text"] for c in layers["checks-1"]["items"]] == ["The image model names \"handgun\" in 2 of the pictures; the object reader does not find one."]
     assert any("handgun" in path for path in service.asked)
 
 
@@ -422,7 +422,7 @@ def test_a_picture_has_every_layer_and_reads_hard_lines_twice(monkeypatch, tmp_p
     layers = {one["id"]: one for one in found["layers"]}
     assert "objects" not in asked[0] and "handgun" in asked[1] and "car" in asked[1]    # the print is read before objects are asked for
     assert layers["ocr-1"]["items"][0]["text"] == "TOTAL $29.48" and layers["ocr-3"]["items"][0]["text"] == "TOTAL $29.43"
-    assert [c["text"][:26] for c in layers["checks-1"]["items"]] == ["One line is read two ways:", "The description names \"han"]
+    assert [c["text"][:27] for c in layers["checks-1"]["items"]] == ["One line is read two ways: ", "The image model names \"hand"]
     assert layers["embedding-1"]["state"] == "not_run" and "extraction_incomplete" not in metadata
     assert layers["people-1"]["items"][0]["anchor"] == {"box": [0.1, 0.1, 0.3, 0.9]}
 
@@ -452,5 +452,8 @@ def test_printed_words_are_not_taken_for_things_and_absences_are_not_kept(monkey
 def test_things_only_one_reader_sees_in_one_picture_are_one_line():
     told = {"id": "description-1:1", "anchor": {"whole": True}}
     [one] = checks.things_not_found([(thing, told, set()) for thing in ("receipt", "pen", "card")])
-    assert one["text"] == 'The description names "receipt", "pen" and "card"; the object reader does not find them.'
+    assert one["text"] == 'The image model names "receipt", "pen" and "card"; the object reader does not find them.'
     assert one["rests_on"] == ["description-1:1"]
+    same = [("vehicles", told, {"van"}), ("receipt", told, {"paper"}), ("license plate", told, {"number plates"}), ("red car", told, {"car"})]
+    assert checks.things_not_found(same) == []
+    assert checks.things_not_found([("car", told, {"card"})])

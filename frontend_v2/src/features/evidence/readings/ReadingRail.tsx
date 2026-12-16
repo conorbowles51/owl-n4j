@@ -59,8 +59,8 @@ export function ReadingRail({ evidenceId, reading, rows, chosen, now, onChoose, 
         aria-current={index === at ? "true" : undefined}
         onClick={() => onChoose(row.item.id)}
         className={cn(
-          "flex w-full items-start gap-2 border-b border-l-4 border-b-border/60 px-2 py-2 text-left text-xs hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-          GROUP_BORDER[row.group], on && "bg-muted/50", index === at && "bg-accent"
+          "flex w-full items-start gap-2 border-b border-l-4 px-2 py-2 text-left text-xs hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+          GROUP_BORDER[row.group], "border-b-border/60", on && "bg-muted/50", index === at && "bg-accent"
         )}
       >
         {row.start !== null && <span className="w-12 shrink-0 font-mono tabular-nums text-muted-foreground">{clock(row.start)}</span>}
