@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { fetchAPI } from "@/lib/api-client"
 import { useFinancialAccess } from "../../hooks/use-financial-access"
@@ -8,6 +8,10 @@ import { WhoseMoney } from "../WhoseMoney"
 import { StepBar } from "./StepBar"
 import { LATER_STEPS, NOT_YET, REVIEW_STEPS, type ReviewStepKey } from "./steps"
 import { Step3FollowMoney } from "./Step3FollowMoney"
+import { useWayIn, type WayIn } from "../../stores/way-in"
+
+const StartFrom = lazy(() => import("./StartFrom").then((m) => ({ default: m.StartFrom })))
+const FirstBrief = lazy(() => import("./StartFrom").then((m) => ({ default: m.FirstBrief })))
 
 const STEP_KEYS = new Set<string>(REVIEW_STEPS.map((s) => s.key))
 
@@ -80,7 +84,31 @@ export function EmbezzlementReview({ caseId }: { caseId: string }) {
     return result
   }
 
-  const Later = LATER_STEPS[step]
+  // Opened from a person's or an account's page ("Start from this person"): show that way in on the Brief step. The
+  // request stays until another way is chosen, so coming back to this tab finds the same person.
+  const request = useWayIn((s) => (s.request?.caseId === caseId ? s.request : null))
+  const clearRequest = useWayIn((s) => s.clear)
+  const [own, setOwn] = useState<{ way: WayIn | null; after: number }>({ way: null, after: 0 })
+  const asked = request && request.at > own.after ? request : null
+  const way = asked ? asked.way : own.way
+  const shownStep: ReviewStepKey = asked ? "brief" : step
+  const chooseWay = (next: WayIn | null) => {
+    setOwn({ way: next, after: request?.at ?? own.after })
+    setStep("brief")
+  }
+  const openStep = (next: ReviewStepKey) => {
+    setOwn({ way: own.way, after: request?.at ?? own.after })
+    clearRequest()
+    choose(next)
+  }
+  const started = (m: Matter, next: ReviewStepKey) => {
+    setChosen(m.id)
+    setOwn({ way: null, after: request?.at ?? own.after })
+    clearRequest()
+    choose(next)
+  }
+
+  const Later = LATER_STEPS[shownStep]
   return (
     <section data-guide="embezzlement-review" aria-labelledby="review-title" className="space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -102,31 +130,49 @@ export function EmbezzlementReview({ caseId }: { caseId: string }) {
           </select>
         )}
       </div>
-      <StepBar current={step} done={done} onChoose={choose} />
+      <StepBar current={shownStep} done={done} onChoose={openStep} />
       {matters.isLoading && <p className="text-sm text-muted-foreground">Loading the matter…</p>}
       {matters.isError && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           The matter could not be loaded. Reload the page to try again.
         </p>
       )}
-      {matters.isSuccess && !matter && step !== "who" && (
+      {matters.isSuccess && !matter && shownStep !== "who" && shownStep !== "brief" && (
         <p className="rounded border p-3 text-sm">
           No matter is started in this case yet. Start one on{" "}
-          <button type="button" className="font-medium underline" onClick={() => choose("who")}>
-            Who&apos;s who
+          <button type="button" className="font-medium underline" onClick={() => openStep("brief")}>
+            Brief
           </button>
-          : whose money it was, who was trusted with it, and which accounts are whose.
+          : write what you are investigating, or start from a person, an account, a stated figure or the whole production.
         </p>
       )}
-      {step === "who" && <WhoseMoney caseId={caseId} />}
-      {matter && step === "brief" && <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />}
-      {matter && step === "money" && <Step3FollowMoney caseId={caseId} matter={matter} canEdit={canEdit} />}
+      {shownStep === "who" && <WhoseMoney key={matter?.id ?? ""} caseId={caseId} matterId={matter?.id} />}
+      {matter && shownStep === "brief" && <MatterBrief caseId={caseId} matter={matter} canEdit={canEdit} post={post} />}
+      {matters.isSuccess && shownStep === "brief" && (
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+          {!matter && <FirstBrief caseId={caseId} canEdit={canEdit} onStarted={(m) => started(m, "brief")} />}
+          <StartFrom
+            key={asked ? `asked-${asked.at}` : "own"}
+            caseId={caseId}
+            matters={list}
+            matter={matter}
+            canEdit={canEdit}
+            way={way}
+            subject={asked?.subject}
+            onWay={chooseWay}
+            onStarted={(m, from) => started(m, from === "stated" ? "total" : "who")}
+          />
+        </Suspense>
+      )}
+      {matter && shownStep === "money" && <Step3FollowMoney caseId={caseId} matter={matter} canEdit={canEdit} />}
       {matter && Later && (
         <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
           <Later caseId={caseId} matter={matter} canEdit={canEdit} />
         </Suspense>
       )}
-      {matter && !Later && NOT_YET[step] && <p className="rounded border p-3 text-sm text-muted-foreground">{NOT_YET[step]}</p>}
+      {matter && !Later && NOT_YET[shownStep] && (
+        <p className="rounded border p-3 text-sm text-muted-foreground">{NOT_YET[shownStep]}</p>
+      )}
     </section>
   )
 }

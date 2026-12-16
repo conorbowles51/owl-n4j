@@ -133,12 +133,16 @@ function MonthTable({ account, onOpen }: { account: OwedAccount; onOpen: (id: st
 
 type Post = (body: Record<string, unknown>, reason: string) => Promise<void>
 
-function SourcePicker({
+export function SourcePicker({
   caseId,
   value,
   onChange,
+  missingText = "Not in the production (listed, not counted)",
+  example = "settlement statement",
 }: {
   caseId: string
+  missingText?: string
+  example?: string
   value: { fileId: string; page: string; missing: boolean }
   onChange: (v: { fileId: string; page: string; missing: boolean }) => void
 }) {
@@ -151,7 +155,7 @@ function SourcePicker({
     <div className="flex flex-wrap items-end gap-2">
       <label className="grid gap-1">
         Find the document
-        <input className={field} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="settlement statement" />
+        <input className={field} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={example} />
       </label>
       <label className="grid gap-1">
         Document
@@ -170,7 +174,7 @@ function SourcePicker({
       </label>
       <label className="flex items-center gap-1">
         <input type="checkbox" checked={value.missing} onChange={(e) => onChange({ ...value, missing: e.target.checked })} />
-        Not in the production (listed, not counted)
+        {missingText}
       </label>
       {files.data && files.data.total > files.data.shown && (
         <span className="text-xs text-muted-foreground">

@@ -74,6 +74,21 @@ const briefPoint = lazySchema(() =>
   })
 )
 export type BriefPoint = z.infer<typeof briefPoint>
+const statedLine = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    line: z.string(),
+    text: z.string(),
+    amount_minor: z.number(),
+    currency: z.string(),
+    date_from: z.string().nullable().optional(),
+    date_to: z.string().nullable().optional(),
+    source: source.nullable().optional(),
+    not_in_production: z.boolean().default(false),
+    ...stamp(),
+  })
+)
+export type StatedLine = z.infer<typeof statedLine>
 const test = lazySchema(() =>
   z.object({
   key: z.string(),
@@ -113,6 +128,8 @@ const matter = lazySchema(() =>
   roles: z.array(role),
   accounts: z.array(accountKind),
   authority: z.array(authority),
+  // Lines of a loss figure someone else stated, exactly as stated (fraud plan U1B H).
+  stated: z.array(statedLine).default([]),
   connections: z.array(z.object({ id: z.string(), rule_id: z.string(), summary: z.string(), ...stamp() })),
   tests: z.object({ tests: z.array(test), note: z.string() }),
   history: z.array(

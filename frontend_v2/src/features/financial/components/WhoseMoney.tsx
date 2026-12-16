@@ -159,7 +159,8 @@ function authorityText(item: MatterAuthority, choices: MattersResponse["choices"
   }
 }
 
-export function WhoseMoney({ caseId }: { caseId: string }) {
+/** ``matterId``: the matter open in the Embezzlement review, so both show the same one. */
+export function WhoseMoney({ caseId, matterId }: { caseId: string; matterId?: string }) {
   const { canEdit } = useFinancialAccess()
   const client = useQueryClient()
   const matters = useQuery({
@@ -173,7 +174,7 @@ export function WhoseMoney({ caseId }: { caseId: string }) {
   const [chosen, setChosen] = useState("")
   const [error, setError] = useState("")
   const list = matters.data?.matters ?? []
-  const matter = list.find((m) => m.id === chosen) ?? list[0]
+  const matter = list.find((m) => m.id === (chosen || matterId)) ?? list[0]
 
   const post = async (path: string, body: unknown) => {
     setError("")

@@ -30,7 +30,7 @@ function amounts(values: Record<string, number>) {
 }
 
 /** The counted figure, with lines of the lowest proof class listed beside it and never added. */
-function Figure({ totals }: { totals: Totals }) {
+export function Figure({ totals }: { totals: Totals }) {
   return (
     <span className="tabular-nums">
       {amounts(totals.counted)}
@@ -48,7 +48,7 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`
 }
 
-function LineButton({ line, onOpen }: { line: ReachLine; onOpen: (id: string) => void }) {
+export function LineButton({ line, onOpen }: { line: ReachLine; onOpen: (id: string) => void }) {
   return (
     <button
       type="button"
@@ -98,7 +98,7 @@ function Lines({ lines, onOpen }: { lines: ReachLine[]; onOpen: (id: string) => 
 }
 
 /** A figure that opens into its statement lines. */
-function Openable({ summary, children, tone = "" }: { summary: ReactNode; children: ReactNode; tone?: string }) {
+export function Openable({ summary, children, tone = "" }: { summary: ReactNode; children: ReactNode; tone?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <div className={`rounded border p-2 ${tone}`}>
@@ -111,11 +111,11 @@ function Openable({ summary, children, tone = "" }: { summary: ReactNode; childr
   )
 }
 
-function RouteBlock({ route, onOpen, owner }: { route: Route; onOpen: (id: string) => void; owner: string }) {
+function RouteBlock({ route, onOpen, owner, neutral }: { route: Route; onOpen: (id: string) => void; owner: string; neutral?: boolean }) {
   const ownPay = route.key === "own_pay"
   return (
     <Openable
-      tone={ownPay ? NOT_COUNTED : ASK}
+      tone={ownPay ? NOT_COUNTED : neutral ? "" : ASK}
       summary={
         <>
           <span className="font-medium">{route.label}</span> · {plural(route.count, "payment", "payments")} ·{" "}
@@ -172,7 +172,9 @@ function asked(person: ReachPerson): Totals {
   return { count, counted, p3: { count: p3count, totals: p3 } }
 }
 
-function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; owner: string; onOpen: (id: string) => void; routes?: Route[] }) {
+/** ``neutral``: nobody has said what this person's role is yet (the ways in), so no role is named and no route is marked
+ * as one to ask about. */
+export function PersonCard({ person, owner, onOpen, routes, neutral }: { person: ReachPerson; owner: string; onOpen: (id: string) => void; routes?: Route[]; neutral?: boolean }) {
   const name = firstName(person.name)
   const shown = routes ?? person.routes
   const total = asked({ ...person, routes: shown })
@@ -180,14 +182,14 @@ function PersonCard({ person, owner, onOpen, routes }: { person: ReachPerson; ow
     <div className="space-y-2 rounded border bg-card p-3">
       <h4 className="text-sm font-semibold">
         Money reaching {person.name}
-        <span className="font-normal text-muted-foreground"> · {person.role === "trusted" ? "trusted with it" : "who else benefited"}</span>
+        {!neutral && <span className="font-normal text-muted-foreground"> · {person.role === "trusted" ? "trusted with it" : "who else benefited"}</span>}
       </h4>
       <p className="text-sm">
         <Figure totals={total} /> in {plural(total.count, "payment", "payments")} left {owner} money for {name}.
       </p>
       {shown.length === 0 && <p className="text-sm text-muted-foreground">No payment from {owner} accounts reaches {name}&apos;s accounts.</p>}
       {shown.map((r) => (
-        <RouteBlock key={r.key} route={r} onOpen={onOpen} owner={owner} />
+        <RouteBlock key={r.key} route={r} onOpen={onOpen} owner={owner} neutral={neutral} />
       ))}
       {!routes && person.next_step.count > 0 && (
         <Openable

@@ -29,6 +29,7 @@ import {
 import { LedgerCounterpartiesAnalysis } from "./LedgerCounterpartiesAnalysis"
 import type { FinancialMainView } from "../stores/financial.store"
 import { useFinancialStore } from "../stores/financial.store"
+import { openWayIn } from "../stores/way-in"
 import { useFinancialFindingIndex } from "../hooks/use-financial-finding-index"
 import { LedgerRowBrowser } from "./LedgerRowBrowser"
 import { LedgerSourceDialog } from "./LedgerSourceDialog"
@@ -811,6 +812,22 @@ export function InvestigatorPeople({ caseId }: { caseId: string }) {
                   >
                     Search saved findings
                   </Button>
+                  {!selected.unidentified && (
+                    <Button
+                      variant="outline"
+                      data-tour="start-from-person"
+                      onClick={() =>
+                        selected.kind === "account" && selected.accountDetails.some((account) => account.registered)
+                          ? openWayIn(caseId, "account", { accountId: selected.id.slice(8) })
+                          : openWayIn(caseId, "person", {
+                              name: selected.name,
+                              partyId: selected.kind === "owner" ? selected.id.slice(6) : null,
+                            })
+                      }
+                    >
+                      {selected.kind === "account" ? "Start from this account" : "Start from this person or business"}
+                    </Button>
+                  )}
                   </div>
                 </div>
                 {selected.kind !== "name" && (

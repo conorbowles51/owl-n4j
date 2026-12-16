@@ -12,6 +12,7 @@ import {
   candidateUrl,
   assertCandidateScope,
 } from "../lib/candidate-contract"
+import { openWayIn } from "../stores/way-in"
 
 export function FinancialAccounts({
   caseId,
@@ -163,6 +164,9 @@ export function FinancialAccounts({
                       onClick={() => onOpenAccount(account.id)}
                     >
                       View all transactions
+                    </Button>
+                    <Button variant="outline" data-tour="start-from-account" onClick={() => openWayIn(caseId, "account", { accountId: account.id })}>
+                      Start from this account
                     </Button>
                   </div>
                 </article>
