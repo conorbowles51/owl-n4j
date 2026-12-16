@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
-import { dayText, minorText, type Matter } from "../../lib/matters"
+import { dayText, minorText, type Matter, type StatedLine } from "../../lib/matters"
 import {
   totalsText,
   useStatedLoss,
@@ -22,6 +22,19 @@ const TONE: Record<StatedTone, string> = {
 }
 
 type Open = (id: string) => void
+
+function PageLink({ caseId, source }: { caseId: string; source: { evidence_file_id: string; page: number; file: string } }) {
+  return (
+    <a
+      className="text-primary underline underline-offset-2"
+      href={`/cases/${caseId}/evidence?${new URLSearchParams({ file: source.evidence_file_id, page: String(source.page) })}`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {source.file}, page {source.page}
+    </a>
+  )
+}
 
 function Payments({ lines, total, onOpen }: { lines: StatedPayment[]; total: number; onOpen: Open }) {
   return (
@@ -71,14 +84,7 @@ function Part({ caseId, part, onOpen }: { caseId: string; part: StatedPart; onOp
         {part.source && (
           <>
             {" "}
-            <a
-              className="text-primary underline underline-offset-2"
-              href={`/cases/${caseId}/evidence?${new URLSearchParams({ file: part.source.evidence_file_id, page: String(part.source.page) })}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {part.source.file}, page {part.source.page}
-            </a>
+            <PageLink caseId={caseId} source={part.source} />
           </>
         )}
       </p>
@@ -102,7 +108,7 @@ function Part({ caseId, part, onOpen }: { caseId: string; part: StatedPart; onOp
   )
 }
 
-function Line({ caseId, line, onOpen }: { caseId: string; line: TestedLine; onOpen: Open }) {
+function Line({ caseId, line, entered, onOpen }: { caseId: string; line: TestedLine; entered?: StatedLine; onOpen: Open }) {
   return (
     <li className="space-y-2 rounded border bg-card p-3" data-tour="stated-loss-line" aria-label={`Line ${line.line}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -119,6 +125,11 @@ function Line({ caseId, line, onOpen }: { caseId: string; line: TestedLine; onOp
         ))}
       </ul>
       <div className="space-y-0.5 text-xs text-muted-foreground">
+        {entered && (
+          <p className="break-words">
+            Stated in {entered.source ? <PageLink caseId={caseId} source={entered.source} /> : "a document that is not in the production"}.
+          </p>
+        )}
         {line.looked_for && <p className="break-words">Loupe looked for {line.looked_for}.</p>}
         {line.notes.map((n) => (
           <p key={n}>{n}</p>
@@ -231,7 +242,7 @@ export function StatedLoss({ caseId, matter }: { caseId: string; matter: Matter;
       </div>
       <ol className="space-y-2">
         {view.lines.map((l) => (
-          <Line key={l.stated_id} caseId={caseId} line={l} onOpen={setPayment} />
+          <Line key={l.stated_id} caseId={caseId} line={l} entered={matter.stated?.find((s) => s.id === l.stated_id)} onOpen={setPayment} />
         ))}
       </ol>
       <Shortfalls view={view} />

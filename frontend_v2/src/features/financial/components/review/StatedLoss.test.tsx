@@ -42,7 +42,7 @@ const view = (over: Record<string, unknown> = {}) => ({
     open_leads: [], words: "Each counted once." },
   shortfalls: [], trusted: "Glen", whose: "Ruth's", note: "No verdict is a finding.", ...over,
 })
-const matter = { id: "m1", revision: 4 } as unknown as Matter
+const matter = { id: "m1", revision: 4, stated: [{ id: "s1", source: { evidence_file_id: "f9", page: 1, file: "schedule.pdf" } }] } as unknown as Matter
 const show = () =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -64,6 +64,7 @@ it("shows each part of a line with its verdict, reason, document and statement l
   expect(screen.getByText("Transfers to Glen")).toBeTruthy()
   expect(screen.getByText("· Loupe suggests")).toBeTruthy()
   expect(screen.getByRole("link", { name: "care.pdf, page 2" }).getAttribute("href")).toContain("file=f1&page=2")
+  expect(screen.getByRole("link", { name: "schedule.pdf, page 1" })).toBeTruthy()
   expect(screen.getByText("No verdict is a finding.")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: /TRANSFER t1/, hidden: true }))
   expect(screen.getByRole("dialog").textContent).toBe("statement t1")
