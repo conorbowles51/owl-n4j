@@ -213,14 +213,22 @@ class Records:
 
     def _explain(self, row):
         """(verdict, reason, source, who settled it or None) when something explains a payment, else None. A person's
-        decision on Review wins over every suggestion, either way."""
+        decision on Review wins over every suggestion, either way: "unexplained" sets it aside, and "explained" settles
+        it, keeping what kind of explanation it is and its document."""
         decision = self.decided.get(row['key'])
         if decision and decision['decision'] == 'explained':
-            basis = decision.get('basis') or {}
+            basis, why = decision.get('basis') or {}, self._from_records(row)
+            words = f"Explained on Review: {(decision.get('reason') or 'no reason given').rstrip('.')}."
+            if why:
+                return why[0], f'{why[1]} {words}', why[2] or basis.get('source'), decision.get('set_by') or 'a person'
             return ('explained_document' if basis.get('authority_id') or basis.get('source') else 'explained_records',
-                    f"Explained on Review: {decision.get('reason') or 'no reason given'}", basis.get('source'), decision.get('set_by'))
+                    words, basis.get('source'), decision.get('set_by') or 'a person')
         if decision and decision['decision'] == 'unexplained':
             return None
+        return self._from_records(row)
+
+    def _from_records(self, row):
+        """What the dates of authority, the documents entered and the statements say, before any decision."""
         when = (row.get('chronology_date') or '')[:10]
         if self.start and when and when < self.start['date_from']:
             return ('outside_authority', f"Before {_iso(self.start['date_from'])}, when the authority began.",
@@ -273,14 +281,17 @@ class Records:
         if credit and credit['account_id'] in self.circle:
             check = ', a check whose payee is printed only on its image' if re.match(r'\s*(?:CHECK|CHEQUE|CHK)\b', row['description'] or '', re.I) else ''
             return f"Arrived in {bare(credit.get('account_label')) or 'an account in the case'} for the same amount{check}"
+        # A person's mark does not say why the payment ties to anyone, so the check's own words stay beside it.
         decision = self.decided.get(row['key'])
-        if decision and decision['decision'] == 'unexplained':
-            return f"Marked unexplained on Review by {decision.get('set_by') or 'a person'}"
+        mark = f"Marked unexplained on Review by {decision.get('set_by') or 'a person'}" \
+            if decision and decision['decision'] == 'unexplained' else ''
         lead = self.tied.get(row['key'])
         if lead:
             from services.financial.before_after import is_cash_out
             who = '. Who took the cash is not on the statement' if is_cash_out(row) else ''
-            return f"On Review: {bare(lead['title'])}{who}"
+            return f"On Review: {bare(lead['title'])}{who}" + (f'. {mark}' if mark else '')
+        if mark:
+            return mark
         if row['account_id'] in self.owner_side:
             flat = f" {plain(row['description'])} "
             for account in self.circle:

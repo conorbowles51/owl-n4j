@@ -97,6 +97,13 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual((part['verdict'], part['tone'], part['transaction_ids']), ('supported', 'ask', [a]))
         self.assertEqual(len(part['also_lines']), 1)
 
+    def test_a_mark_on_review_keeps_the_reason_beside_it(self):
+        a = self.b.add(OWNER, '2025-04-18', -9000, 'ACH DEBIT FENWICK POWER')
+        self.b.lead([a], check='paid_for', title='Fenwick Power: moved')
+        self.b.decided[a] = dict(decision='unexplained', set_by='A Reviewer')
+        self.assertEqual(self.b.test(('Fenwick Power', 9000))['lines'][0]['parts'][0]['reason'],
+                         'On Review: Fenwick Power: moved. Marked unexplained on Review by A Reviewer.')
+
     def test_on_the_statements_but_tied_to_nobody(self):
         self.b.add(OWNER, '2025-04-18', -9000, 'ACH DEBIT FENWICK POWER')
         self.assertEqual(verdicts(self.b.test(('Fenwick Power', 9000))), [('no_tie', 9000)])
@@ -152,7 +159,10 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(verdicts(self.b.test(('Transfers to Glen Tarrant', 40000))), [('supported', 40000)])
         self.b.decided[a] = dict(decision='explained', reason='Agreed', set_by='A Reviewer', basis={})
         part = self.b.test(('Transfers to Glen Tarrant', 40000))['lines'][0]['parts'][0]
-        self.assertEqual((part['verdict'], part['tone'], part['settled_by']), ('explained_records', 'explained', 'A Reviewer'))
+        self.assertEqual((part['verdict'], part['tone'], part['settled_by']), ('explained_document', 'explained', 'A Reviewer'))
+        self.assertEqual(part['reason'], 'Matches agreed pay. Explained on Review: Agreed.')
+        self.b.proposals = {}
+        self.assertEqual(verdicts(self.b.test(('Transfers to Glen Tarrant', 40000))), [('explained_records', 40000)])
 
     def test_a_loan_paid_back_and_a_refund(self):
         self.b.add(OWNER, '2025-02-03', 2500000, 'DEPOSIT LOAN P ASHDOWN')
@@ -174,6 +184,12 @@ class VerdictTests(unittest.TestCase):
         self.b.move(OWNER, OWN, '2025-01-24', 30000, 'ONLINE TRANSFER TO G TARRANT')
         self.b.move(OWNER, OWN, '2025-04-24', 30000, 'ONLINE TRANSFER TO G TARRANT')
         self.assertEqual(dict(verdicts(self.b.test(('Transfers to Glen Tarrant', 60000)))), dict(supported=30000, outside_authority=30000))
+
+    def test_marking_a_payment_explained_keeps_the_date_that_puts_it_outside(self):
+        self.b.authority = [dict(kind='dates', date_from='2025-03-14', date_to=None, source=dict(file='poa.pdf', page=1))]
+        a, _ = self.b.move(OWNER, OWN, '2025-01-24', 30000, 'ONLINE TRANSFER TO G TARRANT')
+        self.b.decided[a] = dict(decision='explained', reason='Before the date', set_by='A Reviewer', basis={})
+        self.assertEqual(verdicts(self.b.test(('Transfers to Glen Tarrant', 30000))), [('outside_authority', 30000)])
 
     def test_checks_are_read_by_number(self):
         a, _ = self.b.move(OWNER, OWN, '2025-07-15', 240000, 'CHECK 2212', 'MOBILE DEPOSIT')
