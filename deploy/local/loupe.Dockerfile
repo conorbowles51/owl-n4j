@@ -69,7 +69,8 @@ RUN python -c "import tomllib; print('\n'.join(tomllib.load(open('/tmp/engine/py
       > /tmp/r.txt && pip install --no-cache-dir --no-compile --prefix /packages -r /tmp/r.txt \
     && find /packages -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
 COPY evidence-engine/leapp/ /opt/leapp/
-RUN sh /opt/leapp/install.sh /opt/leapp/pins.json && find /opt/leapp -name __pycache__ -prune -exec rm -rf {} +
+RUN sh /opt/leapp/install.sh /opt/leapp/pins.json \
+    && find /opt/leapp \( -name __pycache__ -o -path '*/src/admin/test' -o -path '*/Crypto/SelfTest' \) -prune -exec rm -rf {} +
 
 FROM system AS engine
 # What a camera or an editing program wrote into a picture.
