@@ -57,3 +57,18 @@ async def test_a_deadlock_that_never_ends_is_raised(graph):
     with pytest.raises(TransientError):
         await neo4j_client.execute_schema("CREATE INDEX x")
     assert len(graph.calls) == neo4j_client.SCHEMA_ATTEMPTS
+
+
+async def test_an_index_that_outlasts_its_allowance_is_tried_again(graph):
+    late = "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
+    graph.errors["CREATE INDEX x"] = [_error(late), _error(late)]
+    await neo4j_client.execute_schema("CREATE INDEX x")
+    assert graph.done == ["CREATE INDEX x"]
+
+
+async def test_an_index_that_never_fits_its_allowance_is_raised(graph):
+    late = "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
+    graph.errors["CREATE INDEX x"] = [_error(late) for _ in range(50)]
+    with pytest.raises(ClientError):
+        await neo4j_client.execute_schema("CREATE INDEX x")
+    assert len(graph.calls) == neo4j_client.SCHEMA_ATTEMPTS

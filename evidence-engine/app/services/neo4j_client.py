@@ -47,6 +47,7 @@ async def execute_write(
 
 SCHEMA_ATTEMPTS = 12
 _ALREADY_THERE = "Neo.ClientError.Schema.EquivalentSchemaRuleAlreadyExists"
+_TIMED_OUT = "TransactionTimedOut"
 _schema_lock = asyncio.Lock()
 
 
@@ -57,6 +58,7 @@ async def execute_schema(query: str) -> None:
     indexes at the same moment. Neo4j then answers a loser with a deadlock, or with
     "an equivalent rule already exists" in spite of IF NOT EXISTS. Neither is a fault
     in the file being read: the first is tried again, the second means it is done.
+    On a loaded machine an index can also outlast its time allowance; that too is tried again.
     """
     async with _schema_lock:
         for attempt in range(1, SCHEMA_ATTEMPTS + 1):
@@ -66,7 +68,8 @@ async def execute_schema(query: str) -> None:
             except ClientError as error:
                 if error.code == _ALREADY_THERE:
                     return
-                raise
+                if _TIMED_OUT not in (error.code or "") or attempt == SCHEMA_ATTEMPTS:
+                    raise
             except TransientError:
                 if attempt == SCHEMA_ATTEMPTS:
                     raise
