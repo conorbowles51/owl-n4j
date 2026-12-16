@@ -86,6 +86,8 @@ def seal(package: Path, values: dict, key_path: Path, more: list[Path]) -> int:
     sys.path.insert(0, str(package.parent))
     from loupe_licence.documents import sign
     (package / "shipped.json").write_text(json.dumps(sign("loupe-files", body, key, next(iter(values["RELEASE_KEYS"])))))
+    for path in [package, *package.rglob("*")]:  # readable by a service that does not run as root
+        path.chmod(0o755 if path.is_dir() else 0o644)
     return len(files)
 
 

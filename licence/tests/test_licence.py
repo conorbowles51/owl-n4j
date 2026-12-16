@@ -451,4 +451,6 @@ def test_private_keys_are_not_in_the_build(shipped):
 def test_no_private_key_is_committed():
     found = subprocess.run(["git", "grep", "-lE", "^-----BEGIN (EC |RSA |OPENSSH )?PRIVATE KEY-----", "--", "licence",
                             "backend/loupe_licence", "triage", "deploy"], cwd=REPO, capture_output=True, text=True)
-    assert found.stdout == ""
+    if found.returncode == 128:
+        pytest.skip("not run from a git checkout")
+    assert found.returncode == 1, found.stdout  # 1: git looked and found nothing
