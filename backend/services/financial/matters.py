@@ -8,7 +8,8 @@ A matter records, as a person's entries:
   names; holds several people's money);
 * authority items entered from a produced document with its file and page, or marked "not in the production";
 * connections a person confirmed from Loupe's suggestions (a shared address, a name on credit lines);
-* the points of the brief a person confirmed, changed or dropped.
+* the points of the brief a person confirmed, changed or dropped;
+* the lines of a loss figure or schedule someone else stated, exactly as stated, with its document (``stated``).
 
 There is no kind of case. The main checks run on every case; a fact entered from a document (agreed pay, allowed
 gifts, an approval limit, the date access ended, an event in the owner's life) or an account kind a person set (held
@@ -35,7 +36,7 @@ from sqlalchemy import func, select
 from postgres.models.enums import AdjudicationDecision, AdjudicationSubject
 from postgres.models.financial_matters import FinancialMatter
 
-PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections', 'brief', 'brief_points', 'owed')
+PARTS = ('title', 'relationship', 'roles', 'accounts', 'authority', 'connections', 'brief', 'brief_points', 'owed', 'stated')
 # Parts kept only as history: replayed so the history stays whole, never shown as state or read by a check.
 HISTORY_ONLY = ('relationship',)
 LIMIT_ITEMS = 200
@@ -273,6 +274,31 @@ class OwedInput(BaseModel):
         return self
 
 
+class StatedInput(BaseModel):
+    """One line of a loss figure or schedule someone else stated (fraud plan U1B H), kept exactly as stated: nothing
+    rounds, corrects or splits it. Its test against the records is services.financial.stated_loss (U9)."""
+    model_config = ConfigDict(extra='forbid')
+    text: str = Field(min_length=1, max_length=500)
+    amount_minor: int = Field(gt=0, le=10 ** 15, strict=True)
+    currency: str = Field(pattern=r'^[A-Z]{3}$')
+    date_from: _dt.date | None = None
+    date_to: _dt.date | None = None
+    source: PageSource | None = None
+    not_in_production: bool = False
+
+    @model_validator(mode='after')
+    def complete(self):
+        if not self.text.strip():
+            raise ValueError('Say what the figure is for.')
+        if self.source is None and not self.not_in_production:
+            raise ValueError('Name the document and page the figure comes from, or mark it as not in the production.')
+        if self.source is not None and self.not_in_production:
+            raise ValueError('Choose a document page or "not in the production", not both.')
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError('The end date must follow the start date.')
+        return self
+
+
 class MatterChange(BaseModel):
     """One change to one part of a matter, against the revision the person saw."""
     model_config = ConfigDict(extra='forbid')
@@ -292,12 +318,15 @@ class MatterChange(BaseModel):
     add_owed_many: list[OwedInput] | None = Field(default=None, min_length=1, max_length=200)
     remove_owed: uuid.UUID | None = None
     link_owed: tuple[uuid.UUID, uuid.UUID] | None = None  # (entitlement entry, the payment that took it)
+    # The lines of a stated figure or loss schedule (fraud plan U1B H), several as one decision.
+    add_stated: list[StatedInput] | None = Field(default=None, min_length=1, max_length=LIMIT_ITEMS)
+    remove_stated: uuid.UUID | None = None
 
     @model_validator(mode='after')
     def one_change(self):
         chosen = [k for k in ('title', 'brief', 'add_role', 'remove_role', 'account_kind', 'add_authority',
                               'remove_authority', 'remove_connection', 'add_owed', 'add_owed_many', 'remove_owed',
-                              'link_owed') if getattr(self, k) is not None]
+                              'link_owed', 'add_stated', 'remove_stated') if getattr(self, k) is not None]
         if len(chosen) != 1:
             raise ValueError('Make one change at a time.')
         if not self.reason.strip():
@@ -317,7 +346,7 @@ class NewMatter(BaseModel):
 
 def _empty(matter):
     return dict(title=matter.title, relationship=None, roles=[], accounts=[], authority=[], connections=[], brief=None,
-                brief_points=[], owed=[])
+                brief_points=[], owed=[], stated=[])
 
 
 def _events(session, case_id, matter_ids):
@@ -587,19 +616,25 @@ def find_files(session, *, case_id, q='', limit=50):
 # Writes (a person only)
 # ---------------------------------------------------------------------------
 
-def create_matter(session, *, case_id, request: NewMatter, actor):
+def new_matter(session, *, case_id, title, actor):
+    """Add a matter's row without committing (create_matter, and services.financial.ways_in.start)."""
     from postgres.models.case import Case
+    if session.scalar(select(Case.id).where(Case.id == case_id).with_for_update()) is None:
+        raise MatterError('Case not found.', 404)
+    count = len(list(session.scalars(select(FinancialMatter.id).where(FinancialMatter.case_id == case_id))))
+    if count >= 100:
+        raise MatterError('A case holds at most 100 matters.')
+    matter = FinancialMatter(id=uuid.uuid4(), case_id=case_id, title=(title or f'Matter {count + 1}').strip(),
+                             created_by_name=actor.name, created_by_email=actor.email)
+    session.add(matter)
+    session.flush()
+    return matter
+
+
+def create_matter(session, *, case_id, request: NewMatter, actor):
     _person(actor, 'start a matter')
     try:
-        if session.scalar(select(Case.id).where(Case.id == case_id).with_for_update()) is None:
-            raise MatterError('Case not found.', 404)
-        count = len(list(session.scalars(select(FinancialMatter.id).where(FinancialMatter.case_id == case_id))))
-        if count >= 100:
-            raise MatterError('A case holds at most 100 matters.')
-        matter = FinancialMatter(id=uuid.uuid4(), case_id=case_id, title=(request.title or f'Matter {count + 1}').strip(),
-                                 created_by_name=actor.name, created_by_email=actor.email)
-        session.add(matter)
-        session.flush()
+        matter = new_matter(session, case_id=case_id, title=request.title, actor=actor)
         view = matter_view(session, case_id, matter)
         session.commit()
         return view
@@ -706,6 +741,13 @@ def _apply(session, case_id, state, request, actor, suggestions=None):
             raise MatterError('That payment is already linked or attributed. Remove that entry first.', 409)
         return 'owed', [dict(o, transaction_id=payment, linked_by=stamp['set_by'], linked_at=stamp['set_at'])
                         if o['id'] == entitlement else o for o in state['owed']]
+    if request.add_stated is not None:
+        return 'stated', _add_stated(session, case_id, state, request.add_stated, stamp)
+    if request.remove_stated is not None:
+        kept = [s for s in state['stated'] if s['id'] != str(request.remove_stated)]
+        if len(kept) == len(state['stated']):
+            raise MatterError('That stated line is no longer recorded.', 409)
+        return 'stated', kept
     if request.remove_authority is not None:
         kept = [a for a in state['authority'] if a['id'] != str(request.remove_authority)]
         if len(kept) == len(state['authority']):
@@ -715,6 +757,31 @@ def _apply(session, case_id, state, request, actor, suggestions=None):
     if len(kept) == len(state['connections']):
         raise MatterError('That connection is no longer recorded.', 409)
     return 'connections', kept
+
+
+def _line_mark(n):
+    """0 -> "a", 25 -> "z", 26 -> "aa": how a stated line is referred to."""
+    mark = ''
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        mark = chr(97 + r) + mark
+    return mark
+
+
+def _add_stated(session, case_id, state, items, stamp):
+    """New stated lines after the ones recorded. A mark is never used twice, even after a line is removed while later
+    ones stay, so a mark in a note keeps meaning the same line."""
+    stated = list(state['stated'])
+    used = [s['position'] for s in stated]
+    position = max(used, default=-1) + 1
+    for i, item in enumerate(items):
+        stated.append(dict(id=str(uuid.uuid4()), position=position + i, line=_line_mark(position + i),
+                           text=' '.join(item.text.split()), amount_minor=item.amount_minor, currency=item.currency,
+                           date_from=item.date_from.isoformat() if item.date_from else None,
+                           date_to=item.date_to.isoformat() if item.date_to else None,
+                           source=_check_source(session, case_id, item.source), not_in_production=item.not_in_production, **stamp))
+    return stated
 
 
 def _check_payment(session, case_id, payment_id):

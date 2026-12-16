@@ -56,6 +56,7 @@ from routers.financial_adjudication import router as financial_adjudication_rout
 from routers.financial_matters import router as financial_matters_router
 from routers.financial_leads import router as financial_leads_router
 from routers.financial_reaching import router as financial_reaching_router
+from routers.financial_ways_in import router as financial_ways_in_router
 from routers.financial_reconciliation import router as financial_reconciliation_router
 from routers.financial_judgements import router as financial_judgements_router
 from routers.financial_before_after import router as financial_before_after_router
@@ -122,6 +123,7 @@ __all__ = [
     "financial_matters_router",
     "financial_leads_router",
     "financial_reaching_router",
+    "financial_ways_in_router",
     "financial_reconciliation_router",
     "financial_judgements_router",
     "financial_before_after_router",
