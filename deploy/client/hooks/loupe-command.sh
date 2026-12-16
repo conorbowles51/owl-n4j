@@ -10,7 +10,7 @@ unset LOUPE_DATA  # .env has its own line of that name, and Docker Compose would
 [ "${1:-}" = licence ] || exec "$LOUPE_PREFIX/loupe" "$@"
 shift; [ $# -gt 0 ] || set -- status
 cd "$LOUPE_PREFIX"
-run(){ docker compose --env-file .env run --rm --no-deps -T "$@"; }
+run(){ docker compose --progress quiet --env-file .env run --rm --no-deps -T "$@"; }
 case "$1" in
   request) run -v "$(dirname "$(realpath "$2")"):/hand" licence-agent python -m loupe_licence request "/hand/$(basename "$2")" "${@:3}" ;;
   install) run -v "$(dirname "$(realpath "$2")"):/hand:ro" licence-agent python -m loupe_licence install "/hand/$(basename "$2")" ;;

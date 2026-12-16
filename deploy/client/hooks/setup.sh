@@ -9,7 +9,7 @@ cp "$LOUPE_KIT/models/models.$LOUPE_PROFILE.yaml" "$LOUPE_PREFIX/triage-models.y
 install -d -m 755 "$LOUPE_DATA/imports" "$LOUPE_DATA/reference"
 # Maps, place names, translation and picture search. On the same disk the files are shared, not stored twice.
 if [ -d "$LOUPE_KIT/reference" ]; then
-  cp -rnl "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/" 2>/dev/null || cp -rn "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/"
+  cp -rl --update=none "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/" 2>/dev/null || cp -r --update=none "$LOUPE_KIT/reference/." "$LOUPE_DATA/reference/"
 fi
 (cd "$LOUPE_PREFIX" && ./loupe setup)
 

@@ -209,7 +209,7 @@ step_models(){
   install -d "$store"
   if [ -d "$KIT/models/ollama" ]; then
     say "Copying the models from the install folder to $store"
-    cp -rn --no-preserve=ownership "$KIT/models/ollama/." "$store/"
+    cp -r --update=none --no-preserve=ownership "$KIT/models/ollama/." "$store/"
   fi
   while IFS=$'\t' read -r name digest needed gb; do
     case "$name" in ''|'#'*) continue ;; esac
@@ -228,7 +228,7 @@ step_models(){
     stop "$name was pulled but is not in $store."
   done < "$lock"
   install -d -m 755 "$DATA/whisper"
-  if ls "$KIT"/models/whisper/*.bin >/dev/null 2>&1; then cp -n "$KIT"/models/whisper/*.bin "$DATA/whisper/"; fi
+  if ls "$KIT"/models/whisper/*.bin >/dev/null 2>&1; then cp --update=none "$KIT"/models/whisper/*.bin "$DATA/whisper/"; fi
   # The card servers that come with Loupe read these models and hold one card each. The machine's own Ollama would load
   # the same models a second time, and two copies do not fit.
   if systemctl is-active --quiet ollama 2>/dev/null; then

@@ -43,7 +43,7 @@ tool(){
 extra=(); reports=/var/log
 engine(){ # Loupe's own reader, in its own image with its own settings and models
   free
-  (unset LOUPE_DATA; docker compose --env-file .env run --rm --no-deps -T --name "$box-reader" -v "$runs:/work" engine "$@")
+  (unset LOUPE_DATA; docker compose --progress quiet --env-file .env run --rm --no-deps -T --name "$box-reader" -v "$runs:/work" engine "$@")
 }
 models(){ # what the models do after the drives are read; each part goes on where it stopped
   tool list --out "/work/$name"
