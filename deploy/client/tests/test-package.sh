@@ -21,6 +21,8 @@ ok "it says so" "$(grep -c 'Loading 1 of 1' "$T/log")" 1
 ok "a second run" "$(run --only images)" 0
 ok "loads nothing" "$(grep -c '0 loaded now' "$T/log")" 1
 ok "the image holds what we made" "$(docker create --name "pt$$" "$IMG" x >/dev/null; docker cp "pt$$:/etc/hello" - | tar -xO; docker rm "pt$$" >/dev/null)" hello
+(cd "$T/kit" && HOME="$T" bash ./preflight.sh --profile cpu --offline --data "$T/data" > "$T/log" 2>&1); rm -rf "$(sed -n 's/^ *Report: //p' "$T/log" | xargs -r dirname)"
+ok "the readiness check leaves nothing in the install folder" "$(run --only files)" 0
 echo two > "$T/kit/extra/one"; ok "a changed file stops it" "$(run --only files)" 1
 echo one > "$T/kit/extra/one"; echo x > "$T/kit/extra/planted"; ok "a file we did not make stops it" "$(run --only files)" 1
 ok "and is named" "$(grep -c 'extra/planted' "$T/log")" 1

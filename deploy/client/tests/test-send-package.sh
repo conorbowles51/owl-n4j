@@ -40,6 +40,9 @@ ok "the link is in no log line after the command" "$(grep -v '^curl' "$T/log" | 
 # A file that was damaged on the disk is fetched again, alone.
 printf 'x' | dd of="loupe-install/images/big one.tar" bs=1 seek=1000 conv=notrunc 2>/dev/null; start
 bash -c "$CMD" > out 2>&1; ok "a damaged file is fetched again" "$? $(cmp "$K/images/big one.tar" "loupe-install/images/big one.tar" && echo same)" "0 same"; finish
+# A newer package over an older one.
+echo old > loupe-install/left-over; rm "$K/empty"; echo new > "$K/new file"; sign; start
+bash -c "$CMD" > out 2>&1; ok "a newer package replaces an older one" "$? $(diff -r "$K" loupe-install && echo same)" "0 same"; finish
 # The file list was changed after we signed it.
 rm -rf loupe-install; sed -i '1s/^./0/;2s/^./0/' "$K/MANIFEST.sha256"; start
 bash -c "$CMD" > out 2>&1; ok "a list we did not sign stops it" "$? $(grep -c 'not signed by us' out)" "1 1"

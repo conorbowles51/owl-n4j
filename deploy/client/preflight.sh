@@ -37,7 +37,10 @@ done
 case "$PROFILE" in rocm|cpu) ;; *) echo "--profile is rocm or cpu" >&2; exit 2 ;; esac
 case "$EVIDENCE_GB" in ''|*[!0-9]*) [ -z "$EVIDENCE_GB" ] || { echo "--evidence-gb is a whole number" >&2; exit 2; } ;; esac
 
-OUT="${OUT:-$PWD/preflight-$(date -u +%Y%m%d-%H%M%S)}"
+# Never in the install folder: the installer stops when it finds a file there that we did not make.
+logs=/var/log; [ -w "$logs" ] || logs=${HOME:-/tmp}
+OUT="${OUT:-$logs/loupe-preflight-$(date -u +%Y%m%d-%H%M%S)}"
+[ -n "$ACTIVATION" ] || [ ! -r "$HERE/activation-host" ] || ACTIVATION=$(cat "$HERE/activation-host")
 mkdir -p "$OUT" || { echo "Cannot write to $OUT" >&2; exit 2; }
 REPORT="$OUT/report.txt"; ROWS="$OUT/results.tsv"; : > "$REPORT"; printf 'result\tcheck\tfound\twhat to do\n' > "$ROWS"
 STOPS=0; CHECKS=0; OKS=0

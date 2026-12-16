@@ -81,7 +81,6 @@ step_files(){
 step_check(){
   local args=(--profile "$PROFILE" --data "$DATA" --out "/var/log/loupe-preflight-$(date -u +%Y%m%d-%H%M%S)")
   [ "$NET" = 1 ] || args+=(--offline)
-  [ ! -r "$KIT/activation-host" ] || args+=(--activation-host "$(cat "$KIT/activation-host")")
   if bash "$KIT/preflight.sh" "${args[@]}"; then return; fi
   [ "$ANYWAY" = 1 ] && { say "Continuing because of --go-anyway."; return; }
   stop "the readiness check found something to fix first. It is marked STOP above."

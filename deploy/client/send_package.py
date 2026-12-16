@@ -83,6 +83,10 @@ while IFS=$'\t' read -r mode bytes path <&3; do
   echo "$(date +%H:%M:%S)  $n of $files  $((arrived / 1000000)) of $((total / 1000000)) MB checked  $path"
 done 3< <(ask "$url/list")
 [ $n = "$files" ] || stop "the list of files did not arrive. Run the same command again."
+# What an earlier package left here and this one does not hold.
+(cd "$to" && find . -type f ! -name 'MANIFEST.sha256*' -printf '%P\n' | sort | comm -23 - <(cut -c67- MANIFEST.sha256 | sort)) | while IFS= read -r old; do
+  echo "Removed, not in this package: $old"; rm -f "$to/$old"
+done
 ask "$url/done" >/dev/null; rm -rf "$parts"
 echo "The package is complete: $files files in $to, every one checked, in $(( (SECONDS - started) / 60 )) minutes."
 '''
