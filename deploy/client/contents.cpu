@@ -38,3 +38,4 @@ copy	/mnt/owl-data/triage/scenario/cpu/originals/P16.opus	practice/samples/P16.o
 copy	/mnt/owl-data/triage/scenario/cpu/originals/P21.m4a	practice/samples/P21.m4a
 copy	/mnt/owl-data/triage/scenario/cpu/originals/P23.pdf	practice/samples/P23.pdf
 copy	/mnt/owl-data/triage/scenario/cpu/originals/P37.txt	practice/samples/P37.txt
+copy	triage/vision/NOTICE.md	NOTICE-readers.md
