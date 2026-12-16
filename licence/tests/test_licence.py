@@ -417,6 +417,16 @@ def test_shipped_activation_over_https(shipped, tmp_path):
     assert set(points(shipped, folder).values()) == {"revoked"}
 
 
+def test_the_tree_may_be_shipped_to_another_folder(shipped, tmp_path):
+    moved = tmp_path / "elsewhere/loupe_licence"
+    shutil.copytree(shipped["package"], moved)
+    result = points({**shipped, "package": moved}, tmp_path / "none")
+    assert set(result.values()) == {"no_licence"}
+    with open(next(moved.glob("points/search.*.so")), "ab") as f:
+        f.write(b"x")
+    assert set(points({**shipped, "package": moved}, tmp_path / "none").values()) == {"changed_files"}
+
+
 def test_wrong_certificate_refused(shipped, monkeypatch, tmp_path):
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
                     "-keyout", tmp_path / "k", "-out", tmp_path / "c", "-days", "30", "-subj", "/CN=loupe-activation"],

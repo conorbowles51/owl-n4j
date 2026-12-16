@@ -201,13 +201,20 @@ def examine(now: int, here: dict[str, str]) -> dict:
     return licence
 
 
+def _package_dir() -> str:
+    """The package this very check runs from: the list is read beside it, wherever the image put it."""
+    folder = os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(folder) if os.path.basename(folder) == "points" else folder
+
+
 def check_files() -> None:
     """The shipped program files match the signed list made when the image was built."""
     try:
-        with open(B.SHIPPED_LIST, encoding="utf-8") as f:
+        package = _package_dir()
+        with open(os.path.join(package, B.SHIPPED_LIST), encoding="utf-8") as f:
             files = open_document("loupe-files", json.load(f), B.RELEASE_KEYS)["files"]
         for path, expected in files.items():
-            with open(path, "rb") as f:
+            with open(os.path.join(package, path), "rb") as f:
                 if hashlib.sha256(f.read()).hexdigest() != expected:
                     raise ValueError(path)
         if not files:

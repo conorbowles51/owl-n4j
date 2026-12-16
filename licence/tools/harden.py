@@ -10,6 +10,7 @@ a BuildKit secret, so it is never in a layer. Needs Cython, setuptools and a C c
 import argparse
 import importlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -21,11 +22,11 @@ BUILD_LINE = "from loupe_licence import _build as B  # harden: build values\n"
 STUBS = {"__init__.py", "__main__.py"}
 
 
-def literal(values: dict, shipped: Path) -> dict:
+def literal(values: dict) -> dict:
     missing = [name for name in VALUES if not values.get(name)]
     if missing:
         raise SystemExit(f"values file lacks {', '.join(missing)}")
-    return {"ENFORCED": True, "SHIPPED_LIST": str(shipped), **{name: values[name] for name in VALUES}}
+    return {"ENFORCED": True, "SHIPPED_LIST": "shipped.json", **{name: values[name] for name in VALUES}}
 
 
 def core_source(package: Path, built: dict) -> str:
@@ -38,7 +39,7 @@ def core_source(package: Path, built: dict) -> str:
 
 def prepare(package: Path, values: dict) -> None:
     """The source form of the shipped package: every check point self-contained."""
-    built = literal(values, package / "shipped.json")
+    built = literal(values)
     core = core_source(package, built)
     for point in sorted((package / "points").glob("*.py")):
         if point.name in STUBS:
@@ -82,7 +83,8 @@ def seal(package: Path, values: dict, key_path: Path, more: list[Path]) -> int:
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
     key = load_pem_private_key(key_path.read_bytes(), None)
     files = [p for p in sorted(package.rglob("*")) if p.suffix in {".py", ".so"}] + more
-    body = {"files": {str(p.resolve()): sha256(p.read_bytes()).hexdigest() for p in files}}
+    # Relative to the package, so the tree may be built in one folder and shipped in another.
+    body = {"files": {os.path.relpath(p.resolve(), package): sha256(p.read_bytes()).hexdigest() for p in files}}
     sys.path.insert(0, str(package.parent))
     from loupe_licence.documents import sign
     (package / "shipped.json").write_text(json.dumps(sign("loupe-files", body, key, next(iter(values["RELEASE_KEYS"])))))
@@ -93,7 +95,6 @@ def seal(package: Path, values: dict, key_path: Path, more: list[Path]) -> int:
 
 def verify(package: Path) -> None:
     """Fails unless the package is compiled and every check point is locked on a machine with no licence."""
-    import os
     source = [str(p) for p in package.rglob("*.py") if p.name not in STUBS]
     if source:
         raise SystemExit(f"source left in the image: {source}")

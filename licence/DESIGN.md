@@ -109,5 +109,5 @@ RUN python /tmp/harden.py verify --package /app/loupe_licence && rm /tmp/harden.
 ```
 
 `docker build --secret id=release_key,src=/root/.config/loupe-licence/release.key` passes the key without storing it in
-a layer. `seal` must run last: a file changed after it locks Loupe. Compile the files that call a check point too
+a layer. The list holds paths relative to the package, so the tree may be copied elsewhere as a whole. `seal` must run last: a file changed after it locks Loupe. Compile the files that call a check point too
 (`build --compile FILE ...`), because a call left in readable source can be deleted with an editor.
