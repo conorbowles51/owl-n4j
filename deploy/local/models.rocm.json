@@ -1,5 +1,6 @@
 {
  "profile": "rocm",
+ "graphics_card": true,
  "seed": 7,
  "timeout_seconds": 1800,
  "parallel": 2,

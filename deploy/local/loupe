@@ -4,13 +4,15 @@
 #   ./loupe load [FOLDER]   load the image files (default ../images) into Docker
 #   ./loupe setup           make .env with new secrets (kept if it is already there)
 #   ./loupe start           start everything and wait until it is healthy; makes the one account the first time
-#   ./loupe health          exit 0 when every part is healthy and the models answer; otherwise say what is not
+#   ./loupe health          exit 0 when every part is healthy and the models are there; otherwise say what is not
+#   ./loupe health --ask    also ask each model one short question, and check that it is wholly on the graphics card
 #   ./loupe stop            stop everything; nothing is deleted
 #   ./loupe status          each part, its state and its memory
 #   ./loupe logs [PART]     the last lines of a part
 #   ./loupe account EMAIL   make the first account (only while there is none); prints its password once
 set -euo pipefail
-cd "$(dirname "$(readlink -f "$0")")"
+SELF="$(readlink -f "$0")"
+cd "$(dirname "$SELF")"
 compose() { docker compose --env-file .env "$@"; }
 say() { printf '%s\n' "$*"; }
 fail() { printf 'Not done: %s\n' "$*" >&2; exit 1; }
@@ -89,10 +91,10 @@ case "${1:-help}" in
   load) shift; load "$@" ;;
   setup) setup ;;
   start) start ;;
-  health) parts_healthy && models_answer ;;
+  health) shift; parts_healthy && models_answer "$@" ;;
   stop) compose stop ;;
   status) compose ps -a; docker stats --no-stream $(compose ps -q) ;;
   logs) shift; compose logs --tail 200 "$@" ;;
   account) shift; account "$@" ;;
-  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,12p' "$SELF" | sed 's/^# \{0,1\}//' ;;
 esac

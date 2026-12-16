@@ -387,6 +387,16 @@ def embed(texts: list[str], *, timeout: float | None = None) -> tuple[list[list[
     return embed_result(_post(url, payload["model"], json=payload, timeout=timeout), texts)
 
 
+def loaded(url: str, *, timeout: float = 10) -> dict[str, dict[str, Any]]:
+    """{model name: what the server says of it} for the models in memory now: size, size_vram, context_length."""
+    import requests
+    session = requests.Session()
+    session.trust_env = False
+    response = session.get(url.rstrip("/") + "/api/ps", timeout=timeout)
+    response.raise_for_status()
+    return {str(entry.get("name") or ""): entry for entry in response.json().get("models") or []}
+
+
 def installed(url: str, *, timeout: float = 5) -> dict[str, str]:
     """{model name: digest} on one Ollama server, kept for ten minutes; {} when it cannot be asked."""
     import requests

@@ -277,3 +277,12 @@ def test_a_text_too_long_to_embed_is_refused_in_words(ollama):
     name = local_models.config()["embedding"]["model"]
     with pytest.raises(local_models.PromptTooLong, match=name):
         local_models.refuse_status(400, '{"error":"the input length exceeds the context length"}', name)
+
+
+def test_a_model_partly_outside_the_graphics_card_is_said():
+    from services.local_check import on_card
+    whole = on_card("big:30b", {"size": 26_000_000_000, "size_vram": 26_000_000_000, "context_length": 131072})
+    part = on_card("big:30b", {"size": 40_000_000_000, "size_vram": 30_000_000_000})
+    assert whole[0] and "window 131072" in whole[1]
+    assert not part[0] and "only 75%" in part[1] and "smaller" in part[1]
+    assert not on_card("big:30b", None)[0]
