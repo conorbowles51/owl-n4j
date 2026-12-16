@@ -639,7 +639,7 @@ def status_of(part, items, hits, cards):
     against = []
     explained = sum(1 for i in evidence if i['colour'] == 'explained')
     if explained:
-        against.append(f"{_many(explained, 'item')} a person marked explained")
+        against.append(f"{_many(explained, 'item')} explained, with the reason on each")
     allows = sum(1 for i in evidence if i.get('allows')) if part == 4 else 0
     if allows:
         against.append(f"{_many(allows, 'document')} that allowed some payments")
