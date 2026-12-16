@@ -2,17 +2,21 @@
 from datetime import datetime, timezone
 
 MESSAGES = {
-    "no_licence": "Loupe is not activated on this machine. Enter the activation code to start it.",
-    "bad_licence": "The licence on this machine is not valid. Activate Loupe again.",
-    "bad_lease": "The licence check on this machine is not valid. Connect to the activation server to renew it.",
+    "no_licence": "Loupe is not activated on this machine. To activate it, run this command on the machine, with your "
+                  "activation code in place of CODE: sudo loupe licence activate CODE",
+    "bad_licence": "The licence on this machine is not valid. Ask for a new activation code, then run this command "
+                   "on the machine: sudo loupe licence activate CODE",
+    "bad_lease": "The licence check on this machine is not valid. Connect the machine to the internet, then run: "
+                 "sudo loupe licence renew",
     "not_yet": "The licence has not started yet.",
     "licence_expired": "The licence ended on {day}. Your case data is untouched. A renewed licence opens Loupe again.",
     "lease_expired": "Loupe could not renew its licence check since {time}. Connect this machine to the internet, or "
-                     "load a renewal file. Your case data is untouched.",
+                     "load a renewal file with: sudo loupe licence install FILE. Your case data is untouched.",
     "revoked": "The licence has been stopped. Your case data is untouched.",
     "other_machine": "This licence belongs to a different machine.",
-    "clock": "This machine's clock is wrong. Set the correct time, then renew the licence check.",
-    "records_missing": "The licence records on this machine are missing. Connect to the activation server to renew them.",
+    "clock": "This machine's clock is wrong. Set the correct time, then run: sudo loupe licence renew",
+    "records_missing": "The licence records on this machine are missing. Connect the machine to the internet, then "
+                       "run: sudo loupe licence renew",
     "records_unwritable": "Loupe cannot save its licence records. Check that the licence folder can be written to.",
     "changed_files": "Loupe's program files have changed since they were built. Install Loupe again.",
     "feature": "The licence does not cover this part of Loupe.",

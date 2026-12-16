@@ -464,3 +464,16 @@ def test_no_private_key_is_committed():
     if found.returncode == 128:
         pytest.skip("not run from a git checkout")
     assert found.returncode == 1, found.stdout  # 1: git looked and found nothing
+
+
+def test_a_message_that_asks_for_an_action_names_a_command_that_exists():
+    """The locked screen has no field for a code: the person acts on the machine, so the message must say how."""
+    import re
+    from loupe_licence import cli
+    from loupe_licence.errors import MESSAGES
+    named = {code: re.findall(r"sudo loupe licence (\w+)", text) for code, text in MESSAGES.items()}
+    assert named["no_licence"] == named["bad_licence"] == ["activate"]
+    assert named["bad_lease"] == named["clock"] == named["records_missing"] == ["renew"]
+    assert named["lease_expired"] == ["install"]
+    for command in {word for words in named.values() for word in words}:
+        assert command in cli.__doc__
