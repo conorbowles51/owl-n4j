@@ -63,7 +63,7 @@ def progress(label: str):
 
     def show(done, total):
         now = time.monotonic()
-        if now - last[0] > 10 or done == total:
+        if now - last[0] > 30 or done == total:
             last[0] = now
             print(f"  {label}: {done:,} of {total:,}", flush=True)
     return show
