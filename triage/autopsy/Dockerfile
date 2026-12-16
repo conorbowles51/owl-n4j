@@ -19,5 +19,5 @@ COPY --from=build /out/usr/ /usr/
 COPY --from=build /opt/autopsy /opt/autopsy
 COPY settings/ /opt/autopsy-settings/
 COPY start.sh /usr/local/bin/start-autopsy
-RUN ldconfig && chmod +x /usr/local/bin/start-autopsy
+RUN ldconfig && chmod -R a+rX /opt/autopsy /opt/autopsy-settings && chmod -R a+w /opt/autopsy/autopsy/solr /opt/autopsy/autopsy/solr4 && chmod 755 /usr/local/bin/start-autopsy
 ENTRYPOINT ["start-autopsy"]

@@ -38,11 +38,12 @@ COPY backend/loupe_licence /src/loupe_licence
 COPY licence/tools/harden.py /src/harden.py
 RUN mkdir -p /opt/app && cp -r /src/loupe_licence /src/triage/loupe_triage /opt/app/ && { [ ! -d /src/triage/loupe_models ] || cp -r /src/triage/loupe_models /opt/app/; } \
  && mkdir -p /opt/app/models && { cp /src/triage/models/*.yaml /opt/app/models/ 2>/dev/null || true; } \
- && find /opt/app -name __pycache__ -prune -exec rm -rf {} +
+ && find /opt/app -name __pycache__ -prune -exec rm -rf {} + && chmod -R a+rX /opt/app
 RUN --mount=type=secret,id=licence_values --mount=type=secret,id=release_key \
     [ "$LICENCE" = off ] || { set -e; cd /opt/app; v=/run/secrets/licence_values; \
       python /src/harden.py build --package /opt/app/loupe_licence --values $v \
         --compile $(find /opt/app/loupe_triage /opt/app/loupe_models -name '*.py' ! -name __init__.py ! -name __main__.py 2>/dev/null); \
+      rm -rf /opt/app/build; chmod -R a+rX /opt/app; \
       python /src/harden.py seal --package /opt/app/loupe_licence --values $v --key /run/secrets/release_key \
         --file $(find /opt/app/loupe_triage /opt/app/loupe_models -name '*.py' -o -name '*.so' 2>/dev/null); \
       python /src/harden.py verify --package /opt/app/loupe_licence; }
