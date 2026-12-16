@@ -45,6 +45,16 @@ describe("AddressLookupSetting", () => {
     await waitFor(() => expect(setMode).toHaveBeenLastCalledWith("case-1", null))
   })
 
+  it("says why and offers no choice when this installation works offline", async () => {
+    getMode.mockResolvedValue({
+      mode: "flag", chosen: null, default_mode: "flag", words: "", waiting: 0,
+      unavailable: "This installation works offline, so addresses are not looked up.",
+    })
+    renderSetting()
+    expect(await screen.findByText(/This installation works offline/)).toBeInTheDocument()
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument()
+  })
+
   it("is read-only for someone who is not the owner", async () => {
     renderSetting("viewer")
     expect(await screen.findByRole("radio", { name: /Automatic/ })).toBeDisabled()

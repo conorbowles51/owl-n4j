@@ -62,6 +62,7 @@ export function NeedsReviewPanel({ caseId, locations }: NeedsReviewPanelProps) {
       query.state.data?.mode === "auto" && (query.state.data?.waiting ?? 0) > 0 ? 10000 : false,
   })
   const automatic = lookupSetting?.mode === "auto"
+  const unavailable = lookupSetting?.unavailable ?? null
 
   const [outcomes, setOutcomes] = useState<Record<string, string>>({})
   const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set())
@@ -75,7 +76,7 @@ export function NeedsReviewPanel({ caseId, locations }: NeedsReviewPanelProps) {
   // In automatic mode the server is already working through the addresses never looked up: Look up all offers only
   // the ones the service answered before (no match, ambiguous), so a person's run never races the server's.
   const lookable = flagged.filter(
-    (item) => canLookUp(item) && !(lookupSetting?.mode === "auto" && item.geocoding_status === "not_run")
+    (item) => !unavailable && canLookUp(item) && !(lookupSetting?.mode === "auto" && item.geocoding_status === "not_run")
   )
   const total = reviewPins.length + flagged.length
   const running = progress !== null
@@ -180,13 +181,17 @@ export function NeedsReviewPanel({ caseId, locations }: NeedsReviewPanelProps) {
       </div>
 
       {lookupSetting && (
-        <p className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground" role="status">
-          {automatic
+        <p
+          className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground"
+          role="status"
+          data-tour="map-address-lookup"
+        >
+          {unavailable ? unavailable : automatic
             ? `Addresses in this case are looked up automatically${
                 lookupSetting.waiting ? ` (${lookupSetting.waiting} waiting, one a second)` : ""
               }.`
             : "Addresses in this case are looked up only when someone clicks Look up."}{" "}
-          Change this in Case settings.
+          {unavailable ? "" : "Change this in Case settings."}
         </p>
       )}
 
@@ -333,7 +338,7 @@ export function NeedsReviewPanel({ caseId, locations }: NeedsReviewPanelProps) {
               </span>
               {outcomes[item.key] && <span className="text-[10px] text-foreground">{outcomes[item.key]}</span>}
             </button>
-            {canLookUp(item) && (
+            {!unavailable && canLookUp(item) && (
               <button
                 type="button"
                 disabled={busyKeys.has(item.key) || running}

@@ -65,6 +65,17 @@ export async function basemapCoverage(): Promise<[number, number, number, number
   }
 }
 
+/** The closest zoom the held file has detail for, when it stops short of streets (13 is where they appear); else null. */
+export async function basemapDetailEnds(): Promise<number | null> {
+  if (!archive) return null
+  try {
+    const { maxZoom } = await archive.getHeader()
+    return maxZoom < 13 ? maxZoom : null
+  } catch {
+    return null
+  }
+}
+
 /** Whether a view centre falls outside the held area (the note "Detailed map not held on this server for this area"). */
 export function outsideCoverage(
   coverage: [number, number, number, number] | null,

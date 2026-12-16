@@ -57,8 +57,8 @@ export function PlacesMap({ layers, height = 360, route }: {
           onError={onMapError}
           onSourceData={onMapSourceData}
           attributionControl={{ compact: true }}
-          onLoad={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat) }}
-          onMoveEnd={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat) }}
+          onLoad={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat, e.target.getZoom()) }}
+          onMoveEnd={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat, e.target.getZoom()) }}
           style={{ width: "100%", height: "100%" }}
         >
           <NavigationControl position="top-right" showCompass={false} />

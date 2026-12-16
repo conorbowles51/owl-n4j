@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react"
 import type { ErrorEvent as MapErrorEvent, MapSourceDataEvent } from "react-map-gl/maplibre"
 import {
   basemapCoverage,
+  basemapDetailEnds,
   outsideCoverage,
   BASEMAP_PATH,
   BASEMAP_SOURCE_ID,
@@ -17,6 +18,7 @@ function isDarkMode(): boolean {
 /** The note shown on the map when the base map held on this server cannot be read. */
 export const BASEMAP_UNAVAILABLE_NOTE = "Base map could not be loaded from this server; the points are still placed."
 export const BASEMAP_NOT_HELD_NOTE = "Detailed map not held on this server for this area"
+export const BASEMAP_NO_STREETS_NOTE = "The map on this server shows towns and main roads, not every street"
 
 function isBasemapError(event: MapErrorEvent): boolean {
   const e = event as MapErrorEvent & { sourceId?: string }
@@ -34,6 +36,7 @@ export function useMapTheme() {
   }, [isDark])
   const [failed, setFailed] = useState(false)
   const [notHeld, setNotHeld] = useState(false)
+  const [noStreets, setNoStreets] = useState(false)
   const onMapError = useCallback((event: MapErrorEvent) => {
     if (isBasemapError(event)) setFailed(true)
   }, [])
@@ -42,11 +45,12 @@ export function useMapTheme() {
   const onMapSourceData = useCallback((event: MapSourceDataEvent) => {
     if (event.sourceId === BASEMAP_SOURCE_ID && event.tile != null) setFailed(false)
   }, [])
-  /** Call with the view centre after the map loads or moves. */
-  const onMapView = useCallback((lng: number, lat: number) => {
+  /** Call with the view centre and zoom after the map loads or moves. */
+  const onMapView = useCallback((lng: number, lat: number, zoom = 0) => {
+    void basemapDetailEnds().then((ends) => setNoStreets(ends !== null && zoom > ends + 1))
     void basemapCoverage().then((coverage) => setNotHeld(outsideCoverage(coverage, lng, lat)))
   }, [])
-  const basemapNote = failed ? BASEMAP_UNAVAILABLE_NOTE : notHeld ? BASEMAP_NOT_HELD_NOTE : null
+  const basemapNote = failed ? BASEMAP_UNAVAILABLE_NOTE : notHeld ? BASEMAP_NOT_HELD_NOTE : noStreets ? BASEMAP_NO_STREETS_NOTE : null
 
   return { mapStyle, isDark, transformRequest: basemapTransformRequest, onMapError, onMapSourceData, onMapView, basemapNote }
 }

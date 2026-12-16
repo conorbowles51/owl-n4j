@@ -71,7 +71,12 @@ export function AddressLookupSetting({ caseData }: { caseData: Pick<Case, "id" |
       <CardContent className="space-y-3">
         {isLoading && <p className="text-xs text-muted-foreground">Reading the setting…</p>}
         {isError && <p className="text-xs text-destructive">The setting could not be read. Nothing has changed.</p>}
-        {data && (
+        {data?.unavailable && (
+          <p className="text-xs text-muted-foreground" role="status" data-tour="address-lookup-offline">
+            {data.unavailable}
+          </p>
+        )}
+        {data && !data.unavailable && (
           <>
             <div role="radiogroup" aria-label="Address lookup" className="space-y-2">
               {OPTIONS.map((option) => {

@@ -14,6 +14,8 @@ export interface AddressLookupState {
   words: string
   /** Addresses never looked up yet (null when the graph did not answer). */
   waiting: number | null
+  /** Why no address can be looked up on this installation (it works offline), or null. */
+  unavailable?: string | null
 }
 
 export const casesAPI = {

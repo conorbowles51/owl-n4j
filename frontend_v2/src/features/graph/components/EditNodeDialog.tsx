@@ -149,8 +149,8 @@ function LocationPicker({
         transformRequest={transformRequest}
         onError={onMapError}
         onSourceData={onMapSourceData}
-        onLoad={(event) => onMapView(event.target.getCenter().lng, event.target.getCenter().lat)}
-        onMoveEnd={(event) => onMapView(event.target.getCenter().lng, event.target.getCenter().lat)}
+        onLoad={(event) => onMapView(event.target.getCenter().lng, event.target.getCenter().lat, event.target.getZoom())}
+        onMoveEnd={(event) => onMapView(event.target.getCenter().lng, event.target.getCenter().lat, event.target.getZoom())}
         initialViewState={{
           latitude: center.latitude,
           longitude: center.longitude,

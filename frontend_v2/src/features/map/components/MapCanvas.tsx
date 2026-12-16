@@ -559,11 +559,11 @@ export function MapCanvas({ locations, phoneItems, phoneColours, children, onVie
           map.fitBounds([[w, s], [ea === w ? ea + 0.01 : ea, n === s ? n + 0.01 : n]], { padding: 60, maxZoom: 15, duration: 0 })
         }
         onView?.(viewBox(map.getBounds()), map.getZoom())
-        onMapView(map.getCenter().lng, map.getCenter().lat)
+        onMapView(map.getCenter().lng, map.getCenter().lat, map.getZoom())
       }}
       onMoveEnd={(e) => {
         onView?.(viewBox(e.target.getBounds()), e.target.getZoom())
-        onMapView(e.target.getCenter().lng, e.target.getCenter().lat)
+        onMapView(e.target.getCenter().lng, e.target.getCenter().lat, e.target.getZoom())
       }}
       attributionControl={{ compact: true }}
       interactiveLayerIds={drawMode ? [] : LOCATION_INTERACTIVE_LAYER_IDS}

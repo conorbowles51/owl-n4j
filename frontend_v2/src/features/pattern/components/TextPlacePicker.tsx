@@ -62,8 +62,8 @@ export default function TextPlacePicker({ point, radiusM, suggestions, onPick, h
           onSourceData={onMapSourceData}
           attributionControl={{ compact: true }}
           cursor="crosshair"
-          onLoad={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat) }}
-          onMoveEnd={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat) }}
+          onLoad={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat, e.target.getZoom()) }}
+          onMoveEnd={(e) => { const c = e.target.getCenter(); onMapView(c.lng, c.lat, e.target.getZoom()) }}
           onClick={(e) => onPick({ lat: Number(e.lngLat.lat.toFixed(6)), lon: Number(e.lngLat.lng.toFixed(6)) })}
           style={{ width: "100%", height: "100%" }}
         >

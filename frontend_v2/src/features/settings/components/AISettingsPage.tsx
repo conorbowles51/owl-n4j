@@ -168,6 +168,7 @@ function providerDisplay(provider: string) {
   if (provider === "openai") return "OpenAI"
   if (provider === "gemini") return "Google Gemini"
   if (provider === "deepseek") return "DeepSeek"
+  if (provider === "ollama") return "This machine"
   if (provider === "tesseract") return "Local Tesseract"
   if (provider === "local") return "Local service"
   return provider.charAt(0).toUpperCase() + provider.slice(1)
@@ -305,6 +306,7 @@ export function AISettingsPage() {
   }, [])
 
   const connectedCount = settings?.providers.filter((provider) => provider.configured).length ?? 0
+  const localOnly = Boolean(settings?.providers.length) && settings!.providers.every((provider) => provider.id === "ollama")
   const isDirty = settings ? JSON.stringify(draft) !== JSON.stringify(settings.routing) : false
   const selectedProvider = useMemo(() => {
     // A chain workload (page images) runs on several providers in order and does not make the profile a mix.
@@ -400,7 +402,9 @@ export function AISettingsPage() {
             </div>
             <h1 className="font-display text-xl font-semibold tracking-tight">AI settings</h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted-foreground">
-              Connect providers once, then control the models Loupe uses for chat, agents, and evidence ingestion.
+              {localOnly
+                ? "The models Loupe uses for chat, agents, and evidence ingestion. All of them run on this machine; nothing is sent to an outside provider."
+                : "Connect providers once, then control the models Loupe uses for chat, agents, and evidence ingestion."}
             </p>
           </div>
           <Button onClick={savePolicy} disabled={!isDirty || saving || !settings?.permissions.can_edit_routing}
@@ -422,7 +426,7 @@ export function AISettingsPage() {
 
         {settings ? (
           <>
-            {connectedCount === 0 ? (
+            {connectedCount === 0 && !localOnly ? (
               <div className="flex flex-col gap-3 rounded-xl border border-brand-400/30 bg-brand-50/70 p-4 dark:bg-brand-400/[0.06] sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                   <div className="rounded-lg bg-brand-500 p-2 text-white"><KeyRound className="size-4" /></div>
@@ -438,8 +442,8 @@ export function AISettingsPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Connections</p>
-                <p className="mt-2 font-display text-2xl font-semibold tabular-nums">{connectedCount}<span className="text-sm text-muted-foreground"> / 4</span></p>
-                <p className="mt-1 text-[11px] text-muted-foreground">Cloud providers ready</p>
+                <p className="mt-2 font-display text-2xl font-semibold tabular-nums">{connectedCount}<span className="text-sm text-muted-foreground"> / {settings.providers.length}</span></p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{localOnly ? "Models on this machine ready" : "Cloud providers ready"}</p>
               </div>
               <div className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Default route</p>
@@ -447,20 +451,20 @@ export function AISettingsPage() {
                 <p className="mt-1 text-[11px] text-muted-foreground">Across {Object.keys(settings.workloads).length} AI workloads</p>
               </div>
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.045] p-4 shadow-sm">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-300">Credential security</p>
-                <p className="mt-2 flex items-center gap-2 font-display text-base font-semibold"><ShieldCheck className="size-4 text-emerald-600" /> Encrypted at rest</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">Keys are never shown again after saving</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-300">{localOnly ? "Where text goes" : "Credential security"}</p>
+                <p className="mt-2 flex items-center gap-2 font-display text-base font-semibold"><ShieldCheck className="size-4 text-emerald-600" /> {localOnly ? "Stays on this machine" : "Encrypted at rest"}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{localOnly ? "No provider key is used or can be saved" : "Keys are never shown again after saving"}</p>
               </div>
             </div>
 
             <section className="space-y-3" aria-labelledby="provider-connections-heading">
               <div>
                 <h2 id="provider-connections-heading" className="font-display text-sm font-semibold">Provider connections</h2>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">Credentials are shared by this Loupe deployment.</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{localOnly ? "This installation uses only its own models." : "Credentials are shared by this Loupe deployment."}</p>
               </div>
               <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 {settings.providers.map((provider) => (
-                  <Card key={provider.id} className={cn("overflow-hidden", provider.configured && "border-brand-400/35")}>
+                  <Card key={provider.id} data-tour={`ai-provider-${provider.id}`} className={cn("overflow-hidden", provider.configured && "border-brand-400/35")}>
                     <div className={cn("h-1", provider.configured ? "bg-brand-500" : "bg-muted")} />
                     <CardHeader className="pb-3">
                       <div className="flex items-start justify-between gap-3">
@@ -487,7 +491,7 @@ export function AISettingsPage() {
                           </div>
                         </div>
                       ) : null}
-                      {settings.permissions.can_manage_credentials ? (
+                      {settings.permissions.can_manage_credentials && provider.id !== "ollama" ? (
                         <div className="flex flex-wrap gap-2">
                           <Button
                             size="sm"
@@ -531,7 +535,7 @@ export function AISettingsPage() {
                     <SelectContent>
                       {settings.providers.map((provider) => (
                         <SelectItem key={provider.id} value={provider.id} disabled={!provider.configured}>
-                          {provider.display_name}{provider.configured ? "" : " · Add key first"}
+                          {provider.display_name}{provider.configured ? "" : provider.id === "ollama" ? " · Not answering" : " · Add key first"}
                         </SelectItem>
                       ))}
                       {selectedProvider === "mixed" ? <SelectItem value="mixed" disabled>Custom mix</SelectItem> : null}
@@ -578,7 +582,7 @@ export function AISettingsPage() {
                               deepseekOnly={current.deepseek_only}
                               switchedBy={current.deepseek_only_changed_by}
                               switchedAt={current.deepseek_only_changed_at}
-                              onDeepseekOnlyChange={current.deepseek_only === undefined ? undefined : (on) =>
+                              onDeepseekOnlyChange={localOnly || current.deepseek_only === undefined ? undefined : (on) =>
                                 setDraft((existing) => ({ ...existing, [workload]: { ...existing[workload], deepseek_only: on } }))}
                             />
                           )

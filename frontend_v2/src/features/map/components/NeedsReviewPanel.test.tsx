@@ -67,6 +67,18 @@ describe("NeedsReviewPanel address lookups", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it("offers no lookup and says why when this installation works offline", async () => {
+    lookupSetting.mockResolvedValue({
+      mode: "flag", chosen: "flag", default_mode: "flag", words: "", waiting: 0,
+      unavailable: "This installation works offline, so addresses are not looked up.",
+    })
+    renderPanel()
+    expect(await screen.findByText(/This installation works offline/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Look up/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Change this in Case settings/)).not.toBeInTheDocument()
+    expect(lookUp).not.toHaveBeenCalled()
+  })
+
   it("counts one flagged address in the singular", () => {
     flagged = makeFlagged(1)
     renderPanel()

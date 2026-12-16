@@ -120,6 +120,24 @@ describe("AISettingsPage", () => {
     expect(screen.queryByText(/ollama/i)).not.toBeInTheDocument()
   })
 
+  it("shows a machine that runs its own models without keys or cloud words", async () => {
+    api.get.mockResolvedValue({
+      ...settings,
+      default_provider: "ollama",
+      providers: [{
+        id: "ollama", display_name: "This machine", description: "Models that run on this machine.", configured: true,
+        status: "connected", source: null, key_last_four: null, revision: 0, in_use_by: ["chat"],
+      }],
+    })
+    render(<MemoryRouter><AISettingsPage /></MemoryRouter>)
+
+    expect(await screen.findByText("Models on this machine ready")).toBeInTheDocument()
+    expect(screen.getByText(/nothing is sent to an outside provider/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Configure|Replace|Connect/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/cloud/i)).not.toBeInTheDocument()
+    expect(screen.queryByTestId("deepseek-only")).not.toBeInTheDocument()
+  })
+
   it("says Search embeddings is down, why, and since when, instead of Ready", async () => {
     api.get.mockResolvedValue({
       ...settings,
