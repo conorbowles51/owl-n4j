@@ -141,6 +141,9 @@ def report(s):
     for f in s["flagged"]:
         lines.append(f"Encrypted archive listed for a person: {'yes' if f['listed_for_a_person'] else 'NO'}")
     for name, b in s["briefs"].items():
+        if not b["ranked"]:
+            lines.append(f"\nBrief {name}: the run holds this brief but has not ranked anything for it yet.")
+            continue
         lines.append(f"\nBrief {name}: " + ", ".join(f"top {n} holds {b['recall_counts'][n]} of {c['planted']} ({b['recall'][n]:.0%})" for n in TOPS))
         lines.append(f"  group right for {b['group_accuracy']:.0%}: " + ", ".join(f"{g} {v['right']} of {v['expected']}" for g, v in b["groups"].items()))
         lines.append(f"  decoys in the top 50: {len(b['decoys_in_top_50'])}. Decoys called relevant: {len(b['decoys_called_relevant'])}. Records called relevant: {b['records_called_relevant']} of {b['ranked']}.")

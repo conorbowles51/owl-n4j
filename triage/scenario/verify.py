@@ -8,6 +8,7 @@ images must match SHA256SUMS and, with --e01, the E01s must verify and hold the 
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -45,7 +46,7 @@ def main():
             if m:
                 listed.setdefault(m[4], []).append((bool(m[1]), m[2]))
         mine = [f for f in files if f["drive"] == drive]
-        work = tempfile.TemporaryDirectory(dir=root)
+        work = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR", root))
         out("tsk_recover", "-a", "-o", START, raw, work.name)         # every file still there, in one pass
         def same(path):
             with open(path, "rb") as fh:
