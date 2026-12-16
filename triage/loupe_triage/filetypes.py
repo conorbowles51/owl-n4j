@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import io
-import mimetypes
 import re
 import zipfile
 
@@ -243,21 +242,6 @@ def content_class(mime: str) -> str:
                                             "application/x-bplist", "application/x-subrip"):
         return "text"
     return "unknown"
-
-
-SUFFIX = {"image/jpeg": ".jpg", "image/heic": ".heic", "image/heif": ".heif", "image/tiff": ".tif", "image/webp": ".webp", "audio/mpeg": ".mp3",
-          "audio/ogg": ".ogg", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/x-wav": ".wav", "audio/wav": ".wav", "audio/amr": ".amr",
-          "video/mp4": ".mp4", "video/quicktime": ".mov", "video/x-matroska": ".mkv", "video/x-msvideo": ".avi", "video/3gpp": ".3gp",
-          "message/rfc822": ".eml", "text/html": ".html", "text/xml": ".xml", "application/rtf": ".rtf"}
-
-
-def reading_name(name: str, mime: str, kind: str, wrong: bool) -> str:
-    """The name Loupe's reader gets: it chooses how to read by the ending, so a missing or false one is replaced by the true type's."""
-    known = kind not in ("mail", "conversation", "calls", "browsing", "found_text") and EXT_CLASS.get(extension(name)) and not wrong
-    if known:
-        return name
-    end = SUFFIX.get(mime) or (".txt" if mime.startswith("text/") else mimetypes.guess_extension(mime) or "")
-    return name if end and name.lower().endswith(end) else name + end
 
 
 def mismatch(name: str, mime: str) -> bool:

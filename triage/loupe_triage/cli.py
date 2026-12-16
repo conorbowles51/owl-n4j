@@ -10,11 +10,11 @@ from . import __version__
 
 def main(argv=None) -> None:
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] in ("read", "rank", "check", "coverage", "bench"):           # the model stages keep their own options
+    if argv and argv[0] in ("list", "read", "rank", "check", "coverage", "bench"):           # the model stages keep their own options
         from loupe_models import __main__ as models
         return models.main(argv)
     p = argparse.ArgumentParser(prog="triage", description="List, order and report the files on disk images.",
-                                epilog="Also: read and rank, the model stages. See 'triage read --help'.")
+                                epilog="Also: list, read and rank, the model stages. See 'triage read --help'.")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
     common = argparse.ArgumentParser(add_help=False)
