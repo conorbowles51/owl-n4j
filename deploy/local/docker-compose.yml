@@ -83,7 +83,7 @@ services:
     command: [postgres, -c, "shared_buffers=${POSTGRES_BUFFERS:-512MB}", -c, work_mem=32MB, -c, jit=off, -c, max_connections=200]
     environment: {POSTGRES_DB: loupe, POSTGRES_USER: loupe, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run ./loupe setup first}"}
     volumes: [postgres:/var/lib/postgresql/data]
-    healthcheck: {test: [CMD-SHELL, pg_isready -U loupe -d loupe], interval: 5s, timeout: 5s, retries: 40}
+    healthcheck: {test: [CMD-SHELL, pg_isready -U loupe -d loupe], interval: 5s, timeout: 5s, retries: 40, start_period: 600s}
 
   neo4j:
     <<: *service
@@ -103,7 +103,7 @@ services:
       NEO4J_internal_dbms_cypher__ip__blocklist: 0.0.0.0/0,::/0
       NEO4J_dbms_security_allow__csv__import__from__file__urls: "false"
     volumes: [neo4j:/data]
-    healthcheck: {test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:7474 || exit 1'], interval: 10s, timeout: 10s, retries: 40}
+    healthcheck: {test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:7474 || exit 1'], interval: 10s, timeout: 10s, retries: 40, start_period: 900s}
 
   redis:
     <<: *service
@@ -111,7 +111,7 @@ services:
     mem_limit: 512m
     command: [redis-server, --appendonly, "yes"]
     volumes: [redis:/data]
-    healthcheck: {test: [CMD, redis-cli, ping], interval: 5s, timeout: 5s, retries: 40}
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 5s, timeout: 5s, retries: 40, start_period: 600s}
 
   chromadb:
     <<: *service
@@ -149,7 +149,7 @@ services:
       interval: 15s
       timeout: 15s
       retries: 40
-      start_period: 60s
+      start_period: 900s
 
   engine-worker: {<<: *worker, command: [arq, app.worker.WorkerSettings]}
   engine-pdf-worker: {<<: *worker, command: [arq, app.worker.PdfReviewWorkerSettings]}

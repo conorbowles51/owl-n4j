@@ -8,17 +8,18 @@
 #
 # The stack's network is internal: nothing can leave it. An attempt would therefore fail without a trace, so each
 # container is given a default route to an address that does not exist, and is watched for (1) name lookups of anything
-# that is not a part of the stack and (2) packets to an address outside the stack's network.
+# that is not a part of the stack and (2) packets to an address outside the stack's network. The page's answers to this
+# machine's own browser (network "entry") are not counted.
 set -euo pipefail
 IMAGE=loupe-offline-watch
-subnet() { docker network inspect "$1_loupe" --format '{{(index .IPAM.Config 0).Subnet}}'; }
+subnet() { docker network inspect "$1_${2:-loupe}" --format '{{(index .IPAM.Config 0).Subnet}}'; }
 built() {
   docker image inspect $IMAGE >/dev/null 2>&1 || printf 'FROM redis:7-alpine\nRUN apk add --no-cache tcpdump iproute2\n' | docker build -t $IMAGE - >/dev/null 2>&1
 }
 
 start() {
-  local project="$1" out="$2" net id name sink
-  built; net="$(subnet "$project")"; sink="${net%.*.*}.255.250"
+  local project="$1" out="$2" net entry id name sink
+  built; net="$(subnet "$project")"; entry="$(subnet "$project" entry)"; sink="${net%.*.*}.255.250"
   mkdir -p "$out"; rm -f "$out"/*.txt; : > "$out/services"
   for id in $(docker ps -q --filter "label=com.docker.compose.project=$project"); do
     name="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$id")"
@@ -26,7 +27,7 @@ start() {
     docker run -d --rm --name "watch-$project-$name" --label loupe-offline-watch="$project" --network "container:$id" \
       --cap-add NET_ADMIN --cap-add NET_RAW --cpus 0.2 --memory 64m -v "$(readlink -f "$out"):/out" $IMAGE sh -c "
         ip -o route show default | grep -q . || { ip route add default via $sink dev eth0 onlink; ip neigh replace $sink lladdr 02:00:00:00:00:fe dev eth0 nud permanent; }
-        exec tcpdump -i any -n -l -T domain '(dst host 127.0.0.11) or (ip and not dst net $net and not dst net 127.0.0.0/8 and not dst net 224.0.0.0/4 and not dst host 255.255.255.255)' > /out/$name.txt 2>> /out/watchers.log" >/dev/null
+        exec tcpdump -i any -n -l -T domain '(dst host 127.0.0.11) or (ip and not dst net $net and not dst net $entry and not dst net 127.0.0.0/8 and not dst net 224.0.0.0/4 and not dst host 255.255.255.255)' > /out/$name.txt 2>> /out/watchers.log" >/dev/null
   done
   echo "$project" > "$out/project"; sleep 5
   echo "watching $(docker ps -q --filter "label=loupe-offline-watch=$project" | wc -l) of $(wc -l < "$out/services") containers"
