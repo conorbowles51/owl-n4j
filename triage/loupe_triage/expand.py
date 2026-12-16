@@ -132,6 +132,9 @@ class Opener:
         """One record per conversation per day, in the run's time zone."""
         import datetime as dt
         days, names = collections.defaultdict(list), self.names_for(parent)
+        chat = Path(parent["path"]).stem
+        if chat == "_chat" and "!/" in parent["path"]:              # a WhatsApp export names its zip, not the text inside
+            chat = Path(parent["path"].rsplit("!/", 1)[0]).stem
         if names:
             for e in entries:
                 if e["kind"] not in ("message", "call"):
@@ -148,7 +151,7 @@ class Opener:
                 when = dt.datetime.strptime(e["sent_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=messages.UTC).astimezone(self.zone)
                 day = when.strftime("%Y-%m-%d")
             group = {"call": "calls", "visit": "browsing", "search": "browsing"}.get(e["kind"], "conversation")
-            days[(group, str(e.get("thread") or Path(parent["path"]).stem), day)].append((when, e))
+            days[(group, str(e.get("thread") or chat), day)].append((when, e))
         for (group, thread, day), rows in sorted(days.items()):
             lines = [f"{source}: {thread}", f"Date: {day}" + (f" ({self.zone.key} time)" if day != "undated" else "")]
             if note:

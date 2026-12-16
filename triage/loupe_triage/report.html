@@ -169,13 +169,14 @@ function card(i) {
   const box = el("input", { type: "checkbox", "aria-label": "Select " + i.name, onchange: (e) => { e.target.checked ? picked.add(i.id) : picked.delete(i.id); count(); } });
   box.checked = picked.has(i.id);
   const words = (i.readings || []).find((r) => r.kind !== "judgement" && r.text) || (i.texts || []).find((t) => t.text);
+  const start = words && ["chat", "browsing", "mail"].includes(i.route) ? words.text.replace(/^[\s\S]*?\n\n/, "") : words?.text;
   return el("div", { class: "item", "data-id": i.id }, isFlag(i) ? el("span") : box,
     el("button", { class: "open" + (i.thumb ? " pic" : ""), onclick: () => open(i) }, i.thumb ? el("img", { src: i.thumb, alt: "", loading: "lazy" }) : null,
       el("span", { class: "name" }, (i.position ? i.position + ". " : "") + (i.name || i.path)),
       el("span", { class: "small quiet" }, [ROUTE[i.route], said(i), size(i.size)].filter(Boolean).join(" · ")),
       i.deleted || i.mismatch ? el("span", {}, i.deleted ? el("span", { class: "tag warn" }, "Deleted") : null, i.mismatch ? el("span", { class: "tag warn" }, "False extension") : null) : null,
       i.why ? el("span", { class: "model clamp" }, i.why) : el("span", { class: "clamp" }, isFlag(i) ? i.reason : i.priority_reason || ""),
-      !i.why && words ? el("span", { class: "small quiet clamp" }, words.text.slice(0, 300)) : null));
+      !i.why && words ? el("span", { class: "small quiet clamp" }, start.slice(0, 300)) : null));
 }
 function column(key, title, list, total) {
   const all = pick(list), n = shown[key] || 30;

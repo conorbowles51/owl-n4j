@@ -61,7 +61,7 @@ def load_brief(path: str) -> dict:
         add(m.group(), "amount", True)
     given = " ".join(t for t, _ in seen)
     for m in _NAMES.finditer(text):
-        words = [w for w in m.group().split() if w not in _STOP]
+        words = [w for w in re.sub(r"['’]s\b", "", m.group()).split() if w not in _STOP]
         if words and fold(" ".join(words)) not in given:
             add(" ".join(words), "word", True)
     window = None
