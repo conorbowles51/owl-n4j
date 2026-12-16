@@ -34,6 +34,8 @@ export default function ReadingVideo({ evidenceId, caseId, url, name, initialTim
   const [muted, setMuted] = useState(false)
   const [speed, setSpeed] = useState(1)
   const [cannotPlay, setCannotPlay] = useState(false)
+  // the browser plays the sound and has no reader for the picture (phone clips in HEVC): it says so only by a width of 0
+  const [soundOnly, setSoundOnly] = useState(false)
 
   const go = useCallback((ms: number, play: boolean) => {
     const at = Math.max(0, ms)
@@ -81,14 +83,15 @@ export default function ReadingVideo({ evidenceId, caseId, url, name, initialTim
       <div className="flex min-h-0 shrink-0 flex-col gap-2 p-3 lg:shrink">
         <div ref={stage} className="grid h-[38vh] min-h-0 place-items-center rounded-md bg-black [container-type:size] lg:h-auto lg:flex-1">
           <div className="relative" style={{ width: `min(100cqw, calc(100cqh * ${width / height}))`, aspectRatio: `${width} / ${height}` }}>
-            {cannotPlay ? (
-              <img src={momentUrl(evidenceId, now, 960)} alt={`The picture at ${clock(now)}`} className="size-full" />
-            ) : (
+            {(cannotPlay || soundOnly) && (
+              <img src={momentUrl(evidenceId, playing ? Math.floor(now / 2000) * 2000 : now, 960)} alt={`The picture at ${clock(now)}`} className="size-full" />
+            )}
+            {!cannotPlay && (
               <video
                 ref={video}
                 src={url}
                 aria-label={name ?? "Video"}
-                className="size-full"
+                className={soundOnly ? "hidden" : "size-full"}
                 preload="metadata"
                 playsInline
                 onClick={toggle}
@@ -96,6 +99,7 @@ export default function ReadingVideo({ evidenceId, caseId, url, name, initialTim
                   const player = event.currentTarget
                   if (Number.isFinite(player.duration)) setLength(player.duration * 1000)
                   if (player.videoWidth) setSize([player.videoWidth, player.videoHeight])
+                  setSoundOnly(player.videoWidth === 0)
                   if (wanted.current !== null) player.currentTime = wanted.current / 1000
                   wanted.current = null
                 }}
@@ -112,6 +116,11 @@ export default function ReadingVideo({ evidenceId, caseId, url, name, initialTim
         {cannotPlay && (
           <p role="status" className="text-xs text-muted-foreground">
             This browser cannot play this kind of video. The picture at each moment is shown instead; open the original in a video player to watch it.
+          </p>
+        )}
+        {soundOnly && !cannotPlay && (
+          <p role="status" className="text-xs text-muted-foreground">
+            This browser plays the sound of this video and cannot show its moving picture. A still is shown for every other second; open the original in a video player to watch it.
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2" data-tour="reading-player">

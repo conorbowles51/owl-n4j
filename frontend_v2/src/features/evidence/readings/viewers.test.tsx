@@ -75,6 +75,20 @@ it("shows stills when the browser cannot play the video", async () => {
   expect(screen.getByRole("img", { name: "The picture at 00:12" })).toHaveAttribute("src", "/api/evidence-readings/e1/moment?ms=12000&width=960")
 })
 
+it("shows stills beside the sound when the browser has no reader for the picture", async () => {
+  show(<ReadingVideo evidenceId="e1" caseId="c" url="/v.mov" />)
+  await screen.findByText("Pull over here.")
+  const player = document.querySelector("video")!
+  expect(player.videoWidth).toBe(0)
+  fireEvent.loadedMetadata(player)
+  expect(screen.getByText(/plays the sound of this video/)).toBeVisible()
+  fireEvent.click(screen.getByText("Pull over here."))
+  expect(player.currentTime).toBe(12)
+  expect(HTMLMediaElement.prototype.play).toHaveBeenCalled()
+  expect(screen.getByRole("img", { name: "The picture at 00:12" })).toBeVisible()
+  expect(screen.getByRole("button", { name: "Play" })).toBeEnabled()
+})
+
 it("says so when a video has no reading, and still plays it", async () => {
   answer = null
   show(<ReadingVideo evidenceId="e1" caseId="c" url="/v.mp4" />)
