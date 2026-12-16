@@ -55,6 +55,7 @@ limits:
   summarise: needed            # needed: sound, video, scans, long or foreign text. all: every text as well
   reason_files: 120            # files with a link that get a written reason, best first. null: all of them
   judge_files: null            # null: the judge reads every file in the queue
-threads: 1                     # per model. On our shared server 1 thread wrote 2.4 tokens a second and 2 wrote 1.0:
-                               # threads wait for each other when other jobs hold the processors
+threads: null                  # the shared CPU server starts every model with one thread itself (ollama-cpu/llama-server):
+                               # 1 thread wrote 2.4 tokens a second on our busy server and 2 wrote 1.0. A number sent here that
+                               # another caller does not send makes Ollama load the model again at each change
 side_by_side: true             # pictures, text and sound at the same time, one call per model

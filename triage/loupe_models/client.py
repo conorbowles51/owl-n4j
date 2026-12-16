@@ -65,7 +65,7 @@ class Ollama:
 
     def _get(self, path: str) -> dict:
         try:
-            with urllib.request.urlopen(self.url + path, timeout=30) as reply:
+            with urllib.request.urlopen(self.url + path, timeout=120) as reply:
                 return json.load(reply)
         except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
             raise ServerDown(f"Ollama at {self.url} did not answer: {error}") from error

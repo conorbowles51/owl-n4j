@@ -1,7 +1,10 @@
 """Time each role on sample files, so the preflight can say how long the real drives will take."""
 from __future__ import annotations
 
+import json
+import os
 import time
+import urllib.request
 from pathlib import Path
 
 from . import media, prompts
@@ -14,13 +17,40 @@ UNITS = {"image": "pictures an hour", "page": "pages an hour", "summary": "files
          "embed": "texts an hour", "speech": "minutes of sound a minute"}
 
 
-def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
-    files = sorted(f for f in samples.rglob("*") if f.is_file())
+def from_run(run: Path, config: Config) -> dict[str, list]:
+    """Files of a finished triage run, by what reads them. Pictures too small to describe are left out."""
+    from loupe_triage import db
+
+    from .read import extracted, stored, too_small
+    con = db.connect(run / "run.db")
+    found: dict[str, list] = {"pictures": [], "pages": [], "sound": [], "texts": []}
+    for r in con.execute("SELECT * FROM model_queue ORDER BY priority, record_id").fetchall():
+        text = extracted(con, r["sha256"])
+        if r["route"] == "image" and not too_small(r, config):
+            found["pictures"].append(stored(run, r["sha256"]))
+        elif r["route"] == "scan" and r["true_type"] == "application/pdf":
+            found["pages"].append(stored(run, r["sha256"]))
+        elif r["route"] == "audio":
+            found["sound"].append(stored(run, r["sha256"]))
+        elif text:
+            found["texts"].append(text["text"][: config.limits["chunk_chars"]])
+    con.close()
+    return found
+
+
+def from_folder(folder: Path, config: Config) -> dict[str, list]:
+    files = sorted(f for f in folder.rglob("*") if f.is_file())
 
     def of(kinds) -> list[Path]:
         return [f for f in files if f.suffix.lower() in kinds]
+    texts = [f.read_text("utf-8", "replace")[: config.limits["chunk_chars"]] for f in of(TEXT)]
+    return {"pictures": of(PICTURES), "pages": of(PAGES), "sound": of(SOUND) + of(VIDEO), "texts": [t for t in texts if t.strip()]}
 
-    texts = [t for t in (f.read_text("utf-8", "replace")[: config.limits["chunk_chars"]] for f in of(TEXT)) if t.strip()]
+
+def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
+    """``samples`` is a triage run folder or a folder of files."""
+    have = from_run(samples, config) if (samples / "run.db").exists() else from_folder(samples, config)
+    texts = have["texts"]
     state = {line["role"]: line for line in check(config)}
     failed = [{"role": r, "why": line["why"]} for r, line in state.items() if not line["ok"]]
 
@@ -34,7 +64,7 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
 
     def page(f: Path) -> float:
         side = config.role("page")["side"]
-        chat("page", "", prompts.PAGE, images=[media.page(f, 1, side) if f.suffix.lower() == ".pdf" else media.picture(f, side)])
+        chat("page", "", prompts.PAGE, images=[media.page(f, 1, side) if f in have["pages"] else media.picture(f, side)])
         return 1
 
     def summary(t: str) -> float:
@@ -56,8 +86,8 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
         config.client("speech").transcribe(sound, config.role("speech")["options"])
         return len(sound) / 32000 / 60
 
-    jobs = {"image": (image, of(PICTURES)), "page": (page, of(PAGES) or of(PICTURES)), "summary": (summary, texts),
-            "judge": (judge, texts), "embed": (embed, texts), "speech": (speech, of(SOUND) + of(VIDEO))}
+    jobs = {"image": (image, have["pictures"]), "page": (page, have["pages"] or have["pictures"]), "summary": (summary, texts),
+            "judge": (judge, texts), "embed": (embed, texts), "speech": (speech, have["sound"])}
     roles = {}
     for role, (run, items) in jobs.items():
         if not state[role]["ok"]:
@@ -83,9 +113,32 @@ def bench(config: Config, samples: Path, seconds: int = 120, say=print) -> dict:
                        "seconds": round(took, 1), **card}
         where = f", {card['on_card']:.0%} on the card" if "on_card" in card else ""
         say(f"{role:8} {config.role(role)['model']:32} {rate:10,.1f} {UNITS[role]}{where}")
+    readers = _readers(seconds, say, failed)
     for f in failed:
         say(f"FAIL {f['role']}: {f['why']}")
-    return {"profile": config.profile, "roles": roles, "failed": failed}
+    return {"profile": config.profile, "roles": roles, "readers": readers, "failed": failed}
+
+
+def _readers(seconds: int, say, failed: list) -> dict:
+    """The picture and sound readers (triage/vision) time themselves. LOUPE_READERS_URL says where they are."""
+    url = os.environ.get("LOUPE_READERS_URL", "").rstrip("/")
+    if not url:
+        return {}
+    try:
+        with urllib.request.urlopen(url + "/health", timeout=60) as reply:
+            health = json.load(reply)
+        each = max(5, min(20, seconds // 6))
+        with urllib.request.urlopen(urllib.request.Request(f"{url}/bench?seconds={each}", data=b"", method="POST"), timeout=3600) as reply:
+            speed = json.load(reply)
+    except (OSError, ValueError) as error:
+        failed.append({"role": "readers", "why": f"The picture and sound readers at {url} did not answer: {error}"})
+        return {}
+    say(f"The picture and sound readers run on: {'the card' if health.get('device') == 'cuda' else 'the processors'}")
+    for name, about in (health.get("readers") or {}).items():
+        if not about.get("ready"):
+            failed.append({"role": name, "why": f"{about.get('model')} is not ready."})
+    say(json.dumps(speed))
+    return {"device": health.get("device"), "speed": speed, "readers": health.get("readers")}
 
 
 def _placement(config: Config, role: str) -> dict:

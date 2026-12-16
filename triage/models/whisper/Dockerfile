@@ -6,10 +6,11 @@ ARG WHISPER_VERSION=v1.9.6
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates build-essential cmake \
     && if [ "$BACKEND" = vulkan ]; then apt-get install -y --no-install-recommends libvulkan-dev glslc spirv-headers; fi
 RUN git clone --depth 1 --branch "$WHISPER_VERSION" https://github.com/ggml-org/whisper.cpp /src
-# GGML_NATIVE is off, so an image built on one machine runs on another. The CPU variants are chosen at start.
+# GGML_NATIVE is off, so an image built on one machine runs on another. The CPU image chooses
+# among CPU variants at start; the Vulkan image has one for any processor with AVX2, as the card does the work.
 RUN cmake -S /src -B /src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF \
-      -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DWHISPER_BUILD_TESTS=OFF \
-      $( [ "$BACKEND" = vulkan ] && echo -DGGML_VULKAN=1 ) \
+      -DGGML_BACKEND_DL=ON -DWHISPER_BUILD_TESTS=OFF \
+      $( [ "$BACKEND" = vulkan ] && echo -DGGML_VULKAN=1 || echo -DGGML_CPU_ALL_VARIANTS=ON ) \
     && cmake --build /src/build -j 3 --target whisper-server whisper-cli \
     && mkdir -p /out && cp -a /src/build/bin/whisper-server /src/build/bin/whisper-cli /out/ \
     && find /src/build -name '*.so*' -exec cp -a {} /out/ \;

@@ -2,8 +2,9 @@
 
 Two things decide the order. Meaning search compares every file with the brief and never misses a file for want of a
 keyword. The judge then reads each file against the brief and names the link between them; how sure it is of a link is
-the score. For the files with a link it then writes the reason and the words it rests on. A quote is kept only when
-those words are in the file. Files with no link stay in the queue, last.
+the score. The files with a link get a second look: the judge states what the file says and what the brief says about the
+same thing, names the link again, and writes the reason and the words it rests on. Both looks count the same. A quote is
+kept only when those words are in the file. Files with no link stay in the queue, last.
 """
 from __future__ import annotations
 
@@ -230,6 +231,15 @@ def link_odds(answer) -> dict[str, float]:
     return {k: float(k == chosen) for k in prompts.LINKS}
 
 
+def verdict(odds: dict[str, float]) -> dict:
+    """The group and link these odds speak for. A file has a link when that is likelier than having none."""
+    sure = round(1 - odds["unrelated"], 4)
+    groups = {g: sum(v for k, v in odds.items() if prompts.LINKS[k] == g) for g in GROUPS}
+    group = max(GROUPS, key=groups.get) if sure > 0.5 else "none"
+    link = max((k for k in odds if prompts.LINKS[k] == group), key=odds.get)
+    return {"sure": sure, "group": group, "link": link, "odds": odds}
+
+
 def glance(reader: Reader, material: Material, parts: list[tuple[int, str]], total_parts: int) -> dict:
     """Name the link between one file and the brief. The part with the strongest link speaks for the file."""
     best, settings = None, {}
@@ -238,10 +248,7 @@ def glance(reader: Reader, material: Material, parts: list[tuple[int, str]], tot
         settings, odds = answer.settings, link_odds(answer)
         sure = round(1 - odds["unrelated"], 4)
         if best is None or sure > best["sure"]:
-            groups = {g: sum(v for k, v in odds.items() if prompts.LINKS[k] == g) for g in GROUPS}
-            group = max(GROUPS, key=groups.get) if sure > 0.5 else "none"
-            link = max((k for k in odds if prompts.LINKS[k] == group), key=odds.get)
-            best = {"sure": sure, "group": group, "link": link, "odds": odds, "part": n, "offset": offset}
+            best = {**verdict(odds), "part": n, "offset": offset}
     return {**best, "parts_read": len(parts), "parts": total_parts, "settings": settings}
 
 
@@ -250,14 +257,19 @@ def question(material: Material, text: str, n: int, total: int) -> str:
     return f"BRIEF\n{material.brief['text']}\n\nABOUT THE FILE\n{material.facts()}\n\nFILE{label}\n{text}"
 
 
-def explain(reader: Reader, material: Material, text: str, link: str) -> dict:
-    """The reason for one file and the words it rests on."""
-    answer = reader.ask("judge", prompts.REASON, question(material, text, 1, 1) + f"\n\nHOW IT SEEMS TO BEAR ON THE EVENTS\n{link}",
-                        prompts.REASON_SCHEMA)
+def explain(reader: Reader, material: Material, text: str) -> dict:
+    """The second look at one file: the link, the reason and the words it rests on. It is not told the first answer."""
+    answer = reader.ask("judge", prompts.REASON, question(material, text, 1, 1), prompts.REASON_SCHEMA, odds=True)
     exact = find_quote(answer.data["quote"], material.evidence())
     reason = " ".join(answer.data["reason"].split())
-    return {"reason": reason, "quote": exact, "quote_given": answer.data["quote"], "frame_ms": material.moment(exact, reason),
+    return {"reason": reason, "odds": link_odds(answer), "file_says": answer.data["file_says"], "brief_says": answer.data["brief_says"],
+            "quote": exact, "quote_given": answer.data["quote"], "frame_ms": material.moment(exact, reason),
             "settings": answer.settings}
+
+
+def score(item: dict) -> float:
+    sure = item["seen"]["sure"] if item["seen"] else 0.0
+    return round(WEIGHTS["judge"] * sure + WEIGHTS["meaning"] * item["near_share"] + WEIGHTS["facts"] * item["facts"], 4)
 
 
 def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda: None, say=print) -> dict:
@@ -326,26 +338,28 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
                 item["seen"], item["made"], item["shape"] = json.loads(made["data"]), made, shape
             else:
                 item["error"] = "The model's answer could not be used. Run the ranking again to retry."
-        sure = item["seen"]["sure"] if item["seen"] else 0.0
-        item["score"] = round(WEIGHTS["judge"] * sure + WEIGHTS["meaning"] * item["near_share"] + WEIGHTS["facts"] * item["facts"], 4)
+        item["score"] = score(item)
         if n % 25 == 0:
             say(f"  {n} of {len(items)}")
     glance_s, started = time.monotonic() - started, time.monotonic()
 
     linked = sorted((i for i in items if i["seen"] and i["seen"]["group"] != "none"), key=lambda i: (-i["score"], i["record"]["record_id"]))
     most = limits.get("reason_files") or len(linked)
-    say(f"Writing the reason for {min(most, len(linked))} of {len(linked)} files with a link")
+    say(f"A second look at {min(most, len(linked))} of {len(linked)} files with a link")
     for n, item in enumerate(linked[:most], 1):
         guard()
         seen = item["seen"]
         text = next(t for o, t in item["parts"] if o == seen["offset"])
 
-        def why(item=item, text=text, seen=seen) -> dict:
-            said = explain(reader, item["material"], text, seen["link"])
+        def why(item=item, text=text) -> dict:
+            said = explain(reader, item["material"], text)
             return {"content": said["reason"], "settings": said.pop("settings"), "data": said}
-        made = reader.once(item["record"], "judgement", "judge", prompts.REASON_VERSION, (*item["shape"], seen["link"], seen["offset"]), why)
+        made = reader.once(item["record"], "judgement", "judge", prompts.REASON_VERSION, (*item["shape"], seen["offset"]), why)
         if made:
             item["why"] = json.loads(made["data"])
+            both = {k: round((v + item["why"]["odds"][k]) / 2, 4) for k, v in seen["odds"].items()}
+            item["seen"] = {**seen, **verdict(both)}
+            item["score"] = score(item)
         if n % 25 == 0:
             say(f"  {n} of {min(most, len(linked))}")
 
@@ -360,6 +374,7 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
             "created": now(), "error": item["error"],
             "data": {"nearness": round(item["near"], 4), "nearness_place": item["near_place"], "sure": seen and seen["sure"],
                      "link": seen and seen["link"], "odds": seen and seen["odds"], "facts": item["facts"], "explained": bool(why),
+                     "file_says": why and why["file_says"], "brief_says": why and why["brief_says"],
                      "parts_read": seen["parts_read"] if seen else 0, "parts": item["total_parts"], "weights": WEIGHTS,
                      "rank_version": RANK_VERSION}}
     rows = sorted((i["row"] for i in items), key=lambda r: (-r["score"], r["record_id"]))

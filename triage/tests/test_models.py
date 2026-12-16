@@ -26,7 +26,7 @@ class Servers:
     """Ollama and whisper.cpp, answering by simple rules. ``calls`` counts what was asked."""
 
     def __init__(self, digests):
-        self.calls, self.digests, self.bad_json, self.bad_quote = [], digests, 0, False
+        self.calls, self.digests, self.bad_json, self.bad_quote, self.second_look = [], digests, 0, False, None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -54,14 +54,15 @@ class Servers:
                     outer.calls.append("embed")
                     return self.reply({"embeddings": [[t.lower().count("party") + 0.1, t.lower().count("code") + 0.1] + [0.0] * 1022 for t in body["input"]]})
                 user, schema = body["messages"][-1]["content"], body.get("format")
-                kind = "page" if schema is None else "judge" if "link" in schema["properties"] else "reason" if "reason" in schema["properties"] else \
+                kind = "page" if schema is None else "reason" if "reason" in schema["properties"] else "judge" if "link" in schema["properties"] else \
                     "image" if "description" in schema["properties"] else "summary"
                 outer.calls.append(kind)
                 if kind in ("judge", "reason"):
                     file = user.split("\nFILE", 1)[1]
                     link, quote = ("supports the brief", "at the party") if "party" in file else ("incriminates the accused", "I will take what I am owed") \
                         if "owed" in file else ("suggests a different culprit", "The code is 4417") if "4417" in file else ("unrelated", "")
-                    answer = {"link": link} if kind == "judge" else {"quote": quote if not outer.bad_quote else "not in there", "reason": "Because."}
+                    link = outer.second_look if outer.second_look and kind == "reason" else link
+                    answer = {"link": link} if kind == "judge" else {"file_says": "A.", "brief_says": "B.", "link": link, "quote": quote if not outer.bad_quote else "not in there", "reason": "Because."}
                 elif kind == "image":
                     answer = {"description": "A receipt on a table.", "visible_text": "00:22 Diesel", "shown_time": "00:22"}
                 elif kind == "summary":
@@ -75,7 +76,7 @@ class Servers:
                 odds = {"unrelated": 0.9, "supports the brief": 0.06} if answer.get("link") == "unrelated" else {answer.get("link"): 0.8, "unrelated": 0.1}
                 logprobs = [{"token": '{"link":"', "top_logprobs": []},
                             {"token": "x", "top_logprobs": [{"token": (k or "x")[:4], "logprob": math.log(v)} for k, v in odds.items()]}]
-                self.reply({"message": {"content": text}, "done_reason": "stop", "logprobs": logprobs if kind == "judge" else None})
+                self.reply({"message": {"content": text}, "done_reason": "stop", "logprobs": logprobs if kind in ("judge", "reason") else None})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -190,6 +191,14 @@ def test_the_queue_is_ranked_in_three_groups_and_every_file_has_a_place(setup):
     assert setup.servers.calls.count("judge") == 4 and setup.servers.calls.count("reason") == 2
     line = rank.coverage(setup.run)
     assert line.startswith("4 files: 4 for the models. 4 read by a model; 4 compared with the brief: 1 fit it, 1 go against it")
+
+
+def test_the_second_look_counts_as_much_as_the_first(setup):
+    setup.servers.second_look = "unrelated"
+    out = rank.rank(setup.run, setup.config, say=quiet)
+    row = setup.con.execute("SELECT grp, data FROM ranking WHERE record_id = 'doc1'").fetchone()
+    assert row["grp"] == "none" and json.loads(row["data"])["sure"] == round((0.8889 + 0.0625) / 2, 4)
+    assert out["groups"]["none"] == 4 and out["explained"] == 2
 
 
 def test_ranking_twice_gives_the_same_queue_without_asking_again(setup):

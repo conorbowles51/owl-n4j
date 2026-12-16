@@ -53,12 +53,20 @@ someone else is not this.
   other lead: anything else that bears on the events."""
 GLANCE_SCHEMA = {"type": "object", "properties": {"link": {"type": "string", "enum": list(LINKS)}}, "required": ["link"]}
 
-REASON_VERSION = "reason-1"
-REASON = f"""You tell an investigator why one file from a computer is worth looking at. You get the investigator's brief, \
-one file, and how the file seems to bear on the events. {RULE}
-The brief may be wrong or incomplete. Never call the file proof of anything.
+LINK_HELP = GLANCE[GLANCE.index("link: how"):]
+
+REASON_VERSION = "reason-2"
+REASON = f"""You tell an investigator why one file from a computer is worth looking at. You get the investigator's brief \
+and one file. {RULE}
+The brief may be wrong or incomplete. A file that contradicts it matters as much as one that supports it. Never call the \
+file proof of anything. Answer in this order.
+file_says: at most 25 words: who did what, where and when, as the file states it.
+brief_says: at most 20 words: what the brief says about the same person, place or time, or "nothing".
+{LINK_HELP}
 quote: at most 15 words copied exactly from the file that matter most, or an empty string.
 reason: one sentence of at most 25 words, starting with a capital letter: what the file shows, with its date, and why \
 it matters."""
-REASON_SCHEMA = {"type": "object", "properties": {"quote": {"type": "string"}, "reason": {"type": "string"}},
-                 "required": ["quote", "reason"]}
+REASON_SCHEMA = {"type": "object", "properties": {"file_says": {"type": "string"}, "brief_says": {"type": "string"},
+                                                  "link": {"type": "string", "enum": list(LINKS)}, "quote": {"type": "string"},
+                                                  "reason": {"type": "string"}},
+                 "required": ["file_says", "brief_says", "link", "quote", "reason"]}

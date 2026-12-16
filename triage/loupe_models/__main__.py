@@ -30,7 +30,7 @@ def main(argv=None) -> int:
         s.add_argument("--out", required=True, help="the run folder")
         s.add_argument("--operator", default=os.environ.get("TRIAGE_OPERATOR"))
     b = sub.add_parser("bench", help="time every role on sample files")
-    b.add_argument("--samples", required=True, help="a folder of pictures, pages, sound, video and text")
+    b.add_argument("--samples", required=True, help="a finished triage run, or a folder of pictures, pages, sound, video and text")
     b.add_argument("--report", help="write the result here as JSON")
     b.add_argument("--seconds", type=int, default=120, help="stop a role after about this long")
     a = p.parse_args(argv)
