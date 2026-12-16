@@ -19,6 +19,7 @@ from . import db, guard, messages
 from .filetypes import content_class, decode_text
 
 TIKA_PORT = 9998
+TIKA_START = 900          # seconds; on a machine with much other work it has needed more than three minutes
 MAX_TEXT = 20_000_000
 PAGE_TEXT = 25            # fewer letters than this on a PDF page means the page is read from its picture
 OCR_PAGES = 300
@@ -32,7 +33,8 @@ class Tika:
         self.log = tempfile.TemporaryFile()
         self.p = subprocess.Popen(["java", "-Xmx1g", "-jar", jar, "-h", "127.0.0.1", "-p", str(TIKA_PORT)],
                                   stdout=self.log, stderr=self.log)
-        for _ in range(180):
+        until = time.monotonic() + TIKA_START
+        while time.monotonic() < until:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{TIKA_PORT}/version", timeout=5) as r:
                     self.version = r.read().decode().strip()
@@ -46,7 +48,11 @@ class Tika:
 
     def __exit__(self, *a):
         self.p.terminate()
-        self.p.wait(30)
+        try:
+            self.p.wait(30)
+        except subprocess.TimeoutExpired:
+            self.p.kill()
+            self.p.wait()
 
     def text(self, path: Path, mime: str) -> str:
         req = urllib.request.Request(f"http://127.0.0.1:{TIKA_PORT}/tika", data=path.read_bytes(), method="PUT",

@@ -13,8 +13,11 @@ uid=${SUDO_UID:-$(id -u)}; gid=${SUDO_GID:-$(id -g)}
 # Drive copies may be readable only by their group; Autopsy gets that group. It can still change nothing: the folder is mounted read-only.
 groups=$(stat -c %g "$evidence" "$evidence"/* | sort -nu); more=(); for g in $groups; do more+=(--group-add "$g"); done
 if [ "$(id -u)" = 0 ]; then
-  for f in "$evidence" "$evidence"/*; do
-    setpriv --reuid "$uid" --regid "$gid" --groups "$(echo $groups | tr ' ' ,)" test -r "$f" || { echo "Autopsy may not read $f: neither you nor its group can."; exit 2; }
+  # Looked at from inside the folder, as the container sees it: the folders above it may be closed to you.
+  # bash's own test, because the test program of newer Ubuntu releases forgets the extra groups.
+  cd "$evidence"
+  for f in . *; do
+    setpriv --reuid "$uid" --regid "$gid" --groups "$(echo $groups | tr ' ' ,)" bash -c '[ -r "$1" ]' _ "./$f" || { echo "Autopsy may not read $evidence/$f: neither you nor its group can."; exit 2; }
   done
 else more=(); fi
 tmp=$(mktemp -d /tmp/autopsy.XXXXXX); trap 'rm -rf "$tmp"' EXIT; auth=$tmp/auth; touch "$auth"
