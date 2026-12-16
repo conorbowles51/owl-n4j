@@ -240,7 +240,7 @@ def _left_out(seen: list[dict[str, Any]]) -> list[str] | None:
     printed = list(dict.fromkeys(t for one in seen for t in one.get("printed") or []))
     notes = [f"Left out of the description, a list of what the picture does not show: {w[:400]}" for w in words]
     if printed:
-        notes.append("Named by the image model as objects, and taken as printed words only: " + ", ".join(printed) + ".")
+        notes.append("Named by the image model as objects, and not looked for, being printed words or scenery: " + ", ".join(printed) + ".")
     return notes or None
 
 

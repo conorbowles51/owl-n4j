@@ -437,11 +437,14 @@ def test_printed_words_are_not_taken_for_things_and_absences_are_not_kept(monkey
     said = look.read_answer({"things": [], "description": "A receipt from a fuel stop. The receipt is a paper document with no visible vehicles, "
                              "number plates, weapons, bags, phones or bottles. The man wears no shirt and holds no bag."})
     assert said["description"] == "A receipt from a fuel stop. The receipt is a paper document. The man wears no shirt and holds no bag."
+    kept = "It is not a screen, a phone or a paper, but a display of the speed."
+    assert look.without_absences(kept) == (kept, [])
+    assert look.only_printed("trees", "") and look.only_printed("coordinates", "") and not look.only_printed("dashboard", "")
     assert said["left_out"] == ["no visible vehicles, number plates, weapons, bags, phones or bottles."]
     seen = {"things": ["handgun", "total", "sign"], "left_out": []}
     asyncio.run(assemble._sift(seen, [{"text": "HANDGUN SALE TOTAL"}]))
     assert seen["things"] == ["sign"] and assemble._left_out([seen]) == [
-        "Named by the image model as objects, and taken as printed words only: handgun, total."]
+        "Named by the image model as objects, and not looked for, being printed words or scenery: handgun, total."]
 
     async def standing():
         return ["handgun"]

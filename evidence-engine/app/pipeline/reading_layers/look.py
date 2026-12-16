@@ -38,8 +38,12 @@ CUTS_PROMPT = """Each picture is cut from one photograph and holds one printed o
 # the prompt's own examples: a small model recites them as what the picture lacks, and a search for "weapon" would find it
 _EXAMPLES = ("vehicle", "plate", "weapon", "money", "bag", "phone", "screen", "paper", "tool", "bottle")
 _LACKS = re.compile(r"\b(no|not|without|nor)\b", re.I)
-NOT_THINGS = {"number", "numbers", "total", "date", "time", "text", "word", "words", "name", "price", "amount", "approval", "address", "logo",
-              "information", "transaction", "detail", "letter", "label", "title"}
+# what the prompt asks to leave out and a small model names all the same: details of print, and scenery
+NOT_THINGS = {"number", "total", "date", "time", "text", "word", "name", "price", "amount", "approval", "address", "logo", "information",
+              "transaction", "detail", "letter", "label", "title", "speed", "coordinate", "location", "location data", "data", "timestamp",
+              "time stamp", "digital timestamp", "vehicle identifier", "identifier", "overlay", "digital overlay", "image", "picture", "scene",
+              "road", "street", "tree", "star", "sky", "hill", "mountain", "grass", "field", "light", "shadow", "wall", "floor", "ceiling",
+              "background", "yellow line", "line", "person", "people", "man", "woman"}
 
 
 def without_absences(description: str) -> tuple[str, list[str]]:
@@ -47,7 +51,7 @@ def without_absences(description: str) -> tuple[str, list[str]]:
     kept, left_out = [], []
     for sentence in re.split(r"(?<=[.!?])\s+", description):
         lacks = _LACKS.search(sentence)
-        if lacks and sum(word in sentence[lacks.start():].lower() for word in _EXAMPLES) >= 3:
+        if lacks and " but " not in sentence[lacks.start():] and sum(word in sentence[lacks.start():].lower() for word in _EXAMPLES) >= 3:
             left_out.append(sentence[lacks.start():].strip())
             sentence = re.sub(r"[\s,;]+(?:with|and|but|which has|that has)$", "", sentence[:lacks.start()].rstrip())
             sentence = sentence + "." if len(sentence.split()) >= 4 else ""
@@ -57,11 +61,11 @@ def without_absences(description: str) -> tuple[str, list[str]]:
 
 
 def only_printed(thing: str, printed: str) -> bool:
-    """A thing this model names that is a word it has read and not an object: every word of it stands in the print
+    """A thing this model names that is scenery, or a word it has read, and not an object: every word of it stands in the print
     as a whole word, or as a long word cut short ("card" in the print says nothing about a "car")."""
     words = [w for w in re.findall(r"[a-z]+", thing.lower()) if len(w) > 2]
     read = re.findall(r"[a-z]+", printed.lower())
-    return thing in NOT_THINGS or bool(words) and all(any(r in (w, w + "s", w + "es") or len(w) > 5 and len(r) > 4 and r.startswith(w[:6]) for r in read) for w in words)
+    return bool({thing, thing.removesuffix("s")} & NOT_THINGS) or bool(words) and all(any(r in (w, w + "s", w + "es") or len(w) > 5 and len(r) > 4 and r.startswith(w[:6]) for r in read) for w in words)
 
 
 def for_model(picture: Any, longest: int = LONGEST) -> bytes:
