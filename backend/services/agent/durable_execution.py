@@ -364,7 +364,7 @@ def stream(runner, *, case_id, messages, artifact_preference="auto", max_tool_ca
         return g.render_system_prompt(case_id=case_id, significant=allowed_entity_keys is not None,
                 mandate_context_block=mandate_context_block, artifact_preference=artifact_preference,
                 available_artifact_context=g._format_available_artifacts(list(context.artifact_store.values())),
-                all_cases=context.all_cases)
+                all_cases=context.all_cases, model_id=getattr(runner, "model_id", None))
 
     def model_context(values):
         from services.agent.context_projection import project

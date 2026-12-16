@@ -1,8 +1,8 @@
 """The agent's chat model when the models run on this machine: Ollama's own chat endpoint behind LangChain's interface.
 
 Ollama's OpenAI-compatible endpoint is not used: it takes no context length, and a conversation longer than the
-server's default would be cut without a word (services.local_models). Here a conversation that does not fit is refused
-with the reason.
+server's default would be cut without a word (services.local_models). Here the oldest tool results are shortened, each
+saying so, and a conversation that still does not fit is refused with the reason.
 """
 from __future__ import annotations
 
@@ -45,6 +45,30 @@ def to_wire(messages: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
+# Text with many dates, numbers and record ids takes more tokens than prose: about three characters each.
+CHARS_PER_TOKEN = 3
+PUT_AWAY = ("\n[Shortened here to make room: this is the first {kept} of {total} characters of the result. Call the tool "
+            "again for a smaller part, or say in the answer that this result was read only in part.]")
+
+
+def fitted(wire: list[dict[str, Any]], room: int, tools: Any = None) -> list[dict[str, Any]]:
+    """The conversation with its oldest tool results shortened, each saying so, until it fits ``room`` characters. The
+    run's record keeps every result whole. Instructions, questions and the latest result are never shortened."""
+    over = len(json.dumps([wire, tools or []], ensure_ascii=False)) - room
+    results = [n for n, message in enumerate(wire) if message["role"] == "tool"]
+    if over <= 0 or not results:
+        return wire
+    out = list(wire)
+    for n in results[:-1]:
+        text = out[n]["content"]
+        keep = max(600, len(text) - over - len(PUT_AWAY))
+        if over <= 0 or keep >= len(text):
+            continue
+        out[n] = {**out[n], "content": text[:keep] + PUT_AWAY.format(kept=keep, total=len(text))}
+        over -= len(text) - len(out[n]["content"])
+    return out
+
+
 def _calls(raw: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     good, bad = [], []
     for entry in raw:
@@ -78,8 +102,16 @@ class LocalChat(BaseChatModel):
 
     def _generate(self, messages: list[Any], stop: list[str] | None = None, run_manager: Any = None,
                   **kwargs: Any) -> ChatResult:
-        answer = local_models.chat(self.model_id, to_wire(messages), tools=kwargs.get("tools"),
-                                   thinking=self.thinking)
+        tools, wire = kwargs.get("tools"), to_wire(messages)
+        room = local_models.room_for_prompt(self.model_id)
+        for share in (CHARS_PER_TOKEN, CHARS_PER_TOKEN * 0.7):
+            try:
+                answer = local_models.chat(self.model_id, fitted(wire, int(room * share), tools), tools=tools,
+                                           thinking=self.thinking)
+                break
+            except local_models.PromptTooLong:
+                if share != CHARS_PER_TOKEN:
+                    raise
         if answer["finish_reason"] != "stop":
             # An answer cut at its limit is never shown as whole, and a cut tool call is never run.
             raise local_models.LocalModelError(

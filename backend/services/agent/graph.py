@@ -1125,9 +1125,16 @@ def _fit_prompt_lines() -> str:
 
 def render_system_prompt(*, case_id: str, significant: bool, mandate_context_block: str,
                           artifact_preference: str, available_artifact_context: str,
-                          all_cases: bool = False) -> str:
+                          all_cases: bool = False, model_id: str | None = None) -> str:
     """The agent's system prompt. One function, so the run record can fingerprint the exact text
     (services.agent.run_record.prompt_version) and the two runners can never drift apart."""
+    from services.agent import window
+    if window.short(window.window_of(model_id)):  # only where the model runs on this machine and its window is small
+        return writing_standard.system_prompt(window.short_prompt(
+            case_id=case_id, mandate=mandate_context_block, artifacts=available_artifact_context,
+            artifact_preference=artifact_preference,
+            scope=("Use only the entities of the Significant layer and the relationships between them."
+                   if significant else "You may use the full case.") + ("\n" + ALL_CASES_PROMPT if all_cases else "")))
     allowed_entity_keys = [] if significant else None
     state = {"artifact_preference": artifact_preference}
     return writing_standard.system_prompt(f"""You are the OWL AI Agent, an investigative case analyst.
@@ -1317,7 +1324,7 @@ class AgentGraphRunner:
                 mandate_context_block=mandate_context_block,
                 artifact_preference=state.get("artifact_preference", "auto"),
                 available_artifact_context=available_artifact_context,
-                all_cases=tool_context.all_cases,
+                all_cases=tool_context.all_cases, model_id=getattr(self, "model_id", None),
             )
 
         def agent_node(state: AgentState) -> dict[str, Any]:
@@ -1584,7 +1591,7 @@ class AgentGraphRunner:
                 mandate_context_block=mandate_context_block,
                 artifact_preference=state.get("artifact_preference", "auto"),
                 available_artifact_context=available_artifact_context,
-                all_cases=tool_context.all_cases,
+                all_cases=tool_context.all_cases, model_id=getattr(self, "model_id", None),
             )
 
         def agent_node(state: AgentState) -> dict[str, Any]:

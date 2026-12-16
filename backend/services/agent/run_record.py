@@ -117,6 +117,12 @@ def prompt_version_source() -> dict[str, Any]:
     tools = sorted((convert_to_openai_tool(tool) for tool in make_agent_tools(AgentToolContext(case_id="{case_id}",
                                                                                                all_cases=True))),
                    key=lambda item: item.get("function", {}).get("name", ""))
+    from services.agent import window
+    if (local := window.window_of(None)) is not None:  # a model on this machine: what its window lets it be given
+        made = make_agent_tools(AgentToolContext(case_id="{case_id}", all_cases=True))
+        kept = {item["function"]["name"] for item in window.offered(made, [convert_to_openai_tool(t) for t in made], local)}
+        tools = [item for item in tools if item.get("function", {}).get("name") in kept]
+        prompts["local_window"] = local
     from services.agent import workflows
     names = [item.get("function", {}).get("name", "") for item in tools]
     prompts["workflows"] = {w.id: [workflows.render_block(w, names), workflows.final_rules(w)]

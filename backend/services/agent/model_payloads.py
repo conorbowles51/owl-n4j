@@ -38,7 +38,7 @@ def run_budget_chars(context_window_tokens=None):
 
 def message_budget_chars(run_budget, used_chars):
     """This message's share: what is left of the run budget, capped per message, never below the minimum page."""
-    return max(MIN_MESSAGE_CHARS, min(MAX_MESSAGE_CHARS, int(run_budget) - int(used_chars or 0)))
+    return max(min(MIN_MESSAGE_CHARS, int(run_budget) // 4), min(MAX_MESSAGE_CHARS, int(run_budget) - int(used_chars or 0)))
 
 
 def _size(value):

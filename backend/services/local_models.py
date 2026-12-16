@@ -237,6 +237,14 @@ def to_ollama_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def room_for_prompt(model_id: str) -> int:
+    """Tokens left for a prompt once the model's answer, and its thinking where it always thinks, have their room."""
+    entry = model(model_id)
+    output = int(entry.get("output") or max(1024, int(entry["context"]) // 4))
+    thinking = int(entry.get("thinking_tokens") or 2048) if entry.get("thinking") == "always" else 0
+    return max(1024, int(entry["context"]) - output - thinking)
+
+
 def chat_request(model_id: str, messages: list[dict[str, Any]], *, schema: Any = None,
                  max_output_tokens: int | None = None, tools: list[dict[str, Any]] | None = None,
                  thinking: bool = False) -> tuple[str, dict[str, Any]]:

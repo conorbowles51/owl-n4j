@@ -1,14 +1,50 @@
 {
-  "profile": "rocm",
-  "seed": 7,
-  "timeout_seconds": 1800,
-  "parallel": 2,
-  "keep_alive": "24h",
-  "models": [
-    {"id": "qwen3:30b-a3b", "name": "Qwen3 30B (A3B)", "url": "http://ollama-text:11434", "context": 32768, "output": 8192, "images": false, "tools": true, "thinking": "always", "description": "Text model for reading, questions, summaries and the agent. It thinks before every answer.", "thinking_tokens": 4096},
-    {"id": "qwen2.5vl:32b", "name": "Qwen2.5-VL 32B", "url": "http://ollama-vision:11434", "context": 16384, "output": 8192, "images": true, "tools": false, "thinking": false, "description": "Reads pictures, scanned pages and statement pages."}
-  ],
-  "roles": {"text": "qwen3:30b-a3b", "careful": "qwen3:30b-a3b", "agent": "qwen3:30b-a3b", "vision": "qwen2.5vl:32b"},
-  "embedding": {"model": "bge-m3", "url": "http://ollama-text:11434", "dimension": 1024, "context": 8192},
-  "speech": {"url": "http://whisper:8080", "model": "ggml-large-v3-turbo", "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69", "language": "auto"}
+ "profile": "rocm",
+ "seed": 7,
+ "timeout_seconds": 1800,
+ "parallel": 2,
+ "keep_alive": "24h",
+ "models": [
+  {
+   "id": "qwen3:30b-a3b",
+   "name": "Qwen3 30B (A3B)",
+   "url": "http://ollama-text:11434",
+   "context": 131072,
+   "output": 8192,
+   "images": false,
+   "tools": true,
+   "thinking": "always",
+   "description": "Text model for reading, questions, summaries and the agent. It thinks before every answer.",
+   "thinking_tokens": 4096
+  },
+  {
+   "id": "qwen2.5vl:32b",
+   "name": "Qwen2.5-VL 32B",
+   "url": "http://ollama-vision:11434",
+   "context": 16384,
+   "output": 8192,
+   "images": true,
+   "tools": false,
+   "thinking": false,
+   "description": "Reads pictures, scanned pages and statement pages."
+  }
+ ],
+ "roles": {
+  "text": "qwen3:30b-a3b",
+  "careful": "qwen3:30b-a3b",
+  "agent": "qwen3:30b-a3b",
+  "vision": "qwen2.5vl:32b"
+ },
+ "embedding": {
+  "model": "bge-m3",
+  "url": "http://ollama-text:11434",
+  "dimension": 1024,
+  "context": 8192
+ },
+ "speech": {
+  "url": "http://whisper:8080",
+  "model": "ggml-large-v3-turbo",
+  "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
+  "language": "auto"
+ }
 }

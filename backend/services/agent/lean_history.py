@@ -274,4 +274,7 @@ def tools_for_binding(model: Any, tools: list) -> list:
     """What a chat model's ``bind_tools`` is given: the lean definitions for a LangChain chat model (which sends them
     as they are), the tool objects themselves for anything else (a scripted test model reads their names)."""
     from langchain_core.language_models import BaseChatModel
-    return tool_definitions(tools) if isinstance(model, BaseChatModel) else tools
+    if not isinstance(model, BaseChatModel):
+        return tools
+    from services.agent import window
+    return window.offered(tools, tool_definitions(tools), window.window_of(getattr(model, "model_id", None)))

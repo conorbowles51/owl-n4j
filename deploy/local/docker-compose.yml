@@ -271,7 +271,10 @@ services:
     profiles: [rocm]
     devices: &cards ["/dev/kfd:/dev/kfd", "/dev/dri:/dev/dri"]
     group_add: &card-groups ["${RENDER_GID:-992}", "${VIDEO_GID:-44}"]
-    environment: {<<: *ollama, ROCR_VISIBLE_DEVICES: "${TEXT_CARD:-0}", OLLAMA_NUM_PARALLEL: "${OLLAMA_PARALLEL:-2}", OLLAMA_KEEP_ALIVE: 24h}
+    environment: {<<: *ollama, ROCR_VISIBLE_DEVICES: "${TEXT_CARD:-0}", OLLAMA_NUM_PARALLEL: "${OLLAMA_PARALLEL:-1}", OLLAMA_KEEP_ALIVE: 24h,
+      # The case assistant's tools and instructions are about 36,000 tokens, so the text model gets a window of 131,072.
+      # With its notes kept at 8 bits that window takes about 7 GB of the card beside the model's 19 (estimate).
+      OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: q8_0}
     volumes: ["${LOUPE_OLLAMA_STORE:-/usr/share/ollama/.ollama/models}:/root/.ollama/models:ro"]
     healthcheck: *ollama-health
 
