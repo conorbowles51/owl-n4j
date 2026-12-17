@@ -76,6 +76,7 @@ GRAPH_TOP = 25
 PAGE = 100
 SIDE_BY_SIDE = 4            # searches of one expectation asked at once; what they return and its order do not change
 PARALLEL_READS = 4
+AGENT_READS = 16            # the agent's first go when nobody gave a number: 105 reads ran about 40 minutes in one answer
 READ_TIMEOUT = 420
 TICK_SECONDS = 2
 STALE_AFTER = 90            # a sweep whose heartbeat is older than this was stopped by a restart; it beats every 10 s
@@ -355,6 +356,15 @@ def _settle(session, item) -> None:
 
 def _pending(content) -> list[dict]:
     return [r for r in content.get('reads') or [] if r['status'] in ('pending', 'failed')]
+
+
+def agent_limit(view_, limit=None, every=False) -> Optional[int]:
+    """How many reads the agent starts when the person gave no number: one part per expectation, at least
+    ``AGENT_READS``. The parts are in turn and each expectation's best matches come first, so this covers every one.
+    The answer states what is left unread; ``every`` runs the rest."""
+    if limit is not None or every:
+        return limit
+    return max(AGENT_READS, len(view_.get('expectations') or []))
 
 
 def latest_view(session, *, case_id, theory_id) -> Optional[dict]:
@@ -1547,6 +1557,7 @@ def agent_summary(result: dict) -> dict:
                 job_status=result.get('job_status'), error=result.get('error'), step=result.get('step'),
                 model=(result.get('model') or {}).get('words'), reads_total=reads.get('total'),
                 reads_done=reads.get('done'), reads_failed=reads.get('failures'), items=reads.get('items'),
+                reads_left=reads.get('pending'), items_read=reads.get('items_read'),
                 calls_stated=result.get('calls_stated'),
                 expectations=[dict(id=e['id'], claim=e['claim'], findings=e['findings'], unread=e['unread'],
                                    searched=e['searched'], out_of_reach=e['out_of_reach'], sentence=e['sentence'])

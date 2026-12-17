@@ -70,8 +70,10 @@ class SweepPlanArgs(BaseModel):
 
 class SweepReadArgs(BaseModel):
     sweep_id: str = Field(..., description='The sweep_id plan_theory_sweep returned.')
-    limit: int | None = Field(None, ge=1, description='Only the first N reads. The result says what was left unread. '
-                                                      'Leave empty to run all that the plan counted.')
+    limit: int | None = Field(None, ge=1, description='Only the next N reads. Leave empty for a first round that '
+                                                      'covers every expectation; the result says what was left unread.')
+    every_read: bool = Field(False, description='True only when the user asked for every read. A large case takes the '
+                                                'better part of an hour.')
 
 
 class LeadCardArgs(BaseModel):
@@ -396,7 +398,9 @@ def make_proposal_tools(context) -> list[StructuredTool]:
         args = SweepReadArgs(**kw)
 
         def work(session, D, who):
-            started = D.start(session, case_id=context.case_id, sweep_id=args.sweep_id, limit=args.limit)
+            limit = D.agent_limit(D.get_view(session, case_id=context.case_id, sweep_id=args.sweep_id), args.limit,
+                                  args.every_read)
+            started = D.start(session, case_id=context.case_id, sweep_id=args.sweep_id, limit=limit)
             return D.read(session, sweep_id=started['id'])
         return sweep('propose_counter_arguments', work)
 
@@ -418,9 +422,12 @@ def make_proposal_tools(context) -> list[StructuredTool]:
                          'stops. State that count to the user in your answer before or with propose_counter_arguments.')),
         StructuredTool.from_function(
             func=propose_counter_arguments, name='propose_counter_arguments', args_schema=SweepReadArgs,
-            description=('Run the reads plan_theory_sweep counted. Each item found against the theory is recorded as a '
-                         'proposal for a person to decide. Takes minutes. Report each expectation with what was '
-                         'searched and what was out of reach; nothing found is never support for the theory.')),
+            description=('Run the reads plan_theory_sweep counted: a first round that covers every expectation, unless a '
+                         'limit or every_read is given. Each item found against the theory is recorded as a '
+                         'proposal for a person to decide. Takes minutes. State reads_done of reads_total and that the '
+                         'rest is unread, and that the user can ask for more or run the rest on the theory in '
+                         'Workspace. Report each expectation with what was searched and what was out of reach; '
+                         'nothing found is never support for the theory.')),
         StructuredTool.from_function(
             func=propose_judgement_call, name='propose_judgement_call', args_schema=JudgementProposalArgs,
             description=('Propose a judgement call on the ledger: a missing statement month for an account (checked '

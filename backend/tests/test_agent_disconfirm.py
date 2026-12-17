@@ -537,6 +537,36 @@ def test_the_agent_tools_refuse_a_view_only_run():
     assert out['status'] == 'error' and 'cannot change this case' in out['error']
 
 
+def test_the_agent_reads_a_first_round_and_says_what_is_left(db, monkeypatch):
+    """What breaks this theory on the demo case planned 105 reads, about 40 minutes inside one answer (17 Dec 2026)."""
+    from contextlib import nullcontext
+    import services.agent.proposal_tools as PT
+    from services.agent.tools import AgentToolContext
+    plan = planned(db, reader_of({}))
+    started = []
+    real = D.start
+    monkeypatch.setattr(D, 'start', lambda *a, **kw: started.append(kw['limit']) or real(*a, **kw))
+    monkeypatch.setattr(D, 'AGENT_READS', 1)
+    monkeypatch.setattr(D, '_reader', lambda *a: reader_of({}))
+    monkeypatch.setattr(PT, '_write_session', lambda: nullcontext(db))
+    context = AgentToolContext(case_id=str(db.info['case'].id),
+                               proposer=dict(for_name='Alex', can_propose=True, for_user_id=str(db.info['owner'].id)))
+    tool = {t.name: t for t in PT.make_proposal_tools(context)}['propose_counter_arguments'].func
+    data = tool(sweep_id=plan['id'])['data']
+    assert started == [len(plan['expectations'])]  # one part for each expectation
+    assert data['reads_done'] + data['reads_left'] == data['reads_total'] == 2
+    if data['reads_left']:
+        assert 'were not read' in data['headline']
+        tool(sweep_id=plan['id'], every_read=True)
+        assert started[-1] is None
+
+
+def test_the_first_round_is_the_plan_for_a_small_case_and_a_given_number_wins():
+    many = dict(expectations=[dict(id=f'E{i}') for i in range(20)])
+    assert D.agent_limit(many) == 20 and D.agent_limit(dict(expectations=[1])) == D.AGENT_READS
+    assert D.agent_limit(many, 3) == 3 and D.agent_limit(many, every=True) is None
+
+
 def test_the_model_is_named_and_a_lone_model_says_so(monkeypatch):
     import services.ai_model_policy as P
     monkeypatch.undo()

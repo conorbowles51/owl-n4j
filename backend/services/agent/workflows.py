@@ -493,6 +493,8 @@ WORKFLOWS = WORKFLOWS + (
         proposals=(("propose_counter_arguments", "each item found against the theory, cited, waiting for a person"),),
         person_confirms="each counter-argument, after opening a cited source",
         rules=("State the count of model reads before starting them.",
+               "The first round covers every expectation. When reads are left, say how many of how many were read and "
+               "that the rest can be asked for here or run on the theory in Workspace.",
                "Nothing found is reported with what was searched and what was out of reach, with counts; it is never "
                "support for the theory. Never say the theory holds, is confirmed or survives.",
                "List what the case lacks with each reason; a gap means the case holds no record, not that the thing "
