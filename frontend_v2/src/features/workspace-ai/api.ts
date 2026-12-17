@@ -5,6 +5,7 @@ export type WorkspaceAIOutputType =
   | "statement_summary"
   | "statement_comparison"
   | "theory_analysis"
+  | "statement_claims"
 export type WorkspaceAIJobStatus =
   | "queued"
   | "running"
