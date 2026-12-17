@@ -64,6 +64,37 @@ def extracted(con, sha256: str) -> dict | None:
     return None
 
 
+def aside(data: dict) -> dict:
+    return {prompts.REPEATED: data[prompts.REPEATED]} if data.get(prompts.REPEATED) else {}
+
+
+def frame_lines(frames: list[dict]) -> str:
+    return "\n".join(f"[{clock(f['ms'])}] {f['description']}" + (f" Words shown: {f['visible_text']}" if f["visible_text"] else "")
+                     for f in frames)
+
+
+def mend(con, say=print) -> int:
+    """Set aside, in readings already stored, what only repeats the instruction. A reading left with nothing is made again."""
+    mended = 0
+    for row in con.execute(f"SELECT * FROM reading WHERE error IS NULL AND prompt_version IN ({','.join('?' * len(prompts.TEXTS))})",
+                           tuple(prompts.TEXTS)).fetchall():
+        system, data, frames = prompts.TEXTS[row["prompt_version"]], json.loads(row["data"] or "{}"), json.loads(row["keyframes"] or "[]")
+        new, seen = prompts.set_aside(data, system), [prompts.set_aside(f, system) for f in frames]
+        empty = not frames and prompts.repeats(row["content"], system) or \
+            any("description" in f.get(prompts.REPEATED, {}) for f in seen)
+        if new == data and seen == frames and not empty:
+            continue
+        con.execute("UPDATE reading SET data = ?, keyframes = ?, content = ?, error = ? WHERE reading_id = ?",
+                    (json.dumps(new, ensure_ascii=False), json.dumps(seen, ensure_ascii=False) if frames else row["keyframes"],
+                     frame_lines(seen) if frames else row["content"],
+                     "The model repeated the instruction and said nothing about the file." if empty else None, row["reading_id"]))
+        mended += 1
+    con.commit()
+    if mended:
+        say(f"{mended} stored readings held words of the instruction as if they were the file's. They are set aside.")
+    return mended
+
+
 class Reader:
     """Makes the readings of one lane. Each lane has its own database connection."""
 
@@ -108,28 +139,38 @@ class Reader:
 
     # --- asking -----------------------------------------------------------------------------------------------------
 
-    def ask(self, role: str, system: str, user: str, schema=None, images=None, odds=False):
+    def ask(self, role: str, system: str, user: str, schema=None, images=None, odds=False, needs: str | None = None):
+        """One answer. A value that only repeats the instruction is set aside; ``needs`` names the one that must be there."""
         spec = self.config.role(role)
         client = self.config.client(role)
         held = client.digest(spec["model"])
         if held != spec["digest"]:
             raise ModelError(f"{spec['model']} on the server is {held[:12]}; the settings pin {spec['digest'][:12]}.")
+
+        def chat(**more):
+            answer = client.chat(spec["model"], system, user, options={**self.config.options(role), **more}, schema=schema,
+                                 images=images, odds=odds)
+            if schema is not None:
+                answer.data = prompts.set_aside(answer.data, system)
+                if needs and needs in answer.data.get(prompts.REPEATED, {}):
+                    raise ModelError(f"The answer from {spec['model']} repeats the instruction and says nothing about the file.")
+            return answer
+
         try:
-            return client.chat(spec["model"], system, user, options=self.config.options(role), schema=schema, images=images, odds=odds)
+            return chat()
         except ModelError as error:
-            # A small model can repeat itself until it runs out of room. One more try with repeats discouraged.
+            # A small model can repeat itself, or its instruction. One more try with repeats discouraged.
             if schema is None or "The answer from" not in str(error):
                 raise
-            return client.chat(spec["model"], system, user, options={**self.config.options(role), "repeat_penalty": 1.3},
-                               schema=schema, images=images, odds=odds)
+            return chat(repeat_penalty=1.3)
 
     # --- routes -----------------------------------------------------------------------------------------------------
 
     def look(self, jpeg: bytes, prompt: str) -> dict:
-        answer = self.ask("image", prompt, "Describe this picture.", prompts.IMAGE_SCHEMA, [jpeg])
+        answer = self.ask("image", prompt, "Describe this picture.", prompts.IMAGE_SCHEMA, [jpeg], needs="description")
         return {"content": answer.data["description"].strip(), "settings": answer.settings,
                 "data": {"visible_text": answer.data["visible_text"].strip(), "shown_time": answer.data["shown_time"].strip(),
-                         "tokens_in": answer.tokens_in, "tokens_out": answer.tokens_out}}
+                         "tokens_in": answer.tokens_in, "tokens_out": answer.tokens_out, **aside(answer.data)}}
 
     def image(self, record) -> None:
         if too_small(record, self.config):
@@ -169,11 +210,12 @@ class Reader:
 
         def make() -> dict:
             part = text if len(text) <= size else text[: size * 3 // 4] + "\n[...]\n" + text[-(size // 4):]
-            answer = self.ask("summary", prompts.SUMMARY, f"NAME\n{record['name']}\n\nFILE\n{part}", prompts.SUMMARY_SCHEMA)
+            answer = self.ask("summary", prompts.SUMMARY, f"NAME\n{record['name']}\n\nFILE\n{part}", prompts.SUMMARY_SCHEMA,
+                              needs="summary")
             found = {k: [v for v in answer.data[k] if v and v.casefold() in text.casefold()] for k in ("people", "places", "times")}
             return {"content": answer.data["summary"].strip(), "settings": answer.settings,
                     "data": {**found, "basis": basis, "characters": len(text), "characters_read": min(len(text), size),
-                             "tokens_in": answer.tokens_in, "tokens_out": answer.tokens_out}}
+                             "tokens_in": answer.tokens_in, "tokens_out": answer.tokens_out, **aside(answer.data)}}
         shape = (size, hashlib.sha256(text.encode()).hexdigest())
         self.once(record, "summary", "summary", prompts.SUMMARY_VERSION, shape, make)
 
@@ -222,17 +264,16 @@ class Reader:
             times, total = media.frame_times(file, about["seconds"], limits["scene_change"], limits["frame_every_s"], limits["frame_limit"])
             folder = self.run / "keyframes" / record["sha256"]
             folder.mkdir(parents=True, exist_ok=True)
-            frames, lines, settings = [], [], {}
+            frames, settings = [], {}
             for ms in times:
                 jpeg = media.frame(file, ms)
                 (folder / f"{ms}.jpg").write_bytes(jpeg)
                 seen = self.look(media.picture(jpeg, side), prompts.FRAME)
                 settings = seen["settings"]
-                words = seen["data"]["visible_text"]
                 frames.append({"ms": ms, "path": f"keyframes/{record['sha256']}/{ms}.jpg", "description": seen["content"],
-                               "visible_text": words, "shown_time": seen["data"]["shown_time"]})
-                lines.append(f"[{clock(ms)}] {seen['content']}" + (f" Words shown: {words}" if words else ""))
-            return {"content": "\n".join(lines), "keyframes": frames, "settings": settings,
+                               "visible_text": seen["data"]["visible_text"], "shown_time": seen["data"]["shown_time"],
+                               **aside(seen["data"])})
+            return {"content": frame_lines(frames), "keyframes": frames, "settings": settings,
                     "data": {"seconds": about["seconds"], "frames_read": len(frames), "frames_found": total, "sound": about["sound"]}}
         seen = self.once(record, "description", "image", prompts.FRAME_VERSION, shape, make)
         heard = None
@@ -301,6 +342,10 @@ def queue(con, routes) -> list:
 def read_all(run: Path, config: Config, *, routes=None, limit: int | None = None, guard=lambda: None, say=print) -> dict:
     """Read the queue. The picture lane and the text lane run side by side: they use different models."""
     totals, lock, errors = {"made": 0, "kept": 0, "failed": 0, "small": 0, "adopted": 0, "files": 0, "seconds": {}}, threading.Lock(), []
+
+    con = db.connect(run / "run.db")
+    mend(con, say)
+    con.close()
 
     def lane(names) -> None:
         con = db.connect(run / "run.db")

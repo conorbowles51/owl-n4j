@@ -56,6 +56,6 @@ limits:
   reason_files: 40             # files with a link that get the second look, best first. null: all of them
   judge_files: null            # null: the judge reads every file in the queue
 threads: null                  # the shared CPU server starts every model with one thread itself (ollama-cpu/llama-server):
-                               # 1 thread wrote 2.4 tokens a second on our busy server and 2 wrote 1.0. A number sent here that
+                               # one thread writes about twice as fast as three on our busy server (README.md). A number sent here that
                                # another caller does not send makes Ollama load the model again at each change
 side_by_side: false            # one model in memory at a time on our server; true: pictures, text and sound at the same time

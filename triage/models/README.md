@@ -43,3 +43,11 @@ file. The same file with the same settings is never read twice. A changed settin
 
 On one Ollama server every caller has to send the same `num_ctx` for a model, and `num_thread` only if all of them do.
 Otherwise Ollama loads the model again at each change.
+
+Small models sometimes answer with the instruction itself: of 166 pictures read by `qwen3-vl:2b-instruct`, 88 came back with "the words and
+numbers in the picture, copied exactly, or an empty string" as the words in the picture. Such a value is set aside before it is stored
+(`prompts.set_aside`), kept in the reading under `repeated_instruction`, and never judged, quoted or searched. It means that the model named no
+words, not that the picture holds none. A description, summary or reason that repeats the instruction is asked for once more, then listed as failed.
+
+Our CPU server gives each model one thread. On `qwen3-vl:2b-instruct`, in turns at a load of 58 to 142, one thread wrote 3.6 tokens a second and
+three wrote 1.9; both read about 14 (medians of 9 and 6 probes).

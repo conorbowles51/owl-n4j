@@ -24,7 +24,7 @@ from loupe_triage import db
 from . import RANK_VERSION, prompts
 from .client import ModelError, ServerDown
 from .config import Config
-from .read import Reader, extracted, now, said, too_small
+from .read import Reader, aside, extracted, mend, now, said, too_small
 
 GROUPS = ("fits", "against", "outside")
 EMBED_CHARS, EMBED_OVERLAP = 1500, 150
@@ -259,12 +259,13 @@ def question(material: Material, text: str, n: int, total: int) -> str:
 
 def explain(reader: Reader, material: Material, text: str) -> dict:
     """The second look at one file: the link, the reason and the words it rests on. It is not told the first answer."""
-    answer = reader.ask("judge", prompts.REASON, question(material, text, 1, 1), prompts.REASON_SCHEMA, odds=True)
+    answer = reader.ask("judge", prompts.REASON, question(material, text, 1, 1), prompts.REASON_SCHEMA, odds=True,
+                        needs="reason")
     exact = find_quote(answer.data["quote"], material.evidence())
     reason = " ".join(answer.data["reason"].split())
     return {"reason": reason, "odds": link_odds(answer), "file_says": answer.data["file_says"], "brief_says": answer.data["brief_says"],
             "quote": exact, "quote_given": answer.data["quote"], "frame_ms": material.moment(exact, reason),
-            "settings": answer.settings}
+            "settings": answer.settings, **aside(answer.data)}
 
 
 def score(item: dict) -> float:
@@ -282,6 +283,7 @@ def rank(run: Path, config: Config, brief_id: str | None = None, *, guard=lambda
     limits, spec = config.limits, config.role("judge")
     began = time.monotonic()
 
+    mend(con, say)
     say("Comparing every file with the brief by meaning")
     records = con.execute("SELECT * FROM model_queue ORDER BY priority, record_id").fetchall()
     vectors = Vectors(con, config)

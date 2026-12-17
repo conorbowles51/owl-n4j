@@ -2,7 +2,9 @@
 import io
 import json
 import math
+import os
 import sqlite3
+import subprocess
 import sys
 import threading
 import types
@@ -28,6 +30,7 @@ class Servers:
 
     def __init__(self, digests):
         self.calls, self.digests, self.bad_json, self.bad_quote, self.second_look = [], digests, 0, False, None
+        self.echo, self.options = {}, []      # kind -> the values it repeats from its instruction; the options of every call
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -70,6 +73,8 @@ class Servers:
                     answer = {"summary": "A note.", "people": ["Nobody Here"], "places": [], "times": []}
                 else:
                     return self.reply({"message": {"content": "PAGE WORDS"}, "done_reason": "stop"})
+                outer.options.append((kind, body["options"]))
+                answer |= outer.echo.get(kind, {})
                 text = json.dumps(answer)
                 if outer.bad_json:
                     outer.bad_json -= 1
@@ -383,3 +388,58 @@ def test_the_speed_test_times_every_role_on_a_finished_run_and_says_what_it_coul
     assert [f["role"] for f in out["failed"]] == ["speech"] and "holds nothing" in out["failed"][0]["why"]
     monkeypatch.setenv("LOUPE_READERS_URL", "http://127.0.0.1:9")
     assert "did not answer" in bench.bench(setup.config, setup.run, seconds=5, say=quiet)["failed"][-1]["why"]
+
+
+@pytest.mark.parametrize("given", [[], ["-t", "3"], ["--threads", "3"]])
+def test_our_server_runs_each_model_on_one_thread_whether_or_not_the_caller_names_a_number(tmp_path, given):
+    real = tmp_path / "real"
+    real.write_text('#!/bin/bash\nprintf "%s\\n" "$@"\n')
+    real.chmod(0o755)
+    wrapper = MODELS / "ollama-cpu/llama-server"
+    out = subprocess.run(["bash", str(wrapper), "--model", "m", *given, "-c", "8192"], text=True, capture_output=True,
+                         env={"PATH": os.environ["PATH"], "LLAMA_SERVER": str(real)}, check=True).stdout.split()
+    assert out[:2] == ["--model", "m"] and out.count("1") == 1 and "3" not in out
+    assert out[out.index("1") - 1] in ("-t", "--threads")
+
+
+WORDS = "the words and numbers in the picture, copied exactly, or an empty string."
+
+
+def test_a_picture_without_words_does_not_get_our_instruction_as_its_words(setup):
+    setup.servers.echo["image"] = {"visible_text": WORDS, "shown_time": "An empty string"}
+    read.read_all(setup.run, setup.config, say=quiet)
+    row = setup.con.execute("SELECT * FROM reading WHERE kind = 'description'").fetchone()
+    data = json.loads(row["data"])
+    assert (row["content"], data["visible_text"], data["shown_time"]) == ("A receipt on a table.", "", "")
+    assert data["repeated_instruction"] == {"visible_text": WORDS, "shown_time": "An empty string"}
+    record = setup.con.execute("SELECT * FROM record WHERE record_id = 'pic1'").fetchone()
+    material = rank.Material(setup.con, record, {**BRIEF, "text": TEXT})
+    assert "copied exactly" not in material.body() + material.evidence()
+
+
+def test_readings_stored_before_the_check_are_put_right_and_not_asked_again(setup):
+    read.read_all(setup.run, setup.config, say=quiet)
+    setup.con.execute("UPDATE reading SET data = ? WHERE kind = 'description'", (json.dumps({"visible_text": WORDS, "shown_time": "00:22"}),))
+    setup.con.commit()
+    setup.servers.calls.clear()
+    read.read_all(setup.run, setup.config, say=quiet)
+    data = json.loads(setup.con.execute("SELECT data FROM reading WHERE kind = 'description'").fetchone()[0])
+    assert data == {"visible_text": "", "shown_time": "00:22", "repeated_instruction": {"visible_text": WORDS}}
+    assert "image" not in setup.servers.calls
+
+
+def test_a_reason_that_repeats_the_instruction_is_asked_once_more_and_never_shown(setup):
+    read.read_all(setup.run, setup.config, say=quiet)
+    told = "one sentence of at most 25 words, starting with a capital letter: what the file shows, with its date, and why it matters"
+    setup.servers.echo["reason"] = {"reason": told}
+    rank.rank(setup.run, setup.config, say=quiet)
+    assert {o.get("repeat_penalty") for k, o in setup.servers.options if k == "reason"} == {None, 1.3}
+    reasons = [r[0] for r in setup.con.execute("SELECT reason FROM ranking")]
+    assert reasons and all("25 words" not in r for r in reasons)
+    assert "repeats the instruction" in setup.con.execute("SELECT error FROM reading WHERE prompt_version = ?", (prompts.REASON_VERSION,)).fetchone()[0]
+
+
+@pytest.mark.parametrize("value", ["CAM 2 2114 FOUNDRY RD REAR 2025-06-14 23:33:09", "BACK DOOR", "nothing", "", "00:22 Diesel",
+                                   "The receipt shows a purchase on 15 June 2025, after the events in the brief."])
+def test_words_of_a_file_are_never_taken_for_our_instruction(value):
+    assert not any(prompts.repeats(value, t) for t in prompts.TEXTS.values())
