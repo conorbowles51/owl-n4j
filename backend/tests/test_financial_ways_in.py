@@ -7,8 +7,12 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from postgres.models.financial import FinancialAccount
 from services.financial import matters as M
+from services.financial import money_reaching
 from services.financial import ways_in as W
+from tests import test_financial_money_reaching as R
+from tests.test_financial_matter_brief import BriefBase
 from tests.test_financial_matters import MatterBase
 
 SHOP, SHELL, MARA, CLIENT, FIRM, JOINT, SAV, BLANK = ('shop', 'shell', 'mara', 'client', 'firm', 'joint', 'sav', 'blank')
@@ -281,6 +285,73 @@ class StartTests(MatterBase):
         self.assertEqual(caught.exception.status_code, 403)
         with self.assertRaises(ValidationError):
             W.StartInput(way='person')
+
+
+class BriefAfterAWayInTests(BriefBase):
+    """A brief added to a matter started from a person or an account sorts Follow the money as it does on a matter
+    started with that brief: the same three groups, with the same roles and accounts."""
+    TEXT = 'Edith gave her nephew Dale her power of attorney in March. About $120,000 of her savings is gone.'
+
+    def setUp(self):
+        super().setUp()
+        owner, joint, own, shell = str(self.account.id), *(str(self.add_account(n)) for n in ('8840', '8812', '2290'))
+        ids = {R.OWNER: owner, R.JOINT: joint, R.OWN: own, R.SHELL: shell}
+        kept = [a for a in R.ACCOUNTS if a['id'] in ids]
+        self.inputs = ([dict(a, id=ids[a['id']]) for a in kept],
+                       [dict(r, account_id=ids[r['account_id']]) for r in R.ledger() if r['account_id'] in ids],
+                       [dict(p, account_id=ids[p['account_id']]) for p in R.PERIODS if p['account_id'] in ids])
+        self.candidates[:] = [dict(name='Edith Varga', party_id=None, accounts=[]), dict(name='Dale Prentiss', party_id=None, accounts=[])]
+        self.owner = dict(roles=[dict(role='owner', party=dict(name='Edith Varga'))], accounts=[dict(account_id=owner, kind='owner')])
+        self.trusted = dict(roles=[dict(role='trusted', party=dict(name='Dale Prentiss'))],
+                            accounts=[dict(account_id=joint, kind='joint'), dict(account_id=own, kind='trusted_own'),
+                                      dict(account_id=shell, kind='trusted_control')])
+
+    def add_account(self, number):
+        added = FinancialAccount(id=uuid.uuid4(), case_id=self.case.id, identity_key=f'test-{number}', institution_name='Example Bank',
+                                 identifier_as_printed=number, identifier_normalised=number, currency='USD')
+        self.db.add(added)
+        self.db.commit()
+        return added.id
+
+    def started(self, **body):
+        return W.start(self.db, case_id=self.case.id, request=W.StartInput(**body), actor=self.actor)
+
+    def add(self, matter, part):
+        """The rest of the people and accounts, added to the matter the way in started."""
+        return self.started(way='person', matter_id=matter['id'], expected_revision=matter['revision'], **part)
+
+    def grouped(self, matter):
+        """The brief's groups once a person confirms every point of it, with the roles and accounts they rest on."""
+        self.matter = matter
+        view = self.read(dict(items=[
+            dict(kind='owner', name='Edith', quote='Edith gave her nephew Dale'),
+            dict(kind='trusted', name='Dale', described_as='nephew', quote='her nephew Dale'),
+            dict(kind='date', what='power of attorney began', date_text='in March', role='access_start',
+                 quote='her power of attorney in March'),
+            dict(kind='figure', what='savings gone', amount='120000.00', currency='USD', quote='About $120,000 of her savings'),
+        ]))
+        for item in view['reading']['items']:
+            if item['kind'] != 'cannot_answer':
+                self.decide(view, item['id'], 'confirm')
+        state = self.matter
+        return (money_reaching.build(state, *self.inputs)['brief'],
+                sorted((r['role'], r['party']['name']) for r in state['roles']),
+                sorted((a['account_id'], a['kind']) for a in state['accounts']))
+
+    def test_the_brief_sorts_the_money_the_same_whichever_way_the_matter_was_started(self):
+        both = dict(roles=self.owner['roles'] + self.trusted['roles'], accounts=self.owner['accounts'] + self.trusted['accounts'])
+        groups, roles, accounts = self.grouped(self.started(way='brief', brief=self.TEXT, **both))
+        # The comparison is worth something: money on the brief, money beside it, and money before its date.
+        self.assertEqual([r['role'] for r in groups['from_brief']], ['trusted'])
+        self.assertTrue(groups['from_brief'][0]['counted'].get('USD'))
+        self.assertTrue(groups['outside'])
+        self.assertIn('before_date', [a['kind'] for a in groups['against']])
+        self.assertEqual((len(roles), len(accounts)), (2, 4))  # confirming a role already given adds no second one
+        person = self.add(self.started(way='person', **self.trusted), self.owner)
+        account = self.add(self.started(way='account', **self.owner), self.trusted)
+        for matter in (person, account):
+            self.assertIsNone(money_reaching.build(matter, *self.inputs)['brief'])  # no brief yet, so no groups
+            self.assertEqual(self.grouped(self.change(matter, brief=self.TEXT)), (groups, roles, accounts))
 
 
 if __name__ == '__main__':
