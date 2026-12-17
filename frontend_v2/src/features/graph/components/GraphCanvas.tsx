@@ -1,5 +1,6 @@
 import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, useState } from "react"
 import { useEdgeWindow, windowStyle } from "../stores/edge-window.store"
+import { REFIT_MAX_ZOOM, refitNeeded } from "../lib/refit"
 import { isLitLink, litPairs, usePairHighlight } from "../stores/pair-highlight.store"
 import ForceGraph2D, {
   type ForceGraphMethods,
@@ -89,6 +90,7 @@ export function GraphCanvas({ data, caseId, graphRef: externalRef, onLayoutProgr
   const fgRef = externalRef ?? internalRef
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 })
   const hasZoomedToFit = useRef(false)
+  const fittedCount = useRef(0)
 
   const {
     selectedNodeKeys,
@@ -331,7 +333,13 @@ export function GraphCanvas({ data, caseId, graphRef: externalRef, onLayoutProgr
     if (arranging) return // zoom to the arranged graph, not to its first positions
     if (!hasZoomedToFit.current && fgRef.current && shownData.nodes.length > 0) {
       hasZoomedToFit.current = true
+      fittedCount.current = shownData.nodes.length
       setTimeout(() => fgRef.current?.zoomToFit(400, 50), 100)
+    } else if (hasZoomedToFit.current && fgRef.current && refitNeeded(fittedCount.current, shownData.nodes.length)) {
+      // a filter left a few items of many (or gave the many back): without this they stay dots at the old zoom
+      fittedCount.current = shownData.nodes.length
+      fgRef.current.zoomToFit(0, 50)
+      if (fgRef.current.zoom() > REFIT_MAX_ZOOM) fgRef.current.zoom(REFIT_MAX_ZOOM)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownData.nodes.length, arranging])

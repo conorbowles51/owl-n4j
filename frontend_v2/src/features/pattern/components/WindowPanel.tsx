@@ -162,7 +162,7 @@ export function TimelineWindowBar({ caseId, events, selectedKey }: {
   if (!anchor || (subjects.data && subjects.data.total_extractions === 0)) return null
   return (
     <div className="flex flex-col gap-2 border-b px-4 py-2">
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <Button size="sm" variant="outline" onClick={() => setOpen(anchor)}>Open the window around this</Button>
         <span className="text-xs text-muted-foreground">
           {payment ? `The day of "${payment.name}", ${payment.date}` : chosen ? `Around "${chosen.name}"` : "Around the latest moment on the case's phones"}
