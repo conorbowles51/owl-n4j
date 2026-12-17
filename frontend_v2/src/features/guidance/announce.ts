@@ -10,10 +10,12 @@ export interface Announced extends NextStepsCard {
   id: string
   caseId: string
   at: number
+  /** The screen it was announced on. */
+  screen?: string
 }
 
 const KEEP = 6
-const REPLACES = new Set<string>(["layers-changed"])
+const REPLACES = new Set<string>(["layers-changed", "case-search-done"])
 let counter = 0
 
 interface NextStepsState {
@@ -28,7 +30,7 @@ export const useNextSteps = create<NextStepsState>((set) => ({
   add: (card) =>
     set((s) => ({
       // the same action announced twice in a row (a refetch, a second tab event) is one card
-      // a setting changed again (phone layers) replaces its earlier card instead of stacking a new one
+      // a setting changed again (phone layers) or a new search replaces its earlier card instead of stacking a new one
       cards: [card, ...s.cards.filter((c) => !(c.caseId === card.caseId && (c.title === card.title || (REPLACES.has(card.kind) && c.kind === card.kind))))].slice(0, KEEP),
     })),
   dismiss: (id) => set((s) => ({ cards: s.cards.filter((c) => c.id !== id) })),
@@ -42,7 +44,7 @@ export function announce(caseId: string | null | undefined, facts: ActionFacts):
   const card = nextSteps(caseId, facts)
   if (!card) return null
   counter += 1
-  const out = { ...card, id: `${Date.now()}-${counter}`, caseId, at: Date.now() }
+  const out = { ...card, id: `${Date.now()}-${counter}`, caseId, at: Date.now(), screen: window.location.pathname }
   useNextSteps.getState().add(out)
   return out
 }

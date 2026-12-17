@@ -86,6 +86,14 @@ export function PatternsPage() {
   // The subject and view live in state first and are mirrored to the address, so a view chosen straight after a
   // subject can never write the address from a copy that predates the subject (POL-1).
   const [picked, setPicked] = useState(() => ({ view: params.get("view"), subject: params.get("subject") }))
+  // A link followed while this screen is already open changes only the address: its view is taken, and its subject when
+  // it names one (the field test list went from a day to "Check a statement" and stayed on the day).
+  const address = `${params.get("view") ?? ""}|${params.get("subject") ?? ""}`
+  const [seen, setSeen] = useState(address)
+  if (address !== seen) {
+    setSeen(address)
+    setPicked((was) => ({ view: params.get("view"), subject: params.get("subject") ?? was.subject }))
+  }
   const view = (VIEWS.find((v) => v.id === picked.view)?.id || (checkId ? "check" : snapOpen?.view) || "day") as ViewId
   const chosen = parseSubject(picked.subject) || (checkId ? savedCheck.data?.subject : null) || snapshotSubject(savedSnap.data)
   const opening = (!!checkId && savedCheck.isLoading) || (!!snapshotId && savedSnap.isLoading)

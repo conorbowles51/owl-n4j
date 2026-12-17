@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { patternAPI, type Claim, type SavedCheck, type Snapshot, type SubjectList } from "./api"
 import { PatternsPage } from "./components/PatternsPage"
@@ -45,6 +45,7 @@ function show(path: string) {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
         <Routes><Route path="/cases/:id/phone-patterns" element={<PatternsPage />} /></Routes>
+        <Link to="/cases/c1/phone-patterns?view=grid">another link</Link>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -93,6 +94,20 @@ describe("saved links open on the Patterns screen", () => {
     vi.spyOn(patternAPI, "claims").mockResolvedValue({ total: 0, items: [] })
     show("/cases/c1/phone-patterns?check=nope")
     expect(await screen.findByText(/The saved statement check could not be opened/)).toBeTruthy()
+  })
+
+  it("a link followed while the screen is open changes the view and keeps the phone chosen", async () => {
+    show("/cases/c1/phone-patterns?view=day&subject=e:e2")
+    const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed")
+    await screen.findByRole("option", { name: "Phone 2" })
+    expect(pressed("Day view")).toBe("true")
+    fireEvent.click(screen.getByRole("link", { name: "another link" }))
+    expect(pressed("Pattern grid")).toBe("true")
+    expect((screen.getByLabelText("Phone or person") as HTMLSelectElement).value).toBe("e:e2")
+    fireEvent.change(screen.getByLabelText("Phone or person"), { target: { value: "e:e1" } })
+    fireEvent.click(screen.getByRole("button", { name: "Day view" }))
+    expect(pressed("Day view")).toBe("true")
+    expect((screen.getByLabelText("Phone or person") as HTMLSelectElement).value).toBe("e:e1")
   })
 
   it("opens a saved result: what was kept, that it changed since, and the same view on its phone and last day", async () => {

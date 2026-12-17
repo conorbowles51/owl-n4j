@@ -110,6 +110,20 @@ describe("next steps after an action", () => {
     expect(screen.queryByTestId("next-steps-card")).toBeNull()
   })
 
+  it("a search's card waits behind the link on another screen, and a new search replaces it", async () => {
+    server()
+    window.history.replaceState(null, "", "/cases/c1/search")
+    wrap(<><NextStepsHost caseId="c1" /><Go to="/cases/c1/chat" /></>, "/cases/c1/search")
+    act(() => void announce("c1", { kind: "case-search-done", query: "tow truck", hits: 25, noun: "document" }))
+    act(() => void announce("c1", { kind: "case-search-done", query: "Stowell", hits: 13, noun: "document" }))
+    expect(await screen.findAllByTestId("next-steps-card")).toHaveLength(1)
+    expect(screen.getByText(/Stowell/, { selector: "p" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "go" }))
+    expect(screen.queryByTestId("next-steps-card")).toBeNull()
+    expect(screen.getByRole("button", { name: "Next steps (1)" })).toBeTruthy()
+    window.history.replaceState(null, "", "/")
+  })
+
   it("with guidance off the card does not pop up but waits behind a quiet link", async () => {
     server(settings({ guidance: "off", source: "user" }))
     wrap(<NextStepsHost caseId="c1" />)

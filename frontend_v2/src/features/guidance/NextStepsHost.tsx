@@ -18,10 +18,13 @@ export function NextStepsHost({ caseId }: { caseId: string }) {
   const all = useNextSteps((s) => s.cards)
   const dismiss = useNextSteps((s) => s.dismiss)
   const g = useGuidance(caseId)
+  const { pathname } = useLocation()
   const [opened, setOpened] = useState(false)
   const cards = all.filter((c) => c.caseId === caseId)
   if (!cards.length) return null
-  const quiet = (c: Announced) => !g.on || g.tipHidden(c.kind)
+  // what a search found belongs beside its results: on another screen the card waits behind the link, clear of that
+  // screen's own controls (it lay over the question box in Chat)
+  const quiet = (c: Announced) => !g.on || g.tipHidden(c.kind) || (c.kind === "case-search-done" && !!c.screen && c.screen !== pathname)
   const popped = opened ? cards : cards.filter((c) => !quiet(c)).slice(0, 2)
   const waiting = cards.length - popped.length
   return (
