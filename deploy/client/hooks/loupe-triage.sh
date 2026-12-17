@@ -30,6 +30,7 @@ grep -q '^COMPOSE_PROFILES=.*rocm' .env && { text=ollama-text; vision=ollama-vis
 box="loupe-triage-$(basename "$name")"
 free(){ # a run whose window was closed may still be going
   [ -z "$(docker ps -q --filter "name=^$box(-reader)?$")" ] || die "this run is still going. Watch it: sudo docker logs -f $(docker ps --filter "name=^$box(-reader)?$" --format '{{.Names}}')"
+  docker rm "$box" "$box-reader" >/dev/null 2>&1 || true  # left behind when the machine lost power; one that runs is not removed
 }
 tool(){
   free

@@ -106,7 +106,7 @@ It checks that every file in the folder is the one we made, prepares the machine
 models, and asks for the **activation code**, which the client reads to us or types. It stops the machine's own Ollama
 service, because Loupe runs the same models itself, one set per card.
 
-First compare the key it prints (`Signed with key ...`) with this one: `SIGNING_KEY`. If they differ, stop.
+First compare the key it prints (`Signed with key ...`) with this one: `60741c8d24621cfa`. If they differ, stop.
 
 **It works when** the last line says `FINISHED`. Above it are the licence number and its end date, the address of
 Loupe, and the administrator's password. It is shown once and kept nowhere. Read it to the client by telephone, and
@@ -167,7 +167,7 @@ laboratory can read what this machine cannot.
 
 ## 6. Triage
 
-The client writes the brief first, in a file on the machine: one paragraph with the people, places, times and claims.  The brief sets
+The client writes the brief first, in a file on the machine: one paragraph with the people, places, times and claims. The brief sets
 the order of the results. It never hides a file: what speaks against it and what lies outside it come back in their own
 groups.
 
