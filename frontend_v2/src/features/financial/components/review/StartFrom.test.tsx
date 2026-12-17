@@ -1,3 +1,4 @@
+import { shortName } from "../../lib/reaching"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -69,6 +70,11 @@ describe("the ways in", () => {
     fireEvent.change(screen.getByLabelText("Your brief"), { target: { value: "Dale had access." } })
     fireEvent.click(screen.getByRole("button", { name: "Save the brief" }))
     await waitFor(() => expect(posted).toEqual([{ way: "brief", brief: "Dale had access." }]))
+  })
+
+  it("keeps a payee printed in capitals whole, as it may be a business", () => {
+    expect(shortName("FOODWAY HADLEY")).toBe("FOODWAY HADLEY")
+    expect(shortName("Dale Prentiss (synthetic)")).toBe("Dale")
   })
 
   it("opens a figure of the whole production on every one of its lines", async () => {

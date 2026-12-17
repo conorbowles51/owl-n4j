@@ -49,7 +49,7 @@ export function FromAccount({ caseId, matters, canEdit, subject, onStarted }: {
                   size="sm"
                   variant={picked === a.id ? "primary" : "outline"}
                   aria-pressed={picked === a.id}
-                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                  className="h-auto py-1 max-w-full whitespace-normal break-words text-left"
                   onClick={() => setPicked(a.id)}
                 >
                   {a.label}
@@ -116,7 +116,7 @@ function Account({ caseId, accountId, matters, canEdit, onStarted }: {
               key={name}
               size="sm"
               variant="outline"
-              className="h-auto max-w-full whitespace-normal"
+              className="h-auto py-1 max-w-full whitespace-normal"
               onClick={() => {
                 const party = several ? { name } : partyOf(account.holder_key, name)
                 openWayIn(caseId, "person", { name, partyId: "party_id" in party ? party.party_id : null })

@@ -4,7 +4,7 @@ import { fetchAPI } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { LedgerSourceDialog } from "../LedgerSourceDialog"
 import { dayText, type Matter } from "../../lib/matters"
-import { firstName } from "../../lib/reaching"
+import { shortName } from "../../lib/reaching"
 import { waysInUrl, type PersonView, type WayAccount, type WayPerson } from "../../lib/ways-in"
 import type { WayInSubject } from "../../stores/way-in"
 import { MatterChooser, type ChooserHolder } from "./MatterChooser"
@@ -67,7 +67,7 @@ export function FromPerson({ caseId, matters, canEdit, subject, onStarted }: {
                       size="sm"
                       variant={on ? "primary" : "outline"}
                       aria-pressed={on}
-                      className="h-auto max-w-full whitespace-normal text-left"
+                      className="h-auto py-1 max-w-full whitespace-normal text-left"
                       onClick={() => setPicked({ partyId: p.party_id, name: p.name })}
                     >
                       {p.name} · {p.accounts ? `${p.accounts} ${p.accounts === 1 ? "account" : "accounts"}` : "no account in the case"}
@@ -82,7 +82,7 @@ export function FromPerson({ caseId, matters, canEdit, subject, onStarted }: {
               </p>
             )}
             {search.trim().length > 2 && !matching.some((p) => p.name.toLocaleLowerCase() === search.trim().toLocaleLowerCase()) && (
-              <Button size="sm" variant="outline" className="h-auto whitespace-normal" onClick={() => setPicked({ name: search.trim() })}>
+              <Button size="sm" variant="outline" className="h-auto py-1 whitespace-normal" onClick={() => setPicked({ name: search.trim() })}>
                 Look for &ldquo;{search.trim()}&rdquo; on the statement lines
               </Button>
             )}
@@ -113,7 +113,7 @@ function Person({ caseId, subject, matters, canEdit, onStarted }: {
   const holders = useMemo(() => (data ? chooserHolders(data) : []), [data])
   if (view.isError) return <Failed error={view.error} retry={() => void view.refetch()} />
   if (!data) return <Waiting>Reading every account in the case for {subject.name}. A large case takes about half a minute.</Waiting>
-  const name = firstName(data.name)
+  const name = shortName(data.name)
   return (
     <div className="space-y-4 border-t pt-3">
       <h3 className="text-base font-semibold">{data.name}</h3>
@@ -143,7 +143,7 @@ function Person({ caseId, subject, matters, canEdit, onStarted }: {
               From <span className="font-medium">{r.from_name}</span> ({r.accounts.map((a) => a.label).join(", ")}
               {r.joint_accounts.length > 0 && `, and out of the account both hold: ${r.joint_accounts.map((a) => a.label).join(", ")}`})
             </p>
-            <PersonCard person={r.person} owner={`${firstName(r.from_name)}'s`} onOpen={setLine} neutral />
+            <PersonCard person={r.person} owner={`${shortName(r.from_name)}'s`} onOpen={setLine} neutral />
           </div>
         ))}
       </section>

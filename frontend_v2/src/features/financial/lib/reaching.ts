@@ -117,6 +117,13 @@ export function firstName(name: string) {
   return clean
 }
 
+/** A name as a statement line prints it, all in capitals ("FOODWAY HADLEY"), does not say whether it is a person or a
+ * business, so it is kept whole. Any other name shortens as firstName does. */
+export function shortName(name: string) {
+  const clean = name.replace(/\s*\([^)]*\)\s*/g, " ").trim()
+  return clean === clean.toUpperCase() ? clean : firstName(name)
+}
+
 /** "Edith's", "Harrow Lane Dental Supply LLC's", or with no owner named "the owners'" where the money is held for
  * several owners (a pooled account) and "the owner's" otherwise. The backend's whose_money uses the same rule. */
 export function whoseMoney(data: Pick<Reaching, "owners" | "accounts"> | undefined) {

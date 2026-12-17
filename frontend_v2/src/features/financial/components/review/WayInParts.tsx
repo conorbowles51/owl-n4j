@@ -3,7 +3,7 @@ import { fetchAPI } from "@/lib/api-client"
 import { Button } from "@/components/ui/button"
 import { openWayIn } from "../../stores/way-in"
 import { dayText } from "../../lib/matters"
-import { firstName, type ReachLine } from "../../lib/reaching"
+import { shortName, type ReachLine } from "../../lib/reaching"
 import { partyOf, waysInUrl, type Counterparty, type PairFigure, type WayPair } from "../../lib/ways-in"
 import { Figure, LineButton, Openable } from "./Step3FollowMoney"
 
@@ -174,7 +174,7 @@ export function SidesList({ caseId, title, way, items, subject, onOpen }: {
             {c.kind !== "no_name" && c.relation !== "same" && (
               <p className="mb-2">
                 <Button size="sm" variant="outline" onClick={() => openWayIn(caseId, "person", { ...personSubject(c.holder_key, c.name) })}>
-                  Start from {firstName(c.name)}
+                  Start from {shortName(c.name)}
                 </Button>
               </p>
             )}

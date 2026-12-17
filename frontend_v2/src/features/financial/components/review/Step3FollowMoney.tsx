@@ -7,6 +7,7 @@ import { OwedSection } from "./OwedSection"
 import { dayText, minorText, type Matter } from "../../lib/matters"
 import {
   firstName,
+  shortName,
   whoseMoney,
   reachingUrl,
   type GroupItem,
@@ -175,7 +176,7 @@ function asked(person: ReachPerson): Totals {
 /** ``neutral``: nobody has said what this person's role is yet (the ways in), so no role is named and no route is marked
  * as one to ask about. */
 export function PersonCard({ person, owner, onOpen, routes, neutral }: { person: ReachPerson; owner: string; onOpen: (id: string) => void; routes?: Route[]; neutral?: boolean }) {
-  const name = firstName(person.name)
+  const name = neutral ? shortName(person.name) : firstName(person.name)
   const shown = routes ?? person.routes
   const total = asked({ ...person, routes: shown })
   return (
