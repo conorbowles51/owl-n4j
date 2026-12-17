@@ -114,7 +114,7 @@ have them change it at the first sign-in, under **Settings**, then **Security**.
 
 **`only N% is on the graphics card`:** that model is too large with the text window it has, and would be many times slower.
 In `/opt/loupe/models.rocm.json`, halve the number after `"context"` for the model it names, then `sudo loupe start` and
-`sudo loupe health`. The line must then say `wholly on the graphics card`.
+`sudo loupe health --ask`. The line must then say `wholly on the graphics card`.
 
 **`RESTART this machine now`:** `sudo reboot`. Log in again after two minutes, start the `tmux` window, go to the folder and
 run the same command.
