@@ -3,7 +3,8 @@
 # not part of what ships.
 #
 #   offline-proof.sh start PROJECT FOLDER    watch every running container of the compose project
-#   offline-proof.sh stop FOLDER             stop watching and say what was attempted
+#   offline-proof.sh stop FOLDER             stop watching and say what was attempted, and which parts restarted meanwhile
+#                                            and so were not watched to the end (exit 1 for either)
 #   offline-proof.sh selftest PROJECT        show that an attempt from inside the network is seen
 #
 # The stack's network is internal: nothing can leave it. An attempt would therefore fail without a trace, so each
@@ -20,10 +21,11 @@ built() {
 start() {
   local project="$1" out="$2" net entry id name sink
   built; net="$(subnet "$project")"; entry="$(subnet "$project" entry)"; sink="${net%.*.*}.255.250"
-  mkdir -p "$out"; rm -f "$out"/*.txt; : > "$out/services"
+  mkdir -p "$out"; rm -f "$out"/*.txt; : > "$out/services"; : > "$out/started"
   for id in $(docker ps -q --filter "label=com.docker.compose.project=$project"); do
     name="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' "$id")"
     echo "$name" >> "$out/services"
+    echo "$name $id $(docker inspect --format '{{.State.StartedAt}}' "$id")" >> "$out/started"
     docker run -d --rm --name "watch-$project-$name" --label loupe-offline-watch="$project" --network "container:$id" \
       --cap-add NET_ADMIN --cap-add NET_RAW --cpus 0.2 --memory 64m -v "$(readlink -f "$out"):/out" $IMAGE sh -c "
         ip -o route show default | grep -q . || { ip route add default via $sink dev eth0 onlink; ip neigh replace $sink lladdr 02:00:00:00:00:fe dev eth0 nud permanent; }
@@ -48,12 +50,21 @@ attempts() { # names that are not parts of the stack, and packets that were to l
   done
 }
 
+gaps() { # parts restarted or replaced since the watch began: their new network was not watched
+  local name id at now
+  while read -r name id at; do
+    now="$(docker inspect --format '{{.State.StartedAt}}' "$id" 2>/dev/null || echo replaced)"
+    [ "$now" = "$at" ] || echo "$name: not watched after it was restarted ($now)"
+  done < "$1/started"
+}
+
 stop() {
   local out="$1"
+  gaps "$out" > "$out/gaps.log"
   docker ps -q --filter "label=loupe-offline-watch=$(cat "$out/project")" | xargs -r docker stop -t 2 >/dev/null
   attempts "$out" > "$out/attempts.txt" || true
-  echo "$(wc -l < "$out/services") containers watched, $(wc -l < "$out/attempts.txt") kinds of outbound attempt"; cat "$out/attempts.txt"
-  [ ! -s "$out/attempts.txt" ]
+  echo "$(wc -l < "$out/services") containers watched, $(wc -l < "$out/attempts.txt") kinds of outbound attempt"; cat "$out/attempts.txt" "$out/gaps.log"
+  [ ! -s "$out/attempts.txt" ] && [ ! -s "$out/gaps.log" ]
 }
 
 selftest() {
