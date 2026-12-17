@@ -11,11 +11,14 @@ part(){ echo; echo "-- $1"; }
   LOUPE_TRIAGE_IMAGES="$from" loupe-triage run "$name" --brief "$from/briefs/accurate.yaml" laptop usb || bad=1
   echo "Triage took $((SECONDS - began)) s."
   part "Planted items after triage"
+  image="loupe/triage:$(sed -n 's/^LOUPE_VERSION=//p' "$LOUPE_PREFIX/.env" | tail -1)"
   docker run --rm --network none -v "$LOUPE_DATA/triage-runs:/work" -v "$from:/practice:ro" --entrypoint python3 \
-    "loupe/triage:$(sed -n 's/^LOUPE_VERSION=//p' "$LOUPE_PREFIX/.env" | tail -1)" /practice/score.py "/work/$name/run.db" --key /practice/answer-key.json || bad=1
+    "$image" /practice/score.py "/work/$name/run.db" --key /practice/answer-key.json || bad=1
   part "Import into Loupe"
   before=$(ls "$LOUPE_DATA/imports")
-  LOUPE_TRIAGE_IMAGES="$from" loupe-triage send "$name" --top "${LOUPE_PRACTICE_TOP:-1000}" || bad=1
+  docker run --rm --network none -v "$LOUPE_DATA/triage-runs:/work" -v "$from:/practice:ro" -v "$LOUPE_KIT/hooks/practice_pick.py:/practice_pick.py:ro" \
+    --entrypoint python3 "$image" /practice_pick.py "/work/$name" /practice &&
+    LOUPE_TRIAGE_IMAGES="$from" loupe-triage send "$name" --pick "$LOUPE_DATA/triage-runs/$name/practice-selection.json" || bad=1
   bundle=$(comm -13 <(echo "$before" | sort) <(ls "$LOUPE_DATA/imports" | sort) | head -1)
   if [ -n "$bundle" ]; then
     (cd "$LOUPE_PREFIX" && docker compose --env-file .env exec -T backend python - "$bundle" "$(cat "$from/answer-key.json")" "${LOUPE_PRACTICE_MINUTES:-120}" \

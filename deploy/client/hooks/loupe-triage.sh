@@ -92,7 +92,8 @@ case "$what" in
     echo "In Loupe, open the case, then Evidence, Upload, From triage." ;;
   speed)
     name=$(full "$name"); [ -d "$name" ] || die "there is no folder $name."
-    extra=(-v "$name:/samples:ro" -v "$reports:/reports")
+    mode=ro; [ ! -f "$name/run.db" ] || mode=rw  # the database of a run needs its two side files beside it
+    extra=(-v "$name:/samples:$mode" -v "$reports:/reports")
     tool bench --samples /samples --report "/reports/loupe-speed-$(date -u +%Y%m%d-%H%M).json" ;;
   order)
     [ "${1:-}" = --brief ] && [ $# = 2 ] || die "name the brief: --brief FILE"

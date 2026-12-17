@@ -96,8 +96,11 @@ async def run(name, key, minutes):
     for problem in state['processing_problems']:
         print(f'  not sent to processing: {problem}')
     counts = await processed(case_id, minutes) if minutes else {}
+    unread = 0
     if counts:
-        print('Files in the case:', ', '.join(f'{n} {s}' for s, n in counts.items()))
+        total, unread = sum(counts.values()), sum(counts.values()) - counts.get('processed', 0)
+        print(f"Loupe has read {total - unread} of {total} files in {(time.monotonic() - began) / 60:.0f} minutes"
+              + (f" ({', '.join(f'{n} {s}' for s, n in counts.items())})." if unread else '.'))
     with SessionLocal() as db:
         rows = [r for r in db.scalars(select(EvidenceFile).where(EvidenceFile.case_id == case_id, EvidenceFile.deleted_at.is_(None)))
                 if triage_bundle.KEY in (r.metadata_ or {})]
@@ -121,6 +124,11 @@ async def run(name, key, minutes):
             print(f"  found   {item['id']} {item['title']}: {at.get('image_name')} {at.get('path')}, rank {judged.get('rank') or 'none'}, "
                   f"{'text held' if texts.get(row.id) else 'no text'}")
     print(f'Planted items in Loupe: {len(planted) - len(lost)} of {len(planted)}. Case: {case_id}')
+    if counts.get('failed') or (counts and unread == sum(counts.values())):
+        print('Loupe could not read every file it was given. Open Practice in Loupe, then Evidence: each file says why.')
+        return 1
+    if unread:
+        print(f'{unread} files are still being read. Loupe goes on with them.')
     return 1 if lost else 0
 
 
