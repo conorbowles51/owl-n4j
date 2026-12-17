@@ -856,8 +856,9 @@ export function ConversationsPage() {
                 zone={zoneName} noun={{ chats: "Chats", groups: "Groups", calls: "Calls" }[view.list]} />
             </>
           ) : (
-            <ul role="listbox" aria-label={`People (${fmt(peopleQ.data?.items.length ?? 0)})`} className="min-h-0 flex-1 overflow-auto">
+            <ul role="listbox" aria-label={peopleQ.data ? `People (${fmt(peopleQ.data.items.length)})` : "People"} aria-busy={peopleQ.isPending} className="min-h-0 flex-1 overflow-auto">
               <li role="presentation" className="border-b px-3 py-1.5 text-xs text-muted-foreground">People in these conversations. Choose one to read every message with them.</li>
+              {peopleQ.isPending && <li role="presentation" className="p-2 text-sm text-muted-foreground">Loading the people…</li>}
               {peopleQ.isError && <li role="alert" className="p-2 text-sm">{failureText(peopleQ.error, "The list of people could not be loaded.")}</li>}
               {(peopleQ.data?.items ?? []).map((p) => {
                 const key = p.label.identity_key

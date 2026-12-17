@@ -144,7 +144,9 @@ describe("Owed against held (U7)", () => {
 
   it("The total shows the shortfall and every sharing rule's figure, none chosen", async () => {
     fetchAPI.mockImplementation(async (url?: string) => {
-      if (url?.includes("/schedule")) throw new Error("not read in this test")
+      // Step6Total also draws the schedule and the stated loss. Answering either with the owed view crashes it, and
+      // with it the whole panel, whenever that answer lands before the assertions.
+      if (url?.includes("/schedule") || url?.includes("/stated-loss")) throw new Error("not read in this test")
       return view
     })
     render(wrap(<Step6Total caseId="c1" matter={matter} />))

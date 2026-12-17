@@ -35,6 +35,11 @@ export default defineConfig({
           // and failed a 60 s budget only by time. 300 s covers that and still
           // fails a hang.
           testTimeout: 300_000,
+          // Vitest's default for hooks is 10 s. The cleanup after a test, which
+          // unmounts the page, passed it in the head suite of 2026-12-17 (load
+          // over 60) and failed tests that had passed. The test after it then
+          // failed too. 300 s still fails a hang.
+          hookTimeout: 300_000,
         },
       },
       {

@@ -554,6 +554,18 @@ describe("Conversations", () => {
     expect(streamFilters.some((f) => (f as { participants?: string[] } | null)?.participants?.[0] === "phone:Synthetic A")).toBe(true)
   })
 
+  it("the people list says it is loading, and gives no count, until the people have answered", async () => {
+    let answer: (v: unknown) => void = () => {}
+    api.getParticipants.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    page("/cases/case-1/conversations?tab=people")
+    expect(await screen.findByText("Loading the people…")).toBeInTheDocument()
+    expect(screen.getByRole("listbox", { name: "People" })).toBeInTheDocument()
+    await waitFor(() => expect(api.getParticipants).toHaveBeenCalled())
+    answer({ case_id: "case-1", snapshot: "s", complete: true, limits: [], counts: { participants: 0 }, items: [] })
+    expect(await screen.findByRole("listbox", { name: "People (0)" })).toBeInTheDocument()
+    expect(screen.queryByText("Loading the people…")).toBeNull()
+  })
+
   it("a case with no phone says so", async () => {
     api.getPhones.mockResolvedValue({ case_id: "case-1", phones: [] })
     page()
