@@ -463,17 +463,28 @@ def _finalizer_request(*, state_messages: list[AnyMessage], final_answer_rules: 
 def _final_reply(response: Any, retry: Callable[[], Any]) -> Any:
     """The finalizer's reply as an answer. On the agent's prefix the tools are in the request, so a reply may ask for
     one: its text is the answer and the call is dropped; a reply with no text at all is asked again by ``retry`` (the
-    finalizer's own request, without tools)."""
+    finalizer's own request, without tools). A model that spent its whole reply thinking also sends no text
+    (17 Dec 2026: 1,585 tokens written, none of them the answer)."""
     calls = getattr(response, "tool_calls", None) or []
-    if not calls:
+    has_text = bool(message_content_to_text(response.content).strip())
+    if has_text and not calls:
         return response
-    if message_content_to_text(response.content).strip():
+    if has_text:
         return AIMessage(content=response.content, additional_kwargs={
             k: v for k, v in (response.additional_kwargs or {}).items() if k != "tool_calls"},
             response_metadata=getattr(response, "response_metadata", {}) or {},
             usage_metadata=getattr(response, "usage_metadata", None))
-    logger.warning("The finalizer asked for a tool on the agent's prefix; asking again without tools")
+    logger.warning("The final reply held no text (%s); asking again without tools", "a tool call" if calls else "empty")
     return retry()
+
+
+def _draft_answer(messages: list[AnyMessage]) -> str:
+    """The text the agent ended its search with, for when both final replies came back empty."""
+    last = messages[-1] if messages else None
+    if not isinstance(last, AIMessage) or getattr(last, "tool_calls", None):
+        return ""
+    text = message_content_to_text(last.content)
+    return "" if _looks_like_tool_planning_text(text) else text
 
 
 def _final_answer_system_prompt(rules: str = "") -> str:
@@ -1458,15 +1469,17 @@ class AgentGraphRunner:
             final_request = _with_found_so_far(final_request, state, out_of_steps)
             response = invoke_model(final_model, final_request, step=int(state.get("tool_iterations") or 0))
             spent: list[AnyMessage] = []
-            if final_model is not self.base_model:
-                def again():
-                    spent.append(response)
-                    return invoke_model(self.base_model, [
-                        SystemMessage(content=_final_answer_system_prompt(final_answer_rules)),
-                        *finalizer_messages(_messages_for_finalizer(state)), final_request[-1]],
-                        step=int(state.get("tool_iterations") or 0))
-                response = _final_reply(response, again)
+
+            def again():
+                spent.append(response)
+                return invoke_model(self.base_model, [
+                    SystemMessage(content=_final_answer_system_prompt(final_answer_rules)),
+                    *finalizer_messages(_messages_for_finalizer(state)), final_request[-1]],
+                    step=int(state.get("tool_iterations") or 0))
+
+            response = _final_reply(response, again)
             replies, text = _in_plain_words(self.base_model, response)
+            text = text if text.strip() else _draft_answer(state["messages"])
             # A reply asked again was still billed: its tokens stay in the run's usage, its tool call does not.
             replies = [AIMessage(content="", usage_metadata=getattr(m, "usage_metadata", None),
                                  response_metadata=getattr(m, "response_metadata", {}) or {}) for m in spent] + replies
@@ -1739,15 +1752,17 @@ class AgentGraphRunner:
             response = invoke_model(final_model, final_request, note=note, step=int(state.get("tool_iterations") or 0),
                                     should_cancel=should_cancel)
             spent: list[AnyMessage] = []
-            if final_model is not self.base_model:
-                def again():
-                    spent.append(response)
-                    return invoke_model(self.base_model, [
-                        SystemMessage(content=_final_answer_system_prompt(final_answer_rules)),
-                        *finalizer_messages(_messages_for_finalizer(state)), final_request[-1]],
-                        note=note, step=int(state.get("tool_iterations") or 0), should_cancel=should_cancel)
-                response = _final_reply(response, again)
+
+            def again():
+                spent.append(response)
+                return invoke_model(self.base_model, [
+                    SystemMessage(content=_final_answer_system_prompt(final_answer_rules)),
+                    *finalizer_messages(_messages_for_finalizer(state)), final_request[-1]],
+                    note=note, step=int(state.get("tool_iterations") or 0), should_cancel=should_cancel)
+
+            response = _final_reply(response, again)
             replies, text = _in_plain_words(self.base_model, response)
+            text = text if text.strip() else _draft_answer(state["messages"])
             # A reply asked again was still billed: its tokens stay in the run's usage, its tool call does not.
             replies = [AIMessage(content="", usage_metadata=getattr(m, "usage_metadata", None),
                                  response_metadata=getattr(m, "response_metadata", {}) or {}) for m in spent] + replies

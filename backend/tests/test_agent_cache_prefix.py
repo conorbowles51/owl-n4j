@@ -107,6 +107,17 @@ class CacheStableTests(unittest.TestCase):
         self.assertEqual(result["answer"], "Final answer.")
         self.assertGreaterEqual(result["usage"]["prompt_tokens"], 1000)  # the reply asked again was still billed
 
+    def test_an_empty_final_reply_is_asked_again_and_then_the_draft_stands(self):
+        for blank, expected in ((1, "Final answer."), (2, DRAFT)):
+            recorder, replies = PrefixRecorder(BATCHES), []
+
+            def invoke(messages):
+                replies.append(messages)
+                return AIMessage(content="" if len(replies) <= blank else "Final answer.")
+
+            recorder.invoke = invoke
+            self.assertEqual((run(recorder)["answer"], len(replies)), (expected, 2))
+
     def test_the_default_finalizer_is_unchanged(self):
         recorder = PrefixRecorder(BATCHES)
         run(recorder)

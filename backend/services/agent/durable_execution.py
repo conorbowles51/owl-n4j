@@ -614,13 +614,15 @@ def stream(runner, *, case_id, messages, artifact_preference="auto", max_tool_ca
                     agent_system_prompt=system_prompt(), agent_model=bound, base_model=runner.base_model)
                 request_messages = g._with_found_so_far(request_messages, {'tool_trace': trace}, bool(clarification))
                 response = g.invoke_model(model, request_messages, note=note, step=used, should_cancel=should_cancel)
-                if getattr(response, "tool_calls", []):
+                # A tool call, or nothing but thinking: neither is an answer, so it is asked again once.
+                if getattr(response, "tool_calls", []) or not g.message_content_to_text(response.content).strip():
                     spent.append(response)
                     response = g.invoke_model(runner.base_model, [SystemMessage(content=g._final_answer_system_prompt(checked_final_rules)),
                         *g.finalizer_messages(model_context(safe_messages)), HumanMessage(content=g._FINAL_ANSWER_REQUEST)],
                         note=note, step=used, should_cancel=should_cancel)
                 replies, answer = g._in_plain_words(runner.base_model, response)
                 spent.extend(replies)
+                answer = answer if answer.strip() else g._draft_answer(state_messages)
                 answer = g.link_named_files(g.link_document_citations(
                     g.replace_result_handles(answer, context.result_store)), g._tool_text({'messages': safe_messages}))
                 answer = g._with_kept_sources(answer, context, bool(clarification))

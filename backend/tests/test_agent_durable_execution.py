@@ -90,6 +90,23 @@ def test_windows_continue_automatically_and_keep_all_results(tool):
     assert set(saved[-1]["model_views"]) == {"result-1", "result-2", "result-3"}
 
 
+@pytest.mark.parametrize("blank, expected, asked", [(1, "The written answer.", 2), (2, "The requested review is ready.", 2)])
+def test_a_final_reply_with_no_text_is_asked_once_more_then_the_agents_own_text_stands(tool, blank, expected, asked):
+    """17 Dec 2026: DeepSeek spent its whole final reply thinking, and the person got "I could not produce an answer"."""
+    r, replies = runner([[call(1)]]), []
+
+    def invoke(messages):
+        replies.append(messages)
+        return AIMessage(content="" if len(replies) <= blank else "The written answer.",
+                         usage_metadata={"input_tokens": 1000, "output_tokens": 5, "total_tokens": 1005})
+
+    r.base_model.invoke = invoke
+    result = list(r.stream(case_id=CASE, messages=[HumanMessage(content="Read it")],
+                           checkpoint_callback=lambda p: None))[-1]["result"]
+    assert (result["answer"], len(replies)) == (expected, asked)
+    assert result["usage"]["prompt_tokens"] >= 2000  # both replies were billed
+
+
 def test_budget_mid_batch_supplies_every_tool_response_to_finalizer(tool):
     r = runner([[call(1), call(2)]])
     events = list(r.stream(case_id=CASE, messages=[HumanMessage(content="Read both")],
