@@ -14,6 +14,7 @@ import { START_TOUR } from "./TourHost"
 import { usePanelArea } from "./panel-area"
 import { tourArea, TOURS } from "./tours"
 import { useNextSteps } from "./announce"
+import { fieldTestCases, useFieldTest } from "./field-test/store"
 import { GUIDES, guidesFor, AREA_GUIDE } from "./guides"
 import { GLOSSARY_GUIDE } from "@/components/ui/glossary"
 import { openWorkflow } from "./workflows/open"
@@ -56,6 +57,11 @@ export function GuideMenu({ caseId }: { caseId: string }) {
           Guidance is {g.on ? "on" : "off"}
           {g.settings?.source === "case" ? " (the case's default)" : ""}
         </DropdownMenuLabel>
+        {fieldTestCases(g.settings) && (
+          <DropdownMenuItem data-guide="guide-field-test" onSelect={() => useFieldTest.setState({ list: true })}>
+            Field test: objectives and tour
+          </DropdownMenuItem>
+        )}
         {area && (
           <DropdownMenuItem onSelect={() => window.dispatchEvent(new CustomEvent(START_TOUR, { detail: area }))}>
             Take the tour of {TOURS[area].name}

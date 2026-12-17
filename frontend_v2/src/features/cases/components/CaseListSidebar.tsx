@@ -64,7 +64,7 @@ export function CaseListSidebar({ onDeleteCase }: CaseListSidebarProps) {
   return (
     <div className="flex h-full flex-col bg-panel text-foreground">
       {/* Header */}
-      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2" data-tour="case-list">
         <FolderOpen className="size-4 text-primary" />
         <span className="font-display text-sm font-semibold tracking-[-0.02em]">Cases</span>
         <div className="flex-1" />

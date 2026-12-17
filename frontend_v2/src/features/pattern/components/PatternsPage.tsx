@@ -122,7 +122,7 @@ export function PatternsPage() {
       ))}
       {noDaysWords(subjects.data, subject) && <p className="text-xs text-muted-foreground">{noDaysWords(subjects.data, subject)}</p>}
       <KeyDatesBar caseId={caseId} />
-      <nav aria-label="Pattern views" data-guide="pattern-views" className="flex flex-wrap gap-1">
+      <nav aria-label="Pattern views" data-guide="pattern-views" data-tour="pattern-views" className="flex flex-wrap gap-1">
         {VIEWS.map((v) => (
           <Button key={v.id} size="sm" variant={view === v.id ? "primary" : "outline"} aria-pressed={view === v.id}
             data-guide={v.id === "check" ? "pattern-check" : undefined} onClick={() => set("view", v.id)}>{v.label}</Button>

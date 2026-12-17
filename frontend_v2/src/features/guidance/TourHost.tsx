@@ -3,6 +3,7 @@ import { otherDialogOpen } from "./other-dialog"
 import { createPortal } from "react-dom"
 import { useLocation } from "react-router-dom"
 import { Button } from "@/components/ui/button"
+import { fieldTestDue, useFieldTest } from "./field-test/store"
 import { useGuidance } from "./settings"
 import { findTarget, stepsOnScreen, tourArea, TOURS, type TourArea, type TourStep } from "./tours"
 import { usePanelArea } from "./panel-area"
@@ -63,7 +64,9 @@ export function TourHost({ caseId }: { caseId: string }) {
   const covered = useOtherDialog(!!open)
   const saved = area ? g.settings?.tours[area] : undefined
   // a tour with any mark (a step reached, done, skipped) has been shown: it does not open by itself again
-  const due = !!area && g.on && ready === pathname && !g.tipHidden(TOUR_TIP) && !saved && !g.autoUsedToday
+  // a field test tour assigned to this person comes first: two tours never open together
+  const fieldTest = useFieldTest((s) => s.step !== null) || fieldTestDue(g.settings)
+  const due = !fieldTest && !!area && g.on && ready === pathname && !g.tipHidden(TOUR_TIP) && !saved && !g.autoUsedToday
   // while a tour is due but none of its controls are drawn yet, look again each second
   const [tick, setTick] = useState(0)
   useEffect(() => {

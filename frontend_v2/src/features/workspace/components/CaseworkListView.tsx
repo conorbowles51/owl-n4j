@@ -280,6 +280,7 @@ export function CaseworkListView({
           className="flex flex-wrap gap-1 border-b border-border/70 pb-3"
           role="group"
           aria-label="Casework type"
+          data-tour="casework-type"
         >
           {(["all", "note", "finding", "theory"] as const).map((type) => {
             const Icon = type === "all" ? Layers3 : TYPE_ICONS[type]

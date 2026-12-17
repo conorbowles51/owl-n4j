@@ -45,6 +45,8 @@ if ((await page.evaluate(() => window.isSecureContext)) !== false) throw new Err
 const req = async (method, path, body) => page.evaluate(async ([m, p, b]) => {
   for (let tryNo = 0; tryNo < 2; tryNo += 1) {
     const r = await fetch(p, { method: m, credentials: "include", headers: b ? { "Content-Type": "application/json" } : {}, body: b ? JSON.stringify(b) : undefined })
+      .catch((e) => { if (tryNo > 0) throw e; return null }) // a release switching the site drops one request
+    if (!r) { await new Promise((d) => setTimeout(d, 10000)); continue }
     if (r.status >= 500 && tryNo === 0) { await new Promise((d) => setTimeout(d, 30000)); continue }
     const t = await r.text()
     let j = null

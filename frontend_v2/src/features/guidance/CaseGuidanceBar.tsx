@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { setGuidanceQueryClient } from "./query-client"
 import { ChevronDown, History } from "lucide-react"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
+import { FieldTestHost } from "./field-test/FieldTestHost"
 import { GuideMenu } from "./GuideMenu"
 import { NextStepsHost } from "./NextStepsHost"
 import { StartHere } from "./StartHere"
@@ -36,6 +37,7 @@ export default function CaseGuidanceBar({ caseId }: { caseId: string }) {
       </div>
       <ErrorBoundary fallback={<></>}>
         <TourHost caseId={caseId} />
+        <FieldTestHost caseId={caseId} />
         <WorkflowHost caseId={caseId} />
         <HistoryDocument caseId={caseId} />
       </ErrorBoundary>

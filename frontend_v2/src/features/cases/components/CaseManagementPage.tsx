@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -8,7 +8,11 @@ import { useMediaQuery } from "@/hooks/use-media-query"
 import { CaseListSidebar } from "./CaseListSidebar"
 import { CaseDetailPanel } from "./CaseDetailPanel"
 import { DeleteCaseDialog } from "./DeleteCaseDialog"
+import { ErrorBoundary } from "@/components/ui/error-boundary"
 import type { Case } from "@/types/case.types"
+
+// a tour made for one person can start on the case list; everyone else loads a few lines and sees nothing
+const FieldTestHost = lazy(() => import("@/features/guidance/field-test/FieldTestHost").then((m) => ({ default: m.FieldTestHost })))
 
 export function CaseManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState<Case | null>(null)
@@ -40,6 +44,10 @@ export function CaseManagementPage() {
           <CaseDetailPanel />
         </ResizablePanel>
       </ResizablePanelGroup>
+
+      <ErrorBoundary fallback={<></>}>
+        <Suspense fallback={null}><FieldTestHost caseId={null} /></Suspense>
+      </ErrorBoundary>
 
       <DeleteCaseDialog
         open={!!deleteTarget}

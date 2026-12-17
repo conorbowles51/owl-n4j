@@ -143,6 +143,45 @@ def test_ids_remap_deterministically_and_only_listed_ones():
 # test (tests/phone_pg.py), dropped afterwards, because the audit and activity trails are append-only by trigger
 # and could never be cleaned out of a shared database.
 
+def _tables_made_by_migrations() -> dict:
+    """{table: the text that creates it}, over every migration, read as text so the check needs no database."""
+    import re
+    made: dict = {}
+    upgrades = [path.read_text().split("def downgrade", 1)[0] for path in
+                sorted((Path(__file__).resolve().parents[1] / "postgres" / "alembic" / "versions").glob("*.py"))]
+    for upgrade in upgrades:
+        for m in re.finditer(r"""op\.create_table\(\s*["'](\w+)["']|CREATE TABLE(?: IF NOT EXISTS)?\s+(?:public\.)?(\w+)\s*\(""", upgrade):
+            at, depth = upgrade.index("(", m.start()), 0
+            for end in range(at, len(upgrade)):
+                depth += {"(": 1, ")": -1}.get(upgrade[end], 0)
+                if depth == 0:
+                    break
+            made[m.group(1) or m.group(2)] = upgrade[at:end]
+        for gone in re.findall(r"""DROP TABLE(?: IF EXISTS)?\s+(\w+)|op\.drop_table\(\s*["'](\w+)["']""", upgrade):
+            made.pop(gone[0] or gone[1], None)
+    for table in re.findall(r"""ALTER TABLE\s+(\w+)\s+ADD COLUMN(?: IF NOT EXISTS)?\s+case_id""", "\n".join(upgrades)):
+        if table in made:
+            made[table] += " case_id"
+    return made
+
+
+def test_every_table_outside_a_case_is_named_so_an_export_never_stops_on_one():
+    """17 Dec: user_api_tokens was added by a migration and named nowhere, so every export on live stopped. The
+    round-trip test that would have said so needs a database and was skipped."""
+    import re
+    made = _tables_made_by_migrations()
+    assert len(made) > 100 and "user_api_tokens" in made
+    outside = set(I.GLOBAL)
+    unnamed = []
+    for table, text in made.items():
+        points_at = set(re.findall(r"""(?:REFERENCES\s+|ForeignKey(?:Constraint)?\([^)]*?["'])(\w+)""", text))
+        # "%(common)s" and case() are the two migration helpers that add the case_id column
+        in_case = "case_id" in text or "%(common)s" in text or re.search(r"\bcase\(\)", text)
+        if not in_case and points_at <= outside and table not in I.GLOBAL and table not in I.LEFT_OUT:
+            unnamed.append(table)
+    assert unnamed == []
+
+
 from tests.phone_pg import fresh_engine, needs_template  # noqa: E402
 
 

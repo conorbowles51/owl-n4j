@@ -259,7 +259,7 @@ export function MapPage() {
         areaPhonePositions={phones.on && lastShape ? (areaPhones.data ? areaPhones.data.points_total : "counting") : null}
       />
 
-      <div className="relative flex-1" data-guide="map-canvas">
+      <div className="relative flex-1" data-guide="map-canvas" data-tour="map-canvas">
         <MapCanvas
           locations={drawn}
           phoneItems={phones.on ? phones.points.data?.items : undefined}

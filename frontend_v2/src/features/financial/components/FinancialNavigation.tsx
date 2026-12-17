@@ -74,7 +74,7 @@ export function FinancialNavigation({
         className="group-data-[orientation=horizontal]/tabs:h-auto min-h-10 flex-wrap justify-start gap-0.5"
       >
         {primary.map(([key, label]) => (
-          <TabsTrigger key={key} value={key} className={trigger}>
+          <TabsTrigger key={key} value={key} className={trigger} data-tour={`financial-tab-${key}`}>
             {label}
           </TabsTrigger>
         ))}

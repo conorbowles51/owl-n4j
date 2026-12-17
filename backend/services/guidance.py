@@ -12,6 +12,8 @@ to any browser), under names starting ``guide:``:
   tours that open by themselves leave it out (lx-guidequiet C).
 - ``guide:auto_day:<YYYY-MM-DD>``: the person's last day on which a tour opened by itself; at most one a day
   (lx-guidequiet B). One such mark at a time.
+- ``guide:assigned:<guide>:<role>:<case id>``: a guide made for this person, and the case each part of it runs in
+  (lx-adam-fieldtest C). Only an operator sets it (``python -m services.guidance_assign``); no route writes it.
 
 A case admin may set the case default in ``case_guidance``. The person's own choice wins; with neither, guidance is on.
 Off means no tours and no popups; next steps after an action still show, as a quiet link.
@@ -71,6 +73,7 @@ def resolve(marks: list[str], case_value: str | None) -> dict:
     tips_off: list[str] = []
     seen: list[str] = []
     auto_day: str | None = None
+    assigned: dict[str, dict[str, str]] = {}
     for mark in marks:
         parts = mark.split(":")
         if len(parts) == 3 and parts[1] == "tip_off":
@@ -79,6 +82,8 @@ def resolve(marks: list[str], case_value: str | None) -> dict:
             seen.append(parts[2])
         elif len(parts) == 3 and parts[1] == "auto_day" and DAY.match(parts[2]):
             auto_day = max(auto_day or "", parts[2])
+        elif len(parts) == 5 and parts[1] == "assigned":
+            assigned.setdefault(parts[2], {})[parts[3]] = parts[4]
         elif len(parts) == 4 and parts[1] == "tour" and parts[3] in TOUR_STATES:
             tours.setdefault(parts[2], {})["state"] = parts[3]
         elif len(parts) == 5 and parts[1] == "tour" and parts[3] == "step" and parts[4].isdigit():
@@ -87,7 +92,7 @@ def resolve(marks: list[str], case_value: str | None) -> dict:
     guidance = own or case_value or "on"
     source = "user" if own else "case" if case_value else "default"
     return {"guidance": guidance, "source": source, "case_default": case_value, "tips_off": tips_off, "tours": tours,
-            "history_collapsed": history_collapsed, "seen": seen, "auto_day": auto_day}
+            "history_collapsed": history_collapsed, "seen": seen, "auto_day": auto_day, "assigned": assigned}
 
 
 def read(conn, user_id, case_id=None) -> dict:
@@ -153,6 +158,14 @@ def set_tour(conn, user_id, area: str, *, state: str | None = None, step: int | 
             _drop(conn, user_id, exact=f"{base}{other}")
         _add(conn, user_id, f"{base}{state}")
     return read(conn, user_id, case_id)
+
+
+def assign(conn, user_id, guide: str, cases: dict[str, str]) -> dict:
+    """Give a person a guide made for them. ``cases``: the case each part of the guide runs in; empty takes it away."""
+    _drop(conn, user_id, prefix=f"{PREFIX}assigned:{_name(guide)}:")
+    for role, case_id in cases.items():
+        _add(conn, user_id, f"{PREFIX}assigned:{guide}:{_name(role)}:{case_id}")
+    return read(conn, user_id)
 
 
 def set_history_collapsed(conn, user_id, collapsed: bool, case_id=None) -> dict:

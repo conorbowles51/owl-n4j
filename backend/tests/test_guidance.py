@@ -11,7 +11,7 @@ from services import guidance
 def test_guidance_is_on_with_no_choice_and_no_case_default():
     out = guidance.resolve([], None)
     assert out == {"guidance": "on", "source": "default", "case_default": None, "tips_off": [], "tours": {},
-                   "history_collapsed": False, "seen": [], "auto_day": None}
+                   "history_collapsed": False, "seen": [], "auto_day": None, "assigned": {}}
 
 
 def test_a_case_default_of_off_applies_until_the_person_chooses():
@@ -122,3 +122,38 @@ def test_start_here_counts_what_a_new_case_has():
             case = make_case(c)
             out = guidance.start_counts(c, case)
             assert out == {"unavailable": [], "files": 0, "unprocessed": 0, "phones": 0, "payments": 0, "theories": 0}
+
+
+def test_a_guide_made_for_a_person_is_read_from_marks():
+    out = guidance.resolve(["guide:assigned:field-test:main:c1", "guide:assigned:field-test:money:c2",
+                            "guide:assigned:field-test"], None)
+    assert out["assigned"] == {"field-test": {"main": "c1", "money": "c2"}}
+
+
+@needs_template
+def test_a_guide_is_assigned_only_to_a_member_and_only_on_synthetic_cases():
+    from services import guidance_assign
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            me, other = _person(c, "tester@synthetic.invalid"), _person(c, "b@synthetic.invalid")
+            main, money, real = make_case(c), make_case(c), make_case(c)
+            for case, title in ((main, "Field test (synthetic)"), (money, "Copy (Synthetic)"), (real, "A matter")):
+                c.execute(text("UPDATE cases SET title = :t WHERE id = :c"), {"t": title, "c": str(case)})
+                c.execute(text("DELETE FROM case_memberships WHERE case_id = :c"), {"c": str(case)})
+            give = lambda cases: guidance_assign.assign(c, "TESTER@synthetic.invalid", "field-test", cases)  # noqa: E731
+            with pytest.raises(guidance_assign.AssignRefused, match="not a member"):
+                give({"main": str(main), "money": str(money)})
+            for case in (main, money, real):
+                c.execute(text("INSERT INTO case_memberships (case_id, user_id, membership_role, permissions, added_by_user_id) "
+                               "VALUES (:c, :u, 'collaborator', '{}'::jsonb, :u)"), {"c": str(case), "u": str(me)})
+            with pytest.raises(guidance_assign.AssignRefused, match="synthetic"):
+                give({"main": str(main), "money": str(real)})
+            assert guidance.read(c, me)["assigned"] == {}
+            give({"main": str(main), "money": str(money)})
+            assert guidance.read(c, me)["assigned"] == {"field-test": {"main": str(main), "money": str(money)}}
+            assert guidance.read(c, other)["assigned"] == {}
+            # "Show tips and tours again" brings the tour back and keeps the assignment
+            guidance.set_tour(c, me, "field-test", step=3, state="skipped")
+            out = guidance.show_tips_again(c, me)
+            assert out["tours"] == {} and out["assigned"]["field-test"]["main"] == str(main)
+            assert give({})["assigned"] == {}

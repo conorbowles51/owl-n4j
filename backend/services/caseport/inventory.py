@@ -34,6 +34,7 @@ GLOBAL = {
     "alembic_version": "the schema revision, recorded in the manifest",
     "users": "people; only those a case's rows name travel, in the people part",
     "account_reset_codes": "sign-in secrets", "user_recovery_codes": "sign-in secrets", "user_two_step": "sign-in secrets",
+    "user_api_tokens": "a person's own keys for an outside assistant",
     "login_policy": "installation setting",
     "ai_model_policies": "installation setting", "ai_provider_credentials": "installation secret",
     "ai_pricing_rates": "installation setting", "agent_prompt_versions": "installation record of prompts",

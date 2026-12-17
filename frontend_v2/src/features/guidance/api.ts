@@ -16,6 +16,8 @@ export interface GuidanceSettings {
   seen?: string[]
   /** The person's last day (YYYY-MM-DD) on which a tour opened by itself: at most one a day. */
   auto_day?: string | null
+  /** Guides made for this person, each with the case every part of it runs in. */
+  assigned?: Record<string, Record<string, string>>
 }
 
 export interface StartCounts {

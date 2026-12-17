@@ -106,7 +106,7 @@ export function PhoneList({ caseId, phones }: { caseId: string; caseName?: strin
     <div className="flex min-w-0 flex-col">
       <PhonePageHeader caseId={caseId} />
       <div className="flex flex-col gap-4 px-4 pb-6 pt-5 md:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3" data-tour="phones-list">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Phones</h1>
             <p className="mt-1 text-sm text-muted-foreground">{n(phones.length)} {phones.length === 1 ? "phone" : "phones"} in this case. Open one to see whose it is and what it holds.</p>

@@ -1328,7 +1328,7 @@ export function AgentPage() {
               </Button>
             </div>
           ) : null}
-          <div className="mx-auto flex min-w-0 max-w-3xl flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-2 shadow-sm">
+          <div className="mx-auto flex min-w-0 max-w-3xl flex-wrap items-end gap-2 rounded-lg border border-border bg-card p-2 shadow-sm" data-tour="agent-question">
             {messages.length > 0 && caseLayer !== "significant" && (
               <Button
                 size="sm"
