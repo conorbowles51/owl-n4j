@@ -232,12 +232,12 @@ export const LEVELS: Level[] = [
       {
         id: "a24", title: "Direct transfers", path: "financial?view=embezzlement",
         task: "Open Financial, then Embezzlement review. In Follow the money, how much went directly from the parent's accounts to the trusted person by transfer?",
-        start: "Embezzlement review, then Follow the money.",
+        start: "Embezzlement review, then Follow the money. Add two lines: Direct, under From your brief, and the payments that came before the date in the brief, under Against your brief.",
       },
       {
         id: "a25", title: "A move that isn't a loss", path: "financial?view=embezzlement",
         task: "A $40,000 move into savings is shown but not counted as money reaching the trusted person. Why not?",
-        start: "Follow the money. Look for the line marked as not counted.",
+        start: "Follow the money. Look at the grey line at the top of Found outside your brief.",
       },
       {
         id: "a26", title: "Cash after access", path: "financial?view=embezzlement",

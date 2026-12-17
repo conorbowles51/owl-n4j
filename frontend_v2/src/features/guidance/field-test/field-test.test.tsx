@@ -109,6 +109,14 @@ describe("the field test tour", () => {
     expect(screen.queryByTestId("tour-popup")).toBeNull()
   })
 
+  it("counts as the day's tour, so a screen's own tour does not open when it ends", async () => {
+    server({ assigned: { "field-test": CASES }, tours: { "field-test": { step: 9 } } })
+    open("/cases/copy-1/agent")
+    fireEvent.click(within(await screen.findByTestId("tour-popup")).getByRole("button", { name: "End tour" }))
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(api.mock.calls.filter(([url]) => url === "/api/guidance/me/auto-day")).toHaveLength(1)
+  })
+
   it("ended while a step is still being saved, it stays ended", async () => {
     const base: GuidanceSettings = { guidance: "on", source: "default", case_default: null, tips_off: [], tours: { "field-test": { step: 9 } }, history_collapsed: false, assigned: { "field-test": CASES } }
     let late = () => {}

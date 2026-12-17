@@ -29,6 +29,15 @@ export function FieldTestHost({ caseId }: { caseId: string | null }) {
     const now = useFieldTest.getState()
     if (due && !now.ended && now.step === null) useFieldTest.setState({ step: Math.min(saved, STEPS.length - 1) })
   }, [due, saved])
+  // This is the day's tour: no screen's own tour opens by itself when it ends.
+  const dayTaken = useRef(false)
+  const takeDay = step !== null && g.loaded && !g.autoUsedToday
+  const { takeTodaysTour } = g
+  useEffect(() => {
+    if (!takeDay || dayTaken.current) return
+    dayTaken.current = true
+    void takeTodaysTour().catch(() => undefined)
+  }, [takeDay, takeTodaysTour])
   if (!cases) return null
   const go = (to: number) => {
     const at = addressOf(STEPS[to].path, STEPS[to].case, cases)
