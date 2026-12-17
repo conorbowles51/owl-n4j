@@ -95,7 +95,12 @@ describe("the ways in", () => {
     fireEvent.change(screen.getByLabelText("Amount stated"), { target: { value: "28,200.00" } })
     const save = screen.getByRole("button", { name: "Start the matter with these figures" })
     expect(save).toHaveProperty("disabled", true)
-    fireEvent.click(screen.getByLabelText(/not in the production/))
+    // The disabled button says what is missing, in words that also name the checkbox: find the checkbox by its role.
+    const reason = /^Choose the document and page the figures come from/
+    expect(screen.getByLabelText(reason)).toBeTruthy()
+    fireEvent.click(screen.getByRole("checkbox", { name: /not in the production/ }))
+    expect(save).toHaveProperty("disabled", false)
+    expect(screen.queryByLabelText(reason)).toBeNull()
     fireEvent.click(save)
     await waitFor(() =>
       expect(posted).toEqual([{ way: "stated", stated: [{ text: "Transfers", amount_minor: 2820000, currency: "USD", not_in_production: true }] }])
