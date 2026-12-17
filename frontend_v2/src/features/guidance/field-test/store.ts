@@ -10,4 +10,6 @@ export const fieldTestCases = (s: GuidanceSettings | undefined) => s?.assigned?.
 export const fieldTestDue = (s: GuidanceSettings | undefined) => !!fieldTestCases(s) && !s?.tours[FIELD_TEST]?.state
 
 /** What is open now. Kept outside React so the tour survives the change from the case list to a case. */
-export const useFieldTest = create<{ step: number | null; list: boolean }>(() => ({ step: null, list: false }))
+export const useFieldTest = create<{ step: number | null; list: boolean; ended: boolean }>(() => ({
+  step: null, list: false, /** Ended here: a save still on its way must not open the tour again. */ ended: false,
+}))

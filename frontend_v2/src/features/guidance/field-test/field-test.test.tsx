@@ -58,7 +58,7 @@ function open(path: string) {
 
 beforeEach(() => {
   api.mockReset()
-  useFieldTest.setState({ step: null, list: false })
+  useFieldTest.setState({ step: null, list: false, ended: false })
 })
 
 describe("the field test tour", () => {
@@ -107,6 +107,22 @@ describe("the field test tour", () => {
     }
     await waitFor(() => expect(s.saved.tours["field-test"].state).toBe("done"))
     expect(screen.queryByTestId("tour-popup")).toBeNull()
+  })
+
+  it("ended while a step is still being saved, it stays ended", async () => {
+    const base: GuidanceSettings = { guidance: "on", source: "default", case_default: null, tips_off: [], tours: { "field-test": { step: 9 } }, history_collapsed: false, assigned: { "field-test": CASES } }
+    let late = () => {}
+    api.mockImplementation((async (endpoint: string, options: { body?: { state?: string; step?: number } } = {}) => {
+      if (!endpoint.includes("/tours/")) return base
+      if (options.body?.state) return new Promise(() => {}) // the end is not saved yet
+      return new Promise((resolve) => { late = () => resolve({ ...base, tours: { "field-test": { step: 10 } } }) })
+    }) as never)
+    open("/cases/copy-1/agent")
+    fireEvent.click(within(await screen.findByTestId("tour-popup")).getByRole("button", { name: "Next" }))
+    fireEvent.click(within(await screen.findByTestId("tour-popup")).getByRole("button", { name: "End tour" }))
+    await act(async () => { late(); await new Promise((r) => setTimeout(r, 50)) })
+    expect(screen.queryByTestId("tour-popup")).toBeNull()
+    expect(screen.queryByTestId("field-test-folded")).toBeNull()
   })
 
   it("on another screen it folds to one line and comes back to its step", async () => {

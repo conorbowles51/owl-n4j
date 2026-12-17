@@ -26,18 +26,19 @@ export function FieldTestHost({ caseId }: { caseId: string | null }) {
   const saved = g.settings?.tours[FIELD_TEST]?.step ?? 0
   const due = g.on && fieldTestDue(g.settings)
   useEffect(() => {
-    if (due && useFieldTest.getState().step === null) useFieldTest.setState({ step: Math.min(saved, STEPS.length - 1) })
+    const now = useFieldTest.getState()
+    if (due && !now.ended && now.step === null) useFieldTest.setState({ step: Math.min(saved, STEPS.length - 1) })
   }, [due, saved])
   if (!cases) return null
   const go = (to: number) => {
     const at = addressOf(STEPS[to].path, STEPS[to].case, cases)
-    useFieldTest.setState({ step: to })
+    useFieldTest.setState({ step: to, ended: false })
     void g.tour(FIELD_TEST, { step: to }).catch(() => undefined)
     if (at && !onScreen(STEPS[to], cases, pathname)) navigate(at)
     else if (at?.includes("?")) navigate(at)
   }
   const end = (state: "done" | "skipped") => {
-    useFieldTest.setState({ step: null })
+    useFieldTest.setState({ step: null, ended: true })
     void g.tour(FIELD_TEST, { state }).catch(() => undefined)
   }
   return (
