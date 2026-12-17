@@ -477,3 +477,20 @@ def test_a_message_that_asks_for_an_action_names_a_command_that_exists():
     assert named["lease_expired"] == ["install"]
     for command in {word for words in named.values() for word in words}:
         assert command in cli.__doc__
+
+
+def test_an_entry_file_that_holds_our_code_stops_the_build(tmp_path):
+    import harden
+    tool = tmp_path / "tool"
+    tool.mkdir()
+    (tool / "work.py").write_text("def work(): pass\n")
+    (tool / "__main__.py").write_text("from .work import work\n\nwork()\n")
+    harden.refuse_open_code([tool / "work.py"])
+    (tool / "__main__.py").write_text("def main(): pass\n")
+    with pytest.raises(SystemExit, match="readable source"):
+        harden.refuse_open_code([tool / "work.py"])
+
+
+def test_the_triage_tools_entry_files_hold_no_code():
+    import harden
+    harden.refuse_open_code([*(REPO / "triage").glob("loupe_*/**/*.py"), *(REPO / "backend/loupe_licence").rglob("*.py")])

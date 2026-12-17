@@ -8,6 +8,7 @@
 a BuildKit secret, so it is never in a layer. Needs Cython, setuptools and a C compiler, which the build then removes.
 """
 import argparse
+import ast
 import importlib
 import json
 import os
@@ -73,7 +74,16 @@ def compile_files(root: Path, files: list[Path]) -> None:
         file.with_suffix(".c").unlink(missing_ok=True)
 
 
+def refuse_open_code(files: list[Path]) -> None:
+    """The entry files ship as readable source, so they may only import and call: no function or class of ours."""
+    for stub in sorted({file.parent / name for file in files for name in STUBS}):
+        if stub.exists() and any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+                                 for node in ast.walk(ast.parse(stub.read_text()))):
+            raise SystemExit(f"{stub} would ship as readable source: move its code into a module that is compiled")
+
+
 def build(package: Path, values: dict, more: list[Path]) -> None:
+    refuse_open_code([package / "_core.py", package / "points/_", *more])
     prepare(package, values)
     own = [p for p in sorted(package.rglob("*.py")) if p.name not in STUBS]
     compile_files(package.parent, own + more)

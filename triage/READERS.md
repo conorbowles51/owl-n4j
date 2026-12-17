@@ -3,7 +3,7 @@
 A collection is anything evidence arrives as: a disk image, a wiretap export, a folder of video. A reader turns one into records.
 Everything after that (cuts, routes, models, report, bundle) works on records and does not change.
 
-## The interface (`loupe_triage/readers/__init__.py`)
+## The interface (`loupe_triage/readers/base.py`)
 
 | | |
 |---|---|

@@ -11,7 +11,7 @@ from . import __version__
 def main(argv=None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in ("list", "read", "rank", "check", "coverage", "bench"):           # the model stages keep their own options
-        from loupe_models import __main__ as models
+        from loupe_models import cli as models
         return models.main(argv)
     p = argparse.ArgumentParser(prog="triage", description="List, order and report the files on disk images.",
                                 epilog="Also: list, read and rank, the model stages. See 'triage read --help'.")
