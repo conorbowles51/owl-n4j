@@ -58,4 +58,4 @@ limits:
 threads: null                  # the shared CPU server starts every model with one thread itself (ollama-cpu/llama-server):
                                # 1 thread wrote 2.4 tokens a second on our busy server and 2 wrote 1.0. A number sent here that
                                # another caller does not send makes Ollama load the model again at each change
-side_by_side: true             # pictures, text and sound at the same time, one call per model
+side_by_side: false            # one model in memory at a time on our server; true: pictures, text and sound at the same time
