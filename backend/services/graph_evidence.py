@@ -115,15 +115,19 @@ def read_provenance(session, case_id: str, items: List[Dict[str, Any]]) -> None:
              if i["kind"] == "relationship"]
     keys = [i["key"] for i in items if i["kind"] == "entity"]
     if pairs:
+        # One pass over the case's nodes for all pairs. Asked pair by pair, every pair read the whole graph: no index
+        # covers a key without its label (17 Dec, 113,679 nodes, 60 pairs: 16 s; this, 0.4 s, the same locations).
         rows = session.run(
-            "UNWIND $pairs AS p "
-            "MATCH (a {key: p.a, case_id: $case_id})-[r]-(b {key: p.b, case_id: $case_id}) "
-            "WHERE type(r) = p.t "
-            "RETURN p.i AS i, collect(r.source_locations) AS locations",
-            pairs=pairs, case_id=case_id)
-        for row in rows:
-            item = items[row["i"]]
-            item["locations"] = [loc for value in row["locations"] or [] for loc in parse_locations(value)]
+            "MATCH (a) WHERE a.case_id = $case_id AND a.key IN $a_keys "
+            "MATCH (a)-[r]-(b) WHERE b.case_id = $case_id AND b.key IN $b_keys AND type(r) IN $types "
+            "RETURN a.key AS a, b.key AS b, type(r) AS t, collect(r.source_locations) AS locations",
+            case_id=case_id, a_keys=list({p["a"] for p in pairs}), b_keys=list({p["b"] for p in pairs}),
+            types=list({p["t"] for p in pairs}))
+        found = {(row["a"], row["b"], row["t"]): row["locations"] or [] for row in rows}
+        for pair in pairs:
+            values = found.get((pair["a"], pair["b"], pair["t"]))
+            if values is not None:
+                items[pair["i"]]["locations"] = [loc for value in values for loc in parse_locations(value)]
     if keys:
         by_key = {i["key"]: i for i in items if i["kind"] == "entity"}
         rows = session.run(

@@ -35,10 +35,11 @@ class FakeSession:
 
     def run(self, query, **params):
         self.queries.append((query, params))
-        if "UNWIND $pairs" in query:
-            assert params["case_id"] == CASE
-            return [{"i": p["i"], "locations": self.rel_locations.get((p["a"], p["b"], p["t"]), [])}
-                    for p in params["pairs"]]
+        if "a.key IN $a_keys" in query:
+            assert params["case_id"] == CASE and "UNWIND" not in query, "one pass for all pairs, never one per pair"
+            return [{"a": a, "b": b, "t": t, "locations": locations}
+                    for (a, b, t), locations in self.rel_locations.items()
+                    if a in params["a_keys"] and b in params["b_keys"] and t in params["types"]]
         if "n.key IN $keys" in query:
             return [{"key": k, "locations": self.node_locations.get(k)} for k in params["keys"]]
         raise AssertionError(query)
@@ -171,3 +172,17 @@ class AnswerContextTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_pairs_read_in_one_pass_keep_to_their_own_relationship():
+    """17 Dec: each pair was a scan of the whole graph. Read together, a pair takes only its own locations: not those
+    of another type between the same two, nor of two people who are each in some other pair."""
+    from services import graph_evidence as ge
+    session = FakeSession({("a", "b", "KNOWS"): [json.dumps([LOCATION])],
+                           ("a", "b", "PAID"): [json.dumps([{**LOCATION, "page_start": 9}])],
+                           ("a", "d", "KNOWS"): [json.dumps([{**LOCATION, "page_start": 7}])]}, {})
+    items = [{"kind": "relationship", "a": "a", "b": "b", "type": "KNOWS"},
+             {"kind": "relationship", "a": "c", "b": "d", "type": "PAID"}]
+    ge.read_provenance(session, CASE, items)
+    assert [x["page_start"] for x in items[0]["locations"]] == [4] and not items[1].get("locations")
+    assert len(session.queries) == 1

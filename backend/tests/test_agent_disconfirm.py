@@ -7,6 +7,7 @@ lacks is listed with its reason; a failed or stopped run says what was not read 
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
@@ -741,3 +742,42 @@ def test_the_searches_of_a_plan_call_no_model():
         tools.tools[name] = fake(name)
         tools.call(name, **args)
     assert asked == dict(get_financial_transactions=True, search_documents=True, search_graph_entities=True)
+
+
+def test_searches_asked_side_by_side_are_the_searches_made_and_find_the_same(db):
+    """17 Dec: one expectation took six minutes of searches waiting one after another. The read-ahead asks exactly what
+    the searches then ask (nothing extra, nothing missed but later pages) and the result and its order do not change."""
+    import threading
+    fake, at_once, most, lock = FakeTools(db.info['doc']), [0], [0], threading.Lock()
+
+    class Tool:
+        def __init__(self, name):
+            self.name = name
+
+        def func(self, **kw):
+            with lock:
+                at_once[0] += 1
+                most[0] = max(most[0], at_once[0])
+            time.sleep(0.02)
+            with lock:
+                at_once[0] -= 1
+            if self.name == 'search_graph_entities':
+                return dict(data=dict(entities=[dict(key=f"k-{kw['query']}", name='N', type='Person', summary='s')]))
+            if self.name == 'get_entity_details':
+                return dict(data=dict(entity=dict(verified_facts=[dict(text=f"fact of {kw['entity_key']}")])))
+            kw.pop('exact', None)
+            return dict(data=fake.call(self.name, **kw))
+
+    def made():
+        tools = D.Tools.__new__(D.Tools)
+        tools.answers, tools.context = {}, type('C', (), dict(result_store={}))()
+        tools.tools = {n: Tool(n) for n in ('get_financial_transactions', 'phone_messages', 'phone_places',
+                                            'search_documents', 'search_graph_entities', 'get_entity_details')}
+        return tools
+    census = dict(phones=2, messages=10)
+    for exp in D.parse_expectations(json.dumps(EXPECTATIONS)):
+        side, alone = made(), made()
+        alone.warm = lambda calls: None
+        assert D.search_all(side, exp, census, {}) == D.search_all(alone, exp, census, {})
+        assert set(side.answers) == set(alone.answers)
+    assert 2 <= most[0] <= D.SIDE_BY_SIDE

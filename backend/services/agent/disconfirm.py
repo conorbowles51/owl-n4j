@@ -74,6 +74,7 @@ MAX_ITEM_CHARS = 1200       # the text of one candidate; the rest is one open aw
 MEANING_TOP = 8             # meaning search has no end; stated in the coverage (D-b)
 GRAPH_TOP = 25
 PAGE = 100
+SIDE_BY_SIDE = 4            # searches of one expectation asked at once; what they return and its order do not change
 PARALLEL_READS = 4
 READ_TIMEOUT = 420
 TICK_SECONDS = 2
@@ -485,6 +486,38 @@ class Tools:
         return self.answers[key]
 
 
+    def warm(self, calls) -> None:
+        """Ask ``(name, arguments)`` searches side by side, so the searches that follow find them answered.
+
+        17 Dec, the demo case: one expectation took about 6 minutes, nearly all of it document searches waiting one
+        after another on the stores. A search that fails here keeps no answer: it is asked again, and stated, in its
+        own turn."""
+        def ask(one):
+            try:
+                self.call(one[0], **one[1])
+            except Exception as exc:  # noqa: BLE001 - asked again by the search itself, which says what failed
+                log.info('Disconfirm: %s not read ahead: %s', one[0], exc)
+        with ThreadPoolExecutor(SIDE_BY_SIDE, thread_name_prefix='disconfirm-search') as pool:
+            list(pool.map(ask, calls))
+
+
+def first_pages(exp: dict, census: dict) -> list[tuple[str, dict]]:
+    """The first page of every search ``search_all`` makes for an expectation, with the same arguments."""
+    names = list(dict.fromkeys(exp['people'] + exp['terms']))
+    window = {k: exp[k] for k in ('start', 'end') if exp.get(k)}
+    days = {k: date.fromisoformat(exp[n]) for k, n in (('start_date', 'start'), ('end_date', 'end')) if exp.get(n)}
+    calls = [('get_financial_transactions', dict(offset=0, limit=PAGE, expected_revision=None, search=q, **days))
+             for q in names]
+    if census.get('phones'):
+        calls += [('phone_messages', dict(offset=0, limit=PAGE, search=w, mode='any', **window)) for w in names]
+        if window:
+            calls += [('phone_messages', dict(offset=0, limit=PAGE, people=[p], mode='any', **window))
+                      for p in exp['people']]
+    calls += [('search_documents', dict(query=q, limit=MEANING_TOP, offset=0))
+              for q in dict.fromkeys(exp['document_queries'] + names)]
+    return calls + [('search_graph_entities', dict(query=q, limit=GRAPH_TOP)) for q in names]
+
+
 class SearchFailed(RuntimeError):
     pass
 
@@ -679,6 +712,10 @@ def search_graph(tools: Tools, exp: dict, files: dict) -> tuple[list[dict], dict
     found: dict = {}
     seen, matched = set(), 0
     queries = list(dict.fromkeys(exp['people'] + exp['terms']))
+    if hasattr(tools, 'warm'):
+        keys = [e['key'] for q in queries for e in tools.call('search_graph_entities', query=q, limit=GRAPH_TOP)
+                .get('entities') or [] if e.get('key')]
+        tools.warm([('get_entity_details', dict(entity_key=k)) for k in dict.fromkeys(keys)])
     for query in queries:
         data = tools.call('search_graph_entities', query=query, limit=GRAPH_TOP)
         for entity in data.get('entities') or []:
@@ -727,6 +764,8 @@ def _census(session, tools: Tools, case_id) -> dict:
 def search_all(tools: Tools, exp: dict, census: dict, files: dict) -> tuple[list[dict], dict]:
     """Every surface for one expectation. A surface that fails is out of reach, in words, and the rest still run."""
     items, coverage = [], {}
+    if hasattr(tools, 'warm'):  # a test's stand-in answers at once
+        tools.warm(first_pages(exp, census))
     runs = (('ledger', lambda: search_ledger(tools, exp)), ('phones', lambda: search_phones(tools, exp, census)),
             ('documents', lambda: search_documents(tools, exp)), ('graph', lambda: search_graph(tools, exp, files)))
     for surface, run in runs:

@@ -5,11 +5,15 @@ Handles storage and retrieval of document embeddings using ChromaDB.
 """
 
 import threading
+import time
 from typing import List, Dict, Optional
 
 from config import CHROMADB_HOST, CHROMADB_PORT
 from loupe_licence.points import search as licence_search
 from services import local_models
+
+KEPT_COUNT_FROM = 10_000
+KEPT_COUNT_S = 60
 
 
 class VectorDBService:
@@ -107,6 +111,20 @@ class VectorDBService:
         except Exception as e:
             print(f"[VectorDB] Warning: Could not delete legacy documents collection: {e}")
 
+    def _count(self, collection) -> int:
+        """The collection's row count. A large one's is kept for a minute: the store counts every row each time, and
+        one agent document search asked for it five times (17 Dec: a third of the search on 378,754 passages). Below
+        ``KEPT_COUNT_FROM`` rows it is always asked, so a limit taken from the count never leaves a row out."""
+        kept = self.__dict__.setdefault("_counts", {})
+        name = getattr(collection, "name", None)
+        at, count = kept.get(name, (0.0, 0))
+        if count >= KEPT_COUNT_FROM and time.monotonic() - at < KEPT_COUNT_S:
+            return count
+        count = collection.count()
+        if isinstance(name, str):
+            kept[name] = (time.monotonic(), count)
+        return count
+
     def _check_dimension(self, collection, collection_name: str, query_embedding: List[float]) -> bool:
         """
         Check that query_embedding dimension matches collection's stored dimension.
@@ -114,7 +132,7 @@ class VectorDBService:
         Returns True if dimensions match (or collection is empty), False on mismatch.
         """
         try:
-            if collection.count() == 0:
+            if self._count(collection) == 0:
                 return True
             sample = collection.peek(1)
             if sample and sample.get("embeddings") and len(sample["embeddings"]) > 0:
@@ -267,7 +285,7 @@ class VectorDBService:
     def count_entities(self) -> int:
         """Get the total number of entities in the collection."""
         try:
-            return self.entity_collection.count()
+            return self._count(self.entity_collection)
         except Exception as e:
             print(f"[VectorDB] Entity count error: {e}")
             return 0
@@ -359,7 +377,7 @@ class VectorDBService:
         # Fetch beyond the caller's limit because staged/retired revisions are
         # deliberately filtered client-side. Missing state is accepted for
         # chunks created before revision publication was introduced.
-        count = self.chunk_collection.count()
+        count = self._count(self.chunk_collection)
         if count == 0 or top_k <= 0:
             return []
         n_results = min(max(top_k * 5, top_k + 20), count)
@@ -428,7 +446,7 @@ class VectorDBService:
     def count_chunks(self) -> int:
         """Get the total number of chunks in the collection."""
         try:
-            return self.chunk_collection.count()
+            return self._count(self.chunk_collection)
         except Exception as e:
             print(f"[VectorDB] Chunk count error: {e}")
             return 0

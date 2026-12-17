@@ -148,3 +148,25 @@ def test_a_small_case_is_scored_from_its_own_passages_and_not_by_the_store() -> 
         "$and": [{"case_id": "case-1"}, {"doc_key": {"$in": ["a"]}}]})
 
     assert [(h["id"], round(h["distance"], 2)) for h in hits] == [("near", 0.0), ("mid", 0.05)]
+
+
+def test_a_large_collection_is_counted_once_a_minute_and_a_small_one_every_time(monkeypatch) -> None:
+    from services import vector_db_service as V
+
+    class Counted:
+        def __init__(self, name, rows) -> None:
+            self.name, self.rows, self.asked = name, rows, 0
+
+        def count(self) -> int:
+            self.asked += 1
+            return self.rows
+    clock = [100.0]
+    monkeypatch.setattr(V.time, "monotonic", lambda: clock[0])
+    service = object.__new__(VectorDBService)
+    large, small = Counted("chunks", 378_754), Counted("entities", 40)
+    assert [service._count(large) for _ in range(5)] == [378_754] * 5 and large.asked == 1
+    small.rows = 41 if service._count(small) == 40 else 0
+    assert service._count(small) == 41
+    clock[0] += V.KEPT_COUNT_S + 1
+    large.rows += 1
+    assert service._count(large) == 378_755
