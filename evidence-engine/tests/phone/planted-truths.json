@@ -138,6 +138,9 @@
    "carriers": [], "modules": ["theories"], "strength": "strong"},
   {"id": "W03", "kind": "seed", "statement": "One dossier per person (Mateo Ruiz, Travis Kell, Desmond Okafor, Brianna Cole, Lena Marsh, Gary Penn), collecting numbers, accounts and addresses; Kell's carries the proffer as an interview with AI-drafted claims left 'Drafted by <model>, not confirmed'.",
    "carriers": [], "modules": ["dossiers", "profiles", "interviews"], "strength": "strong"},
+  {"id": "W04", "kind": "seed", "statement": "Every dossier is linked to its graph item and carries collected work, at least one image and one assessment. Kell's collects the proffer, the badge log, the storage payments and the deleted message; Marsh's the police report, the handwritten statement, the interview, the Pocketwire payments and the text to her sister.", "carriers": [], "modules": ["dossiers", "interviews"], "strength": "strong"},
+  {"id": "W05", "kind": "seed", "statement": "The Significant layer holds the people, places, documents, dated events, payments and contact links the defence relies on, so the Graph, the Timeline and the Map each show that set alone.", "carriers": [], "modules": ["significant", "timeline", "map"], "strength": "strong"},
+  {"id": "W06", "kind": "seed", "statement": "Four findings, each with linked evidence for and, where the State has an answer, against: the $650 is rent; Kell paid Marsh; the goods went to unit 212; Mateo was elsewhere on the second and third theft nights.", "carriers": [], "modules": ["findings", "reports"], "strength": "strong"},
   {"id": "D01", "kind": "decoy", "statement": "Ruiz Auto & Tire (the business) and Mateo Ruiz (its owner) may link; Rosa Ruiz and Lucía Ruiz are family. None of them links to Carla Ruiz or Mateo Garza.",
    "carriers": [{"file": "phones/PH1/Report.xml", "text": "Mamá"}],
    "modules": ["graph", "dossiers"], "strength": "none", "must_not_link": ["Rosa Ruiz <-> Carla Ruiz", "Lucía Ruiz <-> Carla Ruiz"]}

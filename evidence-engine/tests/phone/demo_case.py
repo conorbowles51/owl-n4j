@@ -172,6 +172,73 @@ def _font(size, italic=False):
     return ImageFont.load_default()
 
 
+# Three exhibit photos, drawn so that nobody takes them for a photograph: (file, caption on the image, kind of drawing).
+EXHIBIT_PHOTOS = [
+    ("scene-photo-staff-entrance-dock-3-2024-06-03.jpg", "Brightwater Logistics, Unit 7: staff entrance and dock 3, 3 June 2024", "doors"),
+    ("scene-photo-gate-house-east-fence-2024-06-03.jpg", "Brightwater Logistics: gate house and east fence, 3 June 2024", "gate"),
+    ("defense-photo-penns-used-tools-2024-07-01.jpg", "Penn's Used Tools: shop front, 1 July 2024", "shop"),
+]
+
+
+def _exhibit_photo(caption: str, kind: str, size=(960, 640)) -> bytes | None:
+    """A drawn exhibit with its caption and the banner; None when Pillow is absent."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:  # pragma: no cover
+        return None
+    w, h = size
+    img = Image.new("RGB", size, (168, 188, 204))
+    d = ImageDraw.Draw(img)
+    f, small = _font(22), _font(17)
+    d.rectangle([0, 430, w, h], fill=(112, 112, 108))  # ground
+
+    def sign(x, y, text, fill=(250, 250, 245)):
+        wide = d.textlength(text, font=f)
+        d.rectangle([x, y, x + wide + 24, y + 38], fill=fill, outline=(40, 40, 40), width=2)
+        d.text((x + 12, y + 6), text, fill=(20, 20, 20), font=f)
+
+    if kind == "doors":
+        d.rectangle([60, 110, 900, 430], fill=(186, 178, 160), outline=(80, 76, 66), width=4)
+        d.rectangle([130, 230, 240, 430], fill=(70, 92, 110), outline=(30, 40, 50), width=4)
+        d.rectangle([262, 310, 292, 350], fill=(30, 30, 30))  # badge reader
+        d.ellipse([272, 318, 282, 328], fill=(200, 40, 40))
+        sign(104, 176, "STAFF ENTRANCE")
+        d.rectangle([470, 200, 820, 430], fill=(206, 206, 200), outline=(60, 60, 60), width=4)
+        for y in range(230, 430, 30):
+            d.line([472, y, 818, y], fill=(150, 150, 146), width=3)
+        sign(590, 146, "DOCK 3")
+        d.rectangle([838, 310, 868, 350], fill=(30, 30, 30))
+        d.ellipse([848, 318, 858, 328], fill=(200, 40, 40))
+    elif kind == "gate":
+        d.rectangle([80, 230, 330, 430], fill=(196, 186, 160), outline=(80, 76, 66), width=4)
+        d.polygon([(60, 230), (205, 150), (350, 230)], fill=(110, 70, 60))
+        d.rectangle([120, 280, 290, 350], fill=(60, 80, 96), outline=(30, 40, 50), width=3)
+        sign(110, 370, "GATE HOUSE")
+        d.rectangle([330, 380, 560, 392], fill=(220, 60, 50))  # barrier
+        for x in range(580, 950, 30):
+            d.line([x, 250, x, 430], fill=(70, 76, 80), width=4)
+        for y in range(260, 430, 24):
+            d.line([580, y, 950, y], fill=(120, 126, 130), width=2)
+        sign(680, 196, "EAST FENCE")
+    else:
+        d.rectangle([120, 130, 840, 430], fill=(150, 96, 78), outline=(70, 44, 36), width=4)
+        d.rectangle([150, 150, 810, 214], fill=(244, 236, 206), outline=(60, 50, 40), width=3)
+        d.text((330, 166), "PENN'S USED TOOLS", fill=(40, 30, 20), font=_font(32))
+        d.rectangle([170, 250, 540, 400], fill=(214, 226, 232), outline=(50, 50, 50), width=4)
+        for i, tool in enumerate(("DRILLS", "SAWS", "GRINDERS")):
+            d.rectangle([190 + i * 116, 330, 290 + i * 116, 390], fill=(60 + 50 * i, 110, 90), outline=(30, 30, 30), width=2)
+            d.text((196 + i * 116, 350), tool, fill=(255, 255, 255), font=small)
+        d.rectangle([620, 250, 760, 430], fill=(74, 60, 50), outline=(30, 24, 20), width=4)
+        sign(640, 280, "OPEN")
+    d.rectangle([0, 0, w, 44], fill=(150, 20, 20))
+    d.text((14, 10), BANNER, fill=(255, 255, 255), font=f)
+    d.rectangle([0, h - 44, w, h], fill=(20, 20, 20))
+    d.text((14, h - 34), caption, fill=(240, 240, 240), font=f)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
 VOICE_NOTE_TEXT = ("Hey T, it's me. They are asking around the warehouse about the badges. "
                    "Do not call the other phone. I will come by tonight.")
 
@@ -973,7 +1040,13 @@ def documents(out: Path) -> dict:
         "Travis Kell's employment ended today. Please deactivate badge B-11032 at all doors, including dock 3.",
         "HR Desk",
     ]) + "\n", encoding="utf-8")
-    return {"police_reports": made, "scanned_statement_made": scanned}
+    photos = 0
+    for name, caption, kind in EXHIBIT_PHOTOS:
+        data = _exhibit_photo(caption, kind)
+        if data:
+            (d / name).write_bytes(data)
+            photos += 1
+    return {"police_reports": made, "scanned_statement_made": scanned, "exhibit_photos_made": photos}
 
 
 # ---------------------------------------------------------------------------------------------------------------

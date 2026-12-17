@@ -31,6 +31,12 @@ export interface WorkspaceAICitation {
 export interface WorkspaceAIClaim {
   text: string
   citation_ids: string[]
+  /** A drafted statement claim (`statement_claims`) carries the statement's own words instead of `text`. */
+  kind?: string
+  quote?: string
+  window_text?: string | null
+  place_text?: string | null
+  counterpart_text?: string | null
 }
 
 export interface WorkspaceAIContent {

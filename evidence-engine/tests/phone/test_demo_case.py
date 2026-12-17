@@ -6,6 +6,7 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -25,7 +26,8 @@ HERE = Path(__file__).resolve().parent
 KEY = json.loads((HERE / "planted-truths.json").read_text())
 NAME_CHECK = json.loads((HERE / "demo-name-check.json").read_text())
 MODULES = {"phones", "pattern_of_life", "media", "identities", "timeline", "graph", "financial", "documents", "search",
-           "workspace", "deadlines", "theories", "dossiers", "profiles", "interviews", "transcripts", "agent"}
+           "workspace", "deadlines", "theories", "dossiers", "profiles", "interviews", "transcripts", "agent",
+           "significant", "map", "findings", "reports"}
 
 
 def _pdf_text(data: bytes) -> str:
@@ -198,6 +200,42 @@ class DemoCase(unittest.TestCase):
             text = (Path(d) / "PH4" / "Report.xml").read_text()
             self.assertEqual((Path(d) / "PH4" / "files" / "Audio" / "PTT-20240609-0001.opus").read_bytes(), note)
         self.assertIn("PTT-20240609-0001.opus", text)
+
+    def test_the_case_in_progress_seed_names_only_what_the_demo_holds(self):
+        os.environ.setdefault("LX_DEMO_URL", "http://demo.invalid")
+        try:
+            from . import demo_seed as seed
+        except ImportError:  # pragma: no cover
+            import demo_seed as seed
+        files = [p for p in self.out.rglob("*") if p.is_file()]
+        names = {p.name for p in files}
+        printed = " ".join(_text(p) for p in files if p.suffix in (".pdf", ".csv"))
+        reports = {p.parent.name[2:]: p.read_text() for p in self.out.glob("phones/PH*/Report.xml")}
+
+        def evidence(name):
+            self.assertIn(name, names)
+            return name
+
+        def payment(description, _day):
+            self.assertIn(description, printed)
+            return description
+
+        def message(words, phone):
+            self.assertIn(escape(words), reports[phone])
+            return words
+
+        photos = {name for name, _caption, _kind in dc.EXHIBIT_PHOTOS}
+        dossiers = seed.dossier_plan(evidence, payment, message, evidence)
+        self.assertEqual(set(dossiers), {"Mateo Ruiz", "Travis Kell", "Lena Marsh", "Desmond Okafor", "Brianna Cole", "Gary Penn"})
+        for name, items in dossiers.items():
+            self.assertGreaterEqual(len(items["links"]), 3, name)
+            self.assertIn(len(items["media"]), (1, 2), name)
+            for image, _caption in items["media"]:
+                self.assertTrue(image in names or image in photos, image)
+            for support in items["assessment"][2]:
+                evidence(support)
+        for title, _body, _significance, links in seed.findings_plan(evidence, payment, message, evidence):
+            self.assertGreaterEqual(len(links), 4, title)
 
     def test_deterministic(self):
         other = Path(self.tmp.name) / "b"

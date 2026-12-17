@@ -10,7 +10,8 @@ Everything in it is invented: people, businesses, banks, addresses, numbers (555
 and plates. Every document page is headed "SYNTHETIC — INVENTED FOR TESTING — NOT EVIDENCE". It is safe to show to
 lawyers and testers. The 14 real phones stay in their own restricted cases; nothing invented sits beside them.
 
-Members: the jobs login (owner) and two Owl editors. Nobody else.
+Members: the jobs login (owner), two Owl editors and one outside tester, who can only read it and works in a copy of
+their own. Nobody else.
 
 ## The story, in one paragraph
 
@@ -79,7 +80,15 @@ OpenStreetMap's Nominatim (US) for the name: the box runs no Nominatim of its ow
    python3 evidence-engine/tests/phone/demo_seed.py stage2 --draft  # after step 1-3 are read: theories, pins,
                                                                     # the proffer interview and its drafted claims
    python3 evidence-engine/tests/phone/demo_seed.py machine-text    # image text and the voice-note transcript
+   python3 evidence-engine/tests/phone/demo_seed.py photos <out>/documents  # the three exhibit photos, when absent
+   python3 evidence-engine/tests/phone/demo_seed.py stage3          # the case in progress: lists what is missing
+   python3 evidence-engine/tests/phone/demo_seed.py stage3 --apply  # and makes it
    ```
+
+   Stage 3 links each dossier to its graph item, fills its collected work, media and assessment, puts eight places on
+   the map at the spots the phones recorded, marks the Significant set and writes four findings. It finds every record
+   by name, so it also runs on a copy of the case: set `LX_DEMO_CASE` to the copy's id. `LX_DEMO_URL` names the site
+   when the login file's address is an old one; the walk reads both.
 
    Each step adds only what is missing. Drafted claims stay "Drafted by <model>, not confirmed" and machine text stays
    labelled as machine text; nothing is confirmed by a script. Number-to-person links are never confirmed either: the

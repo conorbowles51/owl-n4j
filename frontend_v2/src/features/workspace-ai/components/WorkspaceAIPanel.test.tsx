@@ -203,6 +203,20 @@ describe("Workspace AI review panel", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
+  it("prints each drafted claim in the statement's words and says the model drafted it", () => {
+    setup([{
+      ...baseOutput, target_type: "dossier", output_type: "statement_claims",
+      content: { headline: "Drafted claims", claims: [{
+        text: undefined as unknown as string, kind: "at_place", quote: "Every time, we took it to the garage.",
+        place_text: "the garage", window_text: "on those nights", counterpart_text: null, citation_ids: ["S1"],
+      }] },
+    }])
+    render(<MemoryRouter><WorkspaceAIPanel caseId="case-1" targetType="dossier" targetId="d-1" canEdit /></MemoryRouter>)
+    fireEvent.click(screen.getByRole("button", { name: /Drafted claims/ }))
+    expect(screen.getByText("Drafted by stub, not confirmed")).toBeInTheDocument()
+    expect(screen.getByText(/At a place: "Every time, we took it to the garage\." \(the garage; time: on those nights\)/)).toBeInTheDocument()
+  })
+
   it("makes pending, accepted, rejected, and running states distinct", () => {
     setup([
       baseOutput,

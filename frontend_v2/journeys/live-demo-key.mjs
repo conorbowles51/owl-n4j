@@ -22,7 +22,7 @@ if (!out) {
 }
 const only = arg("only") ? new Set(arg("only").split(",")) : null
 const KEY = JSON.parse(readFileSync(new URL("../../evidence-engine/tests/phone/planted-truths.json", import.meta.url)))
-const C = CASES.demo
+const C = process.env.LX_DEMO_CASE || CASES.demo // a copy of the demo case made by case export and import
 // invented places of the story (demo_case.py)
 const P = {
   garage: [39.261512, -76.689034], kellApt: [39.26684, -76.679512], warehouse: [39.220478, -76.660215],
@@ -52,6 +52,8 @@ const req = async (method, path, body) => page.evaluate(async ([m, p, b]) => {
     return { status: r.status, body: j }
   }
 }, [method, path, body])
+const title = String((await req("GET", `/api/cases/${C}`)).body?.title || "")
+if (!/synthetic/i.test(title)) throw new Error("refused: the case title does not say synthetic")
 const get = async (p) => (await req("GET", p)).body
 const post = async (p, b) => (await req("POST", p, b)).body
 const q = (o) => new URLSearchParams(o).toString()
@@ -385,6 +387,36 @@ const checks = {
   async W03() {
     const d = (await get(`/api/dossiers?case_id=${C}`))?.dossiers || []
     found("W03", "dossiers", d.length >= 6, `${d.length} dossiers`)
+  },
+  async W04() {
+    const d = (await get(`/api/dossiers?case_id=${C}`))?.dossiers || []
+    const need = { "Mateo Ruiz": 7, "Travis Kell": 8, "Lena Marsh": 7, "Desmond Okafor": 5, "Brianna Cole": 3, "Gary Penn": 3 }
+    const short = []
+    for (const [name, n] of Object.entries(need)) {
+      const row = d.find((x) => x.display_name === name)
+      const full = row ? await get(`/api/dossiers/${row.id}`) : null
+      if (!full || full.linkage_state !== "linked" || (full.links || []).length < n || !(full.media || []).length || !(full.assessments || []).length) short.push(name)
+      if (name === "Travis Kell" && full) {
+        const out = (await get(`/api/workspace/${C}/ai-outputs?target_type=dossier&target_id=${row.id}`))?.outputs || []
+        const drafts = out.filter((o) => o.output_type === "statement_claims" && o.review_status === "pending_review")
+        found("W04", "interviews", (full.interviews || []).length >= 1 && (drafts[0]?.content?.claims || []).length >= 4, `${(full.interviews || []).length} interview on Kell's dossier, ${drafts[0]?.content?.claims?.length || 0} drafted claims waiting for a person`)
+      }
+    }
+    found("W04", "dossiers", short.length === 0, `${6 - short.length} of 6 dossiers linked to the graph with collected work, an image and an assessment${short.length ? `; short: ${short.join(", ")}` : ""}`)
+  },
+  async W05() {
+    const s = await get(`/api/significant/${C}`)
+    const keys = new Set(s?.entity_keys || [])
+    const events = ((await get(`/api/timeline?case_id=${C}&limit=2000`))?.events || []).filter((e) => keys.has(e.key)).length
+    const mapped = ((await get(`/api/graph/locations?case_id=${C}`)) || []).filter((x) => keys.has(x.key)).length
+    found("W05", "significant", keys.size >= 30 && (s?.relationships || []).length >= 4, `${keys.size} items and ${(s?.relationships || []).length} links marked Significant`)
+    found("W05", "timeline", events >= 15, `${events} dated Significant items`)
+    found("W05", "map", mapped >= 8, `${mapped} Significant places on the map`)
+  },
+  async W06() {
+    const e = (await get(`/api/workspace/${C}/entries?entry_type=finding`))?.entries || []
+    const good = e.filter((x) => (x.links || []).length >= 4)
+    found("W06", "findings", good.length >= 4, `${good.length} findings with at least four linked records`)
   },
   async D01() {
     const n = [...(await neighbourNames("Rosa Ruiz")), ...(await neighbourNames("Lucía Ruiz"))]

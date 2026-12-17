@@ -29,6 +29,8 @@ import {
   type WorkspaceAIOutputType,
   type WorkspaceAITargetType,
 } from "../api"
+import type { ClaimKind } from "@/features/pattern/api"
+import { KIND_WORDS } from "@/features/pattern/claim-form-lib"
 import { useWorkspaceAIMutation, useWorkspaceAIOutputs } from "../hooks"
 
 const GROUPS: Array<{
@@ -117,11 +119,31 @@ function recordOf(source: WorkspaceAICitation | null): string | null {
   return typeof v === "string" && v ? v : null
 }
 
+/** A drafted statement claim: its kind, the words it was read from and, when given, the other person, place and time. */
+function draftedClaimWords(claim: WorkspaceAIClaim) {
+  if (claim.text) return claim.text
+  const kind = KIND_WORDS[claim.kind as ClaimKind] ?? label(claim.kind ?? "Claim")
+  const about = [claim.counterpart_text, claim.place_text, claim.window_text && `time: ${claim.window_text}`].filter(Boolean)
+  return `${kind}: "${claim.quote ?? ""}"${about.length ? ` (${about.join("; ")})` : ""}`
+}
+
+function modelName(output: WorkspaceAIOutput) {
+  const m = output.model_metadata ?? {}
+  return String(m.model_id || m.model || m.provider || "the model")
+}
+
 function OutputContent({ output }: { output: WorkspaceAIOutput }) {
   const [source, setSource] = useState<WorkspaceAICitation | null>(null)
   return (
     <div className="space-y-4">
-      {GROUPS.map(({ key, label: groupLabel }) => {
+      {output.output_type === "statement_claims" && (
+        <p className="text-xs font-medium">
+          Drafted by {modelName(output)}, not confirmed
+        </p>
+      )}
+      {GROUPS.map(({ key, label }) => {
+        const groupLabel =
+          key === "claims" && output.output_type === "statement_claims" ? "Claims in the statement" : label
         const claims = output.content[key]
         const notFound =
           output.content[
@@ -137,7 +159,7 @@ function OutputContent({ output }: { output: WorkspaceAIOutput }) {
               <ul className="mt-1.5 space-y-2">
                 {claims.map((claim, index) => (
                   <li key={`${key}-${index}`} className="text-xs leading-5">
-                    {claim.text}
+                    {draftedClaimWords(claim)}
                     <CitationLinks
                       claim={claim}
                       output={output}

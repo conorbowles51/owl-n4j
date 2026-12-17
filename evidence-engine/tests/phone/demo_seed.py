@@ -5,6 +5,12 @@
                                                                             # (--draft: AI claim drafting from it)
     python3 evidence-engine/tests/phone/demo_seed.py machine-text           # the Media screen's batch reading:
                                                                             # image text and voice-note transcripts
+    python3 evidence-engine/tests/phone/demo_seed.py photos <out>/documents  # the three drawn exhibit photos, when absent
+    python3 evidence-engine/tests/phone/demo_seed.py stage3 [--apply]       # the case in progress: dossiers linked to
+                                                                            # the graph with collected work, media and
+                                                                            # assessments; places put on the map; the
+                                                                            # Significant layer; findings (dry run
+                                                                            # without --apply)
     python3 evidence-engine/tests/phone/demo_seed.py retag [--apply]        # rewrite the seed label on items an older
                                                                             # seed wrote (it named the job); dry run
                                                                             # without --apply
@@ -16,11 +22,11 @@ claims and machine text stay labelled as model readings: nothing here confirms a
 Signs in once with /root/.config/loupe-jobs/login (never printed) and keeps the token in a mode-600 file
 ($LX_DEMO_TOKEN, default ~/.cache/lx-demo-token.json), signing in again once on a 401. Demo case only.
 """
-import json, os, sys, urllib.request, urllib.error
+import json, os, sys, urllib.parse, urllib.request, urllib.error
 
 LOGIN = "/root/.config/loupe-jobs/login"
 CACHE = os.environ.get("LX_DEMO_TOKEN", os.path.expanduser("~/.cache/lx-demo-token.json"))
-C = "b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df"  # CASES.demo in frontend_v2/journeys/lib.mjs
+C = os.environ.get("LX_DEMO_CASE", "b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df")  # CASES.demo in frontend_v2/journeys/lib.mjs
 SEED = "Seed entry for the demo case."
 # Older seeds wrote the job's name into the label; anyone walking the demo case saw it (23 Nov). retag() rewrites it.
 OLD_SEED = "Seed entry for the demo case (lx-demo)"
@@ -32,7 +38,7 @@ def login_fields():
             k, v = line.split("=", 1); f[k.strip()] = v.strip()
     return f
 
-BASE = login_fields()["url"].rstrip("/")
+BASE = (os.environ.get("LX_DEMO_URL") or login_fields()["url"]).rstrip("/")
 
 def _signin():
     f = login_fields()
@@ -228,6 +234,333 @@ def machine_text():
             print(kind, s, json.dumps(r)[:300])
 
 
+# ---- stage 3: the case in progress -----------------------------------------------------------------------------------
+# Everything is found by name in the case it runs on, so the same step serves a copy of the demo case. Nothing here
+# confirms a model reading, and T2 is never touched (its six items for and one against are in the answer key).
+
+# The graph item each dossier is about. No document names Gary Penn, so his is added by hand from Mateo's phone contact.
+ENTITIES = {
+    "Mateo Ruiz": ("Mateo Ruiz", "Person"), "Travis Kell": ("Travis Kell", "Person"),
+    "Desmond Okafor": ("Desmond Okafor", "Person"), "Brianna Cole": ("Brianna Cole", "Person"),
+    "Lena Marsh": ("Lena Marsh", "Person"), "Gary Penn": ("Gary Penn", "Person"),
+}
+
+GARY = ("Saved as \"Gary Penn tools\" on Mateo's phone and \"Gary P\" on Travis Kell's: +1 410 555 0171, penn.tools@example.com. "
+        "Added by hand: no document names him.")
+
+# Places put on the map by hand: (name, type, latitude, longitude, the phones whose own positions give the spot).
+PLACES = [
+    ("2200 Fenwick Ridge Industrial Park", "Location", 39.220478, -76.660215, "Okafor's and Marsh's phones"),
+    ("Ruiz Auto & Tire", "Location", 39.261512, -76.689034, "Mateo's phone"),
+    ("Stowell Self Storage, 900 Tallow Creek Road", "Location", 39.317206, -76.553018, "Kell's and Brianna's phones"),
+    ("Larkmont Apartments, 18 Wexmoor Court", "Location", 39.266840, -76.679512, "Kell's phone"),
+    ("Hobbet Mill Road past the reservoir sign", "Location", 39.438012, -76.810544, "Mateo's phone"),
+    ("Ferrow Avenue at the light", "Location", 39.240210, -76.645522, "Mateo's and Kell's phones"),
+    ("Ferrowmere Medical Center", "Organization", 39.288503, -76.623911, "Mateo's phone"),
+    ("Penn's Used Tools", "Organization", 39.339011, -76.541027, "Kell's phone"),
+]
+
+# The Significant layer beyond the six dossier subjects (linking a dossier marks its graph item).
+SIGNIFICANT = [
+    ("Prepaid phone from tow truck", "Device"), ("Ruiz Auto & Tire LLC", "Company"), ("Ruiz Auto & Tire", "Location"),
+    ("Bay 4", "Location"), ("Lease of service bay 4", "Document"), ("Stowell Self Storage", "Company"),
+    ("Stowell Self Storage, 900 Tallow Creek Road", "Location"),
+    ("Self-storage rental agreement: unit 212", "Document"), ("Penn's Used Tools", "Organization"),
+    ("Brightwater Logistics", "Company"), ("2200 Fenwick Ridge Industrial Park", "Location"),
+    ("Larkmont Apartments, 18 Wexmoor Court", "Location"), ("Ferrowmere Medical Center", "Organization"),
+    ("Hobbet Mill Road past the reservoir sign", "Location"), ("Ferrow Avenue at the light", "Location"),
+    ("Badge B-11032", "PhysicalEvidence"),
+]
+# Dated items for the Timeline in the Significant layer: every event with one of these names, and these payments.
+SIGNIFICANT_EVENTS = ("Theft at Brightwater Logistics", "Gate access on", "Tow service call for Travis Kell",
+                      "Lucía Ruiz Emergency Department Visit", "Search warrant execution at Ruiz garage",
+                      "Sighting of white tow truck near east fence")
+SIGNIFICANT_PAYMENTS = ("POCKETWIRE TO LENA MARSH", "POCKETWIRE TO DESMOND OKAFOR", "CASH DEPOSIT", "VINT H TOW INV")
+SIGNIFICANT_LINKS = [  # (from, type, to); payments to Marsh and Okafor run through their payment items
+    ("Travis Kell", "SENT_PAYMENT", "Ruiz Auto & Tire LLC"), ("Travis Kell", "SENT_PAYMENT", "Stowell Self Storage"),
+    ("Travis Kell", "COMMUNICATED_WITH", "Lena Marsh"), ("Travis Kell", "COMMUNICATED_WITH", "Desmond Okafor"),
+]
+
+
+def dossier_plan(E, T, M, F):
+    """Per dossier: collected work, media and an assessment. E: evidence id by file name; T: payment id; M: message id;
+    F: phone file id. Pure, so the test can read it."""
+    ev = lambda name, label, rel: ("evidence", E(name), label, rel)
+    pay = lambda desc, day, label: ("financial_transaction", T(desc, day), label, "payment")
+    msg = lambda text, phone, label: ("phone_record", M(text, phone), label, "message")
+    return {
+        "Travis Kell": dict(
+            links=[ev("kell-proffer-transcript-2024-06-20.docx", "Kell's proffer, 20 June", "his account"),
+                   ev("brightwater-badge-log-2024.csv", "Badge B-11032 opened dock 3 on all five theft nights", "contradicts his account"),
+                   ev("brightwater-hr-termination-kell-2024-04-20.eml", "Fired 20 April; HR asks for the badge to be switched off", "background"),
+                   ev("stowell-rental-agreement-unit-212.pdf", "Unit 212: the card on file is Kell's, ending 4471", "contradicts his account"),
+                   pay("STOWELL SELF STORAGE U212", "2024-02", "Storage unit 212, $139, 2 February"),
+                   pay("STOWELL SELF STORAGE U212", "2024-04", "Storage unit 212, $139, 2 April"),
+                   pay("POCKETWIRE TO LENA MARSH", "2024-03", "$500 to Lena Marsh, 16 March"),
+                   msg("left something in the tow truck", "2", "Deleted message to Okafor, 9 June: \"left something in the tow truck, need it back\"")],
+            media=[("IMG-20240316-WA0003.jpg", "Photo Kell sent Brianna at 02:05 on 16 March. His phone took it; its position is the warehouse.")],
+            assessment=("Credibility", "Kell trades testimony for a deal, and five of his proffer statements do not survive the records: no storage unit, every load to the garage, calls to Mateo from the prepaid phone, the $650 as Mateo's cut, and no help inside the warehouse.",
+                        ["kell-proffer-transcript-2024-06-20.docx", "stowell-rental-agreement-unit-212.pdf", "bay4-lease-2023-10-01.pdf"])),
+        "Lena Marsh": dict(
+            links=[ev("police-report-N5-2024-06-01.pdf", "First report: no vehicles seen; the tow truck is added on 3 June", "her first account"),
+                   ev("marsh-handwritten-statement-2024-06-12.pdf", "Handwritten statement, 12 June", "her later account"),
+                   ev("marsh-police-interview-2024-06-12.pdf", "Police interview, 12 June", "her later account"),
+                   pay("POCKETWIRE TO LENA MARSH", "2024-03", "$500 from Kell, 16 March"),
+                   pay("POCKETWIRE TO LENA MARSH", "2024-04", "$500 from Kell, 13 April"),
+                   pay("POCKETWIRE TO LENA MARSH", "2024-06", "$500 from Kell, 1 June"),
+                   msg("I'll say I saw a tow truck", "6", "Text to her sister, 11 June: \"I'll say I saw a tow truck\"")],
+            media=[("scene-photo-gate-house-east-fence-2024-06-03.jpg", "The gate house where Marsh worked, and the east fence where she says she saw the truck.")],
+            assessment=("Credibility", "Her account changed after the first report, she told her sister the evening before the interview what she would say, and Kell paid her the day after each theft night. Put the payments to her before the hearing.",
+                        ["police-report-N5-2024-06-01.pdf", "marsh-police-interview-2024-06-12.pdf"])),
+        "Mateo Ruiz": dict(
+            links=[ev("bay4-lease-2023-10-01.pdf", "Bay 4 lease to Kell from 1 October 2023", "explains the $650"),
+                   ev("tow-invoice-1187-2024-04-12.pdf", "Tow job for Harold Vint, 12 April", "alibi, second theft night"),
+                   ev("er-discharge-2024-05-04.pdf", "Emergency department, 3 May", "alibi, third theft night"),
+                   ev("search-inventory-ruiz-garage-2024-06-14.pdf", "Search inventory: nothing from the loss lists", "search"),
+                   pay("VINT H TOW INV 1187", "2024-04", "Vint pays the tow invoice, 15 April"),
+                   pay("FERROWMERE MEDICAL CENTER", "2024-05", "Emergency department co-pay, 6 May"),
+                   msg("estamos en urgencias", "1", "Message to his mother from the hospital, 3 May")],
+            media=[("IMG_4410.JPG", "Photo taken at the hospital at 23:24 on 3 May, with the position his phone recorded.")],
+            assessment=("Alibi", "Independent records place Mateo elsewhere on the second and third theft nights. On the other three nights his phone's positions put him at home.",
+                        ["tow-invoice-1187-2024-04-12.pdf", "er-discharge-2024-05-04.pdf"])),
+        "Desmond Okafor": dict(
+            links=[ev("brightwater-badge-log-2024.csv", "Badge B-20417 was in on every theft night", "access"),
+                   pay("POCKETWIRE TO DESMOND OKAFOR", "2024-03", "$1,200 from Kell, 17 March"),
+                   pay("POCKETWIRE TO DESMOND OKAFOR", "2024-04", "$1,200 from Kell, 14 April"),
+                   msg("they let me go today", "4", "Kell to Okafor, 20 April: his badge still works"),
+                   msg("left something in the tow truck", "4", "Okafor's copy of the message Kell deleted")],
+            media=[("scene-photo-staff-entrance-dock-3-2024-06-03.jpg", "The staff entrance Okafor's badge opened, beside dock 3, which Kell's badge opened.")],
+            assessment=("Role", "Okafor was on shift, in the group chat that set each night, and paid two days later. He is the likely inside man, which Kell's proffer denies.",
+                        ["brightwater-badge-log-2024.csv"])),
+        "Brianna Cole": dict(
+            links=[ev("stowell-rental-agreement-unit-212.pdf", "Unit 212 is rented in her name", "tenant on paper"),
+                   msg("can you rent a unit at Stowell", "2", "Kell asks her to rent the unit in her name, 1 February"),
+                   msg("signed for the unit", "5", "Her reply, 2 February: signed for unit 212")],
+            media=[("IMG_2041.JPG", "Her photo inside unit 212, 16 March. Two serial labels match the first loss list."),
+                   ("IMG_2188.JPG", "Her photo inside unit 212, 4 May, the day after the third theft.")],
+            assessment=("Role", "Her messages show Kell asked for the unit and paid for it. Her photos show stolen serial numbers inside. Treat her as a witness to the storage, and ask what she was told.",
+                        ["stowell-rental-agreement-unit-212.pdf"])),
+        "Gary Penn": dict(
+            links=[ev("benchyard-listings-export-penns-used-tools.csv", "Marketplace listings: ten serials are on the loss lists", "sale of stolen goods"),
+                   ev("penn-used-tools-old-ferrow-2024.csv", "Shop account: five checks to Kell", "payments"),
+                   pay("MOBILE DEP CHK 1043", "2024-03", "Check 1043 to Kell, $3,400, 22 March")],
+            media=[("defense-photo-penns-used-tools-2024-07-01.jpg", "The shop front on 1 July 2024.")],
+            assessment=("Role", "Penn sold goods from the loss lists and paid Kell by check after each theft. He also sold Mateo the two tools found in the garage, so his records help the defence.",
+                        ["benchyard-listings-export-penns-used-tools.csv"])),
+    }
+
+
+FINDING_RENAMES = {"Client report check: rent of 650 a month for bay 4"}  # an older check's finding, taken over by the first
+
+
+def findings_plan(E, T, M, F):
+    """(title, body, significance, [(type, id, relationship, label)]). Four findings a casework report can carry."""
+    return [
+        ("The $650 a month is rent for bay 4, agreed before the thefts",
+         "Travis Kell leased bay 4 from 1 October 2023 at $650 a month. The first payment reached the garage that day, five months before the first theft.",
+         "high", [("evidence", E("bay4-lease-2023-10-01.pdf"), "supports", "Bay 4 lease"),
+                  ("financial_transaction", T("KELL T BAY 4 RENT", "2023-10"), "supports", "First rent, 1 October 2023"),
+                  ("financial_transaction", T("KELL T BAY 4 RENT", "2024-03"), "supports", "Rent, 1 March 2024"),
+                  ("evidence", E("kell-proffer-transcript-2024-06-20.docx"), "contradicts", "Kell calls it Mateo's cut")]),
+        ("Kell paid the State's eyewitness after each theft night",
+         "Lena Marsh's phone shows $500 from Travis Kell the morning after each of the five theft nights. Kell's bank statements show three of the five; the other two fall in May, where the bank's second page was not produced. She told police nobody paid her.",
+         "high", [("financial_transaction", T("POCKETWIRE TO LENA MARSH", "2024-03"), "supports", "$500, 16 March"),
+                  ("financial_transaction", T("POCKETWIRE TO LENA MARSH", "2024-04"), "supports", "$500, 13 April"),
+                  ("financial_transaction", T("POCKETWIRE TO LENA MARSH", "2024-06"), "supports", "$500, 1 June"),
+                  ("phone_record", M("I'll say I saw a tow truck", "6"), "supports", "Her text to her sister, 11 June"),
+                  ("evidence", E("marsh-police-interview-2024-06-12.pdf"), "contradicts", "She denies any payment")]),
+        ("The stolen goods went to storage unit 212, which Kell paid for",
+         "Unit 212 at Stowell Self Storage is in Brianna Cole's name and on Kell's card. Her photos from inside the unit show serial numbers from the police loss lists.",
+         "high", [("evidence", E("stowell-rental-agreement-unit-212.pdf"), "supports", "Rental agreement and gate log"),
+                  ("financial_transaction", T("STOWELL SELF STORAGE U212", "2024-02"), "supports", "Kell's first payment, 2 February"),
+                  ("phone_file", F("IMG_2041.JPG"), "supports", "Brianna's photo, 16 March"),
+                  ("evidence", E("police-report-N1-2024-03-16.pdf"), "supports", "Loss list, first theft"),
+                  ("evidence", E("kell-proffer-transcript-2024-06-20.docx"), "contradicts", "Kell: never rented storage")]),
+        ("Mateo was elsewhere on the second and third theft nights",
+         "On 12 April he was on a tow job across the county until 01:15. On 3 May he was at the Ferrowmere emergency department with his wife until 03:40. Documents, payments and his phone's positions agree on both nights.",
+         "high", [("evidence", E("tow-invoice-1187-2024-04-12.pdf"), "supports", "Tow invoice, 12 April"),
+                  ("financial_transaction", T("VINT H TOW INV 1187", "2024-04"), "supports", "Vint's payment, 15 April"),
+                  ("evidence", E("er-discharge-2024-05-04.pdf"), "supports", "Emergency department discharge"),
+                  ("financial_transaction", T("FERROWMERE MEDICAL CENTER", "2024-05"), "supports", "Co-pay, 6 May"),
+                  ("phone_record", M("estamos en urgencias", "1"), "supports", "Message to his mother, 3 May"),
+                  ("evidence", E("kell-proffer-transcript-2024-06-20.docx"), "contradicts", "Kell: to the garage every time")]),
+    ]
+
+
+class Finder:
+    """Look each planned item up by name in the case. A name that matches nothing stops the step."""
+
+    def __init__(self):
+        files = ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"]
+        self.ev = {f["original_filename"]: f["id"] for f in files}
+        self.rows, off = [], 0
+        while True:
+            page = ok(*call("GET", f"/api/financial/ledger?case_id={C}&limit=500&offset={off}"), "ledger")[1].get("transactions", [])
+            self.rows += page
+            off += 500
+            if len(page) < 500:
+                break
+        phones = ok(*call("GET", f"/api/phones?case_id={C}"), "phones")[1]["phones"]
+        self.phone = {p["device"]["model"].split("PH")[1][0]: p["extraction_id"] for p in phones}
+        items = ok(*call("POST", "/api/phones/media/window", {"filter": {"case_id": C}, "offset": 0, "limit": 500}), "media")[1]["items"]
+        self.files = {i["filename"]: i["file_uid"] for i in items}
+        self.seen = {}
+
+    def E(self, name):
+        return next(v for k, v in self.ev.items() if k.endswith(name))
+
+    def T(self, desc, day):
+        got = [t for t in self.rows if desc in (t.get("description") or "") and (t.get("transaction_date") or "").startswith(day)]
+        if not got:
+            raise SystemExit(f"no payment {desc} {day}")
+        return str(got[0]["key"])
+
+    def M(self, text, phone):
+        if (text, phone) not in self.seen:
+            f = {"case_id": C, "phones": [self.phone[phone]], "threads": [], "text": {"query": text, "exact_characters": False},
+                 "deleted_states": [], "kinds": [], "collapse_copies": False}
+            index = ok(*call("POST", "/api/phones/streams/index", f), "messages")[1]
+            rows = []
+            for day in index["items"]:
+                rows += ok(*call("POST", "/api/phones/streams/window", {"filter": f, "snapshot": index["snapshot"], "day": day["day"],
+                                                                       "offset": 0, "limit": 50}), "messages")[1]["items"]
+            if not rows:
+                raise SystemExit(f"no message {text!r} on PH{phone}")
+            self.seen[(text, phone)] = rows[0]["record_uid"]
+        return self.seen[(text, phone)]
+
+    def F(self, name):
+        return self.files[name]
+
+    def graph(self, name, kind, missing=SystemExit):
+        q = urllib.parse.quote(name.split(" (")[0])
+        r = ok(*call("GET", f"/api/graph/search?q={q}&case_id={C}&limit=100"), "graph search")[1]
+        nodes = r if isinstance(r, list) else r.get("nodes") or r.get("results") or []
+        got = [n["key"] for n in nodes if n.get("name") == name and n.get("type") == kind]
+        if not got and missing is not SystemExit:
+            return missing
+        if not got:
+            raise SystemExit(f"no graph item {name} ({kind})")
+        return got[0]
+
+
+def photos():
+    """Send the three drawn exhibit photos that the case lacks, and have them read like any other file."""
+    import demo_case as dc
+    folder = sys.argv[2] if len(sys.argv) > 2 else sys.exit("photos <out>/documents")
+    have = {f["original_filename"] for f in ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"]}
+    ids = []
+    for name, _caption, _kind in dc.EXHIBIT_PHOTOS:
+        if name in have:
+            continue
+        mark = "demo-photo-" + os.urandom(8).hex()
+        part = lambda head, body: f"--{mark}\r\n{head}\r\n\r\n".encode() + body + b"\r\n"
+        raw = (part('Content-Disposition: form-data; name="case_id"', C.encode())
+               + part(f'Content-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: image/jpeg',
+                      open(os.path.join(folder, name), "rb").read()) + f"--{mark}--\r\n".encode())
+        ids += [f["id"] for f in ok(*call("POST", "/api/evidence/upload", raw=raw, ctype=f"multipart/form-data; boundary={mark}"), name)[1]["files"]]
+        print("sent", name)
+    if ids:
+        print(ok(*call("POST", "/api/evidence/process/background", {"case_id": C, "file_ids": ids}), "process")[1])
+
+
+def stage3():
+    apply = "--apply" in sys.argv
+    f = Finder()
+    done = []
+
+    def act(what, method, path, body=None):
+        if apply:
+            r = ok(*call(method, path, body), what)[1]
+        else:
+            r = None
+        done.append(what)
+        print(("" if apply else "would: ") + what)
+        return r
+
+    # dossiers
+    listed = ok(*call("GET", f"/api/dossiers?case_id={C}"), "dossiers")[1]["dossiers"]
+    plan = dossier_plan(f.E, f.T, f.M, f.F)
+    if f.graph(*ENTITIES["Gary Penn"], missing=None) is None:
+        made = act("graph: add Gary Penn", "POST", "/api/graph/create-node",
+                   {"name": "Gary Penn", "type": "Person", "case_id": C, "summary": GARY + " " + SEED})
+        if made is not None and not made.get("success"):
+            raise SystemExit(f"Gary Penn: {made}")
+        if made is not None:
+            act("graph: link Gary Penn to his shop", "POST", "/api/graph/relationships",
+                {"case_id": C, "relationships": [{"from_key": made["node_key"], "to_key": f.graph("Penn's Used Tools", "Organization"),
+                                                  "type": "OWNS", "notes": "His phone contact and e-mail name the shop. " + SEED}]})
+    keys = {name: f.graph(*ENTITIES[name], missing="(added first)") for name in plan}
+    by_key = {d.get("canonical_entity_key"): d for d in listed}
+    for name, items in plan.items():
+        d = next((x for x in listed if x["display_name"] == name), None) or by_key.get(keys[name])
+        if d is None:
+            raise SystemExit(f"no dossier {name}")
+        full = ok(*call("GET", f"/api/dossiers/{d['id']}"), name)[1]
+        if full.get("linkage_state") != "linked":
+            act(f"link {name} to the graph", "POST", f"/api/dossiers/{d['id']}/link", {"entity_key": keys[name]})
+        have = {(x["target_type"], x["target_id"]) for x in full.get("links", [])}
+        new = [dict(target_type=t, target_id=i, label=label, relationship_type=rel) for t, i, label, rel in items["links"] if (t, i) not in have]
+        if new:
+            act(f"{name}: {len(new)} items of collected work", "POST", f"/api/dossiers/{d['id']}/links:add", {"links": new, "origin": "demo-seed"})
+        captions = {m.get("caption") for m in full.get("media", [])}
+        for k, (file, caption) in enumerate(items["media"]):
+            if caption not in captions:
+                source = {"evidence_file_id": f.ev[file]} if file in f.ev else {"phone_file_id": f.F(file)}
+                act(f"{name}: image {file}", "POST", f"/api/dossiers/{d['id']}/media", dict(source, caption=caption, is_cover=k == 0 and not captions))
+        category, content, support = items["assessment"]
+        if not any(a["category"] == category for a in full.get("assessments", [])):
+            act(f"{name}: assessment", "POST", f"/api/dossiers/{d['id']}/assessments",
+                {"category": category, "content": content + " " + SEED, "assessment_date": "2024-07-01",
+                 "supporting_links": [{"target_type": "evidence", "target_id": f.E(s), "label": s} for s in support]})
+        if name == "Lena Marsh" and not full.get("interviews"):
+            act("Lena Marsh: police interview", "POST", f"/api/dossiers/{d['id']}/interviews",
+                {"interview_date": "2024-06-12", "participants": ["Det. Sgt. P. Grennan", "Lena Marsh"], "status": "completed",
+                 "working_notes": "The tow truck appears here and not in her first report. " + SEED,
+                 "evidence_links": [{"target_type": "evidence", "target_id": f.E("marsh-police-interview-2024-06-12.pdf")},
+                                    {"target_type": "evidence", "target_id": f.E("marsh-handwritten-statement-2024-06-12.pdf")}]})
+
+    # places, put on the map by hand at the spot the phones recorded
+    on_map = {n["key"] for n in ok(*call("GET", f"/api/graph/locations?case_id={C}"), "map")[1]}
+    for name, kind, lat, lon, _phones in PLACES:
+        key = f.graph(name, kind)
+        if key not in on_map:
+            act(f"map: {name}", "PUT", f"/api/graph/node/{key}/location", {"case_id": C, "location_name": name, "latitude": lat, "longitude": lon})
+
+    # the Significant layer
+    events = ok(*call("GET", f"/api/timeline?case_id={C}&limit=2000"), "timeline")[1]["events"]
+    marks = [f.graph(*item) for item in SIGNIFICANT]
+    marks += [e["key"] for e in events if e.get("type") == "Event" and (e.get("name") or "").startswith(SIGNIFICANT_EVENTS)]
+    marks += [e["key"] for e in events if e.get("type") == "FinancialTransaction" and any(p in (e.get("name") or "") for p in SIGNIFICANT_PAYMENTS)]
+    marks += list(keys.values())
+    now = ok(*call("GET", f"/api/significant/{C}"), "significant")[1]
+    new = [k for k in dict.fromkeys(marks) if k not in now["entity_keys"]]
+    if new:
+        act(f"Significant: {len(new)} items", "POST", f"/api/significant/{C}/entities:batch", {"entity_keys": new, "source": "manual", "context": {"seed": True}})
+    named = {"Ruiz Auto & Tire LLC": f.graph("Ruiz Auto & Tire LLC", "Company"), "Stowell Self Storage": f.graph("Stowell Self Storage", "Company"), **keys}
+    have = {(r["source_key"], r["type"], r["target_key"]) for r in now["relationships"]}
+    rels = [(named[a], t, named[b]) for a, t, b in SIGNIFICANT_LINKS if (named[a], t, named[b]) not in have]
+    if rels:
+        act(f"Significant: {len(rels)} links", "POST", f"/api/significant/{C}/relationships:batch",
+            {"relationships": [{"source_key": a, "type": t, "target_key": b} for a, t, b in rels], "source": "manual", "context": {"seed": True}})
+
+    # findings
+    entries = ok(*call("GET", f"/api/workspace/{C}/entries?entry_type=finding"), "findings")[1]["entries"]
+    titles = {e["title"]: e for e in entries}
+    for k, (title, body, significance, links) in enumerate(findings_plan(f.E, f.T, f.M, f.F)):
+        if title in titles:
+            continue
+        links = [{"target_type": t, "target_id": i, "relationship": rel, "target_label": label} for t, i, rel, label in links]
+        old = next((e for e in entries if e["title"] in FINDING_RENAMES), None) if k == 0 else None
+        if old:
+            act(f"finding reworded: {title}", "PATCH", f"/api/workspace/{C}/entries/{old['id']}",
+                {"title": title, "body": body + " " + SEED, "tags": ["demo-seed"], "links": links, "expected_version": old["version"]})
+        else:
+            act(f"finding: {title}", "POST", f"/api/workspace/{C}/entries",
+                {"entry_type": "finding", "title": title, "body": body + " " + SEED, "tags": ["demo-seed"], "significance": significance, "links": links})
+    print(f"{len(done)} change(s) {'made' if apply else 'to make (dry run)'}")
+
+
 def relabel(value):
     """The text with an older seed label rewritten, or None when it holds none."""
     if not isinstance(value, str) or OLD_SEED not in value:
@@ -289,4 +622,4 @@ def retag():
 
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "retag": retag}.get(step, lambda: sys.exit(__doc__))()
+    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "photos": photos, "stage3": stage3, "retag": retag}.get(step, lambda: sys.exit(__doc__))()

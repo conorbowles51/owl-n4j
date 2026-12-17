@@ -27,7 +27,8 @@ export function readLogin(path = "/root/.config/loupe-jobs/login") {
   const fields = Object.fromEntries(
     readFileSync(path, "utf8").split("\n").filter((l) => l.includes("=")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()])
   )
-  return { url: fields.url, email: fields.email, password: fields.password }
+  // LX_DEMO_URL names the address people use now; the login file's own address can be an old one
+  return { url: (process.env.LX_DEMO_URL || fields.url || "").replace(/\/$/, ""), email: fields.email, password: fields.password }
 }
 
 export class StepFailed extends Error {
