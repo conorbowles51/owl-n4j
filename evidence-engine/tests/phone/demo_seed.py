@@ -14,7 +14,8 @@
                                                                             # without --apply)
     python3 evidence-engine/tests/phone/demo_seed.py stage4 [--apply]       # the tools a case uses as it goes: key
                                                                             # dates, a keyword list, a saved subset,
-                                                                            # a watched question, an RSMF export
+                                                                            # a watched question, instructions on a
+                                                                            # folder, an RSMF export
     python3 evidence-engine/tests/phone/demo_seed.py challenge [--apply]    # model readings, paid for: the red cell on
                                                                             # T1 and a capped disconfirm run on T2
     python3 evidence-engine/tests/phone/demo_seed.py retag [--apply]        # rewrite the seed label on items an older
@@ -608,6 +609,8 @@ THEFT_NIGHTS = [
 KEYWORDS = ("Bay 4 and the rent", ["bay 4", "rent", "lease", "Ruiz Auto"])
 SUBSET = ("Kell, Okafor and their phones", ["Travis Kell", "Desmond Okafor"], ["2", "4"])
 WATCHED = ("payment", ["Travis Kell", "Mateo Ruiz"], "BAY 4 RENT")  # kind, people, words in the payments asked about
+FOLDER = ("statements", "Bank and account statements from the prosecution's production, invented for this demo. Read every "
+          "printed balance, and name the account holder as the page prints it. " + SEED)
 CHALLENGE_READS = 3  # of the reads the disconfirm plan counts; the result says how many were left unread
 
 
@@ -673,6 +676,14 @@ def stage4():
             _wait("the Corroborate run", lambda: ok(*call("GET", f"/api/cases/{C}/relation-runs/{run}"), "run")[1],
                   lambda v: v["status"] not in ("queued", "running"))
             act("keep watching it", "POST", f"/api/cases/{C}/corroborate/watches", {"run_id": run})
+    root = ok(*call("GET", f"/api/evidence-folders/root/contents?case_id={C}&limit=1"), "folders")[1]
+    for folder in root["folders"]:
+        if folder["name"] == FOLDER[0]:
+            path = f"/api/evidence-folders/{folder['id']}/profile"
+            own = ok(*call("GET", path), "folder instructions")[1]
+            if not (own or {}).get("context_instructions"):
+                act(f"instructions on the folder: {FOLDER[0]}", "PUT", path,
+                    {"context_instructions": FOLDER[1], "mandatory_instructions": [], "profile_overrides": None})
     exports = ok(*call("GET", f"/api/phones/exports?case_id={C}"), "phone exports")[1]
     exports = exports if isinstance(exports, list) else exports.get("items") or exports.get("exports") or []
     if not any(x.get("format") == "rsmf" for x in exports):

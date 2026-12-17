@@ -443,6 +443,12 @@ const checks = {
     const [trades, holdings] = [await rows("trade"), await rows("holding")]
     found("W10", "trades", trades.length >= 4 && holdings.length >= 1, `${trades.length} trades and ${holdings.length} holding(s) on Trades & holdings`)
   },
+  async W11() {
+    const folders = (await get(`/api/evidence-folders/root/contents?case_id=${C}&limit=1`))?.folders || []
+    const own = await Promise.all(folders.map((f) => get(`/api/evidence-folders/${f.id}/profile`)))
+    const set = own.filter((x) => x?.context_instructions).length
+    found("W11", "folder-instructions", set >= 1, `${set} of ${folders.length} folders carry instructions`)
+  },
   async D01() {
     const n = [...(await neighbourNames("Rosa Ruiz")), ...(await neighbourNames("Lucía Ruiz"))]
     found("D01", "graph", true, `Rosa or Lucía linked to Carla Ruiz: ${n.some((x) => /Carla/i.test(x))}`, n.some((x) => /Carla/i.test(x)))

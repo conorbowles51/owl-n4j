@@ -145,6 +145,7 @@
   {"id": "W08", "kind": "seed", "statement": "Corroborate holds a saved subset and a watched question on the rent payments, with its grade and what it was compared with.", "carriers": [], "modules": ["corroborate"], "strength": "strong"},
   {"id": "W09", "kind": "seed", "statement": "Mateo Ruiz's phone has been exported as an RSMF file for a review platform, beside the PDF exports.", "carriers": [], "modules": ["phone-exports"], "strength": "strong"},
   {"id": "W10", "kind": "seed", "statement": "Rosa Ruiz's May 2024 investment-fund statement gives Trades & holdings four trades in fund units and one holding in pesos. It is her own money and matches no payment in the other accounts.", "carriers": [{"file": "statements/rosa/rosa-fondos-2024-05.pdf", "text": "KPFOND B-1"}], "modules": ["trades", "financial"], "strength": "none"},
+  {"id": "W11", "kind": "seed", "statement": "The statements folder carries instructions for how its files are read.", "carriers": [], "modules": ["folder-instructions"], "strength": "none"},
   {"id": "D01", "kind": "decoy", "statement": "Ruiz Auto & Tire (the business) and Mateo Ruiz (its owner) may link; Rosa Ruiz and Lucía Ruiz are family. None of them links to Carla Ruiz or Mateo Garza.",
    "carriers": [{"file": "phones/PH1/Report.xml", "text": "Mamá"}],
    "modules": ["graph", "dossiers"], "strength": "none", "must_not_link": ["Rosa Ruiz <-> Carla Ruiz", "Lucía Ruiz <-> Carla Ruiz"]}
