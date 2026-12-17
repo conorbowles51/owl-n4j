@@ -37,6 +37,7 @@ import { LoupeLogo } from "@/components/brand/LoupeLogo"
 import { useAppStore } from "@/stores/app.store"
 import { Button } from "@/components/ui/button"
 import { useAuthStore } from "@/features/auth/hooks/use-auth"
+import { SidebarQuickSwitches } from "./sidebar-quick-switches"
 import { CaseLayerSwitcher } from "@/features/significant/components/CaseLayerSwitcher"
 import {
   Tooltip,
@@ -487,6 +488,7 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean } = {}) {
       </nav>
 
       <div className="border-t border-sidebar-border p-2">
+        <SidebarQuickSwitches expanded={sidebarExpanded} />
         <SidebarLink
           item={settingsItem}
           expanded={sidebarExpanded}
