@@ -15,11 +15,11 @@ says who does it, what to type, what you see when it works, and what to do when 
 
 | Step | Who | Time |
 |---|---|---|
-| 0. Before the day: the way in, and the download | us | TIME_DOWNLOAD |
+| 0. Before the day: the way in, and the download | us | by its line: 26 GB takes 35 minutes at 100 Mbit a second, 6 hours at 10 (calculated) |
 | 1. Check the machine | us | 2 minutes |
 | 2. Fix what it names | both | depends |
-| 3. Install | us, the client gives the code | TIME_INSTALL |
-| 4. Try it on the practice evidence | us, then the client looks | TIME_TEST |
+| 3. Install | us, the client gives the code | about 55 minutes on our busy test server; the AMD driver, if missing, adds a restart |
+| 4. Try it on the practice evidence | us, then the client looks | up to 2 hours and a half (estimate, not measured on these cards) |
 | 5. Copy the drives | the client connects, we start | about 2 hours per TB on a fast hard disk (estimate, not measured) |
 | 6. Triage | we start it | depends on the files; step 4 prints this machine's speed |
 | 7. Look at the results | the client | |
@@ -112,6 +112,10 @@ First compare the key it prints (`Signed with key ...`) with this one: `60741c8d
 Loupe, and the administrator's password. It is shown once and kept nowhere. Read it to the client by telephone, and
 have them change it at the first sign-in, under **Settings**, then **Security**.
 
+**`only N% is on the graphics card`:** that model is too large with the text window it has, and would be many times slower.
+In `/opt/loupe/models.rocm.json`, halve the number after `"context"` for the model it names, then `sudo loupe start` and
+`sudo loupe health`. The line must then say `wholly on the graphics card`.
+
 **`RESTART this machine now`:** `sudo reboot`. Log in again after two minutes, start the `tmux` window, go to the folder and
 run the same command.
 
@@ -127,6 +131,9 @@ sudo bash install.sh --only test
 
 It triages two small invented drives, imports the result into a case called *Practice*, and counts how many of the
 planted items it found. It prints the speed of each model on this machine.
+
+While Loupe reads the files it says `reading:` once a minute, for two hours at most. Files still waiting then are read
+afterwards, and the test does not fail for them.
 
 **It works when** it says `PASSED`. The client then opens Loupe in a browser on the machine, at the address the install
 printed, signs in, and opens *Practice*. Under **Evidence**, click a file: **From triage** shows the drive, the path and
@@ -195,6 +202,10 @@ with no internet, and no other machine can open it. The first lines account for 
 the counts per reason add up to the total.
 
 Everything a model wrote is a suggestion to check, not a finding. Look at the file itself before relying on it.
+
+To look around a whole drive by hand, the client types `autopsy-cases` in a terminal on the machine's own desktop, or
+opens **Autopsy** from the applications menu. The drive copies are under `/evidence` there and cannot be changed. It opens
+in a minute or two.
 
 ## 8. Import into Loupe
 
