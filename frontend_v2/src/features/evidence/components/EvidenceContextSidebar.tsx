@@ -633,7 +633,7 @@ function DetailsPanelContent({
             <Button variant="ghost" size="icon-sm" title={phoneRow ? "Download the original report, as received" : "Download"} disabled={fileMissing} onClick={handleDownload}>
               <Download className="size-3.5" />
             </Button>
-            <AddToTheory caseId={caseId} surface="evidence" label="Theory…" items={[{ target_type: "evidence", target_id: file.id, target_label: file.original_filename }]} />
+            <AddToTheory caseId={caseId} surface="evidence" label="Add to theory…" items={[{ target_type: "evidence", target_id: file.id, target_label: file.original_filename }]} />
           </div>
 
           {!fileMissing && canEdit && (

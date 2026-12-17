@@ -212,12 +212,12 @@ export const LEVELS: Level[] = [
       {
         id: "b4", title: "Add your own evidence", path: "evidence",
         task: "Find the lease for bay 4 in Evidence and use Add to theory to add it to T2 as Supports, with the reason \"the $650 is rent\".",
-        start: "Evidence, the lease file's menu, then Add to theory.",
+        start: "Evidence, click the lease file, then Add to theory in the panel beside it.",
       },
       {
         id: "b5", title: "Attack the State's theory", path: "agent",
         task: "In the Agent, start the guided investigation What breaks this theory on the State's theory (T1). Name one thing it finds that cuts against T1.",
-        start: "Agent, then Workflows beside the question box.",
+        start: "Agent, a new thread: under Or start a guided workflow press Show 9 more workflows, then Use on What breaks this theory. In a thread that already has messages, Workflows is beside the question box.",
       },
       {
         id: "b6", title: "Stand behind it", path: "workspace?view=casework&kind=theory",
