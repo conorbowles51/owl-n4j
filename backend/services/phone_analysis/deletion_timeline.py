@@ -48,7 +48,7 @@ from services.phone_analysis import fields as FV
 from services.phone_analysis.conversation_gaps import holes_in  # noqa: F401 - the rule's public name here
 
 CODE = "deletion_timeline"
-VERSION = "3.4"  # 3.4: a deleted SMS or MMS is weighed as a message. 3.3: holes confirmed by the counterpart phone (19.S6-c)
+VERSION = "3.5"  # 3.5: DateDeleted of a message inside a chat is read. 3.4: a deleted SMS or MMS is weighed as a message. 3.3: holes confirmed by the counterpart phone (19.S6-c)
 VERSION_SOURCES = ("conversation_gaps",)
 PARAMETERS = {
     "clearing_min_messages": {"default": 20, "min": 5, "max": 1000},
@@ -166,9 +166,10 @@ def _messages(conn, ext) -> list:
 def _deleted_records(conn, ext) -> list:
     return conn.execute(text(
         "SELECT r.record_uid::text AS uid, r.model_type, r.deleted_state, r.is_carved, r.first_instant, "
-        "(SELECT max(t.instant) FROM pv_time t WHERE t.record_uid = r.record_uid AND t.field_path <> 'DateDeleted') "
-        "AS latest_own, (SELECT min(t.instant) FROM pv_time t WHERE t.record_uid = r.record_uid AND t.field_path = "
-        "'DateDeleted') AS date_deleted FROM pv_record r WHERE r.extraction_id = :e AND r.deleted_state = ANY(:d) "
+        "(SELECT max(t.instant) FROM pv_time t WHERE t.record_uid = r.record_uid AND t.field_path !~ "
+        "'(^|[.])DateDeleted$') AS latest_own, (SELECT min(t.instant) FROM pv_time t WHERE t.record_uid = r.record_uid "
+        "AND t.field_path ~ "
+        "'(^|[.])DateDeleted$') AS date_deleted FROM pv_record r WHERE r.extraction_id = :e AND r.deleted_state = ANY(:d) "
         "AND r.model_type NOT IN ('Party', 'ReplyMessageData', 'QuotedMessageData', 'ScrambledMessageData') "
         "ORDER BY r.ordinal"), {"e": ext, "d": list(DELETED)}).mappings().all()
 

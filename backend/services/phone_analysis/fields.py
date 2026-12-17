@@ -72,14 +72,15 @@ def active_phones(conn, case_id) -> dict:
 
 
 def times_for(conn, extraction_id, record_uids, field_names=None) -> dict:
-    """``{record_uid: {field_path: instant}}`` (first value) from 01/04's instants."""
+    """``{record_uid: {field name: instant}}`` (first value) from 01/04's instants. A nested record's path carries its
+    place in its parent (``ActivityLog[0].SystemMessageTimeStamp``); it is read by the field's own name."""
     if not record_uids:
         return {}
-    q = ("SELECT record_uid, field_path, min(instant) FROM pv_time WHERE extraction_id = :e AND record_uid = "
-         "ANY(CAST(:u AS uuid[])) AND instant IS NOT NULL")
+    q = ("SELECT record_uid, regexp_replace(field_path, '^.*[.]', ''), min(instant) FROM pv_time WHERE "
+         "extraction_id = :e AND record_uid = ANY(CAST(:u AS uuid[])) AND instant IS NOT NULL")
     p = {"e": str(extraction_id), "u": list(record_uids)}
     if field_names:
-        q += " AND field_path = ANY(:f)"
+        q += " AND regexp_replace(field_path, '^.*[.]', '') = ANY(:f)"
         p["f"] = list(field_names)
     out = defaultdict(dict)
     for r in conn.execute(text(q + " GROUP BY 1, 2"), p):

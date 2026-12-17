@@ -48,7 +48,7 @@ from services.phone_analysis import fields as FV
 from services.phone_analysis import grading as G
 
 CODE = "awareness"
-VERSION = "4.2-aware"
+VERSION = "4.3-aware"
 VERSION_SOURCES = ("grading",)
 PARAMETERS = {"no_reply_hours": {"default": 48, "min": 1, "max": 24 * 365}}
 KINDS = ("group_roles", "read_events", "reply_latency", "read_without_reply", "unread")

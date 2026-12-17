@@ -223,6 +223,35 @@ def test_the_record_panel_marks_a_copy_and_lists_it_under_its_owner(world):
     assert [r["record_uid"] for r in owner["related_copies"]] == [copy["record_uid"]]
 
 
+def test_a_message_inside_a_chat_shows_the_time_the_report_gives(world):
+    """The report's path for a nested time is ``Messages[0].TimeStamp``; the panel and the copied text read it by the
+    field's name. Both said "No time recorded" beside a time the report gave."""
+    from services.phone import records
+    when = day(8, 23)
+    rows = [(0, None, 0, model("Chat", [fld("Name", ("String", "Invented chat")), refs("Messages", 1, 2)])),
+            (1, 0, 0, model("InstantMessage", [fld("Body", ("String", "one")),
+                                               fld("TimeStamp", ("TimeStamp", when.isoformat()))])),
+            (2, 0, 0, model("InstantMessage", [fld("Body", ("String", "two"))]))]
+    with world["engine"].begin() as c:
+        ext = make_extraction(c, world["case"], rows, label="C7", timestamps=[
+            stamp(1, "1.0", "TimeStamp", "InstantMessage", when)])
+    sweep.interpret_one(world["engine"], ext)
+    with world["engine"].connect() as c:
+        uids = {r[0]: str(r[1]) for r in c.execute(text(
+            "SELECT ordinal, record_uid FROM phone_record_summaries WHERE extraction_id = :e"), {"e": str(ext)})}
+        assert c.execute(text("SELECT field_path FROM pv_time WHERE record_uid = CAST(:u AS uuid)"),
+                         {"u": uids[1]}).scalar() == "Messages[0].TimeStamp"
+        alone = records.record_detail(c, world["case"], uids[1])
+        chat = records.record_detail(c, world["case"], uids[0])
+    (value,) = [f for f in alone["fields"] if f["name"] == "TimeStamp"][0]["values"]
+    assert value["time"]["full"] == "Wed, Mar 8, 2023, 11:00:00 PM UTC"
+    assert value["time"]["offset_present"] is True
+    for detail in (alone, chat):
+        words = records.record_text(detail)
+        assert "Wed, Mar 8, 2023, 11:00:00 PM UTC (in the report: " in words
+        assert "No time recorded" not in words
+
+
 def test_the_route_answers_for_a_member_and_hides_a_phone_of_another_case(world):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

@@ -3,6 +3,7 @@
 Every name, bank and document here is invented for the test."""
 import re
 import unittest
+from types import SimpleNamespace
 import uuid
 from unittest import mock
 
@@ -252,6 +253,58 @@ class ReadingTests(unittest.TestCase):
         self.assertIn(('doc_agreed_pay', dict(kind='allowed_pay', amount_minor=40000, currency='USD', cadence='monthly')),
                       self.rules('The carer is paid $400.00 per month for this work.'))
         self.assertEqual(self.rules('Rainfall was 400.00 mm per month.'), [])
+
+    def test_agreed_pay_is_the_amount_beside_the_pay_word_and_never_a_bill(self):
+        for words in (
+                "The monthly fee is $6,850.00, due on the 5th of each month by direct debit from Mrs Roe's account.",
+                'Each month you pay the minimum. You will end up paying an estimated total of $7,199 over 3 years.',
+                'Spousal support: you will pay me $10,000 per month.',
+                'The tenant will pay $1,900.00 a month in rent.',
+                'She will pay Willow Care Residence $6,850.00 a month.',
+                'I have paid out of my pocket a minimum of $277.68 a month for you.',
+                'The contractor was paid $105 an hour and up to $20,000 a year for hotel costs.'):
+            self.assertEqual([r for r in self.rules(words) if r[0] == 'doc_agreed_pay'], [], words)
+        for words, minor, cadence in (
+                ('Edna Roe will pay Dan Poe $400.00 a month for care visits.', 40000, 'monthly'),
+                ('She said she had agreed to pay Dan $400 a month for his help.', 40000, 'monthly'),
+                ('In 2013, the salary was raised to $175,000 a year, plus an allowance.', 17500000, 'yearly'),
+                ("The agent's fee is $500.00 per month.", 50000, 'monthly'),
+                ('He receives $450.00 a week in wages.', 45000, 'weekly')):
+            self.assertIn(('doc_agreed_pay', dict(kind='allowed_pay', amount_minor=minor, currency='USD', cadence=cadence)),
+                          self.rules(words), words)
+
+    def test_a_move_into_care_takes_the_date_beside_the_event(self):
+        def day(words):
+            return [v['date_from'] for rule, v in self.rules(words) if rule == 'doc_life_event']
+        letter = ('Willow Care Residence\n410 Hill Road\n20 May 2025\nDan Poe, attorney-in-fact\nAdmission of Edna Roe\n'
+                  'Dear Mr Poe,\nWe confirm that Edna Roe will be admitted to Willow Care Residence on 1 June 2025, to a\n'
+                  'long-term room.')
+        self.assertEqual(day(letter), ['2025-06-01'])
+        self.assertEqual(day('Edna Roe moved into a care home on 2 June 2025.'), ['2025-06-02'])
+        self.assertEqual(day('On 2 June 2025 Edna Roe moved into a care home.'), ['2025-06-02'])
+        head = 'Oak Nursing and Rehabilitation Center. '
+        self.assertEqual(day(head + 'Location: 325 B Admission: 10/25/2024 Date of birth: 3/1/1950'), ['2024-10-25'])
+        for words in (head + 'Effective Date Range: 10/16/2024 to 11/16/2024 Type: Admission assessment',
+                      head + 'Admission date: Date of birth: 3/1/1950',
+                      'City Hospital. Admitted as Inpatient 07/15/2025. Plan: a nursing facility.',
+                      'City Hospital. Date of Admission: 9/8/2025 Attending Physician: A Poe',
+                      head + 'Primary Diagnosis 10/25/2024 Secondary 1 Admission 10/28/2024 update',
+                      head + 'He took ownership on 12/31/2020 but has not moved in.',
+                      'They moved into the flat on 3 May 2025.'):
+            self.assertEqual(day(words), [], words)
+
+    def test_a_day_printed_at_the_head_of_every_page_is_one_reading_that_counts_its_pages(self):
+        pages = ['Oak Nursing and Rehabilitation Center. Admission: 10/25/2024 Note %d.' % n for n in range(3)]
+        locations, at = [], 0
+        for n, words in enumerate(pages):
+            locations.append(dict(page_number=n + 4, start_char=at, end_char=at + len(words)))
+            at += len(words) + 1
+        doc = SimpleNamespace(id='f1', original_filename='notes.pdf', content='\n'.join(pages), source_locations=locations)
+        conn = SimpleNamespace(execute=lambda *a, **k: SimpleNamespace(fetchall=lambda: [doc]))
+        with mock.patch.object(E, '_statement_file_ids', return_value=set()):
+            (item,) = E.document_readings(conn, 'c')
+        self.assertEqual((item['page'], item['other_pages']), (4, [5, 6]))
+        self.assertTrue(item['summary'].endswith('(notes.pdf, page 4 and 2 other pages)'), item['summary'])
 
     def test_a_gift_clause_reads_the_habit_or_the_cap(self):
         self.assertEqual(self.rules('My agent may make gifts of the kind I made before this power was signed.'),

@@ -48,11 +48,13 @@ def record(c, case, ext, ordinal, model_type, fields=(), parent=None, deleted="I
             "locator, model_type, generation, text_uid, body_path, field_name, field_path, value_index, value, "
             "value_folded, effective_value) VALUES (:c, :e, 0, :o, :u, :r, :loc, :mt, :g, :tu, '0', :f, :fp, 0, :v, :vf, "
             ":ve)"), dict(base, tu=uuid.uuid5(uid, field), f=field, fp=field, v=value, vf=value, ve=value))
+    # capture writes a nested record's path with its place in its parent, never the bare field name
+    prefix = "" if parent is None else "Nested[0]."
     for field, instant in times:
         c.execute(text(
             "INSERT INTO phone_time_values (case_id, extraction_id, document_index, ordinal, record_uid, "
             "root_record_uid, locator, model_type, generation, time_uid, body_path, field_name, field_path, "
             "value_index, instant, effective_instant, original_text, offset_state, offset_present) VALUES (:c, :e, 0, "
             ":o, :u, :r, :loc, :mt, :g, :tu, '0', :f, :fp, 0, :i, :i, :t, 'explicit', true)"),
-            dict(base, tu=uuid.uuid5(uid, "t" + field), f=field, fp=field, i=instant, t=instant.isoformat()))
+            dict(base, tu=uuid.uuid5(uid, "t" + field), f=field, fp=prefix + field, i=instant, t=instant.isoformat()))
     return str(uid)

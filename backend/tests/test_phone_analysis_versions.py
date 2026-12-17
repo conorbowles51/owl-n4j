@@ -16,9 +16,9 @@ from services.phone_analysis.approaches import BUILT
 RECORDED = {
     "money_signals": ("1a.4", "4e1489c511b566d4"),
     "message_reconciliation": ("2.4", "b1a454ab3f40990c"),
-    "deletion_timeline": ("3.4", "162f430f9d3c7e09"),
+    "deletion_timeline": ("3.5", "6824c6883f9352e2"),
     "relationships": ("11.3", "99a53d9d7ded8624"),
-    "awareness": ("4.2-aware", "6fa3a12d0cdd5709"),
+    "awareness": ("4.3-aware", "3d40895ac43b2dee"),
     "device_users": ("5.4-graded-use", "1e1d759f8b44d379"),  # lx-agentfit: _observations takes an optional window; results unchanged
     "typed_words": ("7.3", "e323b05b2b998e4a"),
     "intent": ("9.4", "fea034deb1e463be"),

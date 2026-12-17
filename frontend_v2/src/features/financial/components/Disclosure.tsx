@@ -24,7 +24,7 @@ export function Disclosure({
           setOpen(!open)
           onToggle?.(!open)
         }}
-        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-semibold hover:bg-muted"
+        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-semibold text-foreground hover:bg-muted"
       >
         <span aria-hidden="true">{open ? "▾" : "▸"}</span>
         <span>{label}</span>

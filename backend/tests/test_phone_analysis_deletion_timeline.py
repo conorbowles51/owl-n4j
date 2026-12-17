@@ -368,3 +368,17 @@ def test_a_deleted_sms_is_a_message_whose_deletion_is_unexplained(engine):
     got = sorted((r["measures"]["model_type"], r["measures"]["explanation"]) for r in _kind(res, "deleted_record"))
     assert got == [("MMS", "unexplained"), ("SMS", "unexplained")]
     assert counts["by_explanation"].get("not_a_message", 0) == 0
+
+
+@needs_template
+def test_the_deletion_date_of_a_message_inside_a_chat_is_read():
+    """Its path carries its place in the chat (``Messages[0].DateDeleted``); it was taken for the record's own time."""
+    sent, gone = at(2023, 5, 1, 10), at(2023, 5, 9, 10)
+    with fresh_engine() as e, e.begin() as c:
+        case = make_case(c)
+        ext, _ = phone(c, case, events=[])
+        _record(c, case, ext, 1000, "Chat")
+        uid = _record(c, case, ext, 1001, "InstantMessage", parent=1000, deleted="Trash",
+                      times=[("TimeStamp", sent), ("DateDeleted", gone)])
+        (r,) = [x for x in D._deleted_records(c, ext) if x["uid"] == uid]
+    assert (r["latest_own"], r["date_deleted"]) == (sent, gone)

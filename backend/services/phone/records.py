@@ -89,6 +89,8 @@ def record_detail(conn, case_id, record_uid, zone="UTC") -> dict:
             "record_uid FROM phone_record_summaries WHERE root_record_uid = CAST(:u AS uuid) OR parent_record_uid = "
             "CAST(:u AS uuid)))"), {"e": ext, "u": str(record_uid)}):
         times[(str(t.record_uid), t.field_path, t.value_index)] = t
+    # a nested record's path carries its place in its parent (``Messages[2].TimeStamp``); its values are read by name
+    times_by_name = {(uid, path.rsplit(".", 1)[-1], index): t for (uid, path, index), t in times.items()}
 
     from services.phone import ids
 
@@ -102,7 +104,7 @@ def record_detail(conn, case_id, record_uid, zone="UTC") -> dict:
             vals = []
             for v in fv.values:
                 item = {"index": v.index, "type": v.type, "text": v.text, "empty": v.is_empty}
-                t = times.get((uid, fv.name, v.index)) or times.get((uid, fv.body_path, v.index))
+                t = times_by_name.get((uid, fv.name, v.index))
                 if v.type == "TimeStamp" or t is not None:
                     item["time"] = {
                         "original_text": t.original_text if t else v.text,

@@ -31,6 +31,8 @@ const EXCEPTIONS: Record<string, string> = {
   "unchecked-claims": "Unchecked claims sit on one file's page; the evidence guide explains them.",
   "text-workbench": "The text reader is how one document is read, not a question followed across the case.",
   "document-dates": "Dates read from a document show on that document's page; the evidence guide explains them.",
+  "media-reading": "What was read in a video, picture or recording shows on that file's own page; the evidence guide explains it.",
+  "find-pictures": "A step needs a picture of the demo case, which holds none read for picture search (17 Dec); the evidence guide explains it.",
   "timeline-undated": "Events with no time recorded are listed apart on the Timeline; the timeline guide explains them.",
   "map-review": "Places that need review are a check on the map's addresses, not a step of a workflow.",
   "record-panel-sheet": "How a phone record opens over the page, on every phone workflow alike.",

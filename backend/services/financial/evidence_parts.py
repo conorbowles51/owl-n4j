@@ -956,6 +956,51 @@ def _minor(text_amount):
         return int(whole) * 100 + int((cents + '00')[:2])
     return int(value) * 100
 
+# Agreed pay: a pay word, then the amount, then how often, with no other amount between them. A fee counts only as a
+# named helper's fee: a care home's or a school's fee is a bill. What is paid for rent, a loan or a place is a bill too.
+_PAID = (r'\b(?:pay|pays|paid|paying|salary|wages?|stipend|compensat\w+|(?:agent|attorney(?:-in-fact)?|guardian|trustee|'
+         r'carer|caregiver|bookkeeper|employee|contractor)(?:\W+s)?\W+(?:\w+\W+)?fees?)\b')
+_EACH = r'\s+(?:per|an?|each|every)\s+(month|week|year|fortnight|quarter|annum)\b'
+_A_BILL = (r"\b(?:rent|lease|mortgage|loan|card|insurance|premium|tuition|residence|(?:care|nursing) home|facility|"
+           r"out of (?:my|his|her|their|our)(?: own)? pocket)\b")
+_PAY_BEFORE = re.compile(_PAID + r'([^$]{0,80}?)' + _AMOUNT + _EACH + r'(.{0,40})')
+_PAY_AFTER = re.compile(_AMOUNT + _EACH + r'([^$]{0,30}?)\b(?:salary|wages?|stipend)\b')
+
+# A move into care: the date stands beside the event, and the page is about a place that gives care.
+_CARE_PAGE = re.compile(r'\b(?:(?:care|nursing|residential|retirement) home|nursing (?:and|&) rehab\w*|nursing facility|'
+                        r'assisted living|long-term (?:care|room)|care residence|residential care|memory care)\b|'
+                        r'\bresident:')
+_HOSPITAL = re.compile(r'\b(?:inpatient|emergency (?:room|department|documentation)|attending physician|surger\w+)\b')
+_ENTERED = r'\b(?:admitted|moved in(?:to)?|became a resident|residence began)\b'
+_DAY_GAP = r'(?:(?!\b(?:birth|born|dob|discharged?|not)\b|\d{4}).)'
+_MOVED = [re.compile(_ENTERED + _DAY_GAP + r'{0,90}?\b(?P<day>' + _DATE_WORDS + ')'),
+          re.compile(r'(?<!pre-)(?<!pre )\badmission(?: date)?\s?(?::|\bon|\bis|\bwas)\s{0,2}(?P<day>' + _DATE_WORDS + ')'),
+          re.compile(r'\b(?P<day>' + _DATE_WORDS + r'),?' + _DAY_GAP + r'{0,40}?' + _ENTERED)]
+
+
+def agreed_pay(sentence):
+    """(amount in cents, cadence) a sentence says a person is paid, or None. The sentence is already folded."""
+    if re.search(r'\b(?:child|spousal) support\b|\balimony\b', sentence):
+        return None
+    for m in _PAY_BEFORE.finditer(sentence):
+        if not re.search(_A_BILL, m.group(1) + ' ; ' + m.group(4)):
+            return _minor(m.group(2)), _CADENCE[m.group(3)]
+    m = _PAY_AFTER.search(sentence)
+    return (_minor(m.group(1)), _CADENCE[m.group(2)]) if m else None
+
+
+def moved_into_care(sentence, page):
+    """The day a sentence says someone moved into care, or None: the date beside the event, never the letter's own date,
+    a birth date or a hospital stay."""
+    if not _CARE_PAGE.search(page) or _HOSPITAL.search(sentence):
+        return None
+    for pattern in _MOVED:
+        m = pattern.search(sentence)
+        day = _first_date(m.group('day')) if m else None
+        if day:
+            return day
+    return None
+
 
 def _date(m):
     g = m.groups()
@@ -991,11 +1036,10 @@ def read_page(page_text):
             if minor >= 100:
                 out.append(dict(rule='doc_approval_limit', quote=s, value=dict(kind='approval_limit', amount_minor=minor,
                                                                               currency='USD')))
-        cad = re.search(r'\b(?:per|a|each|every)\s+(month|week|year|fortnight|quarter|annum)\b', s)
-        if amounts and cad and re.search(r'\b(?:pay|paid|fee|fees|compensat|wage|salary|stipend|rate)', s) \
-                and not re.search(r'\bgift', s):
-            out.append(dict(rule='doc_agreed_pay', quote=s, value=dict(kind='allowed_pay', amount_minor=_minor(amounts[0].group(1)),
-                                                                      currency='USD', cadence=_CADENCE[cad.group(1)])))
+        pay = None if re.search(r'\bgift', s) else agreed_pay(s)
+        if pay:
+            out.append(dict(rule='doc_agreed_pay', quote=s, value=dict(kind='allowed_pay', amount_minor=pay[0],
+                                                                      currency='USD', cadence=pay[1])))
         if re.search(r'\bgifts?\b', s):
             cap = re.search(r'(?:not (?:to )?exceed|up to|no more than|limited to|cap of|maximum of)\s*' + _AMOUNT, s)
             habit = bool(re.search(r'made before|customary|habit|pattern of|history of|as (?:she|he|they|the principal) '
@@ -1011,12 +1055,10 @@ def read_page(page_text):
                 what = _doc_type(whole)
                 out.append(dict(rule='doc_signed', quote=s, value=dict(kind='dates', date_from=day.isoformat(),
                                                                       what=f'{what} signed' if what else 'signed')))
-        moved = re.search(r'\b(?:admitted|admission|moved into|became a resident|residence began)', s)
-        if moved:
-            day = _first_date(s)
-            if day:
-                out.append(dict(rule='doc_life_event', quote=s, value=dict(kind='life_event', event='moved_into_care',
-                                                                          date_from=day.isoformat())))
+        day = moved_into_care(s, whole)
+        if day:
+            out.append(dict(rule='doc_life_event', quote=s, value=dict(kind='life_event', event='moved_into_care',
+                                                                      date_from=day.isoformat())))
         if amounts and re.search(r'net to client|amount due to (?:the )?client|due to client|balance due to|owed to', s):
             out.append(dict(rule='doc_owed', quote=s, value=dict(kind='owed', amount_minor=_minor(amounts[-1].group(1)),
                                                                 currency='USD')))
@@ -1088,9 +1130,9 @@ def pair_check(check, rows):
     return sorted(out, key=lambda r: (r.get('chronology_date') or '', r['key']))
 
 
-def _reading_summary(rule, value, file_name, page):
+def _reading_summary(rule, value, file_name, page, others=0):
     from services.financial.judgements import money
-    where = f'{file_name}, page {page}'
+    where = f'{file_name}, page {page}' + (f' and {others} other page{"s" if others != 1 else ""}' if others else '')
     if rule == 'doc_approval_limit':
         return f'Approval limit {money(value["amount_minor"], "USD")} ({where})'
     if rule == 'doc_agreed_pay':
@@ -1140,11 +1182,20 @@ def document_readings(conn, case_id, rows=()):
         if str(d.id) in skip:
             continue
         locations = d.source_locations or []
+        moves = {}  # a care home prints the day of admission at the head of every page: one reading, its pages counted
         for page, page_text in _page_texts(d.content or '', locations).items():
             loc = next((l for l in locations if l.get('page_number') == page), None)
             reader = reader_of(loc) if loc else {}
             for reading in read_page(page_text):
                 value = reading['value']
+                if reading['rule'] == 'doc_life_event':
+                    first = moves.get(value['date_from'])
+                    if first is not None:
+                        if page not in (first['page'], *first['other_pages']):
+                            first['other_pages'].append(page)
+                            first['summary'] = _reading_summary(reading['rule'], value, first['file'], first['page'],
+                                                                len(first['other_pages']))
+                        continue
                 key = hashlib.sha256(json.dumps([str(d.id), page, reading['rule'], value], sort_keys=True,
                                                 default=str).encode()).hexdigest()[:64]
                 item = dict(key=key, rule=reading['rule'], rule_label=READING_RULES[reading['rule']], value=value,
@@ -1153,6 +1204,9 @@ def document_readings(conn, case_id, rows=()):
                             complete=reading.get('complete', True),
                             read_from=(reader.get('words') if reader.get('machine_read') else None),
                             summary=_reading_summary(reading['rule'], value, d.original_filename or 'File', page))
+                if reading['rule'] == 'doc_life_event':
+                    item['other_pages'] = []
+                    moves[value['date_from']] = item
                 if reading['rule'] == 'check_image_pair':
                     item['lines'] = [dict(id=r['key'], date=r.get('chronology_date'), description=r.get('description'),
                                           amount_minor=r.get('amount_minor'), currency=r.get('currency'),

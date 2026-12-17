@@ -48,10 +48,12 @@ it("says the step against the run's budget once the run states it (tool steering
 })
 
 it("shows the progress line with Stop, and Stop is wired", () => {
+  // the clock stands still: on a loaded box the render itself took 24 s and the line rightly said 2 min 4 s
+  vi.useFakeTimers({ toFake: ["Date"] })
   const stop = vi.fn()
   render(<AgentRunProgress run={running()} onStop={stop} />)
-  expect(screen.getByTestId("agent-run-progress").textContent).toMatch(
-    /Checking the accounts held by Jose Alejandro Reyes Zeind · step 3 · 1 min 4\d s so far/,
+  expect(screen.getByTestId("agent-run-progress").textContent).toContain(
+    "Checking the accounts held by Jose Alejandro Reyes Zeind · step 3 · 1 min 40 s so far",
   )
   fireEvent.click(screen.getByRole("button", { name: /Stop/ }))
   expect(stop).toHaveBeenCalled()
@@ -78,13 +80,17 @@ it("coming back to the page picks up the run still working server-side and follo
     .mockResolvedValueOnce({ run_id: "run-9", thread_id: "thread-9", status: "running",
       progress: { phase: "tool", step: 4, title: "Adding up the payments" }, stale: false })
     .mockResolvedValue({ run_id: "run-9", thread_id: "thread-9", status: "completed" })
+  const opened = Date.now()
   renderHook(() => useFollowServerRun("case-1"))
   await waitFor(() => expect(useAgentRunStore.getState().runsByCase["case-1"]?.runId).toBe("run-9"))
   const picked = useAgentRunStore.getState().runsByCase["case-1"]!
   expect(picked.source).toBe("poll")
   expect(picked.inputMessage).toBe("Who paid Ashdown?")
   // Started 100 s before the server's clock read: elapsed counts from then on this browser's clock.
-  expect(Math.round((Date.now() - (picked.startedAt ?? 0)) / 1000)).toBe(100)
+  // Compared with the moment it was picked up, not with now: a loaded box takes a second or more to get here.
+  const pickedUpAt = (picked.startedAt ?? 0) + 100_000
+  expect(pickedUpAt).toBeGreaterThanOrEqual(opened)
+  expect(pickedUpAt).toBeLessThanOrEqual(Date.now())
   await waitFor(() => expect(useAgentRunStore.getState().runsByCase["case-1"]?.progress?.step).toBe(4))
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 2100))
