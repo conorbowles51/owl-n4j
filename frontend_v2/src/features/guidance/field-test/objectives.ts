@@ -97,7 +97,7 @@ export const LEVELS: Level[] = [
       {
         id: "a12", title: "The third theft night", path: "phone-patterns?view=check",
         task: "On 3 May, the third theft night, where was Mateo? Then test his statement with Check a statement.",
-        start: "Mateo's phone around midnight on 3 May: positions, a photo and a message in Spanish to his mother (the translation sits beside it). Then Patterns, Check a statement: \"I was at the hospital with my wife that night.\"",
+        start: "Mateo's phone around midnight on 3 May: positions, a photo and a message in Spanish to his mother (the translation sits beside it). Then Patterns, Check a statement: \"I was at the hospital with my wife that night.\" Say At a place, choose Ferrowmere Medical Center on the case's Map, and give 3 May 23:15 to 4 May 03:35 in New York, which is 4 May 03:15 to 07:35 UTC.",
       },
       {
         id: "a13", title: "The cooperator's silence", path: "phone-patterns?view=grid",

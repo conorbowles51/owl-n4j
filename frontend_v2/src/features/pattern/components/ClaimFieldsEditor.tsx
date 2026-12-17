@@ -57,6 +57,12 @@ function PlaceFields({ caseId, subject, value, set, drafted, focus }: {
   const [map, setMap] = useState(false)
   const routine = useQuery({ queryKey: ["pattern-routine", caseId, JSON.stringify(subject)], queryFn: () => patternAPI.routine(caseId, subject) })
   const places = routine.data?.places ?? []
+  const onMap = useQuery({ queryKey: ["pattern-case-places", caseId], queryFn: () => patternAPI.casePlaces(caseId), staleTime: 60_000 })
+  function pickOnMap(key: string) {
+    const p = onMap.data?.find((x) => x.key === key)
+    set(p ? { clusterId: null, placeLabel: p.name, lat: String(p.lat), lon: String(p.lon), radius: "150" } : { clusterId: null, placeLabel: "", lat: "", lon: "" })
+  }
+  const chosenOnMap = value.clusterId === null ? onMap.data?.find((x) => String(x.lat) === value.lat && String(x.lon) === value.lon)?.key ?? "" : ""
   function pick(id: string) {
     const p = places.find((x) => String(x.cluster_id) === id)
     if (!p) { set({ clusterId: null, placeLabel: "", lat: "", lon: "" }); return }
@@ -75,6 +81,14 @@ function PlaceFields({ caseId, subject, value, set, drafted, focus }: {
         </select></label>
       {routine.isError && <p className="text-xs">The routine places could not be read: {errorWords(routine.error)} Set a point instead.</p>}
       {routine.isSuccess && places.length === 0 && <p className="text-xs">No routine places on this phone or person yet. Set a point instead.</p>}
+      {!!onMap.data?.length && (
+        <label className="flex flex-col">Or a place on this case's Map
+          <select value={chosenOnMap} onChange={(e) => pickOnMap(e.target.value)} className={INPUT}>
+            <option value="">Choose a place…</option>
+            {onMap.data.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+          </select>
+          <span className="text-xs text-muted-foreground">Set to within 150 m. Widen it below for a large site.</span></label>
+      )}
       <div className="flex flex-wrap items-center gap-1">
         <input aria-label="Latitude" placeholder="Latitude" value={value.lat} onChange={(e) => typed({ lat: e.target.value })} className={`w-24 ${INPUT}`} />
         <input aria-label="Longitude" placeholder="Longitude" value={value.lon} onChange={(e) => typed({ lon: e.target.value })} className={`w-24 ${INPUT}`} />

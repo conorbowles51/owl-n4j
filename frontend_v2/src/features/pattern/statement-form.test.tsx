@@ -39,6 +39,7 @@ function server() {
   vi.spyOn(patternAPI, "claims").mockImplementation(async () => ({ total: stored.length, items: stored }))
   vi.spyOn(patternAPI, "subjects").mockResolvedValue(list)
   vi.spyOn(patternAPI, "routine").mockResolvedValue(routine)
+  vi.spyOn(patternAPI, "casePlaces").mockResolvedValue([{ key: "g1", name: "Harbour Medical Center", lat: 51.6, lon: -0.2 }])
   vi.spyOn(patternAPI, "createClaim").mockImplementation(async (_c, f) => {
     const c = claim({ id: `c${stored.length + 1}`, ...f } as Partial<Claim>)
     c.missing_for_confirm = missing(c)
@@ -98,6 +99,20 @@ describe("every kind of statement can be completed", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Confirm" }))
     await waitFor(() => expect(patternAPI.confirmClaim).toHaveBeenCalledWith("k", "c1", 1))
     expect(screen.queryByText(/Settle before confirming/)).toBeNull()
+  })
+
+  it("a statement can name a place on the case's Map, with no coordinates to type", async () => {
+    open()
+    const form = screen.getByText("Enter a statement").closest("details") as HTMLElement
+    fireEvent.change(within(form).getByLabelText("What the statement says"), { target: { value: "at_place" } })
+    fillWindow(form)
+    await within(form).findByRole("option", { name: "Harbour Medical Center" })
+    const box = within(form).getByLabelText(/Or a place on this case's Map/)
+    fireEvent.change(box, { target: { value: "g1" } })
+    expect((box as HTMLSelectElement).value).toBe("g1")
+    fireEvent.click(within(form).getByText("Save as not confirmed"))
+    await waitFor(() => expect(patternAPI.createClaim).toHaveBeenCalled())
+    expect(vi.mocked(patternAPI.createClaim).mock.calls[0][1].place).toEqual({ lat: 51.6, lon: -0.2, radius_m: 150, label: "Harbour Medical Center" })
   })
 
   it("calls an unnamed routine place what Places over time calls it", async () => {

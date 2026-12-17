@@ -392,6 +392,12 @@ export const patternAPI = {
   places: (caseId: string, s: Subject, start: string, end: string, cursor = 0) =>
     fetchAPI<PlacesResponse>(
       `${base(caseId)}/places?subject=${subj(s)}&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}&cursor=${cursor}`),
+  /** The places already put on the case's Map, to say where a statement puts someone without typing coordinates. */
+  casePlaces: async (caseId: string) =>
+    (await fetchAPI<{ key: string; name?: string; latitude: number | null; longitude: number | null }[]>(`/api/graph/locations?case_id=${encodeURIComponent(caseId)}&scope=all`))
+      .filter((l) => l.latitude != null && l.longitude != null)
+      .map((l) => ({ key: l.key, name: l.name || "A place on the Map", lat: l.latitude as number, lon: l.longitude as number }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
   routine: (caseId: string, s: Subject, zone = "device") =>
     fetchAPI<RoutineResponse>(`${base(caseId)}/routine?subject=${subj(s)}&zone=${encodeURIComponent(zone)}`),
   deviations: (caseId: string, s: Subject, zone = "device") =>
