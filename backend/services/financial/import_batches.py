@@ -604,6 +604,7 @@ def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
     if not identifiers: identifiers=[None]
     produced = set()
     carried_from_file_level = False
+    fund_statement = False
     checked_stop = time.monotonic()
     for position, statement_id in enumerate(identifiers):
         if stop is not None and position and time.monotonic() - checked_stop >= REVIEW_STOP_CHECK_SECONDS:
@@ -647,6 +648,7 @@ def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
             if not (existing and existing.review_request):
                 draft = None
         status,summary = assess(proposal, draft)
+        fund_statement = fund_statement or bool(summary.get('not_payment_statement'))
         from services.financial.held_reprepare import ASSESSED, assessment_digest
         summary[ASSESSED] = assessment_digest(status, summary)
         if conflict:
@@ -688,6 +690,11 @@ def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
                 item.summary = {**item.summary, 'can_import': False, 'superseded_by_reading': str(fid),
                                 'recovery_message': VANISHED_PERIOD_MESSAGE}
     session.flush()
+    if fund_statement:
+        # A fund statement set aside on its first reading: nothing assesses it again later, so its unit movements and
+        # positions are read into Trades & holdings here (lx-adam-fieldtest, 17 Dec: they were never read).
+        from services.financial.brokerage_ledger import after_fund_statement_assessed
+        after_fund_statement_assessed(session, fid)
     from services.financial.pending_statement_duplicates import prepare_batch_dispositions
     prepare_batch_dispositions(session, batch, fid, cache=cache, review_lock=review_lock)
     session.commit()

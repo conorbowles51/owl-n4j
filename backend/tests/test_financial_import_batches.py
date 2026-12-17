@@ -1496,6 +1496,27 @@ class BatchImportTests(TestCase):
             return result
         return reading
 
+    def test_a_fund_statement_set_aside_on_its_first_reading_gets_its_trades_and_holdings(self):
+        # 17 Dec: the security rows were read only when a person put a fund statement back or a later pass set it
+        # aside, so one recognised at once never reached Trades & holdings.
+        from unittest.mock import patch
+        from services.financial import brokerage_ledger
+        base = self.f.preview()
+        for fund in (True, False):
+            def reading(*args, **kwargs):
+                result = deepcopy(base)
+                if fund:
+                    result['rows'] = [dict(row, excluded=True) for row in result['rows']]
+                    result['not_payment_statement'] = dict(kind='fund_holdings', status='set_aside')
+                return result
+            batch = self.create()
+            with self.f.SessionLocal() as db, patch.object(service, 'read_statement_import', side_effect=reading), \
+                    patch.object(brokerage_ledger, 'after_fund_statement_assessed') as sync:
+                owner = db.get(Batch, batch)
+                service.prepare_reviews(db, owner, owner.files[0])
+                file_id = UUID(owner.files[0]['file_id'])
+            self.assertEqual([call.args[1] for call in sync.call_args_list], [file_id] if fund else [])
+
     def _item_keys(self,batch):
         with self.f.SessionLocal() as db:
             return sorted(i.statement_key[:1] for i in db.scalars(select(Item).where(Item.batch_id==batch)))

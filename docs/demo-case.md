@@ -81,6 +81,7 @@ OpenStreetMap's Nominatim (US) for the name: the box runs no Nominatim of its ow
                                                                     # the proffer interview and its drafted claims
    python3 evidence-engine/tests/phone/demo_seed.py machine-text    # image text and the voice-note transcript
    python3 evidence-engine/tests/phone/demo_seed.py photos <out>/documents  # the three exhibit photos, when absent
+   python3 evidence-engine/tests/phone/demo_seed.py fund <out>/statements/rosa/rosa-fondos-2024-05.pdf  # fund units
    python3 evidence-engine/tests/phone/demo_seed.py stage3          # the case in progress: lists what is missing
    python3 evidence-engine/tests/phone/demo_seed.py stage3 --apply  # and makes it
    python3 evidence-engine/tests/phone/demo_seed.py stage4 --apply  # key dates, keyword list, subset, watch, RSMF

@@ -6,6 +6,7 @@
     python3 evidence-engine/tests/phone/demo_seed.py machine-text           # the Media screen's batch reading:
                                                                             # image text and voice-note transcripts
     python3 evidence-engine/tests/phone/demo_seed.py photos <out>/documents  # the three drawn exhibit photos, when absent
+    python3 evidence-engine/tests/phone/demo_seed.py fund <out>/statements/rosa/rosa-fondos-2024-05.pdf  # when absent
     python3 evidence-engine/tests/phone/demo_seed.py stage3 [--apply]       # the case in progress: dossiers linked to
                                                                             # the graph with collected work, media and
                                                                             # assessments; places put on the map; the
@@ -27,7 +28,7 @@ claims and machine text stay labelled as model readings: nothing here confirms a
 Signs in once with /root/.config/loupe-jobs/login (never printed) and keeps the token in a mode-600 file
 ($LX_DEMO_TOKEN, default ~/.cache/lx-demo-token.json), signing in again once on a 401. Demo case only.
 """
-import json, os, sys, time, urllib.parse, urllib.request, urllib.error
+import json, os, sys, time, uuid, urllib.parse, urllib.request, urllib.error
 
 LOGIN = "/root/.config/loupe-jobs/login"
 CACHE = os.environ.get("LX_DEMO_TOKEN", os.path.expanduser("~/.cache/lx-demo-token.json"))
@@ -449,24 +450,54 @@ class Finder:
         return got[0]
 
 
+def _send(paths, kind):
+    """Upload the files the case lacks and have them read like any other file. Returns {name: file id} of those sent."""
+    have = {f["original_filename"] for f in ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"]}
+    sent = {}
+    for path in paths:
+        name = os.path.basename(path)
+        if name in have:
+            continue
+        mark = "demo-file-" + os.urandom(8).hex()
+        part = lambda head, body: f"--{mark}\r\n{head}\r\n\r\n".encode() + body + b"\r\n"
+        raw = (part('Content-Disposition: form-data; name="case_id"', C.encode())
+               + part(f'Content-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: {kind}',
+                      open(path, "rb").read()) + f"--{mark}--\r\n".encode())
+        sent[name] = ok(*call("POST", "/api/evidence/upload", raw=raw, ctype=f"multipart/form-data; boundary={mark}"), name)[1]["files"][0]["id"]
+    if sent:
+        s, r = call("POST", "/api/evidence/process/background", {"case_id": C, "file_ids": list(sent.values())})
+        if s not in (200, 201, 202):
+            raise SystemExit(f"process: {s} {str(r)[:200]}")
+    print(f"{len(sent)} file(s) sent")
+    return sent
+
+
 def photos():
     """Send the three drawn exhibit photos that the case lacks, and have them read like any other file."""
     import demo_case as dc
     folder = sys.argv[2] if len(sys.argv) > 2 else sys.exit("photos <out>/documents")
-    have = {f["original_filename"] for f in ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"]}
-    ids = []
-    for name, _caption, _kind in dc.EXHIBIT_PHOTOS:
-        if name in have:
-            continue
-        mark = "demo-photo-" + os.urandom(8).hex()
-        part = lambda head, body: f"--{mark}\r\n{head}\r\n\r\n".encode() + body + b"\r\n"
-        raw = (part('Content-Disposition: form-data; name="case_id"', C.encode())
-               + part(f'Content-Disposition: form-data; name="files"; filename="{name}"\r\nContent-Type: image/jpeg',
-                      open(os.path.join(folder, name), "rb").read()) + f"--{mark}--\r\n".encode())
-        ids += [f["id"] for f in ok(*call("POST", "/api/evidence/upload", raw=raw, ctype=f"multipart/form-data; boundary={mark}"), name)[1]["files"]]
-        print("sent", name)
-    if ids:
-        print(ok(*call("POST", "/api/evidence/process/background", {"case_id": C, "file_ids": ids}), "process")[1])
+    _send([os.path.join(folder, name) for name, _caption, _kind in dc.EXHIBIT_PHOTOS], "image/jpeg")
+
+
+def fund():
+    """Send Rosa Ruiz's fund statement, have it read, and put it in Financial. Its units show on Trades & holdings."""
+    path = sys.argv[2] if len(sys.argv) > 2 else sys.exit("fund <out>/statements/rosa/rosa-fondos-2024-05.pdf")
+    name = os.path.basename(path)
+    _send([path], "application/pdf")
+    def read():
+        return next(f for f in ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"] if f["original_filename"] == name)
+    row = _wait(name, read, lambda f: f["status"] in ("processed", "failed"))
+    if row["status"] == "failed":
+        raise SystemExit(f"{name}: reading failed")
+    found = ok(*call("POST", f"/api/financial/statement-import/selection/resolve?case_id={C}",
+                     {"file_ids": [row["id"]], "folder_ids": [], "include_other_formats": True}), "resolve")[1]
+    chosen = next(f for f in found["files"] if f["id"] == row["id"])
+    ok(*call("POST", f"/api/financial/statement-import/selection/include?case_id={C}",
+             {"files": [{"evidence_file_id": row["id"], "expected_revision": chosen["financial_visibility_revision"]}]}), "include")
+    ok(*call("POST", f"/api/financial/statement-import/batches?case_id={C}",
+             {"file_ids": [row["id"]], "request_id": str(uuid.uuid4())}), "add statements")
+    units = lambda: ok(*call("GET", f"/api/financial/security-rows?case_id={C}&kind=trade"), "trades")[1]["total"]
+    print(f"{name} is in Financial; {_wait('its trades', units, bool, 300)} trades on Trades & holdings")
 
 
 def stage3():
@@ -735,4 +766,4 @@ def retag():
 
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "photos": photos, "stage3": stage3, "stage4": stage4, "challenge": challenge, "retag": retag}.get(step, lambda: sys.exit(__doc__))()
+    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "photos": photos, "fund": fund, "stage3": stage3, "stage4": stage4, "challenge": challenge, "retag": retag}.get(step, lambda: sys.exit(__doc__))()
