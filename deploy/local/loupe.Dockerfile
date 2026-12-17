@@ -99,14 +99,14 @@ ARG LOUPE_SHA=unknown
 # Our own financial test pack is not one of the product's guides and stays out (the ignore file).
 # The web server reads the files as another user, so they are made readable whatever the checkout's modes are.
 # The release's own checks (types, lint) run before a commit is released; here the same commit is only bundled.
-RUN VITE_PHONE_LAYERS=on npx vite build && find dist -name '*.map' -delete \
+RUN LOUPE_BUILD_ID="$LOUPE_SHA" VITE_PHONE_LAYERS=on npx vite build && find dist -name '*.map' -delete \
     && node -e "const c=require('crypto'),h=require('fs').readFileSync('dist/index.html','utf8');\
        process.stdout.write([...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>'sha256-'+c.createHash('sha256').update(m[1]).digest('base64')).join(''))" > /repo/page-script \
     && test "$(grep -o sha256- /repo/page-script | wc -l)" = 1 \
     && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -exec gzip -9 -k {} + \
     && for guide in glossary guides/assistant guides/evidence financial-guide/financial-user-guide phone-guide/phone-user-guide phone-guide/phone-team-checklist; do \
          test -s dist/docs/$guide.md || { echo "The guide $guide is missing"; exit 1; }; done \
-    && test ! -e dist/docs/financial-testing && chmod -R a+rX dist
+    && grep -q "$LOUPE_SHA" dist/version.json && test ! -e dist/docs/financial-testing && chmod -R a+rX dist
 
 FROM ${NGINX} AS web
 RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
