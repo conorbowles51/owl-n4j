@@ -272,6 +272,20 @@ def test_thinking_is_never_part_of_the_answer(ollama, monkeypatch):
     assert always["options"]["num_predict"] == usual["options"]["num_predict"] + 2048
 
 
+def test_the_number_of_threads_is_asked_for_only_where_it_is_set(ollama, monkeypatch):
+    found = local_models.config()
+    entry = found["models"][0]
+    ask = lambda: local_models.chat_request(entry["id"], [{"role": "user", "content": "x"}])[1]["options"]
+    assert "num_thread" not in ask()
+    local_models.embed(["a"])
+    assert "num_thread" not in ollama.seen[-1][1]["options"]
+    monkeypatch.setitem(entry, "threads", 1)
+    monkeypatch.setitem(found["embedding"], "threads", 2)
+    assert ask()["num_thread"] == 1
+    local_models.embed(["a"])
+    assert ollama.seen[-1][1]["options"]["num_thread"] == 2
+
+
 def test_a_text_too_long_to_embed_is_refused_in_words(ollama):
     """Real Ollama answers 400 with this text; the first version looked the embedding model up as a chat model."""
     name = local_models.config()["embedding"]["model"]

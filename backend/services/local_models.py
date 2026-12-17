@@ -265,6 +265,10 @@ def chat_request(model_id: str, messages: list[dict[str, Any]], *, schema: Any =
         "keep_alive": found.get("keep_alive") or "30m",
         "options": {"temperature": 0, "seed": int(found.get("seed") or 7), "num_ctx": context, "num_predict": output},
     }
+    if entry.get("threads"):
+        # Without a graphics card: on a machine that is busy with other work, fewer threads write faster, because every
+        # word waits for the slowest of them.
+        payload["options"]["num_thread"] = int(entry["threads"])
     if entry.get("thinking") == "always":
         # Some builds (the 2507 "thinking" ones) think before every answer whatever is asked. The thinking comes back
         # apart from the answer, and gets room of its own so that it cannot use up the answer's.
@@ -364,6 +368,8 @@ def embed_request(texts: list[str]) -> tuple[str, dict[str, Any]]:
     _licensed()
     embedding = config()["embedding"]
     options = {"num_ctx": int(embedding["context"])} if embedding.get("context") else {}
+    if embedding.get("threads"):
+        options["num_thread"] = int(embedding["threads"])
     return embedding["url"].rstrip("/") + "/api/embed", {
         "model": embedding["model"], "input": list(texts), "truncate": False, "options": options,
         "keep_alive": config().get("keep_alive") or "30m"}
