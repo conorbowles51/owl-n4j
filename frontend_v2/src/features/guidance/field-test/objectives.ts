@@ -112,7 +112,7 @@ export const LEVELS: Level[] = [
       {
         id: "a14", title: "The hardware store", path: "corroborate",
         task: "On 18 May, Mateo and Desmond Okafor were both at Quillan's Home Supply. Is that evidence they know each other? Run Corroborate's \"Were they together?\" and give its grade.",
-        start: "Select both people (or their phones) and 18 May, then right-click and choose Corroborate.",
+        start: "Financial, Transactions: find the Quillan's payment of 18 May, right-click it and choose Corroborate. Add Desmond Okafor to the people, press together, then Ask.",
       },
       {
         id: "a15", title: "The other Mateo", path: "phones",

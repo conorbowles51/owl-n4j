@@ -19,6 +19,13 @@ export const RELATION_WORDS: Record<string, string> = {
   document: "as the document says",
 }
 
+/** The names the preview gives the same kinds (services/corroborate/questions.py ALIASES). Without this the sentence
+ *  read "together" while Ask sent another question (a payment's Corroborate, 17 Dec 2026). */
+const KIND_ALIASES: Record<string, string> = {
+  payment_connected: "payment", repeats: "every_time", connected_at_all: "connected", changed_after: "behaviour_change", document_agrees: "document",
+}
+export const canonicalKind = (kind: string): string => KIND_ALIASES[kind] ?? kind
+
 /** The kinds offered in the "Instead of" line, most asked first. */
 export const RELATION_ORDER = ["together", "in_contact", "payment", "every_time", "who_else", "connected", "behaviour_change", "document", "who_used"]
 
@@ -44,7 +51,8 @@ export const TEMPLATES: Record<string, { text: string; rel: string }> = {
 
 /** One-person questions read "Was", not "Were". */
 export function template(kind: string, people: number): { parts: string[]; rel: string } {
-  const t = TEMPLATES[kind] ?? TEMPLATES.together
+  // one person's payment: nobody to pay "each other" yet
+  const t = kind === "payment" && people === 1 ? { text: "Is {who} {rel} around {events}?", rel: "connected to anyone by a payment" } : TEMPLATES[kind] ?? TEMPLATES.together
   const text = people === 1 ? t.text.replace(/^Were /, "Was ").replace(/^Are /, "Is ") : t.text
   return { parts: text.split(/(\{who\}|\{rel\}|\{events\})/).filter(Boolean), rel: t.rel }
 }

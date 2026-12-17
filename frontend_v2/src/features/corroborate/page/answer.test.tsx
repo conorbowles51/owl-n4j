@@ -129,6 +129,22 @@ describe("the question's people", () => {
     // a long name wraps as running text, left-aligned (live 26 Nov at 390 wide it wrapped as a centred block)
     expect(screen.getByRole("button", { name: /Change the people/ }).className).toContain("text-left")
   })
+
+  it("the sentence on screen is the question that is sent, for a kind the preview names its own way", async () => {
+    const { QuestionSentence } = await import("./QuestionSentence")
+    vi.spyOn(corroborateAPI, "preview").mockResolvedValue({ questions: [{ kind: "payment_connected", text: "t", count: 1, count_words: "", chips: { when: "2024-05-18" } }],
+      joined: { people: [{ key: "person:m", label: "Marisol Teague" }, { key: "person:d", label: "Dorian Pell" }], instances: ["a"] } } as never)
+    const onAsk = vi.fn()
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><MemoryRouter><QuestionSentence caseId="c1" members={[{ type: "financial_transaction", id: "t1" }]} sourceLabel="" skipped={[]} busy={false} onAsk={onAsk} /></MemoryRouter></QueryClientProvider>)
+    await waitFor(() => expect(screen.getByTestId("question-sentence").textContent).toBe("Were Marisol Teague and Dorian Pell paying each other around the day you chose?"))
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }))
+    expect(onAsk.mock.calls[0][0]).toMatchObject({ kind: "payment", chips: { when: "2024-05-18" } })
+    fireEvent.click(screen.getByRole("button", { name: "together" }))
+    expect(screen.getByTestId("question-sentence").textContent).toContain("together")
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }))
+    expect(onAsk.mock.calls[1][0].kind).toBe("together")
+  })
 })
 
 describe("next steps are computed from the result (COMMON rule 4)", () => {
@@ -161,5 +177,6 @@ describe("next steps are computed from the result (COMMON rule 4)", () => {
     expect(template("together", 2).parts.join("")).toBe("Were {who} {rel} on {events}?")
     expect(template("connected", 1).parts.join("")).toBe("Is {who} {rel} to the others on {events}?")
     expect(template("in_contact", 1).parts.join("")).toBe("Was {who} {rel} on {events}?")
+    expect(template("payment", 1).rel).toBe("connected to anyone by a payment")
   })
 })

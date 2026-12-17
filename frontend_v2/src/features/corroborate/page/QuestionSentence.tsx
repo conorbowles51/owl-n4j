@@ -8,7 +8,7 @@ import { openClaimComposer } from "../claim-composer"
 import { QuestionMenu } from "../QuestionMenu"
 import { removePart, type SelectionPart } from "../selection-store"
 import type { Corroboration } from "../result-types"
-import { names, RELATION_ORDER, RELATION_WORDS, template } from "./answer-model"
+import { canonicalKind, names, RELATION_ORDER, RELATION_WORDS, template } from "./answer-model"
 
 export interface Draft { kind: string; text: string; chips: Record<string, unknown>; /** The records inside the time scope, when one narrowed them. */ members?: RelationMember[] }
 type Person = { key: string; label: string }
@@ -54,14 +54,14 @@ export function QuestionSentence({ caseId, members, sourceLabel, skipped, asked,
   const [after, setAfter] = useState<string>(typeof asked?.question.chips.after === "string" ? asked.question.chips.after : "")
   const [open, setOpen] = useState<"who" | "rel" | "events" | null>(null)
   const [menu, setMenu] = useState(false)
-  const suggested = preview.data?.questions.map((q) => q.kind) ?? []
-  const chosenKind = kind ?? asked?.question.kind ?? (initialKind && RELATION_WORDS[initialKind] ? initialKind : undefined) ?? suggested[0] ?? "together"
+  const suggested = preview.data?.questions.map((q) => canonicalKind(q.kind)) ?? []
+  const chosenKind = kind ?? (asked && canonicalKind(asked.question.kind)) ?? (initialKind && RELATION_WORDS[canonicalKind(initialKind)] ? canonicalKind(initialKind) : undefined) ?? suggested[0] ?? "together"
   const who = people ?? taken
   const instances = asked ? asked.comparison.incident.length : preview.data?.joined?.instances.length ?? 0
   const events = asked?.days?.events_phrase ?? (instances === 1 ? "the day you chose" : instances ? `the ${instances} days you chose` : members.length ? "the records you chose" : "the days you choose")
   const { parts: sentence, rel } = template(chosenKind, who.length)
   const relWords = rel
-  const picked = preview.data?.questions.find((q) => q.kind === chosenKind)
+  const picked = preview.data?.questions.find((q) => canonicalKind(q.kind) === chosenKind)
   const draft = (): Draft => ({
     kind: chosenKind,
     text: sentenceText(sentence, names(who.map((p) => p.label)), relWords, chosenKind === "behaviour_change" ? (after || "a date") : events),
