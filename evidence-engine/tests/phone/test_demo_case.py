@@ -237,6 +237,16 @@ class DemoCase(unittest.TestCase):
         for title, _body, _significance, links in seed.findings_plan(evidence, payment, message, evidence):
             self.assertGreaterEqual(len(links), 4, title)
 
+    def test_the_fund_statement_adds_up(self):
+        from decimal import Decimal
+        text = _text(self.out / "statements/rosa/rosa-fondos-2024-05.pdf")
+        for needed in ("ESTADO DE CUENTA FONDOS DE INVERSI", "MONEDA NACIONAL", "Detalle de Movimientos Realizados Fondo: KPFOND"):
+            self.assertIn(needed, text)
+        units = dc.FUND_OPENING + sum(q for _d, _w, q, _p in dc.FUND_MOVES)
+        self.assertIn(f"{units:,}", text)
+        for _day, _word, q, price in dc.FUND_MOVES:
+            self.assertIn(f"{(Decimal(q) * Decimal(price)).quantize(Decimal('0.01')):,}", text)
+
     def test_the_key_dates_are_the_windows_the_police_reports_print(self):
         import demo_seed as seed
         for _label, start, until, report in seed.THEFT_NIGHTS:

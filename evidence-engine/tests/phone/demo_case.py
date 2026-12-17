@@ -730,7 +730,58 @@ def write_ledgers(out: Path) -> dict:
             balance = round(balance + r["amount"], 2)
             w.writerow([r["date"].strftime("%m/%d/%Y"), r["desc"], f"{r['amount']:.2f}", f"{balance:.2f}"])
     info["penn"] = {"files": [str(path.relative_to(out))], "rows": len(penn_rows()), "closing": balance}
+    fund = out / "statements" / "rosa" / "rosa-fondos-2024-05.pdf"
+    info["rosa"] = dict(write_fund_statement(fund), files=[str(fund.relative_to(out))])
     return info
+
+
+# Rosa Ruiz's investment-fund units (a Spanish fund statement, so Trades & holdings has something to read). Nothing in
+# the case turns on it: the sale is for her own money and no payment in the other accounts matches it.
+FUND_OPENING = 12400
+FUND_MOVES = [("02/MAY", "COMPRA", 1500, "41.203118"), ("09/MAY", "VENTA", -2600, "41.287904"),
+              ("16/MAY", "COMPRA", 800, "41.352270"), ("24/MAY", "VENTA", -1100, "41.418655")]
+FUND_PRICES = ("41.117452", "41.476093")  # at the start and the end of the month
+
+
+def write_fund_statement(path: Path) -> dict:
+    """One month of fund units in the layout the fund reader knows: a holdings line and one line per movement, every
+    amount equal to units times price. Ruled tables, so the table reader finds the rows."""
+    from decimal import Decimal, ROUND_HALF_UP
+    value = lambda q, price: (Decimal(q) * Decimal(price)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    units, moves = FUND_OPENING, []
+    for day, word, q, price in FUND_MOVES:
+        units += q
+        moves.append([day, day, word, f"{q:,}", price, f"{value(q, price):,}", f"{units:,}", f"{value(units, price):,}", "0.00"])
+    first, last = FUND_PRICES
+    ops: list[str] = []
+
+    def put(x, y, size, text):
+        ops.append(f"BT /F1 {size} Tf 1 0 0 1 {x} {y} Tm ({fb._pdf_text(text)}) Tj ET")
+
+    def table(top, xs, rows, size=7):
+        for k, row in enumerate(rows):
+            for x, cell in zip(xs, row):
+                put(x + 3, top - 12 - 16 * k, size, cell)
+        for k in range(len(rows) + 1):
+            ops.append(f"0.5 w {xs[0]} {top - 16 * k} m {xs[-1]} {top - 16 * k} l S")
+        for x in xs:
+            ops.append(f"0.5 w {x} {top} m {x} {top - 16 * len(rows)} l S")
+
+    put(36, 810, 8, BANNER)
+    put(470, 810, 8, "Page 1 of 1")
+    put(36, 780, 13, "ESTADO DE CUENTA FONDOS DE INVERSIÓN")
+    put(36, 762, 9, "Kestrel Point Bank. Titular: Rosa Ruiz. Contrato 7710-004482")
+    put(36, 746, 9, "Periodo Del 01/05/2024 Al 31/05/2024")
+    table(724, [36, 120, 205, 300, 385, 470, 560], [
+        ["Títulos inicio", "Precio inicio", "Valor de mercado", "Títulos cierre", "Precio cierre", "Valor de mercado"]])
+    table(700, [36, 560], [["Cifras en MONEDA NACIONAL"], ["KPFOND B-1 00"]])
+    table(668, [36, 120, 205, 300, 385, 470, 560], [
+        [f"{FUND_OPENING:,}", first, f"{value(FUND_OPENING, first):,}", f"{units:,}", last, f"{value(units, last):,}"]])
+    table(624, [36, 560], [["Detalle de Movimientos Realizados Fondo: KPFOND 00 B-1"]])
+    table(608, [36, 85, 134, 200, 255, 315, 385, 440, 515, 560], moves)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _pdf(path, ["\n".join(ops).encode("cp1252")])
+    return {"files": [path.name], "moves": len(moves), "units": units}
 
 
 def _statement(printed, path, opts):

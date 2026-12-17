@@ -438,6 +438,11 @@ const checks = {
     const done = (f) => e.filter((x) => x.format === f && x.state === "done").length
     found("W09", "phone-exports", done("rsmf") >= 1, `${done("rsmf")} RSMF and ${done("pdf")} PDF exports finished`)
   },
+  async W10() {
+    const rows = async (kind) => (await get(`/api/financial/security-rows?case_id=${C}&kind=${kind}`))?.items || []
+    const [trades, holdings] = [await rows("trade"), await rows("holding")]
+    found("W10", "trades", trades.length >= 4 && holdings.length >= 1, `${trades.length} trades and ${holdings.length} holding(s) on Trades & holdings`)
+  },
   async D01() {
     const n = [...(await neighbourNames("Rosa Ruiz")), ...(await neighbourNames("Lucía Ruiz"))]
     found("D01", "graph", true, `Rosa or Lucía linked to Carla Ruiz: ${n.some((x) => /Carla/i.test(x))}`, n.some((x) => /Carla/i.test(x)))
