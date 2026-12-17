@@ -98,7 +98,7 @@ services:
       # The plugin is in the image; NEO4J_PLUGINS would look for it on the internet.
       NEO4J_dbms_security_procedures_unrestricted: apoc.map.removeKeys
       NEO4J_dbms_security_procedures_allowlist: apoc.*
-      NEO4J_db_transaction_timeout: ${NEO4J_QUERY_TIMEOUT:-60s}
+      NEO4J_db_transaction_timeout: ${NEO4J_QUERY_TIMEOUT:-180s}
       NEO4J_dbms_usage__report_enabled: "false"
       NEO4J_client_allow__telemetry: "false"
       NEO4J_internal_dbms_cypher__ip__blocklist: 0.0.0.0/0,::/0
