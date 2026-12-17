@@ -10,6 +10,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Depends, Query, status
 from postgres.session import get_db
+from postgres.models.enums import GlobalRole
 from postgres.models.user import User
 from routers.users import get_current_db_user
 from sqlalchemy.orm import Session
@@ -36,9 +37,11 @@ from services.triage.triage_service import triage_service
 router = APIRouter(prefix="/api/triage", tags=["triage"])
 
 
-def _is_allowed_browse_path(path: Path) -> bool:
+def _is_allowed_browse_path(path: Path, user: User) -> bool:
+    """A server folder a person may list or scan: inside TRIAGE_ALLOWED_ROOTS. With none set, administrators only:
+    the server's disk holds every case's evidence."""
     if not TRIAGE_ALLOWED_ROOTS:
-        return True
+        return user.global_role in (GlobalRole.admin, GlobalRole.super_admin)
     for root in TRIAGE_ALLOWED_ROOTS:
         try:
             path.relative_to(Path(root).expanduser().resolve())
@@ -46,6 +49,14 @@ def _is_allowed_browse_path(path: Path) -> bool:
         except ValueError:
             continue
     return False
+
+
+def _require_allowed_path(path: Path, user: User) -> None:
+    if _is_allowed_browse_path(path, user):
+        return
+    raise HTTPException(status_code=403, detail=(
+        "Path is outside allowed triage roots" if TRIAGE_ALLOWED_ROOTS
+        else "Folders on the server are for administrators. Ask one to start this triage."))
 
 
 def _require_case_owner(case_id: str, current_user: User, db: Session) -> dict:
@@ -83,8 +94,7 @@ def browse_directory(
     import os
 
     target = Path(path).expanduser().resolve()
-    if not _is_allowed_browse_path(target):
-        raise HTTPException(status_code=403, detail="Path is outside allowed triage roots")
+    _require_allowed_path(target, current_user)
 
     if not target.exists():
         raise HTTPException(status_code=404, detail=f"Path not found: {path}")
@@ -128,6 +138,7 @@ def create_triage_case(
     db: Session = Depends(get_db),
 ):
     """Create a new triage case for scanning a directory."""
+    _require_allowed_path(Path(request.source_path).expanduser().resolve(), current_user)
     try:
         case = triage_service.create_case(
             name=request.name,

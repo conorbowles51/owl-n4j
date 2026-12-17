@@ -100,6 +100,85 @@ class AppRouteSweepTests(unittest.TestCase):
                 self.assertIn("Bearer", response.headers.get("WWW-Authenticate", ""))
 
 
+class AcrossCasesTests(unittest.TestCase):
+    """Routes that read or change every case, or the server's disk, are for administrators (17 Dec 2026: the entity
+    index, backfill and maintenance answered any signed-in account, and Triage listed any server folder)."""
+
+    def test_routes_that_act_on_every_case_need_an_administrator(self):
+        from main import app
+
+        prefixes = ("/api/database/", "/api/backfill", "/api/maintenance/")
+        routes = [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith(prefixes)]
+        self.assertGreaterEqual(len(routes), 13)
+        for route in routes:
+            self.assertIn(users.require_admin, set(_calls(route.dependant)), route.path)
+
+    def test_triage_reads_server_folders_only_for_an_administrator_or_inside_the_allowed_roots(self):
+        import tempfile
+        from unittest import mock
+        from routers import triage
+
+        person = types.SimpleNamespace(global_role=GlobalRole.user, email="a@example.test")
+        app = FastAPI()
+        app.include_router(triage.router)
+        app.dependency_overrides[users.get_current_db_user] = lambda: person
+        app.dependency_overrides[triage.get_current_db_user] = lambda: person
+        app.dependency_overrides[get_db] = lambda: None
+        client = TestClient(app)
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(triage.triage_service, "create_case", side_effect=ValueError("reached")) as made:
+            new = {"name": "n", "description": "", "source_path": root}
+            with mock.patch.object(triage, "TRIAGE_ALLOWED_ROOTS", []):
+                self.assertEqual(client.get("/api/triage/browse", params={"path": root}).status_code, 403)
+                self.assertEqual(client.post("/api/triage/cases", json=new).status_code, 403)
+                made.assert_not_called()
+                person.global_role = GlobalRole.admin
+                self.assertEqual(client.get("/api/triage/browse", params={"path": root}).status_code, 200)
+                self.assertEqual(client.post("/api/triage/cases", json=new).status_code, 400)
+            person.global_role = GlobalRole.user
+            with mock.patch.object(triage, "TRIAGE_ALLOWED_ROOTS", [root]):
+                self.assertEqual(client.get("/api/triage/browse", params={"path": root}).status_code, 200)
+                self.assertEqual(client.get("/api/triage/browse", params={"path": root + "/.."}).status_code, 403)
+                self.assertEqual(client.post("/api/triage/cases", json=dict(new, source_path="/")).status_code, 403)
+
+    def test_a_folder_is_read_only_by_people_in_its_own_case(self):
+        """A folder's instructions answered any signed-in account, and two routes took a folder from another case."""
+        import uuid
+        from unittest import mock
+        from routers import evidence_folders as ef
+        from services.case_service import CaseAccessDenied
+
+        mine, theirs, folder_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        folder = types.SimpleNamespace(id=folder_id, case_id=theirs)
+        person = types.SimpleNamespace(id=uuid.uuid4(), global_role=GlobalRole.user, email="a@example.test")
+
+        def access(db, case_id, user, required_permission=None):
+            if case_id != mine:
+                raise CaseAccessDenied("no")
+
+        app = FastAPI()
+        app.include_router(ef.router)
+        app.dependency_overrides[ef.get_current_db_user] = lambda: person
+        app.dependency_overrides[ef.get_db] = lambda: mock.Mock()
+        client = TestClient(app)
+        base = f"/api/evidence-folders/{folder_id}"
+        with mock.patch("services.case_service.check_case_access", access), \
+                mock.patch.object(ef.EvidenceDBStorage, "get_folder", lambda db, fid: folder), \
+                mock.patch.object(ef.EvidenceDBStorage, "get_folder_profile", return_value={"id": "x"}) as read, \
+                mock.patch.object(ef, "resolve_effective_profile", return_value={}) as effective, \
+                mock.patch.object(ef, "process_db_files", new=mock.AsyncMock(return_value={})) as process, \
+                mock.patch.object(ef.EvidenceDBStorage, "collect_recursive_file_ids", return_value=[uuid.uuid4()]):
+            body = {"case_id": str(mine), "recursive": True, "reprocess_completed": True}
+            self.assertEqual(client.get(base + "/profile").status_code, 403)
+            self.assertEqual(client.get(base + "/effective-profile", params={"case_id": str(mine)}).status_code, 404)
+            self.assertEqual(client.post(base + "/process", json=body).status_code, 404)
+            read.assert_not_called(), effective.assert_not_called(), process.assert_not_called()
+            folder.case_id = mine
+            self.assertEqual(client.get(base + "/profile").status_code, 200)
+            self.assertEqual(client.get(base + "/effective-profile", params={"case_id": str(mine)}).status_code, 200)
+            self.assertEqual(client.post(base + "/process", json=body).status_code, 200)
+
+
 class ProfilesRouteAuthTests(unittest.TestCase):
     def setUp(self):
         self.saved = []

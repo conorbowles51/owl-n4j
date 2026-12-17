@@ -510,8 +510,13 @@ def get_folder_profile(
 ):
     """Get the folder's own context_instructions and profile_overrides."""
     try:
-        profile = EvidenceDBStorage.get_folder_profile(db, uuid.UUID(folder_id))
-        return profile
+        folder = EvidenceDBStorage.get_folder(db, uuid.UUID(folder_id))
+        if not folder:
+            raise HTTPException(status_code=404, detail="Folder not found")
+        _check_case_access(db, str(folder.case_id), current_user)
+        return EvidenceDBStorage.get_folder_profile(db, uuid.UUID(folder_id))
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -559,6 +564,7 @@ def get_effective_profile(
     """Compute and return the effective profile by walking the ancestor chain."""
     try:
         _check_case_access(db, case_id, current_user)
+        _require_folder_in_case(db, folder_id, case_id)
         result = resolve_effective_profile(db, uuid.UUID(folder_id), uuid.UUID(case_id))
         return result
     except HTTPException:
@@ -605,7 +611,7 @@ async def process_folder(
                         ).all()
                     )
             else:
-                fid = uuid.UUID(folder_id)
+                fid = _require_folder_in_case(db, folder_id, req.case_id)
                 if req.recursive:
                     file_ids = EvidenceDBStorage.collect_recursive_file_ids(db, fid)
                 else:
@@ -760,6 +766,14 @@ def _check_folder_delete(db: Session, case_id: str, folder_id: str, current_user
     reason = folder_refusal(db, current_user, folder.case_id, folder)
     if reason:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason)
+
+
+def _require_folder_in_case(db: Session, folder_id: str, case_id: str) -> uuid.UUID:
+    """The folder's id, or 404 when it is not in the case the caller was checked against."""
+    folder = EvidenceDBStorage.get_folder(db, uuid.UUID(folder_id))
+    if not folder or str(folder.case_id) != str(uuid.UUID(case_id)):
+        raise HTTPException(status_code=404, detail="Folder not found in this case")
+    return folder.id
 
 
 def _check_case_access(

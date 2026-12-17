@@ -12,8 +12,10 @@ from pydantic import BaseModel
 from services.maintenance_service import maintenance_service
 from services.system_log_service import system_log_service, LogType, LogOrigin
 from routers.auth import get_current_user
+from routers.users import require_admin
 
-router = APIRouter(prefix="/api/maintenance", tags=["maintenance"])
+# Administrators only: these read and change every case.
+router = APIRouter(prefix="/api/maintenance", tags=["maintenance"], dependencies=[Depends(require_admin)])
 
 
 class RepairRequest(BaseModel):
