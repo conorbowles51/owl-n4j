@@ -18,7 +18,7 @@ says who does it, what to type, what you see when it works, and what to do when 
 | 0. Before the day: the way in, and the download | us | by its line: 26 GB takes 35 minutes at 100 Mbit a second, 6 hours at 10 (calculated) |
 | 1. Check the machine | us | 2 minutes |
 | 2. Fix what it names | both | depends |
-| 3. Install | us, the client gives the code | about 55 minutes on our busy test server; the AMD driver, if missing, adds a restart |
+| 3. Install | us, the client gives the code | about an hour on our busy test server; the AMD driver, if missing, adds a restart |
 | 4. Try it on the practice evidence | us, then the client looks | up to 2 hours and a half (estimate, not measured on these cards) |
 | 5. Copy the drives | the client connects, we start | about 2 hours per TB on a fast hard disk (estimate, not measured) |
 | 6. Triage | we start it | depends on the files; step 4 prints this machine's speed |
