@@ -455,6 +455,9 @@ def parse_expectations(text) -> list[dict]:
 # Plan: searching (the agent's own tools, every surface, every expectation)
 # ---------------------------------------------------------------------------
 
+EXACT = frozenset({'get_financial_transactions', 'search_documents', 'search_graph_entities'})
+
+
 class Tools:
     """The agent's read tools for one case, without a run. ``call`` returns the tool's data, or raises with its words."""
 
@@ -466,7 +469,12 @@ class Tools:
         self.answers: dict = {}
 
     def call(self, name, **kwargs) -> dict:
-        """Expectations share their words, so one plan asks the same thing many times: each is read once."""
+        """Expectations share their words, so one plan asks the same thing many times: each is read once.
+
+        The ledger, document and graph searches are asked for the words as typed (``EXACT``): since 18 Nov their
+        default ranks what it finds with a model, which a plan may not do (D-a, and the plan's count of model calls)."""
+        if name in EXACT and (name != 'get_financial_transactions' or kwargs.get('search')):
+            kwargs['exact'] = True
         key = (name, json.dumps(kwargs, sort_keys=True, default=str))
         if key not in self.answers:
             out = self.tools[name].func(**kwargs)

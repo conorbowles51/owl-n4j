@@ -721,3 +721,23 @@ def test_one_finding_makes_no_fold_call(db):
     done = ran(db, reader)
     assert done['fold'] is None or done['fold']['calls'] == 0
     assert len(reader.calls) == 3 and done['calls_stated'] == 3
+
+
+def test_the_searches_of_a_plan_call_no_model():
+    """17 Dec: since 18 Nov the agent's ledger, document and graph searches rank by model unless asked for the words as
+    typed, so one plan of 16 expectations made a model call per search that nobody had counted, and did not finish."""
+    from types import SimpleNamespace
+    tools = D.Tools(str(uuid.uuid4()))
+    asked = {}
+
+    def fake(name):
+        def func(exact=False, **kwargs):
+            asked[name] = exact
+            return dict(status='success', data={})
+        return SimpleNamespace(func=func)
+    for name, args in (('get_financial_transactions', dict(search='rent')), ('search_documents', dict(query='rent')),
+                       ('search_graph_entities', dict(query='Kell'))):
+        assert 'exact' in tools.tools[name].args
+        tools.tools[name] = fake(name)
+        tools.call(name, **args)
+    assert asked == dict(get_financial_transactions=True, search_documents=True, search_graph_entities=True)

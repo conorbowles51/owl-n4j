@@ -341,22 +341,20 @@ def messages(conn, case_id, *, people=(), mode="between", start=None, end=None, 
     offset, lim = max(0, int(offset or 0)), _limit(limit)
     days = [(d["day"], d["count"]) for d in idx["items"]] + ([(None, idx["no_time_count"])]
                                                             if idx["no_time_count"] else [])
-    rows, seen = [], 0
-    for day, n in days:
-        if seen + n <= offset:
-            seen += n
+    # One read per run of days, not per day: a person's messages over two years took a query for each of their days,
+    # and the disconfirm sweep asks for every name it checks (17 Dec).
+    rows, seen, at = [], 0, 0
+    while at < len(days) and len(rows) < lim:
+        day, n = days[at]
+        if seen + n <= offset + len(rows):
+            seen, at = seen + n, at + 1
             continue
-        start_in = max(0, offset - seen)
-        while start_in < n and len(rows) < lim:
-            w = streams.window_comm_events(conn, f, snapshot_token=idx["snapshot"], day=day, offset=start_in,
-                                           limit=min(streams.WINDOW_MAX, lim - len(rows)))
-            if not w["items"]:
-                break
-            rows += w["items"]
-            start_in += len(w["items"])
-        seen += n
-        if len(rows) >= lim:
+        last = days[-2][0] if days[-1][0] is None and day is not None else days[-1][0]
+        w = streams.window_comm_events(conn, f, snapshot_token=idx["snapshot"], day=day, until_day=last,
+                                       offset=offset + len(rows) - seen, limit=min(streams.WINDOW_MAX, lim - len(rows)))
+        if not w["items"]:
             break
+        rows += w["items"]
     items = [_row_out(r) for r in rows]
     nxt = offset + len(items) if offset + len(items) < total else None
     phones_n = int(counts.get("phones") or 0)

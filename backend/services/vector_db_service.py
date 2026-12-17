@@ -363,14 +363,23 @@ class VectorDBService:
         if count == 0 or top_k <= 0:
             return []
         n_results = min(max(top_k * 5, top_k + 20), count)
+        rows = self._small_case_rows(where)
 
         try:
             while True:
-                results = self.chunk_collection.query(
-                    query_embeddings=[query_embedding],
-                    n_results=n_results,
-                    where=where
-                )
+                results = None
+                if rows is not None:
+                    from services.embed_all.search import _local_query
+                    try:
+                        results = _local_query(rows, query_embedding, n_results, where)
+                    except ValueError:  # a filter only the store can apply
+                        rows = None
+                if results is None:
+                    results = self.chunk_collection.query(
+                        query_embeddings=[query_embedding],
+                        n_results=n_results,
+                        where=where
+                    )
 
                 formatted = []
                 result_ids = results.get("ids") or [[]]
@@ -400,6 +409,21 @@ class VectorDBService:
         except Exception as e:
             print(f"[VectorDB] Chunk search error: {e}")
             return []
+
+    def _small_case_rows(self, where):
+        """The rows of a small case, to score here as the case search does (``embed_all.search``, measured 23 Nov: the
+        same hits), or None to ask the store. 17 Dec, demo case of 214 passages among 378,754: the store's filtered
+        query took 6 to 81 s, reading the case's rows 1 to 2 s."""
+        conds = (where or {}).get("$and") or [where or {}]
+        case_id = next((c["case_id"] for c in conds if isinstance(c.get("case_id"), str)), None)
+        if case_id is None:
+            return None
+        try:
+            from services.embed_all.search import _case_rows
+            return _case_rows(self.chunk_collection, case_id)
+        except Exception as e:
+            print(f"[VectorDB] Case rows could not be read ({e}); asking the store")
+            return None
 
     def count_chunks(self) -> int:
         """Get the total number of chunks in the collection."""

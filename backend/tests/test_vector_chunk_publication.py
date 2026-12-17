@@ -112,3 +112,39 @@ def test_chunk_search_stops_when_filtered_case_results_are_exhausted() -> None:
 
     assert [result["id"] for result in results] == ["active"]
     assert collection.calls == 1
+
+
+def test_a_small_case_is_scored_from_its_own_passages_and_not_by_the_store() -> None:
+    """17 Dec: chat's and the agent's passage search asked the store a filtered question over every case's passages
+    (6 to 81 s for a case of 214); the case search has scored small cases from their rows since 23 Nov."""
+    import numpy as np
+
+    class SmallCase:
+        name = "chunks"
+        metadata: dict = {}
+        rows = {"near": [1.0, 0.0], "draft": [1.0, 0.0], "mid": [0.8, 0.1], "far": [0.0, 1.0], "other-doc": [1.0, 0.1]}
+
+        def _meta(self, i):
+            return {"case_id": "case-1", "doc_key": "b" if i == "other-doc" else "a",
+                    "ingestion_state": "draft" if i == "draft" else "active"}
+
+        def count(self):
+            return 378754
+
+        def get(self, *, where=None, ids=None, include=(), limit=None):
+            ids = list(ids or self.rows)
+            return {"ids": ids, "documents": ["text " + i for i in ids], "metadatas": [self._meta(i) for i in ids],
+                    "embeddings": np.array([self.rows[i] for i in ids])}
+
+        def query(self, **kwargs):
+            raise AssertionError("the store was asked")
+
+    service = VectorDBService.__new__(VectorDBService)
+    service._chunks_healthy = True
+    service.chunk_collection = SmallCase()
+    service._check_dimension = lambda *_args: True
+
+    hits = service.search_chunks([1.0, 0.0], top_k=2, filter_metadata={
+        "$and": [{"case_id": "case-1"}, {"doc_key": {"$in": ["a"]}}]})
+
+    assert [(h["id"], round(h["distance"], 2)) for h in hits] == [("near", 0.0), ("mid", 0.05)]
