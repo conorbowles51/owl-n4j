@@ -15,6 +15,8 @@ import tarfile
 
 OURS = re.compile(r"^(srv/loupe/|srv/web/|app/|backend/|shared/|opt/app/)")
 OPEN_STUBS = ("loupe_licence/__init__.py", "loupe_licence/__main__.py", "loupe_licence/points/__init__.py")
+# The example certificate key Debian puts in the official Postgres image: public, the same for everybody, used by nothing.
+KNOWN = {"etc/ssl/private/ssl-cert-snakeoil.key"}
 KEY = re.compile(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----\s*[A-Za-z0-9+/=\s]{40}")
 SECRET = re.compile(r"(?i)(sk-[a-z0-9]{20,}|AKIA[0-9A-Z]{16}|(?:password|secret|api_key|token)\s*=\s*[^\s$\"']{12,})")
 
@@ -56,7 +58,7 @@ def check(file: str) -> tuple[int, int, list[str]]:
                     if fault := faults_of(path):
                         found.append(f"{fault}: {path}")
                     elif item.size < 200_000:
-                        if KEY.search(files.extractfile(item).read()):
+                        if path not in KNOWN and KEY.search(files.extractfile(item).read()):
                             found.append(f"private key: {path}")
     return count, size, found
 

@@ -44,7 +44,8 @@ COPY backend/requirements.txt /tmp/requirements.txt
 RUN grep -v '^openai-whisper' /tmp/requirements.txt > /tmp/r.txt && echo 'torch==2.11.0+cpu' >> /tmp/r.txt \
     && pip install --no-cache-dir --no-compile --prefix /packages --extra-index-url https://download.pytorch.org/whl/cpu \
          -r /tmp/r.txt \
-    && find /packages -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} +
+    && find /packages -type d \( -name tests -o -name test -o -name __pycache__ \) -prune -exec rm -rf {} + \
+    && rm -f /packages/lib/python3*/site-packages/ecdsa/test_*.py
 
 FROM system AS backend
 # Office viewing copies (LibreOffice), report PDFs (Pango), signed time stamps (OpenSSL).
