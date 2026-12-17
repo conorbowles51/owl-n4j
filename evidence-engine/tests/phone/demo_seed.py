@@ -693,15 +693,16 @@ def challenge():
         if apply:
             r = ok(*call("POST", f"/api/workspace/{C}/proposals/red-cell", {"theory_id": t["T1"]}), "red cell")[1]
             print(json.dumps(r)[:600])
-    if ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"] is None:
+    last = ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"]
+    if last is None or last["job_status"] in ("failed", "cancelled"):  # a plan a restart stopped holds no readings
         print(("" if apply else "would: ") + f"disconfirm on T2, first {CHALLENGE_READS} reads")
         if apply:
             sweep = ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm", {"theory_id": t["T2"]}), "disconfirm plan")[1]
             read = lambda: ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"]
-            plan = _wait("the plan", read, lambda v: v["job_status"] not in ("queued", "running", "planning"))
+            plan = _wait("the plan", read, lambda v: v["job_status"] not in ("queued", "running", "planning"), 5400)
             print("plan:", plan["job_status"], json.dumps(plan)[:600])
             ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm/{sweep['id']}/start", {"limit": CHALLENGE_READS}), "start reads")
-            got = _wait("the reads", read, lambda v: v["job_status"] not in ("queued", "running", "reading"))
+            got = _wait("the reads", read, lambda v: v["job_status"] not in ("queued", "running", "reading"), 1800)
             print("reads:", got["job_status"], json.dumps(got)[:900])
 
 

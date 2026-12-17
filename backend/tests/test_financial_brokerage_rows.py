@@ -566,6 +566,25 @@ class FundStatementTests(DuplicateTestCase):
         assert out['removed'] is True and self.db.query(FinancialSecurityRow).filter_by(
             ledger_status='admitted').count() == 0
 
+    def test_a_file_whose_bytes_another_case_holds_is_read_and_a_second_copy_in_its_case_is_not(self):
+        from postgres.models.evidence import EvidenceFile
+        from services.financial import brokerage_ledger as BL
+        Base.metadata.create_all(self.engine, tables=[FinancialSecurityRow.__table__])
+        doc = self.make_document()
+        only = self.db.get(EvidenceFile, doc.evidence_file_id)
+        only.is_duplicate = True  # the upload marks any case's copy: here the first one is in another case
+        self.db.commit()
+        with patch.object(BL, '_file_tables', return_value=FUND_TABLES), \
+                patch.object(BL, '_text_content', return_value=''):
+            out = BL.sync_fund_statement(self.db, only.id)
+            assert (out['fund_statement'], out['trades'], out['copy']) == (True, 3, False)
+            first = EvidenceFile(id=uuid.uuid4(), case_id=self.case.id, original_filename='first.pdf', stored_path='y',
+                                 sha256=only.sha256, size=1, is_duplicate=False)
+            self.db.add(first)
+            self.db.commit()
+            # an unmarked copy in the case comes first, whenever it was uploaded
+            assert (BL.canonical_copy(self.db, only), BL.canonical_copy(self.db, first)) == (False, True)
+
     def test_a_copy_removed_from_financial_does_not_count_and_the_next_copy_does(self):
         from datetime import datetime, timedelta, timezone
         from postgres.models.evidence import EvidenceFile
