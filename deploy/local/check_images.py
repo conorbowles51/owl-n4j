@@ -31,6 +31,8 @@ def faults_of(path: str) -> str | None:
         return None
     if name.endswith(".py") and not path.endswith(OPEN_STUBS):
         return "source"
+    if path.startswith("srv/web/docs/") and name.endswith(".md"):
+        return None  # the guides the product shows its user
     if re.search(r"\.(ts|tsx|map|c|pyx|md|ipynb|sh)$", name):
         return "source, map or note"
     if re.search(r"(^|/)(tests?|benchmarks|node_modules)/", path):

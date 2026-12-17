@@ -14,6 +14,8 @@
 **/storybook-static
 **/tests
 **/*.md
+!frontend_v2/public/docs/**/*.md
+frontend_v2/public/docs/financial-testing
 backend/benchmarks
 backend/Dockerfile
 evidence-engine/evals
