@@ -36,7 +36,7 @@ tool(){
   docker run --rm --name "$box" --network "${project:-loupe}_loupe" \
     -e LOUPE_TEXT_URL="http://$text:11434" -e LOUPE_VISION_URL="http://$vision:11434" -e LOUPE_SPEECH_URL="http://whisper:8080" -e LOUPE_READERS_URL="http://vision:11520" \
     -e LOUPE_MODELS=/etc/loupe-triage-models.yaml -v "$LOUPE_PREFIX/triage-models.yaml:/etc/loupe-triage-models.yaml:ro" \
-    -e LOUPE_LICENCE_DIR=/var/lib/loupe/licence -v "${project:-loupe}_licence:/var/lib/loupe/licence" \
+    -e TRIAGE_OPERATOR="${SUDO_USER:-root}" -e LOUPE_LICENCE_DIR=/var/lib/loupe/licence -v "${project:-loupe}_licence:/var/lib/loupe/licence" \
     -v /etc/machine-id:/run/loupe-host/machine-id:ro \
     -v "$images:/evidence:ro" -v "$LOUPE_DATA/known:/known:ro" -v "$runs:/work" "${extra[@]}" "loupe/triage:$tag" "$@"
 }

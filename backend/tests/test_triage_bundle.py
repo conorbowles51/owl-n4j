@@ -247,3 +247,13 @@ def test_a_very_long_reading_is_not_sent_and_loupe_reads_the_file_itself():
     file = EvidenceFile(metadata_={'triage': dict(readings=[dict(READING, text='x' * 800_000)])})
     assert triage_bundle.supplied_reading(file) is None
     assert triage_bundle.supplied_reading(EvidenceFile(metadata_={})) is None
+
+
+def test_the_panel_shows_the_same_words_once():
+    readings = [dict(kind='document', extractor='Loupe evidence engine', text='Still at the party. Home late.'),
+                dict(kind='transcript', model='whisper', text='[00:00] Still at the party.\n[00:03] Home late.'),
+                dict(kind='judgement', model='qwen3', text='Names the party.'), dict(kind='ocr', extractor='tesseract', text='TOTAL 8')]
+    record = dict(places=[], judged=[dict(reason='Names the party.')], readings=readings)
+    shown = triage_bundle.detail(EvidenceFile(sha256='a', metadata_={'triage': record}))['readings']
+    assert [reading['kind'] for reading in shown] == ['transcript', 'ocr']
+    assert len(record['readings']) == 4  # what triage recorded stays whole

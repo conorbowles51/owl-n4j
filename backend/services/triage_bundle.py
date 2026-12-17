@@ -279,10 +279,22 @@ def supplied_reading(file):
     return supplied if len(json.dumps(supplied)) <= MAX_SUPPLIED_BYTES else None
 
 
+def _words(text):
+    """A text without its spacing and time marks, to see whether two readings say the same."""
+    return re.sub(r'\[\d[\d:]*\]|\s+', '', text or '')
+
+
 def detail(file):
     """What the file's panel shows, or None for a file that did not come from triage."""
     record = (file.metadata_ or {}).get(KEY)
     if not isinstance(record, dict):
         return None
-    return dict(sha256=file.sha256, **{key: record.get(key) or [] for key in ('places', 'judged', 'readings')},
-                own=record.get('own') or {})
+    judged = record.get('judged') or []
+    # Loupe's reader and the model behind it hand over the same words, and a judgement's words are its reason: once each.
+    seen, readings = {_words(item.get('reason')) for item in judged}, []
+    for reading in sorted(record.get('readings') or [], key=lambda item: item.get('kind') == 'document'):
+        words = _words(reading.get('text'))
+        if not words or words not in seen:
+            seen.add(words)
+            readings.append(reading)
+    return dict(sha256=file.sha256, places=record.get('places') or [], judged=judged, readings=readings, own=record.get('own') or {})

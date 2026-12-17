@@ -34,7 +34,8 @@ const KINDS: Record<string, string> = {
   image_text: "Text in the image",
   ocr: "Text in the image",
   summary: "Summary",
-  judgement: "Judgement",
+  judgement: "First look by the model",
+  document: "Text Loupe read",
 }
 const LONG = 400
 
