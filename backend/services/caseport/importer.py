@@ -110,6 +110,47 @@ class Remap:
         return TOKEN.sub(lambda m: table.get(m.group(0), m.group(0)), line)
 
 
+PHONE_MARKER = "PhoneProjectionSync"  # services/phone/graph_projection.py
+SIGNED = ("financial_source_documents", "phone_analysis_runs")  # tables holding ``x`` beside ``x_sha256``
+
+
+def _signature(value) -> str:
+    """services/financial/pdf_candidates._digest, the rule every ``x_sha256`` beside a stored ``x`` follows."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                     allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def _move_signatures(reader, manifest, remap, paths) -> int:
+    """A saved statement is signed over its own contents (``statement_import_original`` and its ``_sha256``), and its
+    contents name ids. They move, so a signature that held in the package is computed again over the moved contents,
+    wherever it is written; one that did not hold stays as it is and goes on failing. Without this every saved statement
+    of a copied case read as changed outside Loupe, and its corrections were refused (lx-adam-fieldtest, 17 Dec)."""
+    def pairs(value):
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                yield from pairs(inner)
+                if isinstance(value.get(f"{key}_sha256"), str) and _signature(inner) == value[f"{key}_sha256"]:
+                    yield value[f"{key}_sha256"], inner
+        elif isinstance(value, list):
+            for inner in value:
+                yield from pairs(inner)
+
+    moved = {}
+    for name in SIGNED:
+        if name not in manifest["tables"]:
+            continue
+        for line in reader.lines(f"pg/{name}.jsonl.gz"):
+            held = list(pairs(json.loads(line)))
+            for _ in range(len(held) + 1):  # signed contents may name another signature: until nothing moves
+                before = dict(moved)
+                for old, value in held:
+                    moved[old] = _signature(json.loads(paths(remap.text(json.dumps(value, ensure_ascii=False)))))
+                    remap.set(old, moved[old])
+                if moved == before:
+                    break
+    return len(moved)
+
+
 def build_remap(reader, manifest, new_case: str, people: dict) -> Remap:
     """The whole id table: every listed id, the people, and the ids this application computes rather than stores
     (a later run looks those up by computing them, so they follow the same formula with the new ids)."""
@@ -307,10 +348,16 @@ def _load_graph(graph, reader, remap, new_case) -> dict:
         if rows:
             mapping.update(graph.create_nodes(list(labels), rows))
 
-    nodes = 0
+    nodes = rebuilt = 0
     for line in reader.lines("neo4j/nodes.jsonl.gz"):
         row = json.loads(remap.text(line))
         labels = tuple(row["l"])
+        if PHONE_MARKER in labels:
+            # The phone worker compares this marker with the database, where the case is not committed yet: it read
+            # "a case whose phones were deleted" and removed the phone links being loaded (17 Dec, one import refused
+            # and one left without them until the next pass). Without it the worker waits, then writes its own.
+            rebuilt += 1
+            continue
         groups.setdefault(labels, []).append({"i": row["i"], "p": S.decode_graph_props(row["p"])})
         nodes += 1
         if len(groups[labels]) >= 1000:
@@ -334,7 +381,7 @@ def _load_graph(graph, reader, remap, new_case) -> dict:
             flush_rels(row["t"])
     for rel_type in list(by_type):
         flush_rels(rel_type)
-    return {"nodes": nodes, "relationships": rels}
+    return {"nodes": nodes + rebuilt, "relationships": rels}
 
 
 def _load_vectors(vectors, reader, remap) -> dict:
@@ -432,6 +479,7 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
             source_root = manifest["evidence_root"].rstrip("/") + "/"
             target_root = str(evidence_root).rstrip("/") + "/"
             paths = (lambda s: s.replace(source_root, target_root)) if source_root != target_root else (lambda s: s)
+            signatures = _move_signatures(reader, manifest, remap, paths)
             references = _load_references(cur, reader, inv)
             offsets = _sequence_offsets(cur, inv, reader, manifest)
 
@@ -476,6 +524,7 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
                 "case_id": new_case, "title": case_row["title"], "owner": owner[1], "tables": len(loaded),
                 "rows": sum(loaded.values()), "rows_per_table": loaded, "evidence": files, "graph": graph_result,
                 "vectors": vector_result, "references_outside_the_case_cleared": cleared,
+                "signatures_moved": signatures,
                 "people_added_without_sign_in": people_added, "reference_rows_added": references,
                 "not_loaded": {t: f"{manifest['parts'][f'pg/{t}.jsonl.gz']['rows']} rows, kept in the package as a "
                                "record; access to the new case is given by its owner" for t in I.RECORD_ONLY},
@@ -490,7 +539,8 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
                         "details) VALUES ('case_imported', %s, %s, %s, %s, 'system', %s::jsonb)",
                         (owner[0], owner[2], owner[1], new_case, json.dumps(trail, ensure_ascii=False, default=str)))
             conn.commit()
-            return report
+        report["set_aside_statements"] = _recheck_set_aside(url, new_case)
+        return report
     except BaseException:
         for path in written:
             try:
@@ -505,6 +555,24 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
         raise
     finally:
         reader.close()
+
+
+def _recheck_set_aside(url, new_case) -> dict:
+    """The case is loaded; a failure here leaves its set-aside statements to be compared by a person, and says so."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from services.financial.pending_statement_duplicates import recheck_copied_case
+    engine = create_engine(str(url).replace("postgresql://", "postgresql+psycopg://", 1))
+    try:
+        with Session(engine) as session:
+            counts = recheck_copied_case(session, uuid.UUID(new_case))
+            session.commit()
+            return counts
+    except Exception as exc:  # noqa: BLE001 - the import itself stands
+        log.exception("Set-aside statements of case %s were not compared again", new_case)
+        return {"error": str(exc)[:300]}
+    finally:
+        engine.dispose()
 
 
 def _owner_permissions() -> dict:

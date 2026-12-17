@@ -275,6 +275,26 @@ class PendingDuplicateTests(TestCase):
         self.assertEqual(reopened['duplicate_disposition']['status'], 'restored')
         self.assertEqual(self.decision(ignored_file)['status'], 'restored')
 
+    def test_a_copied_cases_set_aside_statement_is_compared_again_and_set_aside(self):
+        # A case copied by export and import has new record ids, so no earlier decision matches its reading.
+        from services.financial.pending_statement_duplicates import recheck_copied_case, read_duplicate_disposition
+        other = self.fixture.copy_file()
+        batch = self.fixture.create(other, self.primary)
+        item = next(i for i in self.fixture.b.status(batch)['items'] if i['status'] == 'duplicate_ignored')
+        with self.f.SessionLocal() as db:
+            file = db.get(EvidenceFile, UUID(item['file_id']))
+            metadata = deepcopy(file.metadata_)
+            stored = metadata[METADATA_KEY][item['duplicate_disposition']['retained']['statement_id'] or '']
+            stored.update(revision='0' * 64, reading_revision='0' * 64, projection_guard={})
+            file.metadata_ = metadata
+            db.commit()
+            proposal = read_statement_import(db, case_id=self.f.case.id, evidence_file_id=file.id)
+            self.assertEqual(read_duplicate_disposition(db, file, proposal)['status'], 'needs_comparison')
+            self.assertEqual(recheck_copied_case(db, self.f.case.id), dict(set_aside=1, to_compare=0))
+            db.commit()
+        again = next(i for i in self.fixture.b.status(batch)['items'] if i['id'] == item['id'])
+        self.assertEqual((again['status'], again['duplicate_disposition']['status']), ('duplicate_ignored', 'ignored'))
+
     def test_period_decision_does_not_hide_another_period_in_the_same_file(self):
         self.f.confirm()
         other = self.fixture.copy_file()

@@ -890,3 +890,20 @@ def prepare_batch_dispositions(session, batch, file_id, *, cache=None, review_lo
         session.flush()
         if inputs(item, file) != before:
             snapshot.clear()
+
+
+def recheck_copied_case(session, case_id):
+    """Compare the statements a copied case has set aside as copies again, on its own records (services/caseport).
+
+    A decision holds only for the exact reading it was made on, and a reading is identified by record ids. A case
+    copied by export and import has new ones, so each statement set aside came back as "Compare this statement"
+    (lx-adam-fieldtest, 17 Dec). The comparison a batch makes is run again here: the same content is set aside again,
+    the earlier decision stays in its history, and anything else is left for a person. Returns the counts."""
+    from postgres.models.financial_import_batches import FinancialImportBatch as Batch, FinancialImportBatchItem as Item
+    session.scalar(select(Case.id).where(Case.id == case_id).with_for_update())
+    items = list(session.scalars(select(Item).join(Batch, Batch.id == Item.batch_id).where(
+        Batch.case_id == case_id, Batch.status != 'removed', Item.status == 'duplicate_ignored').order_by(Item.id)))
+    for batch_id, file_id in dict.fromkeys((item.batch_id, item.file_id) for item in items):
+        prepare_batch_dispositions(session, session.get(Batch, batch_id), file_id)
+    again = sum(item.status == 'duplicate_ignored' for item in items)
+    return dict(set_aside=again, to_compare=len(items) - again)

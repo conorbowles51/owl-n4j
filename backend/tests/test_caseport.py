@@ -432,3 +432,46 @@ def test_a_reference_outside_the_case_is_cleared_and_reported_when_the_column_ma
     assert any(s.startswith("UPDATE") and "= NULL" in s for s in ran)
     broken, cleared = importer._check_foreign_keys(Cur(False), inv, ["evidence_files"], "new-case")
     assert broken and not cleared
+
+
+def test_a_saved_statements_signatures_hold_over_its_moved_contents():
+    """17 Dec: a saved statement names its file by id and is signed over its own contents, so in a copied case every
+    one read as changed outside Loupe: its corrections were refused and its copies asked to be compared again."""
+    from services.financial.pdf_candidates import _digest
+    new_case, file_id = str(uuid.uuid4()), str(uuid.uuid4())
+    original = {"evidence_file_id": file_id, "rows": [{"amount_minor": "80000", "description": "Depósito"}]}
+    controls = {"original": _digest(original), "passed": True}
+    row = {"id": str(uuid.uuid4()), "metadata": {
+        "statement_import_controls": controls, "statement_import_controls_sha256": _digest(controls),
+        "statement_import_original": original, "statement_import_original_sha256": _digest(original),
+        "statement_import_request": {"file": file_id, "x": 1}, "statement_import_request_sha256": "0" * 64}}
+
+    class Reader:
+        def lines(self, name):
+            assert name == "pg/financial_source_documents.jsonl.gz"
+            return [json.dumps(row)]
+    remap = M.Remap(new_case)
+    remap.add(file_id)
+    assert M._move_signatures(Reader(), {"tables": {"financial_source_documents": {}}}, remap, lambda s: s) == 2
+    got = json.loads(remap.text(json.dumps(row)))["metadata"]
+    assert got["statement_import_original"]["evidence_file_id"] == remap.table[file_id] != file_id
+    assert got["statement_import_original_sha256"] == _digest(got["statement_import_original"])
+    assert got["statement_import_controls"]["original"] == got["statement_import_original_sha256"]
+    assert got["statement_import_controls_sha256"] == _digest(got["statement_import_controls"])
+    # one that did not hold in the source case is not made to hold here
+    assert got["statement_import_request_sha256"] == "0" * 64 != _digest(got["statement_import_request"])
+
+
+def test_the_phone_workers_marker_is_not_loaded_before_the_case_is_committed():
+    """The worker found a marker for a case the database did not hold yet, and removed the phone links as orphans."""
+    graph = FakeGraph()
+
+    class Reader:
+        def lines(self, name):
+            return [json.dumps(r) for r in ([
+                {"i": "n1", "l": ["PhoneIdentity"], "p": {"key": "a"}},
+                {"i": "n2", "l": [M.PHONE_MARKER], "p": {"input_signature": "x"}}] if "nodes" in name else [])]
+    made = []
+    graph.create_nodes = lambda labels, rows: made.extend(labels) or {r["i"]: r["i"] for r in rows}
+    assert M._load_graph(graph, Reader(), M.Remap(str(uuid.uuid4())), "c")["nodes"] == 2, "both are accounted for"
+    assert made == ["PhoneIdentity"]
