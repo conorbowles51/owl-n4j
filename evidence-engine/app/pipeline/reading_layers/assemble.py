@@ -158,11 +158,14 @@ def _unavailable() -> type[Exception]:
 def _second_look(number: int, pairs: list[tuple[dict[str, Any], str]], faults: list[str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """The image model's readings of unsure lines as their own OCR layer, and where they differ."""
     items = []
+    pairs, aside = look.not_in_the_picture(pairs)
     for first, words in pairs:
         values = parse(words)
         items.append({"anchor": dict(first["anchor"]), "text": words, "reads_again": first["id"], **({"parsed": values} if values else {})})
     made = model_producer(settings.openai_vision_model, look.CUTS_VERSION, lines_less_sure_than=look.UNSURE)
-    one = layer("ocr", number, made, items, state="partial" if faults else "read", reason="; ".join(dict.fromkeys(faults))[:400] or None)
+    one = layer("ocr", number, made, items, state="partial" if faults else "read", reason="; ".join(dict.fromkeys(faults))[:400] or None,
+                notes=["Left out, being the image model's own instruction or a count of its answers and not words in the picture: "
+                       + "; ".join(dict.fromkeys(aside))[:400]] if aside else None)
     return one, checks.lines_read_twice([(first, second) for (first, _), second in zip(pairs, one["items"])])
 
 
