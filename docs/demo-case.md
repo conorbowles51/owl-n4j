@@ -83,12 +83,19 @@ OpenStreetMap's Nominatim (US) for the name: the box runs no Nominatim of its ow
    python3 evidence-engine/tests/phone/demo_seed.py photos <out>/documents  # the three exhibit photos, when absent
    python3 evidence-engine/tests/phone/demo_seed.py stage3          # the case in progress: lists what is missing
    python3 evidence-engine/tests/phone/demo_seed.py stage3 --apply  # and makes it
+   python3 evidence-engine/tests/phone/demo_seed.py stage4 --apply  # key dates, keyword list, subset, watch, RSMF
+   python3 evidence-engine/tests/phone/demo_seed.py challenge --apply  # paid model readings: red cell, disconfirm
    ```
 
    Stage 3 links each dossier to its graph item, fills its collected work, media and assessment, puts eight places on
    the map at the spots the phones recorded, marks the Significant set and writes four findings. It finds every record
    by name, so it also runs on a copy of the case: set `LX_DEMO_CASE` to the copy's id. `LX_DEMO_URL` names the site
    when the login file's address is an old one; the walk reads both.
+
+   Stage 4 enters the five theft nights as key dates, saves a keyword list and a Corroborate subset, asks whether the
+   rent payments are connected and keeps watching the answer, and exports one phone as RSMF. `challenge` costs money: it
+   runs the red cell on T1 and a disconfirm run limited to its first reads on T2. T1 gets no disconfirm run, because the
+   field test asks its reader to start that one. Every result waits as a proposal for a person.
 
    Each step adds only what is missing. Drafted claims stay "Drafted by <model>, not confirmed" and machine text stays
    labelled as machine text; nothing is confirmed by a script. Number-to-person links are never confirmed either: the

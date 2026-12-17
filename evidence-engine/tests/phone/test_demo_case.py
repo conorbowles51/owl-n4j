@@ -237,6 +237,15 @@ class DemoCase(unittest.TestCase):
         for title, _body, _significance, links in seed.findings_plan(evidence, payment, message, evidence):
             self.assertGreaterEqual(len(links), 4, title)
 
+    def test_the_key_dates_are_the_windows_the_police_reports_print(self):
+        import demo_seed as seed
+        for _label, start, until, report in seed.THEFT_NIGHTS:
+            text = " ".join(_text(self.out / "documents" / report).split())
+            night = dt.date.fromisoformat(start[:10])
+            self.assertIn(f"between {night.day:02d} {night:%B} 23:00 and", text, report)
+            day, month = until.split()[0], until.split()[1]
+            self.assertIn(f"{int(day):02d} {month} 03:30", text, report)
+
     def test_deterministic(self):
         other = Path(self.tmp.name) / "b"
         dc.build_demo(other, voice=False)

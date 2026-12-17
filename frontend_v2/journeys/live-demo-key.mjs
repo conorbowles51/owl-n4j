@@ -420,6 +420,24 @@ const checks = {
     const good = e.filter((x) => (x.links || []).length >= 4)
     found("W06", "findings", good.length >= 4, `${good.length} findings with at least four linked records`)
   },
+  async W07() {
+    const k = await get(`/api/pattern/${C}/key-dates?kind=date`)
+    const dates = (Array.isArray(k) ? k : k?.items || k?.key_dates || []).filter((x) => /theft/.test(x.label || ""))
+    found("W07", "patterns", dates.length >= 5, `${dates.length} theft nights entered as key dates`)
+    const lists = (await get(`/api/search/keyword-lists?case_id=${C}`))?.items || []
+    found("W07", "keyword-lists", lists.some((x) => /Bay 4/.test(x.name || "")), `${lists.length} keyword list(s)`)
+  },
+  async W08() {
+    const subsets = (await get(`/api/cases/${C}/corroborate/subsets`))?.subsets || []
+    const watches = ((await get(`/api/cases/${C}/corroborate/watches`))?.watches || []).filter((w) => w.active !== false)
+    const rent = watches.find((w) => w.question?.kind === "payment")
+    found("W08", "corroborate", subsets.length >= 1 && !!rent && rent.level?.key !== "cant_tell", `${subsets.length} saved subset(s); the rent question is ${rent ? `watched at "${rent.level?.name}"` : "not watched"}`)
+  },
+  async W09() {
+    const e = (await get(`/api/phones/exports?case_id=${C}`))?.items || []
+    const done = (f) => e.filter((x) => x.format === f && x.state === "done").length
+    found("W09", "phone-exports", done("rsmf") >= 1, `${done("rsmf")} RSMF and ${done("pdf")} PDF exports finished`)
+  },
   async D01() {
     const n = [...(await neighbourNames("Rosa Ruiz")), ...(await neighbourNames("Lucía Ruiz"))]
     found("D01", "graph", true, `Rosa or Lucía linked to Carla Ruiz: ${n.some((x) => /Carla/i.test(x))}`, n.some((x) => /Carla/i.test(x)))

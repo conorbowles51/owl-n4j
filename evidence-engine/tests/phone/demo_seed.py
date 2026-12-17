@@ -11,6 +11,11 @@
                                                                             # assessments; places put on the map; the
                                                                             # Significant layer; findings (dry run
                                                                             # without --apply)
+    python3 evidence-engine/tests/phone/demo_seed.py stage4 [--apply]       # the tools a case uses as it goes: key
+                                                                            # dates, a keyword list, a saved subset,
+                                                                            # a watched question, an RSMF export
+    python3 evidence-engine/tests/phone/demo_seed.py challenge [--apply]    # model readings, paid for: the red cell on
+                                                                            # T1 and a capped disconfirm run on T2
     python3 evidence-engine/tests/phone/demo_seed.py retag [--apply]        # rewrite the seed label on items an older
                                                                             # seed wrote (it named the job); dry run
                                                                             # without --apply
@@ -22,7 +27,7 @@ claims and machine text stay labelled as model readings: nothing here confirms a
 Signs in once with /root/.config/loupe-jobs/login (never printed) and keeps the token in a mode-600 file
 ($LX_DEMO_TOKEN, default ~/.cache/lx-demo-token.json), signing in again once on a 401. Demo case only.
 """
-import json, os, sys, urllib.parse, urllib.request, urllib.error
+import json, os, sys, time, urllib.parse, urllib.request, urllib.error
 
 LOGIN = "/root/.config/loupe-jobs/login"
 CACHE = os.environ.get("LX_DEMO_TOKEN", os.path.expanduser("~/.cache/lx-demo-token.json"))
@@ -64,7 +69,7 @@ def call(method, path, body=None, raw=None, ctype="application/json", retry=True
     req = urllib.request.Request(BASE + path, data=data, method=method,
                                  headers={"Authorization": "Bearer " + token(), **({"Content-Type": ctype} if data is not None else {})})
     try:
-        r = urllib.request.urlopen(req, timeout=300)
+        r = urllib.request.urlopen(req, timeout=600)
         txt = r.read()
         return r.status, (json.loads(txt) if txt and txt[:1] in b"[{" else txt.decode(errors="replace"))
     except urllib.error.HTTPError as e:
@@ -561,6 +566,114 @@ def stage3():
     print(f"{len(done)} change(s) {'made' if apply else 'to make (dry run)'}")
 
 
+# The five nights as the police reports print them: (label, from, until, report). New York time, daylight saving on.
+THEFT_NIGHTS = [
+    ("First theft", "2024-03-15T23:00:00-04:00", "16 March 2024 03:30", "police-report-N1-2024-03-16.pdf"),
+    ("Second theft", "2024-04-12T23:00:00-04:00", "13 April 2024 03:30", "police-report-N2-2024-04-13.pdf"),
+    ("Third theft", "2024-05-03T23:00:00-04:00", "4 May 2024 03:30", "police-report-N3-2024-05-04.pdf"),
+    ("Fourth theft", "2024-05-17T23:00:00-04:00", "18 May 2024 03:30", "police-report-N4-2024-05-18.pdf"),
+    ("Fifth theft", "2024-05-31T23:00:00-04:00", "1 June 2024 03:30", "police-report-N5-2024-06-01.pdf"),
+]
+KEYWORDS = ("Bay 4 and the rent", ["bay 4", "rent", "lease", "Ruiz Auto"])
+SUBSET = ("Kell, Okafor and their phones", ["Travis Kell", "Desmond Okafor"], ["2", "4"])
+WATCHED = ("payment", ["Travis Kell", "Mateo Ruiz"], "BAY 4 RENT")  # kind, people, words in the payments asked about
+CHALLENGE_READS = 3  # of the reads the disconfirm plan counts; the result says how many were left unread
+
+
+def _people():
+    listed = ok(*call("GET", f"/api/dossiers?case_id={C}"), "dossiers")[1]["dossiers"]
+    return {d["display_name"]: d["id"] for d in listed}
+
+
+def _phone_ids():
+    phones = ok(*call("GET", f"/api/phones?case_id={C}"), "phones")[1]["phones"]
+    return {p["device"]["model"].split("PH")[1][0]: p["extraction_id"] for p in phones}
+
+
+def _wait(what, read, done, seconds=900):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = read()
+        if done(got):
+            return got
+        time.sleep(5)
+    raise SystemExit(f"{what}: not finished after {seconds} s")
+
+
+def stage4():
+    apply, made = "--apply" in sys.argv, []
+
+    def act(what, method, path, body):
+        made.append(what)
+        print(("" if apply else "would: ") + what)
+        if not apply:
+            return None
+        s, r = call(method, path, body)
+        if s not in (200, 201, 202):
+            raise SystemExit(f"{what}: {s} {str(r)[:300]}")
+        return r
+
+    people, phones = _people(), _phone_ids()
+    dates = ok(*call("GET", f"/api/pattern/{C}/key-dates?kind=date"), "key dates")[1]
+    have = {k["label"] for k in (dates if isinstance(dates, list) else dates.get("items") or dates.get("key_dates") or [])}
+    for label, start, until, report in THEFT_NIGHTS:
+        if label not in have:
+            act(f"key date: {label}", "POST", f"/api/pattern/{C}/key-dates",
+                {"kind": "date", "label": label, "instant": start, "zone": "America/New_York",
+                 "note": f"The police report gives 23:00 that night to {until} ({report}). " + SEED})
+    lists = ok(*call("GET", f"/api/search/keyword-lists?case_id={C}"), "keyword lists")[1]["items"]
+    if not any(k.get("name") == KEYWORDS[0] for k in lists):
+        act(f"keyword list: {KEYWORDS[0]}", "POST", "/api/search/keyword-lists",
+            {"case_id": C, "name": KEYWORDS[0], "terms": KEYWORDS[1], "note": "Words about the unit Kell rented. " + SEED})
+    subsets = ok(*call("GET", f"/api/cases/{C}/corroborate/subsets"), "saved subsets")[1]["subsets"]
+    if not any(x.get("name") == SUBSET[0] for x in subsets):
+        members = [{"type": "person", "id": people[n], "label": n} for n in SUBSET[1]]
+        members += [{"type": "phone", "id": phones[p], "label": f"Phone PH{p}"} for p in SUBSET[2]]
+        act(f"saved subset: {SUBSET[0]}", "POST", f"/api/cases/{C}/corroborate/subsets", {"name": SUBSET[0], "members": members})
+    watches = ok(*call("GET", f"/api/cases/{C}/corroborate/watches"), "watches")[1]["watches"]
+    if not any((w.get("question") or {}).get("kind") == WATCHED[0] for w in watches):
+        rent = [t for t in Finder().rows if WATCHED[2] in (t.get("description") or "")]
+        members = [{"type": "person", "id": people[n], "label": n} for n in WATCHED[1]]
+        members += [{"type": "financial_transaction", "id": str(t["key"]), "label": t["description"]} for t in rent]
+        r = act(f"question to watch: are the {len(rent)} rent payments connected?", "POST", f"/api/cases/{C}/corroborate/run",
+                {"members": members, "question": {"kind": WATCHED[0]}})
+        if r is not None:
+            run = r["run"]["id"]
+            _wait("the Corroborate run", lambda: ok(*call("GET", f"/api/cases/{C}/relation-runs/{run}"), "run")[1],
+                  lambda v: v["status"] not in ("queued", "running"))
+            act("keep watching it", "POST", f"/api/cases/{C}/corroborate/watches", {"run_id": run})
+    exports = ok(*call("GET", f"/api/phones/exports?case_id={C}"), "phone exports")[1]
+    exports = exports if isinstance(exports, list) else exports.get("items") or exports.get("exports") or []
+    if not any(x.get("format") == "rsmf" for x in exports):
+        act("RSMF export of Mateo Ruiz's phone", "POST", "/api/phones/exports",
+            {"case_id": C, "format": "rsmf", "source": "stream", "filter": {"phones": [phones["1"]]}})
+    print(f"{len(made)} change(s) {'made' if apply else 'to make (dry run)'}")
+
+
+def challenge():
+    """Model readings on two theories, each a proposal waiting for a person. T1 takes the red cell; the disconfirm run
+    goes on T2, so the field test's own objective (What breaks this theory, on T1) still starts from nothing."""
+    apply = "--apply" in sys.argv
+    theories = ok(*call("GET", f"/api/workspace/{C}/entries?entry_type=theory"), "theories")[1]["entries"]
+    t = {e["title"][:2]: e["id"] for e in theories}
+    old = ok(*call("GET", f"/api/workspace/{C}/proposals?status=all&output_type=alternative_explanation"), "proposals")[1]
+    if not (old.get("proposals") or old.get("items") or old.get("outputs")):
+        print(("" if apply else "would: ") + "red cell on T1")
+        if apply:
+            r = ok(*call("POST", f"/api/workspace/{C}/proposals/red-cell", {"theory_id": t["T1"]}), "red cell")[1]
+            print(json.dumps(r)[:600])
+    if ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"] is None:
+        print(("" if apply else "would: ") + f"disconfirm on T2, first {CHALLENGE_READS} reads")
+        if apply:
+            sweep = ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm", {"theory_id": t["T2"]}), "disconfirm plan")[1]
+            read = lambda: ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"]
+            plan = _wait("the plan", read, lambda v: v["job_status"] not in ("queued", "running", "planning"))
+            print("plan:", plan["job_status"], json.dumps(plan)[:600])
+            ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm/{sweep['id']}/start", {"limit": CHALLENGE_READS}), "start reads")
+            got = _wait("the reads", read, lambda v: v["job_status"] not in ("queued", "running", "reading"))
+            print("reads:", got["job_status"], json.dumps(got)[:900])
+
+
 def relabel(value):
     """The text with an older seed label rewritten, or None when it holds none."""
     if not isinstance(value, str) or OLD_SEED not in value:
@@ -622,4 +735,4 @@ def retag():
 
 if __name__ == "__main__":
     step = sys.argv[1] if len(sys.argv) > 1 else ""
-    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "photos": photos, "stage3": stage3, "retag": retag}.get(step, lambda: sys.exit(__doc__))()
+    {"stage1": stage1, "stage2": stage2, "machine-text": machine_text, "photos": photos, "stage3": stage3, "stage4": stage4, "challenge": challenge, "retag": retag}.get(step, lambda: sys.exit(__doc__))()
