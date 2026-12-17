@@ -55,7 +55,9 @@ async def processed(case_id, minutes):
     while True:
         with SessionLocal() as db:
             await reconcile_case_jobs(db, str(case_id))
-            statuses = list(db.scalars(select(EvidenceFile.status).where(EvidenceFile.case_id == case_id, EvidenceFile.deleted_at.is_(None))))
+            statuses = [status for status, extra in db.execute(select(EvidenceFile.status, EvidenceFile.metadata_).where(
+                EvidenceFile.case_id == case_id, EvidenceFile.deleted_at.is_(None)))
+                if ((extra or {}).get(triage_bundle.KEY, {}).get('own') or {}).get('chosen_by') != triage_bundle.SOURCE_ONLY]  # kept, never read
         counts = {s: statuses.count(s) for s in sorted(set(statuses))}
         if not any(counts.get(s) for s in BUSY) or time.monotonic() > until:
             return counts

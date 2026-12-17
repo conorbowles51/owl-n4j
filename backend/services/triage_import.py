@@ -133,7 +133,7 @@ def import_files(session, folder, *, case_id, user_id, owner, evidence_root, pro
     listed, list_sha256 = triage_bundle.read_list(folder)
     files, refused = triage_bundle.read_files(listed)
     total = len(files)
-    result = dict(total=total, added=0, already=0, updated=0, refused=refused, file_ids=[], list_sha256=list_sha256,
+    result = dict(total=total, added=0, already=0, updated=0, refused=refused, file_ids=[], sources=[], list_sha256=list_sha256,
                   run_id=listed.get('run_id'))
     progress(total=total, done=0, refused=len(refused))
     case_dir = Path(evidence_root) / str(case_id)
@@ -169,6 +169,7 @@ def import_files(session, folder, *, case_id, user_id, owner, evidence_root, pro
             rows = _register(db, ready, case_id=case_id, user_id=user_id, owner=owner, result=result)
             db.commit()
             result['file_ids'].extend(str(row.id) for row in rows)
+            result['sources'].extend(str(row.id) for row, (file, *_) in zip(rows, ready) if file['source_only'])
     return result
 
 
@@ -208,14 +209,19 @@ def words(result):
         parts.append(f'{already:,} {"was" if already == 1 else "were"} already in this case and not added again.')
     if refused:
         parts.append(f'{refused:,} {"was" if refused == 1 else "were"} refused and {"is" if refused == 1 else "are"} listed below.')
+    if sources := len(result['sources']):
+        parts.append(f'{sources:,} of the files {"is a database or export" if sources == 1 else "are databases or exports"} that conversations were read from: '
+                     f'kept as {"the original" if sources == 1 else "originals"}, not read again.')
     return ' '.join(parts)
 
 
 async def _process(session, result, *, case_id, user_id, progress):
-    """Step 3. Sends what is not yet processed, in triage order."""
+    """Step 3. Sends what is not yet processed, in triage order. A database whose conversations are files of their own is
+    not sent: Loupe cannot read it, and it would show as a failed file."""
     from services.evidence_processing_service import process_db_files
     sent, problems = 0, []
-    ids = [UUID(i) for i in result['file_ids']]
+    sources = set(result['sources'])
+    ids = [UUID(i) for i in result['file_ids'] if i not in sources]
     for at in range(0, len(ids), PROCESS_AT_ONCE):
         group = ids[at:at + PROCESS_AT_ONCE]
         with session() as db:
@@ -269,7 +275,7 @@ async def run(task_id, name, *, case_id, user_id, owner, process, session, engin
             import_files, session, bundle_folder(name), case_id=case_id, user_id=user_id, owner=owner,
             evidence_root=EVIDENCE_DATA_ROOT, progress=lambda total, done, refused: update(
                 task_id, progress_total=total, progress_completed=done, progress_failed=refused))
-        kept = {key: value for key, value in result.items() if key != 'file_ids'}
+        kept = {key: value for key, value in result.items() if key not in ('file_ids', 'sources')}
         await asyncio.to_thread(update, task_id, metadata=dict(kept, message=words(result), sent=0))
         if process:
             sent, problems = await _process(session, result, case_id=case_id, user_id=user_id,

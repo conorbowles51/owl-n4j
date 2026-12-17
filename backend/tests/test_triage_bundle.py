@@ -221,6 +221,21 @@ def test_processing_gets_the_newest_readings_in_triage_order_and_one_refused_gro
     assert count == 25 and problems == ['The processing service did not answer.']
 
 
+def test_a_database_whose_conversations_are_files_of_their_own_is_kept_and_not_sent_to_processing(made, monkeypatch):
+    chat, database = line(A, '/sms.db!/Theo/2025-06-14', rank=1), dict(line(B, '/sms.db'), chosen_by=triage_bundle.SOURCE_ONLY)
+    result = made.read(made.bundle([chat, database], [A, B]))
+    assert result['added'] == 2 and 'kept as the original, not read again' in triage_import.words(result)
+    sent = []
+
+    async def process(db, *, case_id, file_ids, **options):
+        sent.extend(str(i) for i in file_ids)
+        return dict(file_count=len(file_ids))
+    monkeypatch.setattr(evidence_processing_service, 'process_db_files', process)
+    count, problems = asyncio.run(triage_import._process(sessionmaker(bind=made.engine), result, case_id=made.case,
+                                                         user_id=made.user.id, progress=lambda sent: None))
+    assert (count, problems, sent) == (1, [], result['file_ids'][:1])
+
+
 def test_a_documents_text_is_left_to_loupe_and_a_programs_image_text_stands_in_for_a_model(made):
     words = dict(made_by='program', kind='ocr', text='TOTAL 12.40', extractor='tesseract', extractor_version='5.3')
     page = dict(line(B, '/page.pdf', readings=[words, dict(words, kind='text')]), true_type='application/pdf')

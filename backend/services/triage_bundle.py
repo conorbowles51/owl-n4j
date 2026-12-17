@@ -45,9 +45,11 @@ MODEL_KINDS = ('transcript', 'description', 'image_text', 'summary', 'judgement'
 READING_FIELDS = ('kind', 'made_by', 'text', 'language', 'segments', 'keyframes', 'model', 'model_digest',
                   'prompt_version', 'settings', 'stage_version', 'extractor', 'extractor_version', 'finished')
 READING_KEY = ('kind', 'text', 'model_digest', 'prompt_version', 'settings', 'extractor', 'extractor_version')
-OWN_FIELDS = ('md5', 'true_type', 'kind', 'derived', 'error', 'lat', 'lon', 'place_source', 'device')
+OWN_FIELDS = ('md5', 'true_type', 'kind', 'derived', 'error', 'lat', 'lon', 'place_source', 'device', 'chosen_by')
 HASH = re.compile(r'[0-9a-f]{64}\Z')
 NO_RANK = 10**9
+# A phone's or browser's database: its conversations are files of their own in the bundle, and it travels as their source.
+SOURCE_ONLY = 'with the conversation read from it'
 # The processing service takes 1 MB of notes with a file. A longer reading is left out, and Loupe reads the file itself.
 MAX_SUPPLIED_BYTES = 700_000
 
@@ -189,6 +191,7 @@ def _entry(item, images, listed):
     judged = _judged(item, listed)
     readings = [_reading(reading, item.get('true_type')) for reading in item.get('readings') or []]
     return dict(sha256=item['sha256'], source=source, document=document, name=_text(item.get('name')),
+                source_only=item.get('chosen_by') == SOURCE_ONLY,
                 rank=judged['rank'] if judged and isinstance(judged.get('rank'), int) else NO_RANK,
                 record=dict(places=[_place(place, images) for place in item['places']],
                             judged=[judged] if judged else [],
@@ -221,6 +224,7 @@ def read_files(listed):
             files[entry['sha256']] = entry
         else:
             held['record'], held['rank'] = joined(held['record'], entry['record']), min(held['rank'], entry['rank'])
+            held['source_only'] = held['source_only'] and entry['source_only']
     return sorted(files.values(), key=lambda f: f['rank']), refused
 
 
