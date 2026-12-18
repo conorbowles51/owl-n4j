@@ -808,6 +808,14 @@ def challenge():
             ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm/{sweep['id']}/start", {"limit": CHALLENGE_READS}), "start reads")
             got = _wait("the reads", read, lambda v: v["job_status"] not in ("queued", "running", "reading"), 1800)
             print("reads:", got["job_status"], json.dumps(got)[:900])
+    elif last.get("stage") == "planned" and last["job_status"] == "completed":
+        # a plan that finished after the wait above gave up (the realistic case: over 90 minutes) has no reads yet
+        print(("" if apply else "would: ") + f"start the first {CHALLENGE_READS} reads of the finished plan on T2")
+        if apply:
+            read = lambda: ok(*call("GET", f"/api/workspace/{C}/proposals/disconfirm?theory_id={t['T2']}"), "disconfirm")[1]["sweep"]
+            ok(*call("POST", f"/api/workspace/{C}/proposals/disconfirm/{last['id']}/start", {"limit": CHALLENGE_READS}), "start reads")
+            got = _wait("the reads", read, lambda v: v["job_status"] not in ("queued", "running", "reading"), 1800)
+            print("reads:", got["job_status"], json.dumps(got)[:900])
 
 
 def relabel(value):
