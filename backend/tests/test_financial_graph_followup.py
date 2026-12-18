@@ -323,6 +323,43 @@ class FailureIsolationTests(GraphFollowUpTestCase):
         self.assertEqual(self.status()['status'], 'not_projected')
 
 
+    def _copy_graph_to(self, new_case):
+        """What a case import does before its rows commit: the source case's nodes, edges and marker, under the new
+        case id, with no case row yet."""
+        for (label, case, key), props in list(self.graph.nodes.items()):
+            if case == self.case:
+                self.graph.nodes[(label, new_case, key)] = dict(props, case_id=new_case)
+        for edge_key, edge in list(self.graph.edges.items()):
+            if edge["start"][1] == self.case:
+                self.graph.edges[edge_key + ":copy"] = dict(
+                    type=edge["type"], start=(edge["start"][0], new_case, edge["start"][2]),
+                    end=(edge["end"][0], new_case, edge["end"][2]), props=dict(edge["props"], case_id=new_case))
+        self.graph.markers[new_case] = dict(self.graph.markers[self.case])
+
+    def test_a_case_still_being_imported_keeps_its_copied_ledger_graph(self):
+        self.f.confirm()
+        self.project()
+        self.run_due()
+        loading = str(uuid4())
+        self._copy_graph_to(loading)
+        nodes, edges = self.graph.count(LABEL_TRANSACTION, loading), self.graph.edge_count()
+        self.assertEqual(nodes, self.graph.count(LABEL_TRANSACTION, self.case))
+        self.assertGreater(nodes, 0)
+        self.clock.now += graph_followup.DRIFT_SCAN_SECONDS
+        self.assertEqual(self.run_due(), [])
+        self.assertEqual(self.graph.count(LABEL_TRANSACTION, loading), nodes)
+        self.assertEqual(self.graph.edge_count(), edges)
+        report = graph_followup.project_case_graph(loading, session_factory=self.f.SessionLocal,
+                                                   graph_session_factory=self.graph.session)
+        self.assertEqual(report["skipped"], "case is not in the database")
+        self.assertEqual(self.graph.count(LABEL_TRANSACTION, loading), nodes)
+
+    def test_a_queued_request_for_a_missing_case_is_reported_as_skipped(self):
+        loading = str(uuid4())
+        graph_followup.request_follow_up(loading, now=self.clock(), immediate=True)
+        self.assertEqual(self.run_due(), [dict(case_id=loading, outcome="skipped", reason="case is not in the database")])
+
+
 class BackfillCommandTests(GraphFollowUpTestCase):
     def backfill(self, *args):
         # Loaded by path: evidence-engine/scripts is a regular package and shadows

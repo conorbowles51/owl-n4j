@@ -55,6 +55,7 @@ from uuid import UUID
 from neo4j import Query
 from sqlalchemy import func, select
 
+from postgres.models.case import Case
 from postgres.models.evidence import EvidenceFile
 from postgres.models.financial import (
     FinancialAccount,
@@ -355,6 +356,12 @@ def project_case_graph(case_id, *, session_factory=None, graph_session_factory=N
     # The SQL snapshot is closed before any graph work starts, so no Postgres
     # transaction or row lock is held while Neo4j is slow or unavailable.
     with session_factory() as db:
+        # A case the database does not hold reads as an empty ledger. A case being imported is in that state
+        # while its graph is loaded, with the source case's marker copied in: the drift check read it as drifted and
+        # retracted every ledger node of the copy, and the import was refused (18 Dec, 35,547 of 58,171 links).
+        if not case_exists(db, case_id):
+            db.rollback()
+            return dict(case_id=str(case_id), skipped="case is not in the database")
         # A case in Deleted items reads as an empty ledger (postgres/soft_delete.py); projecting that would retract
         # its whole ledger graph, analyst edges included. Its graph is left exactly as it is until restore or purge.
         if case_is_deleted(db, case_id):
@@ -730,6 +737,10 @@ def retry_delay(attempts: int) -> float:
     return float(min(RETRY_BASE_SECONDS * (2 ** max(attempts - 1, 0)), RETRY_CAP_SECONDS))
 
 
+def case_exists(db, case_id) -> bool:
+    return db.execute(select(Case.id).where(Case.id == UUID(str(case_id)))).first() is not None
+
+
 def case_is_deleted(db, case_id) -> bool:
     from sqlalchemy import text as _text
     return bool(db.execute(_text("SELECT deleted_at IS NOT NULL FROM cases WHERE id = CAST(:c AS uuid)"),
@@ -746,6 +757,8 @@ def _drift_scan(session_factory, graph_session_factory, now: float) -> None:
                 if _states.get(str(case_id), _CaseState()).first_requested is not None:
                     continue
             try:
+                if not case_exists(db, case_id):
+                    continue  # not committed yet (an import loading its graph) or removed: nothing to compare
                 if case_is_deleted(db, UUID(str(case_id))):
                     continue  # Deleted items: its graph is left as it is
                 current = ledger_fingerprint(db, UUID(str(case_id)))
@@ -840,6 +853,9 @@ def run_due(session_factory=None, graph_session_factory=None, *, stop: Optional[
                 state.next_due = 0.0
                 state.last_error = None
                 state.last_outcome = report.get("outcome")
+        if "skipped" in report:
+            results.append(dict(case_id=case, outcome="skipped", reason=report["skipped"]))
+            continue
         _notify_identity_graph(case)
         _notify_summary_check(case)
         results.append(dict(case_id=case, **{k: report[k] for k in ("outcome", "transaction_count", "digest")}))
