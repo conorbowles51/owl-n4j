@@ -137,6 +137,9 @@ class PhoneSpec:
     # named conversations, calls, positions, notifications, mails, contacts and photos (``Script``), written after every
     # generated record with their own random streams. None leaves every fixture as before.
     script: "Script | None" = None
+    # False: no generated chats or calls from the phrase bank (a phone whose every conversation is scripted, as the
+    # realistic demo's are). True leaves every fixture as before.
+    random_chats: bool = True
     device_name: str | None = None  # None: "Phone <label>"
     os_type: str = "Android"
     extraction_type: str = "FileSystem"
@@ -178,6 +181,9 @@ class Script:
     contacts: list[tuple] = field(default_factory=list)  # (saved name, [numbers], {app: account})
     saved_names: dict = field(default_factory=dict)  # person key -> the name this phone shows for them
     files: list[ScriptFile] = field(default_factory=list)
+    # other flat records: (model type, ((field, value kind, value), ...)); a datetime value is written as a time.
+    # Empty leaves every fixture as before.
+    records: list[tuple] = field(default_factory=list)
 
 
 @dataclass
@@ -703,7 +709,8 @@ class PhoneBuild:
     def write(self, out: Path) -> dict:
         out.mkdir(parents=True, exist_ok=True)
         model_types: dict[str, list[str]] = {
-            "Chat": self.chats(), "Call": self.calls(), "Contact": self.contacts(),
+            "Chat": self.chats() if self.spec.random_chats else [],
+            "Call": self.calls() if self.spec.random_chats else [], "Contact": self.contacts(),
             "Location": self.locations()}
         for mtype in self.cat["model_types"]:
             if mtype not in NESTED_ONLY and mtype not in BUILT:
@@ -841,9 +848,19 @@ class PhoneBuild:
                 self.count.fact("script_notifications")
                 notes.append(m.xml())
             mails = [self.script_mail(*e) for e in script.emails]
+            out = {"Chat": chats, "Call": calls, "Location": locs, "Notification": notes, "Email": mails}
+            for mtype, fields in script.records:
+                m = Model(self, mtype, False)
+                for fname, vtype, val in fields:
+                    if isinstance(val, dt.datetime):
+                        m.t(fname, val)
+                    else:
+                        m.f(fname, vtype, val)
+                self.count.fact("script_records")
+                out.setdefault(mtype, []).append(m.xml())
         finally:
             self.rng, self.ids = kept
-        return {"Chat": chats, "Call": calls, "Location": locs, "Notification": notes, "Email": mails}
+        return out
 
     def _person_party(self, key: str, role: str | None, app: str, owner_ident: str | None = None) -> Model:
         if key == "owner" and owner_ident:
