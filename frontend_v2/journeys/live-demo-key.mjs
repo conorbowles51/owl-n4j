@@ -107,6 +107,7 @@ const neighbourNames = async (name) => {
   }
   return [...names]
 }
+// Full ten-digit numbers: the realistic build's ordinary people hold 555-01xx numbers in other area codes
 const identities = async (qs) => (await get(`/api/phones/identities?${q({ case_id: C, q: qs, limit: 50 })}`))?.items || []
 const streamRows = async (ph, text) => {
   const filter = { case_id: C, phones: ph ? [PH[ph].extraction_id] : [], threads: [], text: { query: text, exact_characters: false }, deleted_states: [], kinds: [], collapse_copies: false }
@@ -138,7 +139,9 @@ const checks = {
     found("F01", "timeline", t.length > 0, `${t.length} timeline events 27 Sep-2 Oct 2023`)
   },
   async F02() {
-    const out = ledger(/ACH RUIZ AUTO & TIRE BAY 4 RENT/), into = ledger(/KELL T BAY 4 RENT/).filter((t) => t.transaction_date >= "2024-01-01")
+    // January to June 2024 on both sides: the realistic build's rent runs from October 2023
+    const season = (t) => t.transaction_date >= "2024-01-01" && t.transaction_date <= "2024-06-30"
+    const out = ledger(/ACH RUIZ AUTO & TIRE BAY 4 RENT/).filter(season), into = ledger(/KELL T BAY 4 RENT/).filter(season)
     found("F02", "financial", out.length === 6 && into.length === 6, `${out.length} of 6 debits on Kell's account, ${into.length} of 6 credits on the shop's`)
     const n = await neighbourNames("Travis Kell")
     found("F02", "graph", n.some((x) => /Ruiz Auto/i.test(x)), `Travis Kell's graph neighbours include Ruiz Auto & Tire: ${n.some((x) => /Ruiz Auto/i.test(x))}`)
@@ -164,7 +167,7 @@ const checks = {
     found("F04", "timeline", t.some((e) => /emergency|discharg|Ferrowmere|hospital/i.test(`${e.name} ${e.summary}`)), `${t.length} events 3-4 May`)
   },
   async F05() {
-    const ids = [...(await identities("5550141")), ...(await identities("5550142"))]
+    const ids = [...(await identities("4105550141")), ...(await identities("4435550142"))]
     const onPH1 = ids.filter((i) => (i.phones || []).some((p) => labelOf[p.phone_label] === "PH1"))
     found("F05", "phones", true, `Okafor's numbers seen on Mateo's phone: ${onPH1.length}`, onPH1.length > 0)
     const n = await neighbourNames("Mateo Ruiz")
@@ -235,7 +238,9 @@ const checks = {
     found("F18", "financial", a.length === 5 && b.length === 5, `${a.length} of 5 checks out of Penn's account, ${b.length} of 5 deposits on Kell's`)
   },
   async F19() {
-    found("F19", "financial", ledger(/STOWELL SELF STORAGE/).length === 5, `${ledger(/STOWELL SELF STORAGE/).length} of 5 storage payments on Kell's account`)
+    // February to August 2024 on the realistic build (the small build stopped in June: 5)
+    const units = ledger(/STOWELL SELF STORAGE/).filter((t) => t.transaction_date >= "2024-02-01" && t.transaction_date <= "2024-08-31")
+    found("F19", "financial", units.length === 7, `${units.length} of 7 storage payments on Kell's account, February to August`)
     found("F19", "documents", (await docHits("cardholder TRAVIS KELL")) > 0, "rental agreement found")
     found("F19", "phones", (await msgPhones("rent a unit at Stowell")).has("PH2"), "Kell's request to Brianna")
     const n = await neighbourNames("Stowell Self Storage")
@@ -271,7 +276,7 @@ const checks = {
   async F25() {
     const s = await msgPhones("bay 4 is clear")
     found("F25", "phones", s.has("PH3"), `"bay 4 is clear" on ${[...s].join(",")}`)
-    const ids = await identities("5550112")
+    const ids = await identities("4435550112")
     const onPH3 = ids.filter((i) => (i.phones || []).some((p) => labelOf[p.phone_label] === "PH3"))
     found("F25", "identities", true, `Mateo's number on the glovebox phone: ${onPH3.length}`, onPH3.length > 0)
   },
@@ -284,22 +289,22 @@ const checks = {
     const suggested = r?.suggested_identities || 0
     found("F26", "dossiers", ph.size >= 3 || suggested >= 2,
       `Okafor's dossier reaches ${ph.size} phones by confirmed links; ${suggested} identities suggested, awaiting a person`)
-    const names = [...(await identities("5550141")), ...(await identities("5550142"))].flatMap((i) => (i.names || []).map((n) => n.name))
+    const names = [...(await identities("4105550141")), ...(await identities("4435550142"))].flatMap((i) => (i.names || []).map((n) => n.name))
     found("F26", "identities", ["Dee", "D.O."].every((n) => names.includes(n)), `names seen for his numbers: ${[...new Set(names)].join(" | ")}`)
   },
   async F27() {
-    const ids = await identities("5550181")
+    const ids = await identities("4435550181")
     const linked = ids.map((i) => i.person?.display_name).filter(Boolean)
     found("F27", "identities", ids.length > 0, `Mateo Garza's number linked to: ${linked.join(",") || "nobody"}`, linked.some((n) => /Ruiz/i.test(n)))
     const n = await neighbourNames("Mateo Garza")
-    found("F27", "graph", true, `Mateo Garza linked to Mateo Ruiz: ${n.some((x) => /Ruiz/i.test(x))}`, n.some((x) => /Ruiz/i.test(x)))
+    found("F27", "graph", true, `Mateo Garza linked to Mateo Ruiz: ${n.includes("Mateo Ruiz")}`, n.includes("Mateo Ruiz"))
   },
   async F28() {
     const n = await neighbourNames("Carla Ruiz")
     found("F28", "graph", true, `Carla Ruiz linked to: ${n.filter((x) => /Mateo|Lucía|Rosa/i.test(x)).join(",") || "none of the family"}`, n.some((x) => /Mateo|Lucía|Rosa/i.test(x)))
   },
   async F29() {
-    const ids = await identities("5550131")
+    const ids = await identities("4435550131")
     const linked = ids.map((i) => i.person?.display_name).filter(Boolean)
     found("F29", "identities", true, `the recycled number linked to: ${linked.join(",") || "nobody"}`, linked.some((n) => /Curtis|Kell|Ruiz/i.test(n)))
     const n = await neighbourNames("Curtis Fallowby")
