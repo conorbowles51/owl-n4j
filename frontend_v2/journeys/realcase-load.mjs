@@ -6,7 +6,7 @@
 //   node journeys/realcase-load.mjs retitle --case <id> --title "<new title (synthetic, ...)>"
 //   node journeys/realcase-load.mjs upload --case <id> --path <folder> [--minutes 120]     Evidence > Upload > Folder
 //   node journeys/realcase-load.mjs statements --case <id> --path <folder> [--from 0]       Financial > Add statements, 20 at a time
-//   node journeys/realcase-load.mjs process --case <id> --n <count> [--match <regex>]      start reading unread files
+//   node journeys/realcase-load.mjs process --case <id> --n <count> [--match <regex>] [--folders-only yes]  start reading
 //   node journeys/realcase-load.mjs count --case <id>                                       files by status
 //   node journeys/realcase-load.mjs foldermail --case <id>                                  messages into monthly folders
 //   node journeys/realcase-load.mjs shot --case <id> --view financial --out <png>           screenshot and button names
@@ -91,7 +91,10 @@ try {
     const n = Number(arg("n", "0"))
     const match = new RegExp(arg("match", "."))
     const r = await req("GET", `/api/evidence?case_id=${id}&status=unprocessed`)
-    const pick = (r.body?.files ?? []).filter((f) => match.test(f.original_filename)).slice(0, n)
+    // --folders-only yes: only files uploaded in folders, so statements handed to Financial (top level, read by its own
+    // queue) are left to it
+    const foldersOnly = arg("folders-only", "") === "yes"
+    const pick = (r.body?.files ?? []).filter((f) => match.test(f.original_filename) && (!foldersOnly || f.folder_id)).slice(0, n)
     if (!pick.length) console.log(`${stamp()} process: nothing unread matches`)
     else {
       const p = await req("POST", "/api/evidence/process/background", { case_id: id, file_ids: pick.map((f) => f.id) })
@@ -151,7 +154,9 @@ try {
       }
       const errors = await page.getByText(/^(Needs attention|Upload needs attention|Stopped)$/).allTextContents().catch(() => [])
       console.log(`${stamp()} batch ${i / 20 + 1} settled; problem lines: ${errors.length}`)
-      if (errors.length) { console.log(errors.slice(0, 3).map((t) => t.slice(0, 160)).join(" | ")); code = 1; break }
+      // A file that needs attention is the review queue's business (a held statement is one by design; a reading that
+      // failed is retried from there), so the upload goes on and the count is reported.
+      if (errors.length) { console.log(errors.slice(0, 3).map((t) => t.slice(0, 160)).join(" | ")); code = 1 }
     }
   } else if (cmd === "foldermail") {
     // A mailbox export keeps its messages in monthly folders; every .eml at one folder goes into <folder>/<YYYY-MM>

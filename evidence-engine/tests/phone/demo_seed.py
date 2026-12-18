@@ -152,7 +152,7 @@ def stage2():
     def E(name):
         return next(v for k, v in ev.items() if k.endswith(name))
     rows = []
-    for off in range(0, 3000, 500):
+    for off in range(0, 40000, 500):  # the realistic build holds about 11,600 rows
         s, r = call("GET", f"/api/financial/ledger?case_id={C}&limit=500&offset={off}")
         rows += r.get("transactions", [])
         if len(r.get("transactions", [])) < 500:
@@ -410,8 +410,13 @@ class Finder:
                 break
         phones = ok(*call("GET", f"/api/phones?case_id={C}"), "phones")[1]["phones"]
         self.phone = {p["device"]["model"].split("PH")[1][0]: p["extraction_id"] for p in phones}
-        items = ok(*call("POST", "/api/phones/media/window", {"filter": {"case_id": C}, "offset": 0, "limit": 500}), "media")[1]["items"]
-        self.files = {i["filename"]: i["file_uid"] for i in items}
+        self.files, off = {}, 0
+        while True:  # the realistic build's phones hold thousands of media items
+            items = ok(*call("POST", "/api/phones/media/window", {"filter": {"case_id": C}, "offset": off, "limit": 500}), "media")[1]["items"]
+            self.files.update({i["filename"]: i["file_uid"] for i in items})
+            off += 500
+            if len(items) < 500:
+                break
         self.seen = {}
 
     def E(self, name):
@@ -566,7 +571,11 @@ def stage3():
             act(f"map: {name}", "PUT", f"/api/graph/node/{key}/location", {"case_id": C, "location_name": name, "latitude": lat, "longitude": lon})
 
     # the Significant layer
-    events = ok(*call("GET", f"/api/timeline?case_id={C}&limit=2000"), "timeline")[1]["events"]
+    # Month by month, so a case with more than 2,000 dated items still yields every planted event of the theft season
+    events = []
+    for start, end in (("2023-09-01", "2023-12-31"), ("2024-01-01", "2024-02-29"), ("2024-03-01", "2024-03-31"),
+                       ("2024-04-01", "2024-04-30"), ("2024-05-01", "2024-05-31"), ("2024-06-01", "2024-06-30")):
+        events += ok(*call("GET", f"/api/timeline?case_id={C}&start_date={start}&end_date={end}&limit=2000"), "timeline")[1]["events"]
     marks = [f.graph(*item) for item in SIGNIFICANT]
     marks += [e["key"] for e in events if e.get("type") == "Event" and (e.get("name") or "").startswith(SIGNIFICANT_EVENTS)]
     marks += [e["key"] for e in events if e.get("type") == "FinancialTransaction" and any(p in (e.get("name") or "") for p in SIGNIFICANT_PAYMENTS)]

@@ -83,7 +83,7 @@ const places = async (ph, start, end) => {
   return placesCache[k]
 }
 const ledgerRows = []
-for (let offset = 0; offset < 5000; offset += 500) {
+for (let offset = 0; offset < 40000; offset += 500) {  // the realistic build holds about 11,600 rows
   const r = await get(`/api/financial/ledger?case_id=${C}&limit=500&offset=${offset}`)
   const t = r?.transactions || []
   ledgerRows.push(...t)
@@ -409,7 +409,10 @@ const checks = {
   async W05() {
     const s = await get(`/api/significant/${C}`)
     const keys = new Set(s?.entity_keys || [])
-    const events = ((await get(`/api/timeline?case_id=${C}&limit=2000`))?.events || []).filter((e) => keys.has(e.key)).length
+    // Month by month: the realistic build has more than 2,000 dated items in all
+    let events = 0
+    for (const [a, b] of [["2023-01-01", "2023-06-30"], ["2023-07-01", "2023-12-31"], ["2024-01-01", "2024-03-31"], ["2024-04-01", "2024-05-31"], ["2024-06-01", "2024-08-31"]])
+      events += ((await get(`/api/timeline?case_id=${C}&start_date=${a}&end_date=${b}&limit=2000`))?.events || []).filter((e) => keys.has(e.key)).length
     const mapped = ((await get(`/api/graph/locations?case_id=${C}`)) || []).filter((x) => keys.has(x.key)).length
     found("W05", "significant", keys.size >= 30 && (s?.relationships || []).length >= 4, `${keys.size} items and ${(s?.relationships || []).length} links marked Significant`)
     found("W05", "timeline", events >= 15, `${events} dated Significant items`)
