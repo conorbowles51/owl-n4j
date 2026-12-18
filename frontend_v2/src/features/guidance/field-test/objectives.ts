@@ -27,12 +27,12 @@ export const LEVELS: Level[] = [
       {
         id: "a1", title: "Mateo's share?", path: "financial?view=transactions",
         task: "The State says Kell's $650 a month to the garage is Mateo's share of the thefts. What do the records say the payments are for, and when did they start?",
-        start: "Financial, then Transactions. Find the $650 payments, then search the documents for what Kell was paying for.",
+        start: "Financial, then Transactions. Twenty months of payments are too many to scroll: filter the amount to 650. Then search the documents for what Kell was paying for.",
       },
       {
         id: "a2", title: "The eyewitness", path: "dossiers",
         task: "Lena Marsh says she saw a white tow truck with RUIZ on the door. The evening before her interview she texted her sister. What did she say?",
-        start: "Open Dossiers, then Lena Marsh. Compare her first police report with her interview, then read her phone.",
+        start: "Open Dossiers, then Lena Marsh. Her interview runs to a dozen pages: search it for \"tow truck\" and see when it first comes up. Then read her phone's messages from the evening before.",
       },
     ],
   },
@@ -42,12 +42,12 @@ export const LEVELS: Level[] = [
       {
         id: "a3", title: "Paying the witness", path: "financial?view=counterparties",
         task: "Kell paid two people after each theft night. One of them is the State's eyewitness. How much did he pay her each time?",
-        start: "Financial, then People & businesses, or ask the case: \"What payments did Lena Marsh receive, and from whom?\"",
+        start: "Financial, then People & businesses, or ask the case: \"What payments did Lena Marsh receive, and from whom?\" The ledger holds three of the five: Kell's May statement is not in it. Marsh's phone has an alert for every one.",
       },
       {
         id: "a4", title: "Just under the line", path: "financial?view=transactions",
         task: "After each theft night Kell deposited cash, each time at a different branch. What do the amounts have in common, and what was the largest?",
-        start: "Financial, then Transactions on Kell's account. Filter for cash deposits.",
+        start: "Financial, then Transactions on Kell's account, filtered for cash deposits. The two May deposits are on Kell's May statement, kept under Other financial records, and in the bank alerts on Kell's phone.",
       },
       {
         id: "a5", title: "A total you can trust", path: "financial?view=statements",
@@ -56,7 +56,7 @@ export const LEVELS: Level[] = [
       },
       {
         id: "a6", title: "Fix a misreading", path: "financial?view=statements",
-        task: "On Kell's March statement, the 18 March cash deposit is printed in two pieces, and a quick reading gets it wrong. Find it, check the page, and correct it. What is the true amount?",
+        task: "On Kell's March statement, the 18 March cash deposit is printed in two pieces. Check the reading against the page. What is the true amount? If a reading ever disagrees with the page, correct it.",
         start: "Open Kell's March statement and the 18 March deposit. Compare the reading with the page image.",
       },
     ],
@@ -77,7 +77,7 @@ export const LEVELS: Level[] = [
       {
         id: "a9", title: "How it got in the truck", path: "timeline",
         task: "So how did Kell's phone end up in Mateo's glovebox? Give the date.",
-        start: "Timeline for early June. Look at calls between Kell and Mateo, and the tow records.",
+        start: "Timeline, narrowed to 7-9 June, then search it for Kell. Look at calls between Kell and Mateo, and the tow records.",
       },
       {
         id: "a10", title: "Trying to get it back", path: "search?q=tow%20truck",
@@ -117,7 +117,7 @@ export const LEVELS: Level[] = [
       {
         id: "a15", title: "The other Mateo", path: "phones",
         task: "Okafor's phone has a contact saved as \"Mateo 🔧\". The State could use it to say Okafor knew Mateo Ruiz. Does it show that? Give the contact's full name.",
-        start: "Open Okafor's phone and the contact. Compare the number with Mateo Ruiz's.",
+        start: "Open Okafor's phone and the contact. Compare the number with Mateo Ruiz's, then search the case for that number.",
       },
       {
         id: "a16", title: "The number's past", path: "phones/search",
@@ -132,7 +132,7 @@ export const LEVELS: Level[] = [
       {
         id: "a17", title: "The badge", path: "evidence",
         task: "Kell was fired on 20 April and HR asked for his badge to be switched off. Did his badge still open the warehouse dock on the theft nights after that?",
-        start: "Search the documents for badge records. Then put them on the Timeline beside the theft nights.",
+        start: "The badge log covers twenty months: search the documents for Kell's badge number from his termination e-mail. Then put the theft nights beside it on the Timeline.",
       },
       {
         id: "a18", title: "The storage unit", path: "search?q=Stowell",
@@ -152,7 +152,7 @@ export const LEVELS: Level[] = [
       {
         id: "a21", title: "What wasn't handed over", path: "evidence",
         task: "The State's discovery index lists seven phone extractions, numbered E-1 to E-7. Only six were produced. Which is missing, and what was it?",
-        start: "Find the discovery index in the documents and compare it with the phones in the case.",
+        start: "The production runs to over 400 pages: search the documents for \"discovery index\", then compare it with the phones in the case.",
       },
     ],
   },
@@ -207,7 +207,7 @@ export const LEVELS: Level[] = [
       {
         id: "b3", title: "Weigh the defence theory", path: "workspace?view=casework&kind=theory",
         task: "Open Workspace, then the defence theory (T2). Open Compare what supports and contradicts it. How many items contradict it?",
-        start: "Workspace, theories, then T2.",
+        start: "Workspace, then Casework, then Theories, then T2.",
       },
       {
         id: "b4", title: "Add your own evidence", path: "evidence",
@@ -232,11 +232,11 @@ export const LEVELS: Level[] = [
       {
         id: "a24", title: "Direct transfers", path: "financial?view=embezzlement",
         task: "Open Financial, then Embezzlement review. In Follow the money, how much went directly from the parent's accounts to the trusted person by transfer?",
-        start: "Embezzlement review, then Follow the money. Add two lines: Direct, under From your brief, and the payments that came before the date in the brief, under Against your brief.",
+        start: "Embezzlement review, then Follow the money. Add two lines: Direct, under From your brief, and Direct before the date in the brief, under Against your brief. Two years of statements make the other lines long, so use only the two named Direct.",
       },
       {
         id: "a25", title: "A move that isn't a loss", path: "financial?view=embezzlement",
-        task: "A $40,000 move into savings is shown but not counted as money reaching the trusted person. Why not?",
+        task: "A $40,000 move into an account in both names is shown but not counted as money reaching the trusted person. Why not?",
         start: "Follow the money. Look at the grey line at the top of Found outside your brief.",
       },
       {
