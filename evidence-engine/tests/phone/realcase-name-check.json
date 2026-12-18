@@ -497,5 +497,278 @@
    "live_case_hits": 0,
    "map_hits": 0
   }
- ]
+ ],
+ "money_names": [
+  {
+   "name": "1200 Canal Street, Hadley",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "27 Linden Row",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "410 Orchard Hill Road",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "9 Foundry Lane",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Agnes Whitlow",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Appstall",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Beatrix Ellery",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brackwell Grill",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brewhouse Nine",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brightline Electronics",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Canal City Pilots",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Declan Moyle",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Fennimore Dental",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Foundry Tavern",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Gorton Subs",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hadley Hawks",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hadley Motors",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Halcyon Retirement",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Harbormoor Jewelers",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Harlan Pruett",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hearthstone Health",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hollis Grocery",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Holloway Mutual",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ironclad Fitness",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kestrel Telecom",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Lindell Optical",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Linden County Teachers",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Linden Memory Clinic",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Linden Row Bakery",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Maplecroft Hardware",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Marion Prentiss",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Marlowe Cinema",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Orrin Pharmacy",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pantryway",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pellowe Family Practice",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pettibone Florist",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pinwick Lanes",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pixelforge Games",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pixelmoor Games",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Quillby's Diner",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Riverbend Gas and Electric",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Riverbend Savings Bank",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ruth Okonkwo-Bell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Shears and Curls",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Slatebrook Roofing",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Summit Outfitters",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Suncoast Resorts",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tallowmere Federal Credit Union",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tamsworth Coffee",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tankwell Fuel",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Thriftwell Dollar",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tolliver Hardware",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wes Hollander",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Willowmere Care Residence",
+   "live_case_hits": 0,
+   "map_hits": 0
+  }
+ ],
+ "money_how": "Same method, 18 Dec 2026, for the money case's names (moneycase.MONEY_NAMES), old scenario names included. Addresses: a map hit is a result whose address holds both the street and the town. Before this record four names had map hits and were replaced: Riverbend Family Practice (Pellowe Family Practice), and three merchants of the old scenario's 2025 rows, none behind a field-test answer: QUICKFUEL (TANKWELL FUEL), FOODWAY (PANTRYWAY), HARBORLIGHT JEWELERS (HARBORMOOR JEWELERS, key line L-buy-2). Eighteen generic shop names were replaced unchecked as likely real."
 }

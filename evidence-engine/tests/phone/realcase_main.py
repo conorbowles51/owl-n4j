@@ -111,8 +111,9 @@ class Life:
     """Adds an ordinary life to a demo phone's script: threads, calls, contacts, routine positions, notifications,
     installed apps, Wi-Fi networks and camera pictures."""
 
-    def __init__(self, spec: fb.PhoneSpec, people: People, seed: int, blocks):
+    def __init__(self, spec: fb.PhoneSpec, people: People, seed: int, blocks, start: dt.date = START):
         self.spec = spec
+        self.start = start
         self.people = people
         self.rng = random.Random(seed)
         self.blocked = _blocked(blocks, spec.gaps)
@@ -158,7 +159,7 @@ class Life:
 
     def routine(self, places: list[tuple], start: dt.date | None = None, until: dt.date | None = None):
         """``places``: (lat, lon, weekdays, hour, minute, accuracy, chance); one fix per matching day."""
-        day = start or START
+        day = start or self.start
         while day <= min(self.end, until or self.end):
             for lat, lon, wdays, hh, mm, acc, chance in places:
                 if day.weekday() in wdays and self.rng.random() < chance:
@@ -169,7 +170,7 @@ class Life:
 
     def notify(self, service: str, title: str, make, per_week: float, start: dt.date | None = None,
                end: dt.date | None = None, hours=(7, 22)):
-        s, e = start or START, end or self.end
+        s, e = start or self.start, end or self.end
         days = (e - s).days + 1
         for _ in range(max(0, int(days / 7 * per_week))):
             day = s + dt.timedelta(days=self.rng.randrange(days))
@@ -182,14 +183,14 @@ class Life:
         for i in range(n):
             key = f"{self.spec.label.lower()}-unknown-{i}"
             p = self.people.add(key, "")
-            day = START + dt.timedelta(days=self.rng.randrange(max(1, (self.end - START).days)))
+            day = self.start + dt.timedelta(days=self.rng.randrange(max(1, (self.end - self.start).days)))
             t = L(dt.datetime.combine(day, dt.time(self.rng.randrange(8, 21), self.rng.randrange(60))))
             if not self.blocked(t):
                 self.chats.append(fb.ScriptChat(app, [p.key], [(t, p.key, maker(self.rng), "Intact", None)]))
 
     def apps(self, names: list[tuple]):
         for name, ident, version in names:
-            when = L(dt.datetime.combine(START, dt.time(12)) - dt.timedelta(days=self.rng.randrange(30, 900)))
+            when = L(dt.datetime.combine(self.start, dt.time(12)) - dt.timedelta(days=self.rng.randrange(30, 900)))
             self.records.append(("InstalledApplication", (("Name", "String", name), ("Identifier", "String", ident),
                                                           ("Version", "String", version), ("PurchaseDate", "TimeStamp", when),
                                                           ("Source", "String", "Installed Applications"))))
@@ -203,7 +204,7 @@ class Life:
 
     def camera(self, n: int, folder: str, stem: str, places: list[tuple], model: str):
         for i in range(n):
-            day = START + dt.timedelta(days=self.rng.randrange(max(1, (self.end - START).days)))
+            day = self.start + dt.timedelta(days=self.rng.randrange(max(1, (self.end - self.start).days)))
             t = L(dt.datetime.combine(day, dt.time(self.rng.randrange(9, 20), self.rng.randrange(60))))
             if self.blocked(t):
                 continue
@@ -225,7 +226,7 @@ class Life:
                            saved_names={**self.saved, **s.saved_names}, files=list(s.files) + self.files,
                            records=list(s.records) + self.records)
         return replace(self.spec, script=script, scale=0.0, random_chats=False, random_locations=False,
-                       period_days=(self.spec.extraction_date - START).days)
+                       period_days=(self.spec.extraction_date - self.start).days)
 
 
 def _chat(spec: fb.PhoneSpec, app: str, member: str) -> fb.ScriptChat:

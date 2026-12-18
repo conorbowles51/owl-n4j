@@ -23,6 +23,7 @@ Command line (writes report folders, ``manifest.json`` and ``ui-fixture.json``):
     python3 fixture_builder.py check-seed OUT_DIR                     # the phone docs/check-case-seed.md uploads
     python3 fixture_builder.py demo OUT_DIR                           # the demo case, docs/demo-case.md
     python3 fixture_builder.py demo-real OUT_DIR                      # the demo case at a real case's size (lx-realcase)
+    python3 fixture_builder.py money-real OUT_DIR                     # the money case (power of attorney), 2024-2025
 
 Other forms (zip, split sections, protected single-file reports) are added to this module by the
 units that test them (01 unit 1.2); they are not separate generators.
@@ -1388,7 +1389,8 @@ def protected_ufdr(out: Path, kind: str, seed: int = 7) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("shape", choices=["phones-only", "training", "phone", "c1-later", "check-seed", "demo", "demo-real"])
+    ap.add_argument("shape", choices=["phones-only", "training", "phone", "c1-later", "check-seed", "demo", "demo-real",
+                                          "money-real"])
     ap.add_argument("out", type=Path)
     ap.add_argument("--scale", type=float, default=0.02)
     ap.add_argument("--like", default="P06")
@@ -1408,6 +1410,15 @@ def main(argv=None) -> int:
                                                           "messages": p["facts"].get("messages", 0)} for p in m["phones"]],
                           "statements": {k: v.get("rows") for k, v in m["ledgers"].items()},
                           "bates_pages": m["production"]["bates_last"], "emails": m["mailbox"]["emails"]}))
+        return 0
+    if a.shape == "money-real":  # the power-of-attorney money case at a real case's size (lx-realcase)
+        try:
+            from . import moneycase as mc
+        except ImportError:
+            import moneycase as mc
+        m = mc.build_moneycase(a.out)
+        print(json.dumps({"case": m["case"], "answers": m["answers"],
+                          "statements": sum(len(v["files"]) for v in m["ledgers"].values())}))
         return 0
     if a.shape == "demo":  # the whole demo case: phones, statements, documents (docs/demo-case.md)
         try:
