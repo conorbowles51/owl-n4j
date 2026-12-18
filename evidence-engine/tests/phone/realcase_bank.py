@@ -31,7 +31,7 @@ FOOD = ["BRAMBLE CAFE", "OLLERY COFFEE", "FENNICK BURGER", "LANTERN WOK", "TULLI
         "SPARROWGATE DELI", "TALLOW CREEK MART"]
 SUBS = [("STREAMLOFT", 15.49), ("TUNESMITH MUSIC", 10.99), ("CLOUDNOOK STORAGE", 2.99), ("KINETRACK GYM", 34.00)]
 ONLINE = ["PARCELBAY", "PARCELBAY MKTPLACE", "DASHPLATE"]
-MISC = ["DOLLAR DEN", "CALDER CITY PARKING", "MTA FARE CALDER", "CORDER PHARMACY", "VENDLINE KIOSK", "BRISKWASH LAUNDRY",
+MISC = ["PENNYWICK DOLLAR", "CALDER CITY PARKING", "MTA FARE CALDER", "CORDER PHARMACY", "VENDLINE KIOSK", "BRISKWASH LAUNDRY",
         "PAGEWELL BOOKS", "HALVERING FRESH EXPRESS", "QUICKPAY TOLLS"]
 
 
@@ -193,7 +193,7 @@ def mateo_rows_real() -> list[dict]:
         noise = personal_noise(rng, y, m, card="8830", food=0.9, online=1.1,
                                pocketwire=[("INES RUIZ", -60, -20, 1)], phone=("FERROWTEL WIRELESS", 162.80),
                                car_ins=("ELKMERE INSURANCE AUTO", 188.00), subs=SUBS[:2] + [("KICKLINE SOCCER", 25.00)])
-        noise += [{"date": _day(random.Random(y * 100 + m), y, m), "desc": "KIDS WEAR DEPOT", "amount": -_amt(rng, 20, 90)},
+        noise += [{"date": _day(random.Random(y * 100 + m), y, m), "desc": "TINDLE KIDSWEAR", "amount": -_amt(rng, 20, 90)},
                   {"date": dt.date(y, m, 7), "desc": "PARROQUIA DONATION", "amount": -40.00}]
         if (y, m) not in have:
             noise += [{"date": dt.date(y, m, 15), "desc": "OWNER DRAW RUIZ AUTO & TIRE", "amount": 2500.00},
@@ -209,7 +209,7 @@ def marsh_rows() -> list[dict]:
     for y, m in MONTHS:
         rows += personal_noise(rng, y, m, card="7719", scale=1.1, food=0.8, online=0.8, rent=None,
                                phone=("FERROWTEL WIRELESS", 55.00), car_ins=("HAVERLOCK AUTO INS", 96.00),
-                               subs=[("STREAMLOFT", 15.49), ("BIBLE DAILY PLUS", 4.99)], atm=1)
+                               subs=[("STREAMLOFT", 15.49), ("VERSEWELL PLUS", 4.99)], atm=1)
         for d in _fridays(y, m)[1::2]:
             rows.append({"date": d, "desc": "VANTOR SECURITY PAYROLL", "amount": 1188.40 if y == 2023 else 1224.10})
         rows.append({"date": _clamp(dt.date(y, m, 6), y, m), "desc": "HALLOWMERE CHAPEL TITHE", "amount": -60.00})
@@ -268,7 +268,7 @@ def okafor_rows() -> list[dict]:
             if (d - dt.date(2023, 1, 6)).days % 14 == 0:
                 rows.append({"date": d, "desc": "BRIGHTWATER LOGISTICS PAYROLL", "amount": 1655.00 if y == 2023 else 1702.00})
         if (y, m) >= (2023, 9):  # the baby starts daycare
-            rows.append({"date": _clamp(dt.date(y, m, 12), y, m), "desc": "LITTLE STEPS DAYCARE", "amount": -240.00})
+            rows.append({"date": _clamp(dt.date(y, m, 12), y, m), "desc": "PEBBLEFIELD DAYCARE", "amount": -240.00})
             rows.append({"date": _day(rng, y, m), "desc": "DIAPERDOOR SUBSCRIPTION", "amount": -48.99})
     # Kell's $1,200 by Pocketwire, two days after each night, moved to the bank the day after
     for _, night in dc.NIGHTS:
@@ -286,7 +286,7 @@ def penn_rows_real() -> list[dict]:
             if rng.random() < 0.8:
                 rows.append({"date": d, "desc": "CARD SALES BATCH", "amount": _amt(rng, 60, 780)})
         for _ in range(rng.randint(40, 60)):
-            rows.append({"date": _day(rng, y, m), "desc": f"{rng.choice(['SHIPQUILL LABELS', 'DOLLAR DEN', 'WEXMOOR FUEL', 'PAGEWELL OFFICE', 'BRISKNET'])} {rng.randint(10, 99)}",
+            rows.append({"date": _day(rng, y, m), "desc": f"{rng.choice(['SHIPQUILL LABELS', 'PENNYWICK DOLLAR', 'WEXMOOR FUEL', 'PAGEWELL OFFICE', 'BRISKNET'])} {rng.randint(10, 99)}",
                          "amount": -_amt(rng, 4, 95)})
         for _ in range(rng.randint(4, 8)):
             rows.append({"date": _day(rng, y, m), "desc": "BENCHYARD MARKETPLACE PAYOUT", "amount": _amt(rng, 140, 1300)})

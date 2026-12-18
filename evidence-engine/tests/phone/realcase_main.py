@@ -245,7 +245,7 @@ def _mirror(lines, owner_key: str, other_key: str):
 
 
 APPS_COMMON = [("Messages", "com.example.messages", "14.2"), ("Phone", "com.example.dialer", "11.0"),
-               ("Camera", "com.example.camera", "9.1"), ("Weather Now", "com.example.weathernow", "6.4.2"),
+               ("Camera", "com.example.camera", "9.1"), ("Skyvane Weather", "com.example.skyvane", "6.4.2"),
                ("Calculator", "com.example.calculator", "3.0"), ("Maps", "com.example.maps", "22.18"),
                ("Pocketwire", "com.example.pocketwire", "8.12.0"), ("WhatsApp", "com.whatsapp", "2.24.10"),
                ("Clock", "com.example.clock", "7.2"), ("Photos", "com.example.photos", "6.75")]
@@ -270,7 +270,7 @@ def mateo_life(people: People) -> fb.PhoneSpec:
                          "team": ["the Orioles", "the Harbor Owls"]}), calls_per_week=0.5)
     beto = life.person("mateo-beto", "Beto")
     life.thread(T("mateo-beto", "Native Messages", [beto.key], "friend", 1.5, {"A": "brisk", beto.key: "texter"},
-                  end=end, slots={"team": ["the Harbor Owls", "Cruz Azul"], "friend": ["Ramón", "Chuy"]}), calls_per_week=0.4)
+                  end=end, slots={"team": ["the Harbor Owls", "Deportivo Larkfield"], "friend": ["Ramón", "Chuy"]}), calls_per_week=0.4)
     men = [life.person(f"mateo-church{i}", n) for i, n in enumerate(["Hector S.", "Don Arturo", "Pablo (church)", "Ray Lindqvist", "Fr. Tomas office"])]
     life.thread(T("mateo-church", "WhatsApp", [m.key for m in men], "church", 3, {"*": "polite", "A": "dad"}, end=end,
                   name="Hombres de la parroquia", slots={"relative": ["Doña Elena", "Pablo's dad", "the Herrera family"],
@@ -303,7 +303,7 @@ def mateo_life(people: People) -> fb.PhoneSpec:
     life.notify("com.example.messages", "", lambda r: rt.otp(r, "Larkfield"), 0.6)
     life.notify("com.example.parcelbay", "Parcelbay", lambda r: rt.delivery(r, "Parcelbay"), 0.8)
     life.notify("com.example.messages", "", lambda r: rt.appointment(r, "Wexmoor Pediatric Dental"), 0.15)
-    life.notify("com.example.weathernow", "Weather Now", lambda r: rt.expand(
+    life.notify("com.example.skyvane", "Skyvane Weather", lambda r: rt.expand(
         "(Rain|Thunderstorms|Snow showers|Freezing fog) (expected|likely) (after {clock}|this evening|tomorrow morning)", r, {}), 1.2)
     life.one_offs(40, rt.spam)
     life.routine([(*dc.MATEO_HOME, range(7), 7, 10, 6, 0.6), (*dc.GARAGE, range(6), 10, 30, 8, 0.7),
@@ -471,7 +471,7 @@ def brianna_life(people: People, pair) -> tuple[fb.PhoneSpec, bool]:
                   end=end, name="Glossmere Studio staff", slots={"coworker": ["Nia", "Courtney", "Gabby", "Tam"]}, hours=(8, 21)))
     girls = [life.person(f"bri-girls{i}", n) for i, n in enumerate(["Jas", "Mo", "Kels"])]
     life.thread(T("bri-girls", "WhatsApp", [p.key for p in girls], "friend", 4, {"*": "young", "A": "young"}, end=end,
-                  name="girls 💅", slots={"restaurant": ["the hibachi place", "brunch on Ferrow", "Taco Loco"],
+                  name="girls 💅", slots={"restaurant": ["the hibachi place", "brunch on Ferrow", "Taqueria Tessaly"],
                                           "plan": ["girls night", "Jas's birthday", "the beach weekend"], "team": ["the Harbor Owls"]}))
     for i in range(18):
         c = life.person(f"bri-client{i}", f"{['Tia', 'Renee', 'Ashley', 'Mel', 'Kim', 'Dee Dee'][i % 6]} {['hair', 'client', 'braids'][i % 3]}")
@@ -535,10 +535,33 @@ def marsh_life(people: People) -> fb.PhoneSpec:
     life.routine([(*dc.MARSH_HOME, range(7), 15, 0, 10, 0.6), (*dc.WAREHOUSE, [0, 1, 2, 3, 4], 22, 30, 12, 0.5),
                   (39.23411, -76.61702, [6], 10, 45, 15, 0.7)], start=START)
     life.apps(APPS_COMMON + [("Old Ferrow Mobile", "com.example.oldferrow", "4.0"), ("Vantor Time", "com.example.vantortime", "1.9"),
-                             ("Bible Daily", "com.example.bibledaily", "3.1")])
+                             ("Versewell", "com.example.versewell", "3.1")])
     life.wifi(["MarshHome", "Hallowmere Guest", "Vantor-Gatehouse"])
     life.camera(110, "/storage/emulated/0/DCIM/Camera", "IMG_", [dc.MARSH_HOME, (39.23411, -76.61702)], "Phone PH6")
     return life.finish()
+
+
+# Every new person, business, product and place name the realistic build adds to the demo's own (demo_case.INVENTED_NAMES,
+# INVENTED_PLACES), checked against live cases and the map before use (realcase-name-check.json). Officers appear only as
+# rank, initial and surname, and first-name-only contacts identify no one; neither is listed.
+REALCASE_NAMES = [
+    "Andre Marsh", "Annika Sorell", "Bernadette Oyelowo", "Cody Kell", "Corinne Waddell", "Dana Kowalczyk", "Femi Osho",
+    "Glen Ashworth", "Hollis Varnum", "Ines Ruiz", "Ivo Pecanac", "Jalen Webb", "Jerome Tibbins", "Kayla Cole",
+    "Kev Ostrowski", "Kip Lundergan", "Luis Ferreira", "Marcus Odell", "Mirela Dobos", "Nia Oyelaran", "Otis Brannigan",
+    "Owen Castellane", "Priya Halloway", "Ray Batista", "Ray Lindqvist", "Sal Petrakis", "Stella Fairweather", "Tasha Bellamy",
+    "Tiff Ngata", "Wanda Pell", "Wendell Aske", "Morrow-Lisle",
+    "Ardent Fasteners", "Brennick Heating", "Brisco Fuel Stop", "Brisknet", "Briskwash Laundry", "Calder Family Pediatrics",
+    "Calder Mill Properties", "Carvell Freight", "Chairbook", "Cloudnook", "Corder Pharmacy", "Dashplate", "Deportivo Larkfield",
+    "Diaperdoor", "Fenmore Logistics", "Fennick Burger", "Fenwick Cold Storage", "Fenwick Family Clinic", "Ferrowtel",
+    "Glossmere Studio", "Glowcart", "Gridiron Fantasy", "Hallowmere Chapel", "Halvering Fresh", "Haskett Forklift",
+    "Haskett Plumbing Supply", "Haverlock Auto", "Hessely Gardens", "Hollins Estate Auctions", "Kickline Soccer", "Kinetrack",
+    "Lantern Wok", "Marrowby Express", "Ollery Coffee", "Optiguard", "Pagewell", "Parcelbay", "Pawn Row Wholesale", "Paystride",
+    "Pebblefield Daycare", "Pellbrook Market", "Pennock Row Rentals", "Pennywick Dollar", "Quarrow LTL", "Quenby Foods",
+    "Quickpay Tolls", "Ridgeway Haulage", "Ridgeway Pallet", "Shipquill", "ShopTicket", "Skyvane Weather", "Sparrowgate Deli",
+    "Streamloft", "TalkLite", "Tarnwick Gas", "Taqueria Tessaly", "Tessaly Plaza", "Tindle Kidswear", "Tullimore Pizza",
+    "Tunesmith Music", "Vantor Security", "Vendline", "Versewell", "Wexmoor Park", "Wexmoor Pediatric Dental", "Wingrove Wings",
+    "Prendle",
+]
 
 
 def realcase_case(voice: bytes | None = None) -> tuple[fb.CaseSpec, dict, People]:

@@ -638,7 +638,7 @@ def gate_log(seed: str) -> Doc:
     doc.p("Kept by the guard on duty. Carriers, staff vehicles and visitors.")
     rows = []
     d = dt.date(2024, 1, 1)
-    carriers = ["Carvell Freight", "Ridgeway Haulage", "Tolland Express", "Fenmore Logistics", "Bayside LTL"]
+    carriers = ["Carvell Freight", "Ridgeway Haulage", "Marrowby Express", "Fenmore Logistics", "Quarrow LTL"]
     while d <= dt.date(2024, 6, 30):
         for _ in range(r.randint(8, 16)):
             t = dt.time(r.randrange(24), r.randrange(60))
@@ -1209,7 +1209,7 @@ def business(out: Path) -> dict:
     planted = list(csv.reader(listings.read_text(encoding="utf-8").splitlines()))[2:]
     items = [("Torvane 18V drill", "TVN18-"), ("Keldar 7in circular saw", "KLD-CS7-"), ("Lumetra 50in television", "LMT50-"),
              ("Ardent socket set", "ARD-SS-"), ("Brisk air compressor", "BRK-AC-"), ("Keldar miter saw", "KLD-MS-"),
-             ("Torvane shop vac", "TVN-SV-"), ("Halvo pressure washer", "HLV-PW-"), ("Ardent bench grinder", "ARD-BG-")]
+             ("Torvane shop vac", "TVN-SV-"), ("Prendle pressure washer", "PRD-PW-"), ("Ardent bench grinder", "ARD-BG-")]
     rows = []
     d = dt.date(2023, 1, 3)
     while d <= dt.date(2024, 6, 28):

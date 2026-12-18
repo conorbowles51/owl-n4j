@@ -164,6 +164,22 @@ class RealCase(unittest.TestCase):
             self.assertNotIn(n, ph1)
 
 
+class Names(unittest.TestCase):
+    def test_every_new_name_was_checked_and_had_no_hit(self):
+        check = json.loads((HERE / "realcase-name-check.json").read_text())
+        checked = {row["name"]: row for row in check["names"]}
+        self.assertEqual(set(rm.REALCASE_NAMES) - set(checked), set(), "names added since the live check: re-run it")
+        for name in rm.REALCASE_NAMES:
+            self.assertEqual((checked[name]["live_case_hits"], checked[name]["map_hits"]), (0, 0), name)
+
+    def test_names_of_real_businesses_stay_out(self):
+        source = "".join((HERE / f).read_text() for f in ("realcase_main.py", "realcase_bank.py", "realcase_docs.py",
+                                                            "realcase_text.py"))
+        for gone in ("Cruz Azul", "Taco Loco", "Weather Now", "Bible Daily", "LITTLE STEPS", "KIDS WEAR DEPOT", "DOLLAR DEN",
+                     "Bayside LTL", "Tolland Express", "Halvo "):
+            self.assertNotIn(gone, source)
+
+
 class Deterministic(unittest.TestCase):
     def test_the_bank_records_are_the_same_for_the_same_seed(self):
         a = [(r["date"], r["desc"], r["amount"]) for r in rb.kell_rows_real()]

@@ -1,0 +1,501 @@
+{
+ "checked": "2026-12-18 (lx-realcase)",
+ "how": "Same method as demo-name-check.json: live cases (every case whose title lacks 'synthetic'), case-insensitive substring count over financial_transactions.counterparty_raw, phone_participations.name_in_record, phone_identity_names.name, phone_identity_sightings.name_alongside, financial_accounts holder and institution names, financial_source_documents.institution_name, case_profiles.display_name, graph_recycle_bin_items.original_name, evidence_files.original_filename and users.name (owl_db, read-only), and every Neo4j node name outside the synthetic cases; counts only, no value printed. Map: OpenStreetMap's public Nominatim, US only, a hit being a result whose name contains the invented name. Before this record: 'Halvo' (2 graph hits) became 'Prendle'; Cruz Azul, Taco Loco, Weather Now, Bible Daily, Little Steps Daycare, Kids Wear Depot, Dollar Den, Bayside LTL and Tolland Express were replaced unchecked as names of real businesses or places.",
+ "names": [
+  {
+   "name": "Andre Marsh",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Annika Sorell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ardent Fasteners",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Bernadette Oyelowo",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brennick Heating",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brisco Fuel Stop",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Brisknet",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Briskwash Laundry",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Calder Family Pediatrics",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Calder Mill Properties",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Carvell Freight",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Chairbook",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Cloudnook",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Cody Kell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Corder Pharmacy",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Corinne Waddell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Dana Kowalczyk",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Dashplate",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Deportivo Larkfield",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Diaperdoor",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Femi Osho",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Fenmore Logistics",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Fennick Burger",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Fenwick Cold Storage",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Fenwick Family Clinic",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ferrowtel",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Glen Ashworth",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Glossmere Studio",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Glowcart",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Gridiron Fantasy",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hallowmere Chapel",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Halvering Fresh",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Haskett Forklift",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Haskett Plumbing Supply",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Haverlock Auto",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hessely Gardens",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hollins Estate Auctions",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Hollis Varnum",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ines Ruiz",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ivo Pecanac",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Jalen Webb",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Jerome Tibbins",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kayla Cole",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kev Ostrowski",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kickline Soccer",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kinetrack",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Kip Lundergan",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Lantern Wok",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Luis Ferreira",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Marcus Odell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Marrowby Express",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Mirela Dobos",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Morrow-Lisle",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Nia Oyelaran",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ollery Coffee",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Optiguard",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Otis Brannigan",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Owen Castellane",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pagewell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Parcelbay",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pawn Row Wholesale",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Paystride",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pebblefield Daycare",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pellbrook Market",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pennock Row Rentals",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Pennywick Dollar",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Prendle",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Priya Halloway",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Quarrow LTL",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Quenby Foods",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Quickpay Tolls",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ray Batista",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ray Lindqvist",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ridgeway Haulage",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Ridgeway Pallet",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Sal Petrakis",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Shipquill",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "ShopTicket",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Skyvane Weather",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Sparrowgate Deli",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Stella Fairweather",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Streamloft",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "TalkLite",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Taqueria Tessaly",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tarnwick Gas",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tasha Bellamy",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tessaly Plaza",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tiff Ngata",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tindle Kidswear",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tullimore Pizza",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Tunesmith Music",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Vantor Security",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Vendline",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Versewell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wanda Pell",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wendell Aske",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wexmoor Park",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wexmoor Pediatric Dental",
+   "live_case_hits": 0,
+   "map_hits": 0
+  },
+  {
+   "name": "Wingrove Wings",
+   "live_case_hits": 0,
+   "map_hits": 0
+  }
+ ]
+}
