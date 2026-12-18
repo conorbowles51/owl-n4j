@@ -167,12 +167,9 @@ def stage2():
     ev = {f["original_filename"]: f["id"] for f in r["files"]}
     def E(name):
         return next(v for k, v in ev.items() if k.endswith(name))
-    rows = []
-    for off in range(0, 40000, 500):  # the realistic build holds about 11,600 rows
-        s, r = call("GET", f"/api/financial/ledger?case_id={C}&limit=500&offset={off}")
-        rows += r.get("transactions", [])
-        if len(r.get("transactions", [])) < 500:
-            break
+    # the ledger route has no paging: one call returns every admitted row (11,453 on the realistic build)
+    s, r = call("GET", f"/api/financial/ledger?case_id={C}")
+    rows = r.get("transactions", [])
     def T(desc, date=None):
         for t in rows:
             if desc in (t.get("description") or "") and (date is None or t.get("transaction_date", "").startswith(date)):
@@ -271,6 +268,19 @@ ENTITIES = {
 
 GARY = ("Saved as \"Gary Penn tools\" on Mateo's phone and \"Gary P\" on Travis Kell's: +1 410 555 0171, penn.tools@example.com. "
         "Added by hand: no document names him.")
+
+# The same thing as the realistic build's reading names it (measured on 83554f38, 18 Dec 2026). The planned name is
+# tried first, so the small build keeps its own items.
+ALIASES = {
+    ("Prepaid phone from tow truck", "Device"): [("Prepaid mobile phone, tow truck glovebox", "Device")],
+    ("Ruiz Auto & Tire LLC", "Company"): [("Ruiz Auto & Tire", "Company")],
+    ("Penn's Used Tools", "Organization"): [("Penn's Used Tools", "Company")],
+    ("Brightwater Logistics", "Company"): [("Brightwater Logistics", "Organization")],
+    ("2200 Fenwick Ridge Industrial Park", "Location"): [("Fenwick Ridge Ind Pk", "Location")],
+    ("Larkmont Apartments, 18 Wexmoor Court", "Location"): [("Larkmont Apartments", "Location")],
+    ("Hobbet Mill Road past the reservoir sign", "Location"): [("Hobbet Mill Rd past reservoir sign", "Location")],
+    ("Badge B-11032", "PhysicalEvidence"): [("Badge B-11032", "Other")],
+}
 
 # Places put on the map by hand: (name, type, latitude, longitude, the phones whose own positions give the spot).
 PLACES = [
@@ -417,13 +427,8 @@ class Finder:
     def __init__(self):
         files = ok(*call("GET", f"/api/evidence?case_id={C}"), "evidence")[1]["files"]
         self.ev = {f["original_filename"]: f["id"] for f in files}
-        self.rows, off = [], 0
-        while True:
-            page = ok(*call("GET", f"/api/financial/ledger?case_id={C}&limit=500&offset={off}"), "ledger")[1].get("transactions", [])
-            self.rows += page
-            off += 500
-            if len(page) < 500:
-                break
+        # the ledger route has no paging: one call returns every admitted row
+        self.rows = ok(*call("GET", f"/api/financial/ledger?case_id={C}"), "ledger")[1].get("transactions", [])
         phones = ok(*call("GET", f"/api/phones?case_id={C}"), "phones")[1]["phones"]
         self.phone = {p["device"]["model"].split("PH")[1][0]: p["extraction_id"] for p in phones}
         self.files, off = {}, 0
@@ -462,15 +467,20 @@ class Finder:
         return self.files[name]
 
     def graph(self, name, kind, missing=SystemExit):
+        for n, k in [(name, kind)] + ALIASES.get((name, kind), []):
+            got = self._graph(n, k)
+            if got is not None:
+                return got
+        if missing is not SystemExit:
+            return missing
+        raise SystemExit(f"no graph item {name} ({kind})")
+
+    def _graph(self, name, kind):
         q = urllib.parse.quote(name.split(" (")[0])
         r = ok(*call("GET", f"/api/graph/search?q={q}&case_id={C}&limit=100"), "graph search")[1]
         nodes = r if isinstance(r, list) else r.get("nodes") or r.get("results") or []
         got = [n["key"] for n in nodes if n.get("name") == name and n.get("type") == kind]
-        if not got and missing is not SystemExit:
-            return missing
-        if not got:
-            raise SystemExit(f"no graph item {name} ({kind})")
-        return got[0]
+        return got[0] if got else None
 
 
 def _send(paths, kind):
@@ -581,9 +591,16 @@ def stage3():
 
     # places, put on the map by hand at the spot the phones recorded
     on_map = {n["key"] for n in ok(*call("GET", f"/api/graph/locations?case_id={C}"), "map")[1]}
-    for name, kind, lat, lon, _phones in PLACES:
-        key = f.graph(name, kind)
-        if key not in on_map:
+    for name, kind, lat, lon, phones in PLACES:
+        key = f.graph(name, kind, missing=None)
+        if key is None:  # the reading named the place otherwise (the realistic build: "Fenwick Ridge Ind Pk")
+            made = act(f"graph: add {name}", "POST", "/api/graph/create-node",
+                       {"name": name, "type": kind, "case_id": C,
+                        "summary": f"Put on the map by hand at the spot {phones} recorded. " + SEED})
+            if made is not None and not made.get("success"):
+                raise SystemExit(f"{name}: {made}")
+            key = made["node_key"] if made is not None else None
+        if key is not None and key not in on_map:
             act(f"map: {name}", "PUT", f"/api/graph/node/{key}/location", {"case_id": C, "location_name": name, "latitude": lat, "longitude": lon})
 
     # the Significant layer
@@ -592,7 +609,11 @@ def stage3():
     for start, end in (("2023-09-01", "2023-12-31"), ("2024-01-01", "2024-02-29"), ("2024-03-01", "2024-03-31"),
                        ("2024-04-01", "2024-04-30"), ("2024-05-01", "2024-05-31"), ("2024-06-01", "2024-06-30")):
         events += ok(*call("GET", f"/api/timeline?case_id={C}&start_date={start}&end_date={end}&limit=2000"), "timeline")[1]["events"]
-    marks = [f.graph(*item) for item in SIGNIFICANT]
+    found = {item: f.graph(*item, missing=None) for item in SIGNIFICANT}
+    for item, key in found.items():
+        if key is None:  # said out loud, never dropped silently: the walk names what each missing mark costs
+            print(f"NOT MARKED, no graph item: {item[0]} ({item[1]})")
+    marks = [k for k in found.values() if k is not None]
     marks += [e["key"] for e in events if e.get("type") == "Event" and (e.get("name") or "").startswith(SIGNIFICANT_EVENTS)]
     marks += [e["key"] for e in events if e.get("type") == "FinancialTransaction" and any(p in (e.get("name") or "") for p in SIGNIFICANT_PAYMENTS)]
     marks += list(keys.values())
@@ -635,8 +656,13 @@ THEFT_NIGHTS = [
 KEYWORDS = ("Bay 4 and the rent", ["bay 4", "rent", "lease", "Ruiz Auto"])
 SUBSET = ("Kell, Okafor and their phones", ["Travis Kell", "Desmond Okafor"], ["2", "4"])
 WATCHED = ("payment", ["Travis Kell", "Mateo Ruiz"], "BAY 4 RENT")  # kind, people, words in the payments asked about
-FOLDER = ("statements", "Bank and account statements from the prosecution's production, invented for this demo. Read every "
-          "printed balance, and name the account holder as the page prints it. " + SEED)
+FOLDERS = [  # the first that the case has gets instructions; the realistic build keeps its statements at the top level
+    ("statements", "Bank and account statements from the prosecution's production, invented for this demo. Read every "
+                   "printed balance, and name the account holder as the page prints it. " + SEED),
+    ("business", "Business records from the defence and the prosecution, invented for this demo: the shops' books, the "
+                 "storage company's ledger and gate log, and Brightwater's badge log and rosters. Name the business that "
+                 "kept each record, and read every date and unit or badge number as printed. " + SEED),
+]
 CHALLENGE_READS = 3  # of the reads the disconfirm plan counts; the result says how many were left unread
 
 
@@ -703,13 +729,16 @@ def stage4():
                   lambda v: v["status"] not in ("queued", "running"))
             act("keep watching it", "POST", f"/api/cases/{C}/corroborate/watches", {"run_id": run})
     root = ok(*call("GET", f"/api/evidence-folders/root/contents?case_id={C}&limit=1"), "folders")[1]
-    for folder in root["folders"]:
-        if folder["name"] == FOLDER[0]:
-            path = f"/api/evidence-folders/{folder['id']}/profile"
-            own = ok(*call("GET", path), "folder instructions")[1]
-            if not (own or {}).get("context_instructions"):
-                act(f"instructions on the folder: {FOLDER[0]}", "PUT", path,
-                    {"context_instructions": FOLDER[1], "mandatory_instructions": [], "profile_overrides": None})
+    by_name = {folder["name"]: folder for folder in root["folders"]}
+    name, words = next(((n, w) for n, w in FOLDERS if n in by_name), (None, None))
+    if name is None:
+        print("NO FOLDER for instructions: the case has none of " + ", ".join(n for n, _ in FOLDERS))
+    else:
+        path = f"/api/evidence-folders/{by_name[name]['id']}/profile"
+        own = ok(*call("GET", path), "folder instructions")[1]
+        if not (own or {}).get("context_instructions"):
+            act(f"instructions on the folder: {name}", "PUT", path,
+                {"context_instructions": words, "mandatory_instructions": [], "profile_overrides": None})
     exports = ok(*call("GET", f"/api/phones/exports?case_id={C}"), "phone exports")[1]
     exports = exports if isinstance(exports, list) else exports.get("items") or exports.get("exports") or []
     if not any(x.get("format") == "rsmf" for x in exports):

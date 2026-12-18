@@ -82,13 +82,8 @@ const places = async (ph, start, end) => {
   }
   return placesCache[k]
 }
-const ledgerRows = []
-for (let offset = 0; offset < 40000; offset += 500) {  // the realistic build holds about 11,600 rows
-  const r = await get(`/api/financial/ledger?case_id=${C}&limit=500&offset=${offset}`)
-  const t = r?.transactions || []
-  ledgerRows.push(...t)
-  if (t.length < 500) break
-}
+// the ledger route has no paging: one call returns every admitted row (11,453 on the realistic build, about 22 MB)
+const ledgerRows = (await get(`/api/financial/ledger?case_id=${C}`))?.transactions || []
 const ledger = (re) => ledgerRows.filter((t) => re.test(`${t.description || ""} ${t.counterparty_raw || ""}`))
 const amount = (t) => Math.abs(Number(t.amount_minor) / 100)
 const search = async (text, group) => {
