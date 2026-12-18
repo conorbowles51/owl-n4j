@@ -33,11 +33,12 @@ import json, os, sys, time, uuid, urllib.parse, urllib.request, urllib.error
 
 LOGIN = "/root/.config/loupe-jobs/login"
 CACHE = os.environ.get("LX_DEMO_TOKEN", os.path.expanduser("~/.cache/lx-demo-token.json"))
-C = os.environ.get("LX_DEMO_CASE", "b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df")  # CASES.demo in frontend_v2/journeys/lib.mjs
+C = os.environ.get("LX_DEMO_CASE", "83554f38-9560-48e6-b5d7-caed2f9df6dd")  # CASES.demo in frontend_v2/journeys/lib.mjs
 SEED = "Seed entry for the demo case."
 # Older seeds wrote the job's name into the label; anyone walking the demo case saw it (23 Nov). retag() rewrites it.
 OLD_SEED = "Seed entry for the demo case (lx-demo)"
-STATE = os.environ.get("LX_DEMO_SEED_STATE", os.path.expanduser("~/.cache/lx-demo-seed.json"))
+# One state file per case: stage 2 reads stage 1's dossier ids, and a copy of the case has its own.
+STATE = os.environ.get("LX_DEMO_SEED_STATE", os.path.expanduser(f"~/.cache/lx-demo-seed-{C[:8]}.json"))
 def login_fields():
     f = {}
     for line in open(LOGIN):

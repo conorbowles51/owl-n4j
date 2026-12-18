@@ -1,7 +1,7 @@
 # The demo case: "Demo: State v. Mateo Ruiz (synthetic)"
 
-The demo case (`b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df`, `CASES.demo` in `frontend_v2/journeys/lib.mjs`) is one invented
-defence investigation that uses every part of Loupe: six phones, four bank accounts, the State's discovery documents,
+The demo case (`83554f38-9560-48e6-b5d7-caed2f9df6dd`, `CASES.demo` in `frontend_v2/journeys/lib.mjs`) is one invented
+defence investigation, built at the size and texture of a real one (see "The realistic build" below), that uses every part of Loupe: six phones, four bank accounts, the State's discovery documents,
 and the work an investigator builds on them (dossiers, tasks, a deadline, notes, theories, drafted interview claims,
 agent questions). It is the primary test environment: a live check that needs data across modules runs here. The
 older check cases (Verification, Phones-only, Phone training) keep their recorded walks.
@@ -12,6 +12,41 @@ lawyers and testers. The 14 real phones stay in their own restricted cases; noth
 
 Members: the jobs login (owner), two Owl editors and one outside tester, who can only read it and works in a copy of
 their own. Nobody else.
+
+## The realistic build
+
+Since 18 December 2026 the demo case and the field test's money case are built at the size of a real case. The small
+builds they replaced keep their cases, retitled "(synthetic, retired 2026-12)" (`CASES.demoRetired`,
+`CASES.moneyRetired`). `headless/realcase/SPEC.md` (the job fleet) holds the target sizes beside the real cases on live.
+
+| | Main case (`demo-real`) | Money case (`money-real`) |
+|---|---|---|
+| Builder | `realcase_main.py`, `realcase_docs.py`, `realcase_bank.py`, `realcase_text.py` | `moneycase.py` |
+| Period | January 2023 to August 2024 | January 2024 to December 2025 |
+| Statements | 142 PDFs and one CSV: six bank accounts at 75-141 lines a month, a wallet at 6, a fund, Penn's CSV | 126 PDFs, 6 accounts (one card), 2-70 lines a month |
+| Phones | 6, from 342 (the prepaid phone) to about 29,000 records as the app counts them | 1, about 33,000 records as the app counts them |
+| Documents | the State's production (Bates to 400+ pages), interviews of 8-30 pages, business records, media, a mailbox of 1,500 e-mails in 20 monthly folders | care-home file, letters, bills, newsletters, two interviews |
+
+```
+python3 evidence-engine/tests/phone/fixture_builder.py demo-real <out>     # about 2 minutes
+python3 evidence-engine/tests/phone/fixture_builder.py money-real <out>    # about 8 seconds
+```
+
+The text is written by seeded grammars over hand-written banks (`realcase_text.py`): no model writes any of it, no
+six-word run repeats across conversations, and the same seed gives the same bytes. Every name is checked against live
+and the map (`realcase-name-check.json`, `names` and `money_names`). `test_realcase.py` and `test_moneycase.py` check
+sizes, that each planted carrier is in the bytes, the banner on every page, invented numbers and addresses, and that
+the money case's answers still hold (a24 28,200.00 in 21; a26 10,800.00 in 28).
+
+Loading goes through the app's own paths with `frontend_v2/journeys/realcase-load.mjs` (create, upload, statements,
+process in batches, foldermail). Reading is started 20 files at a time by `headless/realcase/feed.sh`, which holds
+whenever another case has work waiting. The mailbox stays in monthly folders: the reading service shows each file the
+names of every file beside it, and one folder of 1,500 made each e-mail cost $0.033 (measured), against $0.0066 by
+month. The main case is then seeded with `demo_seed.py` (stages below); the money case with
+`money_seed.py --apply` (its matter, brief, facts, account kinds and schedule of loss).
+
+The money case's Visa statements read and balance but wait in the review queue: the reader does not yet take the
+holder from "Cardholder:" or the number from "Card number: XXXX XXXX XXXX 3307".
 
 ## The story, in one paragraph
 

@@ -7,8 +7,14 @@ export const CASES = {
   phonesOnly: "4aa79795-1076-4c75-985f-784936abb71f",
   training: "d9945277-6c80-4a39-82c7-93a95d420384",
   verification: "cded78d0-e659-44cc-940d-d8f8c8012760",
-  // "Demo: State v. Mateo Ruiz (synthetic)": the invented defence case, the primary test environment (docs/demo-case.md)
-  demo: "b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df",
+  // "Demo: State v. Mateo Ruiz (synthetic)": the invented defence case at the size of a real one, the primary test
+  // environment (docs/demo-case.md)
+  demo: "83554f38-9560-48e6-b5d7-caed2f9df6dd",
+  // "Fraud scenario 2: power of attorney over an elderly person (synthetic)": the field test's money case
+  money: "914265f8-28b7-42d5-84c8-691b4db641f3",
+  // The small builds they replaced, retitled "(synthetic, retired 2026-12)"; still synthetic, kept for old walks
+  demoRetired: "b75f3f2c-ffa1-4260-8fe9-6f5db4e9d4df",
+  moneyRetired: "291f9bd4-a138-4646-87de-211fcf044f2b",
   // "Demo 2: State v. Priya Halloran (synthetic)": the second invented case of the relevance and report tests
   // (evidence-engine/tests/relevance/second_case.py), so nothing is tuned to the demo case alone
   second: "3f3489a0-b8ee-4e1a-9ec4-83e8ca327d4c",
