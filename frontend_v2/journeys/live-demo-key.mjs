@@ -227,12 +227,15 @@ const checks = {
     found("F15", "financial", right.length === 5 && r.length === 5, `${right.length} of 5 deposits under $10,000 read at their amounts (${r.length} rows)`)
   },
   async F16() {
-    const r = ledger(/POCKETWIRE TO LENA MARSH/)
-    found("F16", "financial", r.length === 5, `${r.length} of 5 payments of $500 to Marsh`)
+    // Kell's side lacks May (his May statement waits for a person); Marsh's wallet statements hold all five
+    const r = ledger(/POCKETWIRE TO LENA MARSH/), got = ledger(/^FROM TRAVIS KELL/).filter((t) => amount(t) === 500)
+    found("F16", "financial", r.length === 5 || got.length === 5, `${got.length} of 5 payments of $500 received on Marsh's wallet; ${r.length} of 5 on Kell's statements`)
     found("F16", "phones", (await hits("You received $500.00 from Travis K.")) >= 5, `${await hits("You received $500.00 from Travis K.")} received alerts on Marsh's phone`)
   },
   async F17() {
-    found("F17", "financial", ledger(/POCKETWIRE TO DESMOND OKAFOR/).length === 5, `${ledger(/POCKETWIRE TO DESMOND OKAFOR/).length} of 5 payments to Okafor`)
+    const sent = ledger(/POCKETWIRE TO DESMOND OKAFOR/).length
+    const got = ledger(/^POCKETWIRE TRANSFER IN/).filter((t) => amount(t) === 1200 && t.transaction_date >= "2024-03-01" && t.transaction_date <= "2024-06-30").length
+    found("F17", "financial", sent === 5 || got === 5, `${got} of 5 payments of $1,200 received on Okafor's account; ${sent} of 5 on Kell's statements`)
     const n = await neighbourNames("Desmond Okafor")
     found("F17", "graph", n.some((x) => /Kell/i.test(x)), `Okafor linked to Kell in the graph: ${n.some((x) => /Kell/i.test(x))}`)
   },

@@ -42,7 +42,7 @@ export const LEVELS: Level[] = [
       {
         id: "a3", title: "Paying the witness", path: "financial?view=counterparties",
         task: "Kell paid two people after each theft night. One of them is the State's eyewitness. How much did he pay her each time?",
-        start: "Financial, then People & businesses, or ask the case: \"What payments did Lena Marsh receive, and from whom?\" The ledger holds three of the five: Kell's May statement is not in it. Marsh's phone has an alert for every one.",
+        start: "Financial, then People & businesses, or ask the case: \"What payments did Lena Marsh receive, and from whom?\" Kell's own statements show three of the five (his May statement is not in the ledger); Marsh's Pocketwire wallet shows all five, and so do the alerts on her phone.",
       },
       {
         id: "a4", title: "Just under the line", path: "financial?view=transactions",
