@@ -273,7 +273,7 @@ def mateo_life(people: People) -> fb.PhoneSpec:
                   end=end, slots={"team": ["the Harbor Owls", "Cruz Azul"], "friend": ["Ramón", "Chuy"]}), calls_per_week=0.4)
     men = [life.person(f"mateo-church{i}", n) for i, n in enumerate(["Hector S.", "Don Arturo", "Pablo (church)", "Ray Lindqvist", "Fr. Tomas office"])]
     life.thread(T("mateo-church", "WhatsApp", [m.key for m in men], "church", 3, {"*": "polite", "A": "dad"}, end=end,
-                  name="Hombres de San Judas", slots={"relative": ["Doña Elena", "Pablo's dad", "the Herrera family"],
+                  name="Hombres de la parroquia", slots={"relative": ["Doña Elena", "Pablo's dad", "the Herrera family"],
                                                       "dish": ["tamales", "rice", "agua de jamaica", "pan dulce"],
                                                       "churchnote": ["the parish festival needs grill volunteers",
                                                                      "confessions move to 4pm on Saturday",
@@ -312,7 +312,7 @@ def mateo_life(people: People) -> fb.PhoneSpec:
                  start=START)
     life.apps(APPS_COMMON + [("Larkfield CU", "com.example.larkfield", "5.3.1"), ("ShopTicket", "com.example.shopticket", "2.9"),
                              ("Parcelbay", "com.example.parcelbay", "18.4"), ("Kickline Soccer", "com.example.kickline", "4.1")])
-    life.wifi(["RuizHome", "RuizAuto-Office", "SanJudas-Guest", "Wexmoor-Library", "Quillans-Guest"])
+    life.wifi(["RuizHome", "RuizAuto-Office", "Parroquia-Guest", "Wexmoor-Library", "Quillans-Guest"])
     life.camera(220, "/private/var/mobile/Media/DCIM/105APPLE", "IMG_", [dc.MATEO_HOME, dc.GARAGE, (39.28851, -76.71902)],
                 "iPhone (Phone PH1)")
     return life.finish()
@@ -360,7 +360,7 @@ def kell_life(people: People, dock) -> tuple[fb.PhoneSpec, list]:
                   slots={"friend": ["Bri"], "mechanic": ["the shop on Calder Mill"]}), calls_per_week=1)
     hoops = [life.person(f"kell-hoops{i}", n) for i, n in enumerate(["Jalen", "Tre", "Big Mike", "Shawn K", "Vic"])]
     life.thread(T("kell-hoops", "WhatsApp", [p.key for p in hoops], "friend", 2, {"*": "young", "A": "texter"}, end=end,
-                  name="tues hoops", slots={"team": ["the Harbor Owls", "the Ridge Foxes"], "restaurant": ["the wing spot", "Rocco's"],
+                  name="tues hoops", slots={"team": ["the Harbor Owls", "the Ridge Foxes"], "restaurant": ["the wing spot", "Tullimore's"],
                                             "plan": ["a run at the Y", "hoops tuesday", "the cookout"]}))
     jalen = hoops[0]
     life.thread(T("kell-jalen", "Telegram", [jalen.key], "friend", 1.5, {"A": "texter", jalen.key: "young"}, end=end,
@@ -375,7 +375,7 @@ def kell_life(people: People, dock) -> tuple[fb.PhoneSpec, list]:
     life.notify("com.example.pocketwire", "Pocketwire", lambda r: rt.expand(
         "(Jalen|Tre|Cody) (sent you|requested) {money} (for (wings|gas|tickets|the game)|)", r, {}), 0.6)
     life.notify("com.example.dashplate", "Dashplate", lambda r: rt.expand(
-        "(Your order is on the way|Your food has arrived|Order confirmed): (Rocco's Pizza|Golden Wok Express|Wingstop Bay)", r, {}), 1.5)
+        "(Your order is on the way|Your food has arrived|Order confirmed): (Tullimore Pizza|Lantern Wok|Wingrove Wings)", r, {}), 1.5)
     life.notify("com.example.messages", "", lambda r: rt.otp(r, "Dashplate"), 0.5)
     life.one_offs(55, rt.spam)
     life.routine([(*dc.KELL_APT, range(7), 8, 0, 10, 0.5), (*dc.KELL_APT, range(7), 21, 30, 10, 0.4),
@@ -384,7 +384,7 @@ def kell_life(people: People, dock) -> tuple[fb.PhoneSpec, list]:
     life.apps(APPS_COMMON + [("Kestrel Point Mobile", "com.example.kestrelpoint", "12.0.4"), ("Dashplate", "com.example.dashplate", "31.2"),
                              ("Benchyard", "com.example.benchyard", "7.7"), ("Telegram", "org.telegram.messenger", "10.9"),
                              ("Gridiron Fantasy", "com.example.gridiron", "3.3")])
-    life.wifi(["Larkmont-3C", "BW-Dock-Guest", "Rocco's Free WiFi", "Bri's place"])
+    life.wifi(["Larkmont-3C", "BW-Dock-Guest", "Tullimore Free WiFi", "Bri's place"])
     life.camera(140, "/storage/emulated/0/DCIM/Camera", "IMG_", [dc.KELL_APT, (39.27011, -76.66003)], "Phone PH2")
     return life.finish(), pair
 
@@ -468,7 +468,7 @@ def brianna_life(people: People, pair) -> tuple[fb.PhoneSpec, bool]:
                   slots={"friend": ["Travis", "Kayla"], "mechanic": ["the shop on Calder Mill"]}), calls_per_week=1)
     salon = [life.person(f"bri-salon{i}", n) for i, n in enumerate(["Nia (salon)", "Courtney B", "Ms. Joyce", "Gabby", "Tam"])]
     life.thread(T("bri-salon", "WhatsApp", [p.key for p in salon], "salon", 5, {"*": "texter", "A": "young", "bri-salon2": "boss"},
-                  end=end, name="Gloss Studio staff", slots={"coworker": ["Nia", "Courtney", "Gabby", "Tam"]}, hours=(8, 21)))
+                  end=end, name="Glossmere Studio staff", slots={"coworker": ["Nia", "Courtney", "Gabby", "Tam"]}, hours=(8, 21)))
     girls = [life.person(f"bri-girls{i}", n) for i, n in enumerate(["Jas", "Mo", "Kels"])]
     life.thread(T("bri-girls", "WhatsApp", [p.key for p in girls], "friend", 4, {"*": "young", "A": "young"}, end=end,
                   name="girls 💅", slots={"restaurant": ["the hibachi place", "brunch on Ferrow", "Taco Loco"],
@@ -490,8 +490,8 @@ def brianna_life(people: People, pair) -> tuple[fb.PhoneSpec, bool]:
     life.routine([(*brihome, range(7), 8, 30, 10, 0.6), (*salon_at, [1, 2, 3, 4, 5], 13, 0, 12, 0.7),
                   (*dc.KELL_APT, [4, 5, 6], 22, 0, 10, 0.3)], start=START)
     life.apps(APPS_COMMON + [("Kestrel Point Mobile", "com.example.kestrelpoint", "12.0.4"), ("Glowcart", "com.example.glowcart", "4.4"),
-                             ("Parcelbay", "com.example.parcelbay", "18.4"), ("Booksy Lite", "com.example.bookings", "2.2")])
-    life.wifi(["ColeHome", "GlossStudio", "Larkmont-3C"])
+                             ("Parcelbay", "com.example.parcelbay", "18.4"), ("Chairbook", "com.example.chairbook", "2.2")])
+    life.wifi(["ColeHome", "Glossmere", "Larkmont-3C"])
     life.camera(420, "/storage/emulated/0/DCIM/Camera", "IMG_", [brihome, salon_at, dc.KELL_APT], "Phone PH5")
     return life.finish(), made
 
@@ -512,7 +512,7 @@ def marsh_life(people: People) -> fb.PhoneSpec:
                   end=end, name="Vantor Security - Fenwick sites", slots={"coworker": ["Otis", "Renata", "Clyde"]}, hours=(5, 24)))
     choir = [life.person(f"lena-choir{i}", n) for i, n in enumerate(["Sis. Albertine", "Bro. Harlan", "Wanda (alto)", "Pastor Reid", "Min. Cheryl"])]
     life.thread(T("lena-choir", "WhatsApp", [p.key for p in choir], "church", 3, {"*": "polite", "A": "dad"}, end=end,
-                  name="Greater Hope Choir", slots={"relative": ["Sis. Albertine", "Bro. Harlan's wife", "the Gaines family"],
+                  name="Hallowmere Chapel Choir", slots={"relative": ["Sis. Albertine", "Bro. Harlan's wife", "the Gaines family"],
                                                     "dish": ["greens", "cornbread", "potato salad", "peach cobbler"]}))
     # Joan's rent splits arrive on Pocketwire, the app Kell's $500 came through
     for m in range(20):
@@ -536,7 +536,7 @@ def marsh_life(people: People) -> fb.PhoneSpec:
                   (39.23411, -76.61702, [6], 10, 45, 15, 0.7)], start=START)
     life.apps(APPS_COMMON + [("Old Ferrow Mobile", "com.example.oldferrow", "4.0"), ("Vantor Time", "com.example.vantortime", "1.9"),
                              ("Bible Daily", "com.example.bibledaily", "3.1")])
-    life.wifi(["MarshHome", "Greater Hope Guest", "Vantor-Gatehouse"])
+    life.wifi(["MarshHome", "Hallowmere Guest", "Vantor-Gatehouse"])
     life.camera(110, "/storage/emulated/0/DCIM/Camera", "IMG_", [dc.MARSH_HOME, (39.23411, -76.61702)], "Phone PH6")
     return life.finish()
 
