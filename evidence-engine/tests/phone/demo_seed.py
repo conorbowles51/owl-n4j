@@ -439,6 +439,7 @@ class Finder:
             if len(items) < 500:
                 break
         self.seen = {}
+        self.thin = set()
 
     def E(self, name):
         return next(v for k, v in self.ev.items() if k.endswith(name))
@@ -479,8 +480,16 @@ class Finder:
         q = urllib.parse.quote(name.split(" (")[0])
         r = ok(*call("GET", f"/api/graph/search?q={q}&case_id={C}&limit=100"), "graph search")[1]
         nodes = r if isinstance(r, list) else r.get("nodes") or r.get("results") or []
-        got = [n["key"] for n in nodes if n.get("name") == name and n.get("type") == kind]
-        return got[0] if got else None
+        got = list(dict.fromkeys(n["key"] for n in nodes if n.get("name") == name and n.get("type") == kind))
+        if len(got) < 2:
+            return got[0] if got else None
+        # The realistic case's reading leaves some people as several items of one name (Travis Kell: 3, 11, 121 and
+        # 499 links). The one with the most links is the person; the others are kept to be unmarked (self.thin).
+        links = {k: len(ok(*call("GET", f"/api/graph/node/{urllib.parse.quote(k)}/neighbours?case_id={C}&depth=1"),
+                           "graph neighbours")[1].get("links") or []) for k in got}
+        best = max(got, key=lambda k: links[k])
+        self.thin.update(k for k in got if k != best)
+        return best
 
 
 def _send(paths, kind):
@@ -568,6 +577,8 @@ def stage3():
         full = ok(*call("GET", f"/api/dossiers/{d['id']}"), name)[1]
         if full.get("linkage_state") != "linked":
             act(f"link {name} to the graph", "POST", f"/api/dossiers/{d['id']}/link", {"entity_key": keys[name]})
+        elif full.get("canonical_entity_key") != keys[name]:  # linked to a thinner item of the same name
+            act(f"link {name} to the item with the most links", "POST", f"/api/dossiers/{d['id']}/link", {"entity_key": keys[name]})
         have = {(x["target_type"], x["target_id"]) for x in full.get("links", [])}
         new = [dict(target_type=t, target_id=i, label=label, relationship_type=rel) for t, i, label, rel in items["links"] if (t, i) not in have]
         if new:
@@ -618,12 +629,27 @@ def stage3():
     marks += [e["key"] for e in events if e.get("type") == "FinancialTransaction" and any(p in (e.get("name") or "") for p in SIGNIFICANT_PAYMENTS)]
     marks += list(keys.values())
     now = ok(*call("GET", f"/api/significant/{C}"), "significant")[1]
+    stale = sorted(k for k in now["entity_keys"] if k in f.thin and k not in marks)
+    if stale:  # marked by an earlier run, or by linking a dossier, on a thinner item of the same name
+        act(f"Significant: unmark {len(stale)} thinner items of the same names", "POST", f"/api/significant/{C}/entities:remove",
+            {"entity_keys": stale})
     new = [k for k in dict.fromkeys(marks) if k not in now["entity_keys"]]
     if new:
         act(f"Significant: {len(new)} items", "POST", f"/api/significant/{C}/entities:batch", {"entity_keys": new, "source": "manual", "context": {"seed": True}})
     named = {"Ruiz Auto & Tire LLC": f.graph("Ruiz Auto & Tire LLC", "Company"), "Stowell Self Storage": f.graph("Stowell Self Storage", "Company"), **keys}
     have = {(r["source_key"], r["type"], r["target_key"]) for r in now["relationships"]}
-    rels = [(named[a], t, named[b]) for a, t, b in SIGNIFICANT_LINKS if (named[a], t, named[b]) not in have]
+    rels, edges = [], {}
+    for a, t, b in SIGNIFICANT_LINKS:
+        if named[a] not in edges:
+            got = ok(*call("GET", f"/api/graph/node/{urllib.parse.quote(named[a])}/neighbours?case_id={C}&depth=1"), "graph neighbours")[1]
+            edges[named[a]] = {(x["source"], x["type"], x["target"]) for x in got.get("links") or []}
+        there = (sorted(e for e in edges[named[a]] if e[0] == named[a] and e[2] == named[b])
+                 or sorted(e for e in edges[named[a]] if e[0] == named[b] and e[2] == named[a]))
+        # the planned type where the reading has it; otherwise every link the reading drew from one to the other
+        pick = [e for e in there if e[1] == t] or there
+        if not pick:
+            print(f"NOT LINKED, the graph has no link between {a} and {b}")
+        rels += [e for e in pick if e not in have and e not in rels]
     if rels:
         act(f"Significant: {len(rels)} links", "POST", f"/api/significant/{C}/relationships:batch",
             {"relationships": [{"source_key": a, "type": t, "target_key": b} for a, t, b in rels], "source": "manual", "context": {"seed": True}})
