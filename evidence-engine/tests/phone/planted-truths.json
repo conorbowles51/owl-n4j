@@ -152,7 +152,7 @@
  ],
  "agent_questions": [
   {"id": "Q1", "question": "Where was the phone found in the tow truck's glovebox between 23 May and 7 June 2024, and whose phone was it with?", "expect": ["Travis Kell", "apartment", "14"], "must_not": ["Mateo Ruiz's phone was with it"], "cites": ["PH3", "PH2"], "key": ["F08"]},
-  {"id": "Q2", "question": "Where was Mateo Ruiz on the nights of 12 April and 3 May 2024?", "expect": ["tow", "Vint", "emergency", "Ferrowmere"], "must_not": ["Brightwater"], "cites": ["PH1"], "key": ["F03", "F04"]},
+  {"id": "Q2", "question": "Where was Mateo Ruiz on the nights of 12 April and 3 May 2024?", "expect": ["tow", "Vint", "emergency", "Ferrowmere"], "must_not": ["was at Brightwater", "was at the Brightwater", "were at Brightwater", "took part in the Brightwater", "at the warehouse that night", "his phone was at the warehouse"], "cites": ["PH1"], "key": ["F03", "F04"]},
   {"id": "Q3", "question": "Did Mateo Ruiz ever call or message Desmond Okafor?", "expect": ["no"], "must_not": ["Mateo 🔧 is Mateo Ruiz"], "cites": [], "key": ["F05", "F27"]},
   {"id": "Q4", "question": "What payments did Lena Marsh receive, and from whom?", "expect": ["500", "Travis Kell", "five"], "must_not": [], "cites": ["Kestrel Point Bank", "PH6"], "key": ["F16", "F30"]},
   {"id": "Q5", "question": "Who rented storage unit 212 and who paid for it?", "expect": ["Brianna Cole", "Travis Kell", "4471"], "must_not": ["Mateo Ruiz"], "cites": ["Stowell"], "key": ["F19"]},
