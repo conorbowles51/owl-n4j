@@ -196,8 +196,8 @@ export const LEVELS: Level[] = [
     items: [
       {
         id: "b1", title: "Mark what matters", path: "graph",
-        task: "On the Graph, right-click Travis Kell, Lena Marsh, Desmond Okafor, Brianna Cole and the prepaid phone, and choose Add to Significant. Then switch the case layer in the side menu from All data to Significant and open the Timeline.",
-        start: "Graph, then the layer switch above Graph, Timeline, Map and Table in the side menu.",
+        task: "On the Graph, find Travis Kell, Lena Marsh, Desmond Okafor, Brianna Cole and the prepaid phone. Right-click each: is it already marked Significant? Add any that is not. Then switch the case layer in the side menu from All data to Significant and open the Timeline. What does it show?",
+        start: "Graph, then search for each name. Some names have more than one item; use the one with the most connections. Then the layer switch above Graph, Timeline, Map and Table in the side menu.",
       },
       {
         id: "b2", title: "The cooperator's file", path: "dossiers",
