@@ -524,13 +524,16 @@ let report = null
 if (!process.argv.includes("--no-agent") && !process.argv.includes("--no-report") && !only) {
   const rubric = JSON.parse(readFileSync(new URL("../../evidence-engine/tests/phone/planted-report-rubric.json", import.meta.url)))
   const t0 = Date.now()
-  const r = await req("POST", "/api/agent/messages", { message: rubric.question, case_id: C })
+  // On the realistic case the report runs past 20 minutes and the page waiting for it was lost once (18 Dec, the
+  // run went on on the server). A lost page is recorded and the results already scored are still written.
+  const r = await req("POST", "/api/agent/messages", { message: rubric.question, case_id: C }).catch((err) => ({ status: 0, error: String(err?.message || err).slice(0, 200) }))
   const text = String(r.body?.answer || "")
-  report = { id: rubric.question_id, status: r.status, seconds: Math.round((Date.now() - t0) / 1000), thread_id: r.body?.thread_id, citations: r.body?.citation_check || {}, score: scoreReport(text, rubric), answer: text }
-  console.log(`${rubric.question_id.padEnd(4)} report           facts ${report.score.facts_found}/${report.score.facts_of}, decoys wrong ${report.score.decoys_wrong}, dropped names ${report.score.defects.dropped_names}, doubled sections ${report.score.defects.duplicated_sections}, ${report.seconds} s`)
+  report = { id: rubric.question_id, status: r.status, error: r.error, seconds: Math.round((Date.now() - t0) / 1000), thread_id: r.body?.thread_id, citations: r.body?.citation_check || {}, score: scoreReport(text, rubric), answer: text }
+  if (r.error) console.log(`${rubric.question_id.padEnd(4)} report           not scored: ${r.error} after ${report.seconds} s; the run may still finish on the server`)
+  else console.log(`${rubric.question_id.padEnd(4)} report           facts ${report.score.facts_found}/${report.score.facts_of}, decoys wrong ${report.score.decoys_wrong}, dropped names ${report.score.defects.dropped_names}, doubled sections ${report.score.defects.duplicated_sections}, ${report.seconds} s`)
 }
 
-await browser.close()
+await browser.close().catch(() => {})
 const table = {}
 for (const r of results) {
   table[r.module] ??= { found: 0, missed: 0, wrong: 0 }
