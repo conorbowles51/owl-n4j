@@ -245,7 +245,19 @@ def stage2():
     print(json.dumps(log, indent=1, default=str))
 
 
+# Photos whose printed text the field test reads (F20: the serial labels in unit 212). On the realistic case the whole
+# batch of 1,055 pictures takes days, so these are asked for one by one, which draws them ahead of the batch.
+OCR_FIRST = ["IMG_2041.JPG", "IMG_2188.JPG"]
+
+
 def machine_text():
+    files = Finder().files
+    for name in OCR_FIRST:
+        if name in files:
+            s, r = call("POST", f"/api/phones/media/{files[name]}/derive", {"case_id": C, "kind": "ocr"})
+            print("ocr", name, s, json.dumps(r)[:200])
+        else:
+            print("ocr", name, "not on any phone in this case")
     for kind in ("transcript", "ocr"):
         s, r = call("POST", "/api/phones/media/derive-batches/describe", {"case_id": C, "kind": kind})
         print(kind, s, json.dumps(r)[:300])
