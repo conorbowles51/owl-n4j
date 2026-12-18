@@ -279,7 +279,7 @@ ALIASES = {
     ("2200 Fenwick Ridge Industrial Park", "Location"): [("Fenwick Ridge Ind Pk", "Location")],
     ("Larkmont Apartments, 18 Wexmoor Court", "Location"): [("Larkmont Apartments", "Location")],
     ("Hobbet Mill Road past the reservoir sign", "Location"): [("Hobbet Mill Rd past reservoir sign", "Location")],
-    ("Badge B-11032", "PhysicalEvidence"): [("Badge B-11032", "Other")],
+    ("Badge B-11032", "PhysicalEvidence"): [("B-11032", "PhysicalEvidence"), ("Badge B-11032", "Other")],
 }
 
 # Places put on the map by hand: (name, type, latitude, longitude, the phones whose own positions give the spot).
