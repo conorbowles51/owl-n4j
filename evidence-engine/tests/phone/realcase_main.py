@@ -561,3 +561,28 @@ def build_phones(out: Path, voice: bytes | None) -> dict:
     manifest.update(made)
     manifest["noise_people"] = len(people.all)
     return manifest
+
+
+def build_realcase(out: Path, *, voice: bool = True) -> dict:
+    """The whole case: phones, statements, the State's production, interviews, the mailbox, business records, media."""
+    try:
+        from . import realcase_bank as rb
+        from . import realcase_docs as rd
+    except ImportError:  # pragma: no cover
+        import realcase_bank as rb
+        import realcase_docs as rd
+    import json
+    out = Path(out)
+    note = dc._voice_note() if voice else None
+    manifest = build_phones(out, note)
+    manifest["voice_note_made"] = note is not None
+    manifest["ledgers"] = rb.write_statements(out)
+    manifest["documents"] = dc.documents(out)  # the planted documents first, then their full-length versions
+    manifest["production"] = rd.production(out)
+    manifest["interviews"] = rd.interviews(out)
+    manifest["mailbox"] = rd.mailbox(out)
+    manifest["business"] = rd.business(out)
+    manifest["media"] = rd.media(out)
+    manifest["banner"] = dc.BANNER
+    (out / "demo-manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True, ensure_ascii=False, default=str))
+    return manifest

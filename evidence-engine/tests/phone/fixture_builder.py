@@ -22,6 +22,7 @@ Command line (writes report folders, ``manifest.json`` and ``ui-fixture.json``):
     python3 fixture_builder.py phone OUT_DIR --like P08 --scale 1.0   # one phone at real scale
     python3 fixture_builder.py check-seed OUT_DIR                     # the phone docs/check-case-seed.md uploads
     python3 fixture_builder.py demo OUT_DIR                           # the demo case, docs/demo-case.md
+    python3 fixture_builder.py demo-real OUT_DIR                      # the demo case at a real case's size (lx-realcase)
 
 Other forms (zip, split sections, protected single-file reports) are added to this module by the
 units that test them (01 unit 1.2); they are not separate generators.
@@ -1387,7 +1388,7 @@ def protected_ufdr(out: Path, kind: str, seed: int = 7) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("shape", choices=["phones-only", "training", "phone", "c1-later", "check-seed", "demo"])
+    ap.add_argument("shape", choices=["phones-only", "training", "phone", "c1-later", "check-seed", "demo", "demo-real"])
     ap.add_argument("out", type=Path)
     ap.add_argument("--scale", type=float, default=0.02)
     ap.add_argument("--like", default="P06")
@@ -1397,6 +1398,17 @@ def main(argv=None) -> int:
     ap.add_argument("--typed", action="append", default=[],
                     help="MODEL_TYPE:FIELD:TEXT, an extra invented typed or searched value (phone shape only)")
     a = ap.parse_args(argv)
+    if a.shape == "demo-real":  # the demo case at the size of a real case (lx-realcase, docs/demo-case.md)
+        try:
+            from . import realcase_main as rm
+        except ImportError:
+            import realcase_main as rm
+        m = rm.build_realcase(a.out)
+        print(json.dumps({"case": m["case"], "phones": [{"label": p["label"], "top_level_total": p["top_level_total"],
+                                                          "messages": p["facts"].get("messages", 0)} for p in m["phones"]],
+                          "statements": {k: v.get("rows") for k, v in m["ledgers"].items()},
+                          "bates_pages": m["production"]["bates_last"], "emails": m["mailbox"]["emails"]}))
+        return 0
     if a.shape == "demo":  # the whole demo case: phones, statements, documents (docs/demo-case.md)
         try:
             from . import demo_case as dc

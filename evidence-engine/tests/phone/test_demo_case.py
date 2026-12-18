@@ -89,6 +89,8 @@ class DemoCase(unittest.TestCase):
             if e.get("needs") == "voice" and not self.manifest["voice_note_made"]:
                 continue  # built without ffmpeg's voice here; test_the_voice_note_is_built covers it
             for c in e.get("carriers", []):
+                if "demo" not in c.get("builds", ["demo"]):
+                    continue
                 with self.subTest(entry=e["id"], file=c["file"]):
                     self.assertTrue(self.found(c["file"], c["text"]), f"{e['id']}: {c['text']!r} not in {c['file']}")
             for c in e.get("absent", []):
