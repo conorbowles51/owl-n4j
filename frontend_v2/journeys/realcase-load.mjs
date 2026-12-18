@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+// Load the realistic demo cases (lx-realcase) through the app's own paths, as the jobs login over plain http. Every
+// case it touches must have "(synthetic)" in its title, checked through the API before any write; every PDF it
+// uploads must carry the builder's SYNTHETIC mark. Prints counts and page lines only.
+//   node journeys/realcase-load.mjs create --title "<title> (synthetic)"
+//   node journeys/realcase-load.mjs retitle --case <id> --title "<new title (synthetic, ...)>"
+//   node journeys/realcase-load.mjs upload --case <id> --path <folder> [--minutes 120]     Evidence > Upload > Folder
+//   node journeys/realcase-load.mjs statements --case <id> --path <folder> [--from 0]       Financial > Add statements, 20 at a time
+//   node journeys/realcase-load.mjs process --case <id> --n <count> [--match <regex>]      start reading unread files
+//   node journeys/realcase-load.mjs count --case <id>                                       files by status
+import { readdirSync, readFileSync, statSync } from "node:fs"
+import { join } from "node:path"
+import { chromium } from "playwright"
+import { readLogin, signIn } from "./lib.mjs"
+
+const [cmd] = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`)
+  return i > 0 ? process.argv[i + 1] : fallback
+}
+const stamp = () => new Date().toISOString()
+const files = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : [join(dir, n)]))
+const synthetic = (t) => /\(synthetic[),]/i.test(t)
+const markedFolder = (dir) => {
+  const all = files(dir)
+  const unmarked = all.filter((f) => /\.(pdf|eml|csv|txt|xml)$/i.test(f) && !readFileSync(f).includes("SYNTHETIC"))
+  if (!all.length || unmarked.length) {
+    console.error(`refused: ${unmarked.length} of ${all.length} files lack the SYNTHETIC mark`)
+    process.exit(2)
+  }
+  return all
+}
+
+const login = readLogin()
+const browser = await chromium.launch()
+const { context } = await signIn(browser, login)
+const page = await context.newPage()
+await page.goto(`${login.url}/cases`, { waitUntil: "domcontentloaded" })
+if ((await page.evaluate(() => window.isSecureContext)) !== false) throw new Error("isSecureContext was not false")
+const req = async (method, path, body) => page.evaluate(async ([m, p, b]) => {
+  for (let tryNo = 0; tryNo < 3; tryNo += 1) {
+    const r = await fetch(p, { method: m, credentials: "include", headers: b ? { "Content-Type": "application/json" } : {}, body: b ? JSON.stringify(b) : undefined })
+      .catch(() => null)
+    if (!r || (r.status >= 500 && tryNo < 2)) { await new Promise((d) => setTimeout(d, 30000)); continue }
+    const t = await r.text()
+    let j = null
+    try { j = JSON.parse(t) } catch { j = t.slice(0, 300) }
+    return { status: r.status, body: j }
+  }
+  return { status: 0, body: null }
+}, [method, path, body])
+const guard = async (id) => {
+  const r = await req("GET", `/api/cases/${id}`)
+  const title = String(r.body?.title || "")
+  if (r.status !== 200 || !synthetic(title)) {
+    console.error(`refused: case ${id} is not a synthetic case (${r.status})`)
+    await browser.close()
+    process.exit(2)
+  }
+  return title
+}
+
+let code = 0
+try {
+  if (cmd === "create") {
+    const title = arg("title", "")
+    if (!synthetic(title)) throw new Error("the title must say (synthetic)")
+    const r = await req("POST", "/api/cases", { title })
+    console.log(`${stamp()} create ${r.status} ${r.body?.id ?? JSON.stringify(r.body).slice(0, 200)}`)
+    code = r.status === 201 ? 0 : 1
+  } else if (cmd === "retitle") {
+    const id = arg("case")
+    await guard(id)
+    const title = arg("title", "")
+    if (!synthetic(title)) throw new Error("the new title must say (synthetic")
+    const r = await req("PATCH", `/api/cases/${id}`, { title })
+    console.log(`${stamp()} retitle ${r.status} ${r.body?.title ?? JSON.stringify(r.body).slice(0, 200)}`)
+    code = r.status === 200 ? 0 : 1
+  } else if (cmd === "count") {
+    const id = arg("case")
+    await guard(id)
+    const r = await req("GET", `/api/evidence?case_id=${id}`)
+    const by = {}
+    for (const f of r.body?.files ?? []) by[f.status] = (by[f.status] ?? 0) + 1
+    console.log(`${stamp()} files ${JSON.stringify(by)}`)
+  } else if (cmd === "process") {
+    const id = arg("case")
+    await guard(id)
+    const n = Number(arg("n", "0"))
+    const match = new RegExp(arg("match", "."))
+    const r = await req("GET", `/api/evidence?case_id=${id}&status=unprocessed`)
+    const pick = (r.body?.files ?? []).filter((f) => match.test(f.original_filename)).slice(0, n)
+    if (!pick.length) console.log(`${stamp()} process: nothing unread matches`)
+    else {
+      const p = await req("POST", "/api/evidence/process/background", { case_id: id, file_ids: pick.map((f) => f.id) })
+      console.log(`${stamp()} process ${p.status} files=${pick.length} ${JSON.stringify(p.body).slice(0, 200)}`)
+      code = p.status === 200 ? 0 : 1
+    }
+  } else if (cmd === "upload") {
+    const id = arg("case")
+    await guard(id)
+    const path = arg("path")
+    const n = markedFolder(path).length
+    await page.goto(`${login.url}/cases/${id}/evidence`, { waitUntil: "domcontentloaded" })
+    await page.getByRole("button", { name: /^Upload/ }).first().click({ timeout: 240000 })
+    const chooser = page.waitForEvent("filechooser")
+    await page.getByRole("menuitem", { name: "Folder", exact: true }).click()
+    await (await chooser).setFiles(path, { timeout: 30 * 60_000 })
+    if (await page.getByRole("menu").count()) await page.keyboard.press("Escape")
+    console.log(`${stamp()} folder of ${n} files handed to the page`)
+    const deadline = Date.now() + Number(arg("minutes", "120")) * 60_000
+    let last = ""
+    code = 1
+    while (Date.now() < deadline) {
+      const texts = await page.getByText(/^(Checking files before upload|Sending |All [\d,]+ files arrived|Registering )/).allTextContents().catch(() => [])
+      for (const t of texts) if (t !== last) console.log(`${stamp()} ${(last = t)}`)
+      const receipt = await page.getByText(/Uploaded [\d,]+ files?\./).first().textContent({ timeout: 300 }).catch(() => "")
+      if (receipt) { console.log(`${stamp()} receipt: ${receipt}`); code = 0; break }
+      const alert = await page.getByRole("alert").first().textContent({ timeout: 300 }).catch(() => "")
+      if (alert && /could not|failed|changed|missing|refused|Reselect|stopped/i.test(alert)) { console.log(`${stamp()} page error: ${alert.slice(0, 200)}`); break }
+      await page.waitForTimeout(2000)
+    }
+  } else if (cmd === "statements") {
+    const id = arg("case")
+    await guard(id)
+    const all = markedFolder(arg("path")).filter((f) => f.endsWith(".pdf")).sort()
+    const from = Number(arg("from", "0"))
+    await page.goto(`${login.url}/cases/${id}/financial`, { waitUntil: "domcontentloaded" })
+    for (let i = from; i < all.length; i += 20) {
+      const batch = all.slice(i, i + 20)
+      const add = page.getByRole("button", { name: "Add statements" }).first()
+      if (await add.isVisible({ timeout: 120000 }).catch(() => false)) await add.click()
+      const input = page.locator('input[aria-label="Statement PDFs"]')
+      await input.waitFor({ state: "attached", timeout: 240000 })
+      await input.setInputFiles(batch)
+      console.log(`${stamp()} statements ${i}-${i + batch.length - 1} handed to Financial`)
+      const deadline = Date.now() + 30 * 60_000
+      await page.waitForTimeout(5000)
+      while (Date.now() < deadline) {
+        const busy = await page.getByText(/^(Waiting|Uploading selection|Starting reading|Uploaded — waiting to read)/).count().catch(() => 0)
+        if (!busy) break
+        await page.waitForTimeout(5000)
+      }
+      const errors = await page.getByText(/could not|failed|Stopped|incomplete|does not match/i).allTextContents().catch(() => [])
+      console.log(`${stamp()} batch ${i / 20 + 1} settled; problem lines: ${errors.length}`)
+      if (errors.length) { console.log(errors.slice(0, 3).map((t) => t.slice(0, 160)).join(" | ")); code = 1; break }
+    }
+  } else {
+    console.error("commands: create, retitle, upload, statements, process, count")
+    code = 2
+  }
+} catch (e) {
+  console.log(`${stamp()} FAILED ${String(e?.message ?? e).split("\n")[0].slice(0, 300)}`)
+  code = 1
+} finally {
+  await browser.close()
+}
+process.exit(code)

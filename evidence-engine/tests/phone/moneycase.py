@@ -507,7 +507,7 @@ def render_html(html: str, path: Path) -> int:
     for i, page in enumerate(doc):
         page.insert_htmlbox(fitz.Rect(36, 18, 460, 34), f"<p style='font-family:sans-serif;font-size:7px'>{BANNER}</p>")
         page.insert_htmlbox(fitz.Rect(480, 18, 576, 34), f"<p style='font-family:sans-serif;font-size:7px;text-align:right'>Page {i + 1} of {n}</p>")
-    doc.set_metadata({"title": path.stem, "subject": "synthetic", "creator": "moneycase.py"})
+    doc.set_metadata({"title": path.stem, "subject": BANNER, "keywords": "SYNTHETIC", "creator": "moneycase.py"})
     doc.save(str(path), garbage=3, deflate=True)
     doc.close()
     tmp.unlink()

@@ -6,7 +6,8 @@
 // evidence page with every element naming the report masked.
 //   node journeys/live-phone-upload.mjs --kind folder|zip --path <path> --shots <dir> --label <short>
 //     --case phoneRef1|phoneRef2|phoneRef3 [--minutes 90]
-// A synthetic report from tests/phone/fixture_builder.py may go into a synthetic case (--case training|phonesOnly|demo):
+// A synthetic report from tests/phone/fixture_builder.py may go into a synthetic case (--case training|phonesOnly|demo,
+// or --case-id <uuid> of any case whose title says "(synthetic)"):
 // the folder's Report.xml must carry the builder's synthetic mark, or nothing is uploaded.
 import { existsSync, mkdirSync, readFileSync } from "node:fs"
 import { basename, join } from "node:path"
@@ -34,7 +35,9 @@ const isSyntheticReport = () => {
   const report = join(path, "Report.xml")
   return kind === "folder" && existsSync(report) && readFileSync(report, "utf8").slice(0, 20000).includes("SYNTHETIC")
 }
-const caseId = PHONE_REFERENCE_CASES[arg("case")] ?? (SYNTHETIC_CASES[arg("case")] && isSyntheticReport() ? SYNTHETIC_CASES[arg("case")] : undefined)
+// --case-id <uuid>: a synthetic report into another synthetic case (lx-realcase); its title is checked after sign-in
+const caseIdArg = arg("case-id") && isSyntheticReport() ? arg("case-id") : undefined
+const caseId = caseIdArg ?? PHONE_REFERENCE_CASES[arg("case")] ?? (SYNTHETIC_CASES[arg("case")] && isSyntheticReport() ? SYNTHETIC_CASES[arg("case")] : undefined)
 if (!caseId) {
   console.error("--case must be phoneRef1, phoneRef2 or phoneRef3, or training, phonesOnly, demo or second for a synthetic report folder")
   process.exit(2)
@@ -64,6 +67,10 @@ try {
   const page = await context.newPage()
   await page.goto(`${login.url}/cases/${caseId}/evidence`, { waitUntil: "domcontentloaded" })
   if ((await page.evaluate(() => window.isSecureContext)) !== false) throw new Error("isSecureContext was not false")
+  if (caseIdArg) {
+    const title = await page.evaluate(async (id) => (await (await fetch(`/api/cases/${id}`, { credentials: "include" })).json()).title ?? "", caseIdArg)
+    if (!/\(synthetic[),]/i.test(title)) throw new Error("refused: --case-id is not a synthetic case")
+  }
   const masks = () => [page.getByText(name, { exact: false }), page.getByText(name.replace(/\.zip$/i, ""), { exact: false })]
   let shot = 0
   // Screenshots are of this report's own elements only (the case may hold other evidence and jobs), with the report's
