@@ -131,6 +131,22 @@ def stage1():
     if not any(d["name"].startswith("Motion to suppress") for d in r.get("deadlines", [])):
         ok(*call("POST", f"/api/cases/{C}/deadlines", {"name": "Motion to suppress and discovery motion due", "due_date": "2024-08-16"}), "deadline")
 
+    # The case's mandate: the Workspace assistants (claim drafting among them) start only once a case has one
+    context = ok(*call("GET", f"/api/workspace/{C}/context"), "case context")[1]
+    if not ((context or {}).get("active_mandate") or (context or {}).get("mandate")):
+        ok(*call("POST", f"/api/workspace/{C}/context/mandates", {
+            "objective": "Defence investigation for Mateo Ruiz: test the State's case that he fenced goods stolen from "
+                         "Brightwater Logistics, and establish who ran the thefts. " + SEED + " Every person and record in "
+                         "this case is invented.",
+            "key_questions": ["Where was Mateo Ruiz on each of the five theft nights?",
+                              "Whose phone was the prepaid phone found in the tow truck, and when did it enter the truck?",
+                              "What are the $650 monthly payments from Travis Kell to Ruiz Auto & Tire?",
+                              "Which of the cooperator's claims do the records contradict?",
+                              "Was the night guard paid, and when did her account change?"],
+            "in_scope": "The State's discovery: six phone extractions, bank records, police reports, the proffer, the "
+                        "guard's statements, the cell-site report, Brightwater's mailbox and the businesses' own records.",
+            "perspective": "Defence"}), "mandate")
+
     # Notes
     s, r = ok(*call("GET", f"/api/notebook/{C}/notes"), "list notes")
     bodies = {n.get("title") for n in r.get("notes", [])}
