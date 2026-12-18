@@ -8,6 +8,8 @@
 //   node journeys/realcase-load.mjs statements --case <id> --path <folder> [--from 0]       Financial > Add statements, 20 at a time
 //   node journeys/realcase-load.mjs process --case <id> --n <count> [--match <regex>]      start reading unread files
 //   node journeys/realcase-load.mjs count --case <id>                                       files by status
+//   node journeys/realcase-load.mjs foldermail --case <id>                                  messages into monthly folders
+//   node journeys/realcase-load.mjs shot --case <id> --view financial --out <png>           screenshot and button names
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { chromium } from "playwright"
@@ -128,9 +130,13 @@ try {
     await page.goto(`${login.url}/cases/${id}/financial`, { waitUntil: "domcontentloaded" })
     for (let i = from; i < all.length; i += 20) {
       const batch = all.slice(i, i + 20)
-      const add = page.getByRole("button", { name: "Add statements" }).first()
-      if (await add.isVisible({ timeout: 120000 }).catch(() => false)) await add.click()
       const input = page.locator('input[aria-label="Statement PDFs"]')
+      for (const name of [/^Add statements$/, /^Add or review statements$/, /^Open statement files$/]) {
+        if (await input.count()) break
+        const button = page.getByRole("button", { name }).first()
+        if (await button.isVisible({ timeout: 60000 }).catch(() => false)) await button.click()
+        await page.waitForTimeout(3000)
+      }
       await input.waitFor({ state: "attached", timeout: 240000 })
       await input.setInputFiles(batch)
       console.log(`${stamp()} statements ${i}-${i + batch.length - 1} handed to Financial`)
@@ -138,15 +144,52 @@ try {
       await page.waitForTimeout(5000)
       while (Date.now() < deadline) {
         const busy = await page.getByText(/^(Waiting|Uploading selection|Starting reading|Uploaded — waiting to read)/).count().catch(() => 0)
+        const queued = await page.getByText(/^Reading queued$/).count().catch(() => 0)
+        if (!busy && queued >= batch.length) break
         if (!busy) break
         await page.waitForTimeout(5000)
       }
-      const errors = await page.getByText(/could not|failed|Stopped|incomplete|does not match/i).allTextContents().catch(() => [])
+      const errors = await page.getByText(/^(Needs attention|Upload needs attention|Stopped)$/).allTextContents().catch(() => [])
       console.log(`${stamp()} batch ${i / 20 + 1} settled; problem lines: ${errors.length}`)
       if (errors.length) { console.log(errors.slice(0, 3).map((t) => t.slice(0, 160)).join(" | ")); code = 1; break }
     }
+  } else if (cmd === "foldermail") {
+    // A mailbox export keeps its messages in monthly folders; every .eml at one folder goes into <folder>/<YYYY-MM>
+    const id = arg("case")
+    await guard(id)
+    const r = await req("GET", `/api/evidence?case_id=${id}`)
+    const mails = (r.body?.files ?? []).filter((f) => /^\d{8}-\d{4}-\d{4}\.eml$/.test(f.original_filename))
+    const monthOf = (f) => `${f.original_filename.slice(0, 4)}-${f.original_filename.slice(4, 6)}`
+    const counts = {}
+    for (const f of mails) counts[f.folder_id] = (counts[f.folder_id] ?? 0) + 1
+    const parent = Object.entries(counts).sort((x, y) => y[1] - x[1])[0][0]  // the mailbox folder holds most of them
+    const made = {}
+    for (const f of mails) if (f.folder_id !== parent) made[monthOf(f)] = f.folder_id  // months sorted on an earlier run
+    let moved = 0
+    const byMonth = {}
+    for (const f of mails) if (f.folder_id === parent) (byMonth[monthOf(f)] ??= []).push(f.id)
+    for (const [month, ids] of Object.entries(byMonth).sort()) {
+      if (!made[month]) {
+        const c = await req("POST", "/api/evidence-folders", { case_id: id, name: month, parent_id: parent })
+        if (c.status !== 201) throw new Error(`folder ${month}: ${c.status} ${JSON.stringify(c.body).slice(0, 200)}`)
+        made[month] = c.body.id
+      }
+      const m = await req("PUT", `/api/evidence-folders/files/move-batch?new_folder_id=${made[month]}`, ids)
+      if (m.status !== 200) throw new Error(`move ${month}: ${m.status} ${JSON.stringify(m.body).slice(0, 200)}`)
+      moved += ids.length
+      console.log(`${stamp()} ${month}: ${ids.length}`)
+    }
+    console.log(`${stamp()} foldermail: ${moved} messages moved; ${Object.keys(made).length} monthly folders`)
+  } else if (cmd === "shot") {
+    const id = arg("case")
+    await guard(id)
+    await page.goto(`${login.url}/cases/${id}/${arg("view", "financial")}`, { waitUntil: "domcontentloaded" })
+    await page.waitForTimeout(Number(arg("wait", "20000")))
+    await page.screenshot({ path: arg("out") })
+    const buttons = await page.getByRole("button").allTextContents()
+    console.log(`${stamp()} buttons: ${buttons.map((b) => b.trim()).filter(Boolean).slice(0, 60).join(" | ")}`)
   } else {
-    console.error("commands: create, retitle, upload, statements, process, count")
+    console.error("commands: create, retitle, upload, statements, process, count, shot")
     code = 2
   }
 } catch (e) {

@@ -1157,7 +1157,7 @@ def mailbox(out: Path, n: int = 1500) -> dict:
     who = lambda key: next(v for v in VENDORS if v[0] == key.split(":", 1)[1]) if key.startswith("vendor:") else MAILERS[key]
     made = 0
     for k, (when, frm, to, subj, body) in enumerate(MATTERING):
-        _eml(folder / f"{when:%Y%m%d-%H%M}-{k:04d}.eml", when, who(frm), [who(t) for t in to], subj, body, f"bw-m{k}")
+        _eml(folder / f"{when:%Y-%m}" / f"{when:%Y%m%d-%H%M}-{k:04d}.eml", when, who(frm), [who(t) for t in to], subj, body, f"bw-m{k}")
         made += 1
     staff = [v for kk, v in MAILERS.items() if kk not in ("kell",)]
     k = len(MATTERING)
@@ -1174,14 +1174,14 @@ def mailbox(out: Path, n: int = 1500) -> dict:
         subj = rt.expand(subject, r, MAIL_SLOTS)
         body = rt.expand(bodytmpl, r, MAIL_SLOTS)
         mid = f"bw-{k}"
-        _eml(folder / f"{when:%Y%m%d-%H%M}-{k:04d}.eml", when, frm, to, subj, body, mid)
+        _eml(folder / f"{when:%Y-%m}" / f"{when:%Y%m%d-%H%M}-{k:04d}.eml", when, frm, to, subj, body, mid)
         made += 1
         k += 1
         if r.random() < 0.25 and made < n:  # a reply in the same thread
             when2 = when + dt.timedelta(minutes=r.randint(5, 600))
             reply = r.choice(["Thanks, noted.", "Done.", "Will do.", "Can we talk about this at the morning meeting?",
                               "Copying the lead.", "Confirmed for our side.", "Who approved this?", "Please resend with the PO number."])
-            _eml(folder / f"{when2:%Y%m%d-%H%M}-{k:04d}.eml", when2, to[0], [frm], f"Re: {subj}", reply, f"bw-{k}", reply_to=mid)
+            _eml(folder / f"{when2:%Y-%m}" / f"{when2:%Y%m%d-%H%M}-{k:04d}.eml", when2, to[0], [frm], f"Re: {subj}", reply, f"bw-{k}", reply_to=mid)
             made += 1
             k += 1
     return {"emails": made, "mattering": len(MATTERING)}
