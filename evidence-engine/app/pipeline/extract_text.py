@@ -767,6 +767,17 @@ async def _transcribe_audio_segments(
         current_offset += segment_duration
 
 
+# What the cloud transcription service reads, by file name. Anything else (a WhatsApp voice note's .opus, .amr, .caf)
+# is refused with 400 "Unsupported file format" (synthetic case 83554f38, three voice notes, 18 Dec), so it goes
+# through the split path, which converts every piece to MP3 with ffmpeg. whisper.cpp on this machine is always sent a
+# WAV copy, so it needs nothing here.
+TRANSCRIPTION_FORMATS = frozenset({".flac", ".m4a", ".mp3", ".mp4", ".mpeg", ".mpga", ".oga", ".ogg", ".wav", ".webm"})
+
+
+def _needs_converting(file_path: str) -> bool:
+    return not local_models.enabled() and Path(file_path).suffix.lower() not in TRANSCRIPTION_FORMATS
+
+
 async def _extract_audio(
     file_path: str,
     progress_callback: AudioProgressCallback | None = None,
@@ -787,7 +798,7 @@ async def _extract_audio(
     # limit. Apply the local duration cap to every transcription model.
     should_segment = (file_size > MAX_WHISPER_SIZE and not local_models.enabled()) or (
         duration_seconds is not None and duration_seconds > max_single_seconds
-    )
+    ) or _needs_converting(file_path)
     if not should_segment:
         try:
             result = await transcribe_audio(
