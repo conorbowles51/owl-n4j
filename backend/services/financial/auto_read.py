@@ -208,6 +208,8 @@ def intake_pdf_review(session, *, case_id, file_ids):
     """
     if not enabled():
         return list(file_ids), []
+    from services.financial.audit_chain import lock_case_audit_chain
+    lock_case_audit_chain(session, case_id)  # before the marks lock the files' rows (_lock_file)
     files = {f.id: f for f in session.scalars(select(EvidenceFile).where(
         EvidenceFile.case_id == case_id, EvidenceFile.id.in_(list(file_ids))))}
     to_read, copies, accepted = [], [], []
@@ -364,13 +366,20 @@ async def prepare_detected(session, *, case_id, file, actor, resolve_path, proce
 
 
 def _lock_case(session, case_id):
-    """The case row, waiting at most LOCK_TIMEOUT. False when another unit holds it."""
+    """The case's audit lock, then the case row, waiting at most LOCK_TIMEOUT. False when another unit holds one.
+
+    Audit lock first, as every audited writer takes it (services.financial.audit_chain.lock_case_audit_chain): the
+    marks and batch rows written under this lock fire the audit trigger, and a writer that held rows while the trigger
+    waited for the lock deadlocked with one that held the lock and wanted the rows.
+    """
     from postgres.models.case import Case
+    from services.financial.audit_chain import lock_case_audit_chain
     from services.financial.import_batches import _lock_busy_error
     postgres = session.get_bind().dialect.name == 'postgresql'
     try:
         if postgres:
             session.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+        lock_case_audit_chain(session, case_id)
         session.execute(select(Case.id).where(Case.id == case_id).with_for_update()).all()
         if postgres:
             session.execute(text('SET LOCAL lock_timeout TO DEFAULT'))
@@ -385,11 +394,47 @@ def _lock_case(session, case_id):
 # --- the worker sweep ---------------------------------------------------------
 
 def _marked(session, states, limit, extra=()):
+    # Read without row locks: a row is locked only after its case's audit lock (_lock_file, _lock_case).
     query = (select(EvidenceFile).where(EvidenceFile.metadata_[MARK]['state'].as_string().in_(states), *extra)
              .order_by(EvidenceFile.created_at, EvidenceFile.id).limit(limit))
-    if session.get_bind().dialect.name == 'postgresql':
-        query = query.with_for_update(skip_locked=True)
     return list(session.scalars(query))
+
+
+def _lock_file(session, case_id, file_id, still):
+    """The case's audit lock, then this file's row, waiting at most LOCK_TIMEOUT for the lock and skipping a row
+    another writer holds. Returns the file when ``still(file)`` holds, otherwise ends the transaction and returns None.
+
+    This order (audit lock, then row) is the one every writer of evidence files takes. The sweep used to lock its
+    files first and write their marks after, so the audit trigger waited for the lock while the sweep held the rows;
+    sending the same file for processing holds the lock and waits for the row: 'deadlock detected' (19 Dec, Process
+    pressed seconds after an upload).
+    """
+    from services.financial.audit_chain import lock_case_audit_chain
+    from services.financial.import_batches import _lock_busy_error
+    postgres = session.get_bind().dialect.name == 'postgresql'
+    query = select(EvidenceFile).where(EvidenceFile.id == file_id).execution_options(populate_existing=True)
+    if postgres:
+        query = query.with_for_update(skip_locked=True)
+    try:
+        if postgres:
+            session.execute(text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
+        lock_case_audit_chain(session, case_id)
+        file = session.scalars(query).first()
+        if postgres:
+            session.execute(text('SET LOCAL lock_timeout TO DEFAULT'))
+    except Exception as error:
+        if not _lock_busy_error(error):
+            raise
+        session.rollback()
+        return None
+    if file is None or not still(file):
+        session.commit()
+        return None
+    return file
+
+
+def _state(file):
+    return ((file.metadata_ or {}).get(MARK) or {}).get('state')
 
 
 def _backfill_marks(session):
@@ -404,16 +449,19 @@ def _backfill_marks(session):
     files = _marked_none(session)
     by_case = {}
     for file in files:
-        by_case.setdefault(file.case_id, []).append(file)
-    for case_id, group in by_case.items():
-        library = financial_file_ids(session, case_id=case_id)
-        for file in group:
-            if file.id in library:
-                _set_mark(file, state='in_financial', reason='evidence_backfill')
-            else:
-                _set_mark(file, state='pending', reason='evidence_backfill')
+        by_case.setdefault(file.case_id, []).append(file.id)
     session.commit()
-    return len(files)
+    marked = 0
+    for case_id, ids in by_case.items():
+        library = financial_file_ids(session, case_id=case_id)
+        for file_id in ids:
+            file = _lock_file(session, case_id, file_id, lambda f: _state(f) is None)
+            if file is None:
+                continue
+            _set_mark(file, state='in_financial' if file.id in library else 'pending', reason='evidence_backfill')
+            session.commit()
+            marked += 1
+    return marked
 
 
 def _marked_none(session):
@@ -425,9 +473,7 @@ def _marked_none(session):
              func.coalesce(EvidenceFile.source_type, '').notin_(PHONE_SOURCE_TYPES),
              ~func.coalesce(EvidenceFile.stored_path, '').like(ARCHIVE_MEMBER_PREFIX + '%'))
              .order_by(EvidenceFile.created_at, EvidenceFile.id).limit(BACKFILL_LIMIT))
-    if session.get_bind().dialect.name == 'postgresql':
-        query = query.with_for_update(skip_locked=True)
-    return list(session.scalars(query))
+    return list(session.scalars(query))  # unlocked, as _marked
 
 
 def _detect_pending(session, resolve_path, deadline):
@@ -436,23 +482,31 @@ def _detect_pending(session, resolve_path, deadline):
     # A file the Evidence pipeline is reading now is looked at after it finishes.
     # The budget bounds a round, but a round always checks one file: on a loaded box the backfill alone can
     # outlive it, and a round that checks nothing makes no progress however many rounds run.
-    for file in _marked(session, ('pending',), SWEEP_LIMIT, (EvidenceFile.status != 'processing',)):
+    # The file is read with no lock held; its mark is written after the case's audit lock and its row (_lock_file),
+    # once the file is still waiting and not being processed.
+    waiting = [(f.case_id, f.id, f.stored_path) for f in
+               _marked(session, ('pending',), SWEEP_LIMIT, (EvidenceFile.status != 'processing',)) if not _in_archive(f)]
+    session.commit()
+    for case_id, file_id, stored_path in waiting:
         if checked and time.monotonic() >= deadline:
             break
-        if _in_archive(file):
-            continue
         checked += 1
-        result = detect(resolve_path(file.stored_path))
+        result = detect(resolve_path(stored_path))
+        file = _lock_file(session, case_id, file_id,
+                          lambda f: _state(f) == 'pending' and f.status != 'processing' and f.stored_path == stored_path)
+        if file is None:
+            continue  # changed or busy meanwhile; a later round looks again if it still waits
         if not result['statement']:
             _set_mark(file, state='not_statement', detection=result)
-            continue
-        retained = existing_copy(session, file.case_id, file)
-        if retained is not None:
-            _record_copy(session, file, retained, 'detected')
-            continue
-        _set_mark(file, state='statement', reason='detected', detection=result)
-        _history(session, file, 'Recognised as a bank or card statement from its printed text.', detection=result)
-    session.commit()
+        else:
+            retained = existing_copy(session, file.case_id, file)
+            if retained is not None:
+                _record_copy(session, file, retained, 'detected')
+            else:
+                _set_mark(file, state='statement', reason='detected', detection=result)
+                _history(session, file, 'Recognised as a bank or card statement from its printed text.',
+                         detection=result)
+        session.commit()
     return checked
 
 
@@ -462,7 +516,7 @@ def _enroll_marked(session, deadline):
     by_case = {}
     for file in files:
         by_case.setdefault(file.case_id, []).append(file)
-    session.commit()  # release the row locks before taking a case lock
+    session.commit()  # rows are locked only under the case's locks, below
     for number, (case_id, group) in enumerate(by_case.items()):
         if number and time.monotonic() >= deadline:
             break  # one case per round at least, as for detection

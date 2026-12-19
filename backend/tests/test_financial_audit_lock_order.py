@@ -26,3 +26,14 @@ def test_sqlite_has_no_advisory_lock():
     session = session_on('sqlite')
     lock_case_audit_chain(session, uuid4())
     session.execute.assert_not_called()
+
+
+def test_evidence_flush_hook_takes_the_same_key():
+    # postgres.models.evidence takes the lock before any evidence_files write in a flush; a different key would
+    # leave the deadlock it prevents.
+    from postgres.models.evidence import CASE_AUDIT_LOCK_SQL
+    case_id = uuid4()
+    session = session_on('postgresql')
+    lock_case_audit_chain(session, case_id)
+    statement, _ = session.execute.call_args.args
+    assert str(CASE_AUDIT_LOCK_SQL) == str(statement)

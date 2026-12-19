@@ -20,7 +20,8 @@ from sqlalchemy import (
     JSON,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import event
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from postgres.base import Base
 from postgres.models.mixins import TimestampMixin
@@ -391,3 +392,38 @@ class IngestionLog(Base):
     # Relationships
     case = relationship("Case", foreign_keys=[case_id])
     evidence_file = relationship("EvidenceFile", foreign_keys=[evidence_file_id])
+
+
+# The trigger's key (services.financial.audit_chain.lock_case_audit_chain takes the same one; a test keeps them equal).
+CASE_AUDIT_LOCK_SQL = text("SELECT pg_advisory_xact_lock(hashtextextended('loupe.financial.audit:' || CAST(:case_id AS text), 0))")
+
+
+def _audit_cases_in_flush(session) -> list:
+    """Cases whose evidence_files rows this flush inserts, changes or deletes (each fires the audit trigger)."""
+    cases = set()
+    for obj in session.new:
+        if isinstance(obj, EvidenceFile) and obj.case_id is not None:
+            cases.add(obj.case_id)
+    for obj in session.deleted:
+        if isinstance(obj, EvidenceFile) and obj.case_id is not None:
+            cases.add(obj.case_id)
+    for obj in session.dirty:
+        if isinstance(obj, EvidenceFile) and obj.case_id is not None and session.is_modified(obj):
+            cases.add(obj.case_id)
+    return sorted(cases, key=str)
+
+
+@event.listens_for(Session, "before_flush")
+def _lock_case_audit_before_evidence_writes(session, flush_context, instances):
+    """Take the case audit lock before the flush locks any evidence_files row.
+
+    The audit trigger on evidence_files takes this transaction-scoped lock after the UPDATE has locked the row.
+    Writers that hold the lock and then lock file rows (sending files for processing) waited for such a row while
+    its writer waited for the lock: Postgres ended one with 'deadlock detected' (19 Dec, Process pressed seconds
+    after an upload). Taken here first, every ORM write to a file has one order: audit lock, then row.
+    """
+    cases = _audit_cases_in_flush(session)
+    if not cases or session.get_bind().dialect.name != "postgresql":
+        return
+    for case_id in cases:
+        session.execute(CASE_AUDIT_LOCK_SQL, dict(case_id=str(case_id)))
