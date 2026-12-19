@@ -68,8 +68,13 @@ REFERENCE_TABLES = ("phone_mapping_versions", "pol_reference_dataset", "processi
 # own. A super admin's export is the operator's whole copy and carries all of them. Children follow by foreign key.
 OWNER_PRIVATE = {"chat_conversations": "owner_user_id", "agent_threads": "owner_user_id"}
 
-# Carried in the package as a record of who had access, never loaded: access to the new case is given by its owner.
-RECORD_ONLY = ("case_memberships",)
+# Carried in the package as a record, never loaded into the new case. Each keeps the reason the import report gives.
+RECORD_ONLY = {
+    "case_memberships": "a record of who had access; access to the new case is given by its owner",
+    # A copy is a new case: what the original spent on models is the original's. Loaded, it read as the copy's own
+    # spend ($109.09 on each demo copy, 17 Dec) and counted against the copy's budget.
+    "cost_records": "what the original case spent on models; the new case starts with no spend",
+}
 
 # Integer ids from a sequence, and the columns (without a foreign key) that hold them: moved by one offset on import, so
 # they stay unique beside the rows already there and every reference still holds.

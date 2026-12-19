@@ -526,8 +526,8 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
                 "vectors": vector_result, "references_outside_the_case_cleared": cleared,
                 "signatures_moved": signatures,
                 "people_added_without_sign_in": people_added, "reference_rows_added": references,
-                "not_loaded": {t: f"{manifest['parts'][f'pg/{t}.jsonl.gz']['rows']} rows, kept in the package as a "
-                               "record; access to the new case is given by its owner" for t in I.RECORD_ONLY},
+                "not_loaded": {t: f"{manifest['parts'][f'pg/{t}.jsonl.gz']['rows']} rows, kept in the package as "
+                               f"{why}" for t, why in I.RECORD_ONLY.items() if f'pg/{t}.jsonl.gz' in manifest['parts']},
                 "package_sha256": result["sha256"], "source_case": manifest["source_case"],
                 "source_app_sha": manifest.get("app_sha"), "source_schema": manifest.get("schema_revision"),
                 "exported_by": manifest.get("exported_by"), "exported_at": manifest.get("created_at"),

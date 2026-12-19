@@ -165,6 +165,13 @@ def _tables_made_by_migrations() -> dict:
     return made
 
 
+def test_a_copy_starts_with_no_spend_and_the_package_keeps_the_originals_as_a_record():
+    """17 Dec: every demo copy read $109.09 of model spend before anyone used it, counted against its own budget.
+    The importer loads no RECORD_ONLY table; the report names each with its reason."""
+    assert "cost_records" in I.RECORD_ONLY and "case_memberships" in I.RECORD_ONLY
+    assert "no spend" in I.RECORD_ONLY["cost_records"]
+
+
 def test_every_table_outside_a_case_is_named_so_an_export_never_stops_on_one():
     """17 Dec: user_api_tokens was added by a migration and named nowhere, so every export on live stopped. The
     round-trip test that would have said so needs a database and was skipped."""
