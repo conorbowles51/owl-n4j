@@ -46,7 +46,7 @@ from itertools import product
 from services.financial.pdf_candidates import _digest
 from services.financial.statement_engine_vocabulary import (
     ACCOUNT_LABELS, ADDRESS_WORDS, ASSET_COMPONENTS, CLOSING_DATE_LABELS, CONTINUATION_NOTICES, CURRENCY_LABELS, CURRENCY_NAMES, COLUMN_INDEX,
-    CYCLE_DAYS_LABELS, HOLDER_LABELS, INDEX, JOINT_HOLDER_LABELS, INSTITUTION_WORDS, LIABILITY_EVIDENCE, MONTHS, NOT_A_NAME, PAGE_NUMBERING,
+    CARD_HOLDER_LABELS, CYCLE_DAYS_LABELS, HOLDER_LABELS, INDEX, JOINT_HOLDER_LABELS, INSTITUTION_WORDS, LIABILITY_EVIDENCE, MONTHS, NOT_A_NAME, PAGE_NUMBERING,
     PAYMENT_BOX_HEADINGS, PERIOD_WORDS, SECTION_HEADINGS, SECTION_SCOPE, TAXPAYER_TYPES, UNDATED_CHARGES, YEAR_TO_DATE, FUZZY_INDEX, fold, label)
 
 LAYOUT = 'generic'
@@ -1609,6 +1609,11 @@ def _accounts(row, found):
             if ending:
                 found.setdefault('****' + ending[1], set()).add(rank)
                 break
+            # A masked card number ('XXXX XXXX XXXX 3307', '**** **** **** 3307'): its printed last four digits.
+            masked = _MASKED_CARD.fullmatch(value)
+            if masked:
+                found.setdefault('****' + masked[1], set()).add(rank)
+                break
             # The whole leading run of digit groups: OCR and print both split long numbers (CLABE) into groups.
             run = []
             for part in value.split():
@@ -1632,6 +1637,10 @@ def _accounts(row, found):
                 for following in raw[index + 1:]:
                     # A quote mark the scan put before or after the digits is not part of the number (F2).
                     text_value = following['expected_text'].strip().strip('\'\u2018\u2019`"').strip()
+                    masked = _MASKED_CARD.fullmatch(fold(text_value)) if not groups else None
+                    if masked:
+                        found.setdefault('****' + masked[1], set()).add(rank)
+                        break
                     if not re.fullmatch(r'[\d -]+', text_value):
                         break
                     groups.append(text_value.replace(' ', ''))
@@ -1646,6 +1655,7 @@ def _accounts(row, found):
 
 
 _ACCOUNT_LABELS_LONGEST = sorted(ACCOUNT_LABELS, key=lambda item: len(item[0]), reverse=True)
+_MASKED_CARD = re.compile(r'(?:(?:X{4}|\*{4})[ -]?){1,3}(\d{4})')
 
 
 def _stacked_accounts(rows):
@@ -1812,6 +1822,12 @@ def _section_holder(section_pages, pages, facts, style=None):
         for row in rows:
             if row['tokens'] and len(row['text']) <= 160:
                 _holder_label(row, labelled)
+    if not labelled:
+        # A card statement names its holder as the cardholder; only when no account holder is printed.
+        for _, rows in heading:
+            for row in rows:
+                if row['tokens'] and len(row['text']) <= 160:
+                    _holder_label(row, labelled, CARD_HOLDER_LABELS)
     addressed = ''
     for _, rows in heading:
         addressed = address_holder(rows, style)
@@ -2250,10 +2266,10 @@ def _qualified_dollar(words):
                                  'E.U.A.', 'DE', 'SOBRE', 'AL'))
 
 
-def _holder_label(row, found):
+def _holder_label(row, found, labels=HOLDER_LABELS):
     cells = row['raw']['cells']
     joined = ' '.join(c['expected_text'].strip() for c in cells)
-    for name in HOLDER_LABELS:
+    for name in labels:
         # "Label: value" printed in one line; keep the printed text (not folded) of the value.
         m = re.match(r'^\s*' + re.escape(name) + r'\s*:\s*(.{3,120})$', ' '.join(joined.upper().split()))
         if m:
@@ -2261,7 +2277,7 @@ def _holder_label(row, found):
             if len(raw) == 2 and raw[1].strip():
                 found.add(_joint_names(raw[1]) if name in JOINT_HOLDER_LABELS else ' '.join(raw[1].split()))
     for index, cell in enumerate(cells[:-1]):
-        if label(cell['expected_text']) in {label(n) for n in HOLDER_LABELS}:
+        if label(cell['expected_text']) in {label(n) for n in labels}:
             value = ' '.join(cells[index + 1]['expected_text'].split())
             if HEADING_IS_NO_HOLDER and label(value) in _PRINTED_LABELS:
                 # A table heading ('ACCOUNT NAME | ACCOUNT NUMBER | BALANCE($)'): the next cell is another label.

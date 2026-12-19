@@ -166,6 +166,28 @@ class EngineReadingTests(unittest.TestCase):
         self.assertEqual(self.movements(st), [('2024-02-20', 'credit', '5000', None), ('2024-03-02', 'debit', '6000', None),
                                               ('2024-03-09', 'debit', '3000', None)])
 
+    def test_a_card_statement_names_its_holder_and_masked_card_number(self):
+        # Synthetic case 914265f8 (Tallowmere Visa, 24 statements) prints 'Cardholder: Dale Prentiss (synthetic)' and
+        # 'Card number: XXXX XXXX XXXX 3307' on lines of their own; neither was read, so every statement waited for
+        # its holder and number (and the addressee read was the whole 'Cardholder: ...' line).
+        def card(holder_line, number_line, extra=()):
+            lines = [[(c['expected_text'], c['locator']['rect'][0], c['locator']['rect'][2]) for c in row['cells']]
+                     for row in card_statement()[0]['rows']]
+            lines[0].append(('Statement Period 02/16/24 - 03/15/24', 330000, 590000))
+            lines[1] = holder_line
+            lines[2] = [('100 MAIN ST APT 1', 20000, 150000)] + number_line
+            return [page(1, lines[:4] + list(extra) + lines[4:])]
+        st = self.one(card([('Cardholder: Jane Q Sample', 20000, 200000)], [('Card number: XXXX XXXX XXXX 4321', 330000, 590000)]))
+        self.assertTrue(st['engine']['proved'], st['engine'])
+        self.assertEqual((st['holder'], st['account_reference']), ('Jane Q Sample', '****4321'))
+        st = self.one(card([('CARDHOLDER', 20000, 90000), ('Jane Q Sample', 100000, 200000)],
+                           [('Card number', 330000, 420000), ('**** **** **** 4321', 430000, 590000)]))
+        self.assertEqual((st['holder'], st['account_reference']), ('Jane Q Sample', '****4321'))
+        # A bank statement naming its account holder keeps that holder beside a line naming another cardholder.
+        st = self.one(card([('Account holder: Jane Q Sample', 20000, 200000)], [('Account number ending in 4321', 330000, 590000)],
+                           [[('Cardholder: John Other', 20000, 200000)]]))
+        self.assertEqual(st['holder'], 'Jane Q Sample')
+
     def test_card_interest_without_a_date_is_ordered_at_period_end_only(self):
         st = self.one(card_statement(interest='1.25', new_balance='$141.25'))
         self.assertTrue(st['engine']['proved'], st['engine'])

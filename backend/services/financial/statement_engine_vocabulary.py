@@ -136,9 +136,15 @@ ACCOUNT_LABELS = (
     # A credit line or loan statement names its account as the credit's number (r5).
     ('NO. DE CREDITO', 3), ('NO DE CREDITO', 3), ('NUMERO DE CREDITO', 3),
     ('NO. CUENTA CLABE', 0),
+    # A card statement prints its card number, often masked ('Card number: XXXX XXXX XXXX 3307'). Ranked below a
+    # full account-number label, so a bank statement printing both keeps its account number and its page split.
+    ('CARD NUMBER', 2), ('CARD NO.', 2), ('CARD NO', 2), ('CARD #', 2),
 )
 HOLDER_LABELS = ('NOMBRE DEL RECEPTOR', 'TITULAR', 'NOMBRE DEL CLIENTE', 'NOMBRE DEL TITULAR', 'ACCOUNT NAME',
                  'ACCOUNT HOLDER', 'RAZON SOCIAL', 'ACCOUNT HOLDERS', 'JOINT ACCOUNT HOLDERS')
+# A card statement's holder ('Cardholder: Dale Prentiss'). Read only when no account-holder label is printed: a bank
+# statement can print a second person as the holder of a card on the account.
+CARD_HOLDER_LABELS = ('CARDHOLDER', 'CARD HOLDER', 'CARDHOLDER NAME', 'CARD HOLDER NAME', 'NAME ON CARD')
 # Labels naming several holders of one (joint) account: 'Account holders: <A> and <B>' gives each name.
 JOINT_HOLDER_LABELS = ('ACCOUNT HOLDERS', 'JOINT ACCOUNT HOLDERS')
 # Words of address-block headings and labels: a line holding one is never a holder name (A8).
