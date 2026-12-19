@@ -127,30 +127,39 @@ class TemplateService:
                 session.flush()
                 return self._to_detail(template)
 
-    def list_templates(self, *, db: Session | None = None) -> List[Dict]:
+    def list_templates(self, *, owner: Optional[str] = None, db: Session | None = None) -> List[Dict]:
+        """Templates saved by ``owner`` (every template when ``owner`` is None, for internal callers only)."""
         with self._lock:
             with self._session_scope(db) as session:
+                query = select(TriageTemplate)
+                if owner is not None:
+                    query = query.where(TriageTemplate.created_by == owner)
                 templates = session.scalars(
-                    select(TriageTemplate).order_by(desc(TriageTemplate.created_at), desc(TriageTemplate.id))
+                    query.order_by(desc(TriageTemplate.created_at), desc(TriageTemplate.id))
                 ).all()
                 return [self._to_summary(template) for template in templates]
 
-    def get_template(self, template_id: str, *, db: Session | None = None) -> Optional[Dict]:
+    def get_template(self, template_id: str, *, owner: Optional[str] = None,
+                     db: Session | None = None) -> Optional[Dict]:
+        """The template, or None when it does not exist or ``owner`` is given and did not save it."""
         with self._lock:
             with self._session_scope(db) as session:
                 template = session.get(TriageTemplate, template_id)
-                return self._to_detail(template) if template else None
+                if template is None or (owner is not None and template.created_by != owner):
+                    return None
+                return self._to_detail(template)
 
     def apply_template(
         self,
         template_id: str,
         case_id: str,
         *,
+        owner: Optional[str] = None,
         db: Session | None = None,
     ) -> List[Dict]:
         from services.triage.triage_storage import triage_storage
 
-        template = self.get_template(template_id, db=db)
+        template = self.get_template(template_id, owner=owner, db=db)
         if not template:
             raise ValueError(f"Template not found: {template_id}")
 
@@ -176,11 +185,13 @@ class TemplateService:
 
         return created_stages
 
-    def delete_template(self, template_id: str, *, db: Session | None = None) -> bool:
+    def delete_template(self, template_id: str, *, owner: Optional[str] = None,
+                        db: Session | None = None) -> bool:
+        """False when the template does not exist or ``owner`` is given and did not save it."""
         with self._lock:
             with self._session_scope(db) as session:
                 template = session.get(TriageTemplate, template_id)
-                if not template:
+                if not template or (owner is not None and template.created_by != owner):
                     return False
                 session.delete(template)
                 session.flush()

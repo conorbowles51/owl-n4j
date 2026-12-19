@@ -297,6 +297,7 @@ class TriageService:
 
                 result = triage_classifier.classify(
                     triage_case_id=case_id,
+                    hash_set_owner=case.get("created_by") or "",
                     os_detected=os_detected,
                     log_callback=_log,
                     progress_callback=_progress,
@@ -364,9 +365,9 @@ class TriageService:
         _commit_if_request_db(db)
         return count
 
-    def list_hash_sets(self, db: Session | None = None) -> List[Dict]:
-        """List available custom hash sets."""
-        return hash_lookup_service.list_custom_sets(db=db)
+    def list_hash_sets(self, owner: str, db: Session | None = None) -> List[Dict]:
+        """The custom hash sets ``owner`` uploaded."""
+        return hash_lookup_service.list_custom_sets(owner=owner, db=db)
 
     # ── Profiling (Stage 2) ──────────────────────────────────────────
 
@@ -691,9 +692,9 @@ class TriageService:
         _commit_if_request_db(db)
         return template
 
-    def list_templates(self, db: Session | None = None) -> List[Dict]:
-        """List all workflow templates."""
-        return template_service.list_templates(db=db)
+    def list_templates(self, owner: str, db: Session | None = None) -> List[Dict]:
+        """The workflow templates ``owner`` saved."""
+        return template_service.list_templates(owner=owner, db=db)
 
     def get_template(self, template_id: str, db: Session | None = None) -> Optional[Dict]:
         """Get a template by ID."""
@@ -703,16 +704,17 @@ class TriageService:
         self,
         template_id: str,
         case_id: str,
+        owner: str,
         db: Session | None = None,
     ) -> List[Dict]:
-        """Apply a template's stages to a case."""
-        stages = template_service.apply_template(template_id, case_id, db=db)
+        """Apply one of ``owner``'s templates to a case."""
+        stages = template_service.apply_template(template_id, case_id, owner=owner, db=db)
         _commit_if_request_db(db)
         return stages
 
-    def delete_template(self, template_id: str, db: Session | None = None) -> bool:
-        """Delete a template."""
-        deleted = template_service.delete_template(template_id, db=db)
+    def delete_template(self, template_id: str, owner: str, db: Session | None = None) -> bool:
+        """Delete one of ``owner``'s templates; False when it does not exist or another account saved it."""
+        deleted = template_service.delete_template(template_id, owner=owner, db=db)
         _commit_if_request_db(db)
         return deleted
 

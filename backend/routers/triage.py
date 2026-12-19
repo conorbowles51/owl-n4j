@@ -33,6 +33,7 @@ from models.triage_models import (
 )
 from services.case_service import CaseAccessDenied, CaseNotFound, check_case_access
 from services.triage.triage_service import triage_service
+from services.triage.hash_lookup_service import HashSetNameTaken
 
 router = APIRouter(prefix="/api/triage", tags=["triage"])
 
@@ -328,12 +329,15 @@ def upload_hash_set(
         raise HTTPException(status_code=404, detail="Triage case not found")
     if case.get("created_by") != current_user.email:
         raise HTTPException(status_code=403, detail="Access denied")
-    count = triage_service.upload_hash_set(
-        request.name,
-        request.hashes,
-        created_by=current_user.email,
-        db=db,
-    )
+    try:
+        count = triage_service.upload_hash_set(
+            request.name,
+            request.hashes,
+            created_by=current_user.email,
+            db=db,
+        )
+    except HashSetNameTaken as e:
+        raise HTTPException(status_code=409, detail=str(e))
     return {"name": request.name, "valid_hashes": count}
 
 
@@ -342,8 +346,8 @@ def list_hash_sets(
     current_user: User = Depends(get_current_db_user),
     db: Session = Depends(get_db),
 ):
-    """List available custom hash sets."""
-    sets = triage_service.list_hash_sets(db=db)
+    """The custom hash sets the signed-in account uploaded."""
+    sets = triage_service.list_hash_sets(current_user.email, db=db)
     return {"hash_sets": sets}
 
 
@@ -614,8 +618,8 @@ def list_templates(
     current_user: User = Depends(get_current_db_user),
     db: Session = Depends(get_db),
 ):
-    """List all workflow templates."""
-    return {"templates": triage_service.list_templates(db=db)}
+    """The workflow templates the signed-in account saved."""
+    return {"templates": triage_service.list_templates(current_user.email, db=db)}
 
 
 @router.post("/cases/{case_id}/apply-template")
@@ -632,7 +636,7 @@ def apply_template(
     if case.get("created_by") != current_user.email:
         raise HTTPException(status_code=403, detail="Access denied")
     try:
-        stages = triage_service.apply_template(request.template_id, case_id, db=db)
+        stages = triage_service.apply_template(request.template_id, case_id, current_user.email, db=db)
         return {"stages": stages, "message": f"Applied {len(stages)} stages"}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -644,8 +648,8 @@ def delete_template(
     current_user: User = Depends(get_current_db_user),
     db: Session = Depends(get_db),
 ):
-    """Delete a workflow template."""
-    deleted = triage_service.delete_template(template_id, db=db)
+    """Delete one of the signed-in account's workflow templates (another account's reads as not found)."""
+    deleted = triage_service.delete_template(template_id, current_user.email, db=db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Template not found")
     return {"status": "deleted"}

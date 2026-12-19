@@ -69,6 +69,13 @@ def _clean_hashes(hashes: List[str]) -> List[str]:
     return sorted(clean)
 
 
+class HashSetNameTaken(ValueError):
+    """Another account already has a hash set of this name."""
+
+    def __init__(self, name: str):
+        super().__init__("Another account already has a hash set named %r; choose another name." % name)
+
+
 class HashLookupService:
     """Lookup file hashes against known databases and custom Postgres hash sets."""
 
@@ -77,6 +84,9 @@ class HashLookupService:
         self._circl_limiter = TokenBucketRateLimiter(float(NSRL_RATE_LIMIT))
         self._vt_limiter = TokenBucketRateLimiter(float(VIRUSTOTAL_RATE_LIMIT) / 60.0)
         self._custom_sets: Dict[str, Set[str]] = {}
+        # A hash set belongs to the account that uploaded it: only that account lists it and only that account's
+        # triage cases are checked against it.
+        self._custom_owners: Dict[str, str] = {}
         self._custom_sets_loaded = False
         self._lock = RLock()
 
@@ -234,12 +244,14 @@ class HashLookupService:
                     for row in rows
                     if row.hashes
                 }
+                self._custom_owners = {row.name: row.created_by or "" for row in rows if row.hashes}
                 self._custom_sets_loaded = True
 
     def reload_custom_sets(self, *, db: Session | None = None):
         """Force reload of custom hash sets from Postgres."""
         with self._lock:
             self._custom_sets.clear()
+            self._custom_owners.clear()
             self._custom_sets_loaded = False
         self._load_custom_sets(db=db)
 
@@ -251,7 +263,8 @@ class HashLookupService:
         created_by: str = "",
         db: Session | None = None,
     ) -> int:
-        """Add or replace a custom hash set in Postgres."""
+        """Add or replace a custom hash set in Postgres. A set of that name uploaded by another account is never
+        replaced: ``HashSetNameTaken``."""
         clean = _clean_hashes(hashes)
         if not clean:
             return 0
@@ -262,6 +275,8 @@ class HashLookupService:
                     select(TriageHashSet).where(TriageHashSet.name == name)
                 ).first()
                 timestamp = _now()
+                if existing and (existing.created_by or "") != (created_by or ""):
+                    raise HashSetNameTaken(name)
                 if existing:
                     existing.hashes = clean
                     existing.hash_count = len(clean)
@@ -280,39 +295,46 @@ class HashLookupService:
                 session.flush()
 
                 self._custom_sets[name] = set(clean)
+                self._custom_owners[name] = created_by or ""
                 self._custom_sets_loaded = True
 
         logger.info("Saved custom hash set '%s': %s hashes", name, len(clean))
         return len(clean)
 
-    def lookup_custom(self, sha256: str) -> Optional[Tuple[str, str]]:
-        """Check a hash against all custom hash sets."""
+    def _sets_of(self, owner: Optional[str]):
+        """(name, hashes) of the sets ``owner`` uploaded; every set when ``owner`` is None."""
+        for set_name, hash_set in self._custom_sets.items():
+            if owner is None or self._custom_owners.get(set_name, "") == owner:
+                yield set_name, hash_set
+
+    def lookup_custom(self, sha256: str, *, owner: Optional[str] = None) -> Optional[Tuple[str, str]]:
+        """Check a hash against the custom hash sets ``owner`` uploaded."""
         self._load_custom_sets()
         h = sha256.lower()
-        for set_name, hash_set in self._custom_sets.items():
+        for set_name, hash_set in self._sets_of(owner):
             if h in hash_set:
                 return set_name, "custom_match"
         return None
 
-    def lookup_custom_bulk(self, sha256_list: List[str]) -> Dict[str, Tuple[str, str]]:
-        """Check multiple hashes against all custom hash sets."""
+    def lookup_custom_bulk(self, sha256_list: List[str], *, owner: Optional[str] = None
+                           ) -> Dict[str, Tuple[str, str]]:
+        """Check multiple hashes against the custom hash sets ``owner`` uploaded."""
         self._load_custom_sets()
         results: Dict[str, Tuple[str, str]] = {}
         for h in sha256_list:
             h_lower = h.lower()
-            for set_name, hash_set in self._custom_sets.items():
+            for set_name, hash_set in self._sets_of(owner):
                 if h_lower in hash_set:
                     results[h_lower] = (set_name, "custom_match")
                     break
         return results
 
-    def list_custom_sets(self, *, db: Session | None = None) -> List[Dict]:
-        """List available custom hash sets."""
+    def list_custom_sets(self, *, owner: Optional[str] = None, db: Session | None = None) -> List[Dict]:
+        """The custom hash sets ``owner`` uploaded (every set when ``owner`` is None, for internal callers only)."""
         self._load_custom_sets(db=db)
         return [
             {"name": name, "count": len(hashes)}
-            for name, hashes in sorted(self._custom_sets.items())
+            for name, hashes in sorted(self._sets_of(owner))
         ]
-
 
 hash_lookup_service = HashLookupService()

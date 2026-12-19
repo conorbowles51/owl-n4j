@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker
 
 from postgres.base import Base
 from postgres.models.triage import TriageCase, TriageHashSet, TriageStage, TriageTemplate
-from services.triage.hash_lookup_service import HashLookupService
+from services.triage.hash_lookup_service import HashLookupService, HashSetNameTaken
 from services.triage.template_service import TemplateService
 from services.triage.triage_storage import TriageStorage
 
@@ -149,6 +149,42 @@ class TriageStorageTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(hashes.list_custom_sets(), [{"name": "known-bad-test", "count": 1}])
         self.assertEqual(hashes.lookup_custom_bulk([valid_hash]), {valid_hash: ("known-bad-test", "custom_match")})
+
+
+    def test_templates_and_hash_sets_belong_to_the_account_that_made_them(self):
+        """Another signed-in account can neither list, apply nor delete them, nor overwrite a set by its name,
+        and another account's triage case is never checked against them."""
+        storage = TriageStorage(session_factory=self.SessionLocal)
+        templates = TemplateService(session_factory=self.SessionLocal)
+        hashes = HashLookupService(session_factory=self.SessionLocal)
+        mine = storage.create_case(name="Mine", source_path="/e/a", created_by="analyst@example.com")
+        storage.add_stage(mine["id"], name="Browser parse", stage_type="custom",
+                          config={"processor_name": "browser_parser", "config": {}, "file_filter": {}})
+        theirs = storage.create_case(name="Theirs", source_path="/e/b", created_by="other@example.com")
+        with self.SessionLocal() as db:
+            template = templates.save_template(mine["id"], "Browser workflow", "", "analyst@example.com", db=db)
+            self.assertEqual([t["id"] for t in templates.list_templates(owner="analyst@example.com", db=db)],
+                             [template["id"]])
+            self.assertEqual(templates.list_templates(owner="other@example.com", db=db), [])
+            with self.assertRaises(ValueError):
+                templates.apply_template(template["id"], theirs["id"], owner="other@example.com", db=db)
+            self.assertFalse(templates.delete_template(template["id"], owner="other@example.com", db=db))
+            self.assertIsNotNone(templates.get_template(template["id"], db=db))
+            self.assertTrue(templates.delete_template(template["id"], owner="analyst@example.com", db=db))
+
+        bad = "b" * 64
+        hashes.add_custom_hash_set("known-bad", [bad], created_by="analyst@example.com")
+        with self.assertRaises(HashSetNameTaken):
+            hashes.add_custom_hash_set("known-bad", ["c" * 64], created_by="other@example.com")
+        self.assertEqual(hashes.list_custom_sets(owner="analyst@example.com"), [{"name": "known-bad", "count": 1}])
+        self.assertEqual(hashes.list_custom_sets(owner="other@example.com"), [])
+        self.assertEqual(hashes.lookup_custom_bulk([bad], owner="other@example.com"), {})
+        self.assertEqual(hashes.lookup_custom_bulk([bad], owner="analyst@example.com"),
+                         {bad: ("known-bad", "custom_match")})
+        hashes.reload_custom_sets()
+        self.assertEqual(hashes.list_custom_sets(owner="other@example.com"), [])
+        self.assertEqual(hashes.lookup_custom_bulk([bad], owner="analyst@example.com"),
+                         {bad: ("known-bad", "custom_match")})
 
 
 if __name__ == "__main__":

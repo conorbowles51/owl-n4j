@@ -127,6 +127,7 @@ class TriageClassifierService:
         self,
         triage_case_id: str,
         os_detected: Optional[str] = None,
+        hash_set_owner: Optional[str] = None,
         log_callback: Optional[Callable[[str], None]] = None,
         progress_callback: Optional[Callable[[str, int, int], None]] = None,
     ) -> Dict:
@@ -136,6 +137,7 @@ class TriageClassifierService:
         Args:
             triage_case_id: The triage case to classify
             os_detected: Detected OS (windows/macos/linux) for path heuristics
+            hash_set_owner: The case owner; only the custom hash sets that account uploaded are checked
             log_callback: fn(message) for logging
             progress_callback: fn(step_name, completed, total) for progress
 
@@ -229,7 +231,7 @@ class TriageClassifierService:
 
             # Step 4: Custom hash sets
             _log("Checking custom hash sets...")
-            custom_results = hash_lookup_service.lookup_custom_bulk(unique_hashes)
+            custom_results = hash_lookup_service.lookup_custom_bulk(unique_hashes, owner=hash_set_owner)
             if custom_results:
                 custom_batch = [
                     {
