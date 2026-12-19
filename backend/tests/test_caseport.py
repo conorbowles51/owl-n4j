@@ -172,6 +172,31 @@ def test_a_copy_starts_with_no_spend_and_the_package_keeps_the_originals_as_a_re
     assert "no spend" in I.RECORD_ONLY["cost_records"]
 
 
+def test_the_sweeper_keeps_a_command_line_package_and_removes_an_orphaned_request(tmp_path, monkeypatch):
+    """18 Dec: `caseport export <case> <folder>` writes <case>.loupecase.tar; in the export folder it was deleted an
+    hour later as an orphan (457 MB lost between export and import)."""
+    import os
+    import time as _time
+    from services.caseport import jobs
+    case, gone, live = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+    folder = tmp_path / case
+    folder.mkdir()
+    old = _time.time() - 7200
+    for name in (f"{case}.loupecase.tar", f"{gone}.loupecase.tar", f"{live}.loupecase.tar"):
+        (folder / name).write_bytes(b"x")
+        os.utime(folder / name, (old, old))
+    monkeypatch.setattr(jobs, "export_dir", lambda: tmp_path)
+
+    class Conn:
+        def execute(self, sql, *args):
+            class Rows:
+                def fetchall(self):
+                    return [(live,)]
+            return Rows()
+    jobs._remove_orphans(Conn())
+    assert sorted(p.name for p in folder.iterdir()) == sorted([f"{case}.loupecase.tar", f"{live}.loupecase.tar"])
+
+
 def test_every_table_outside_a_case_is_named_so_an_export_never_stops_on_one():
     """17 Dec: user_api_tokens was added by a migration and named nowhere, so every export on live stopped. The
     round-trip test that would have said so needs a database and was skipped."""

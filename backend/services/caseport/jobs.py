@@ -197,7 +197,9 @@ def tick(spawn=None) -> dict:
 
 
 def _remove_orphans(conn):
-    """A package whose request is gone (its case was purged) has no owner left: it goes."""
+    """A package whose request is gone (its case was purged) has no owner left: it goes. A package named after its
+    folder's case is a command-line export (``caseport export <case> <folder>``), which has no request: it stays
+    (18 Dec: a 457 MB field-test package put in this folder was deleted an hour after its export)."""
     root = export_dir()
     if not root.is_dir():
         return
@@ -207,7 +209,10 @@ def _remove_orphans(conn):
         if not folder.is_dir():
             continue
         for item in folder.iterdir():
-            if item.name.split(".", 1)[0] not in live and time.time() - item.stat().st_mtime > 3600:
+            stem = item.name.split(".", 1)[0]
+            if stem == folder.name:
+                continue
+            if stem not in live and time.time() - item.stat().st_mtime > 3600:
                 item.unlink(missing_ok=True)
 
 
