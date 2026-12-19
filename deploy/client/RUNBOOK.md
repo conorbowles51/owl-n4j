@@ -242,6 +242,11 @@ Make the bundle again and import it: files already in the case are not added twi
 check its seat and its power cables. If both are listed but `rocminfo` shows fewer, run
 `sudo usermod -aG render,video $USER`, sign out and in, and look again. If that does not help, restart.
 
+**Speech is not on the card.** `sudo loupe health` names the device speech runs on. `llvmpipe` means the processors:
+speech would take many times longer. The speech program counts the cards in its own order. Add the line `SPEECH_CARD=0` to
+`/opt/loupe/.env`, then run `sudo loupe start` and `sudo loupe health`. If the line still does not say `on the graphics card`,
+try `SPEECH_CARD=2`. *Whisper found no graphics card*: see *A card is missing* above.
+
 **Loupe says it is locked.** It says why; `sudo loupe licence status` shows the dates and the offline time left. *Could not renew since ...*: connect the machine to the internet and wait a
 few minutes. *The licence ended*: a new one is needed; the case files are untouched. *This licence belongs to another machine*: the
 licence was moved, or the machine's main parts were changed.

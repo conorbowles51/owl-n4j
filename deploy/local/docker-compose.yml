@@ -297,7 +297,7 @@ services:
     profiles: [rocm]
     devices: ["/dev/dri:/dev/dri"]
     group_add: *card-groups
-    environment: {GGML_VK_VISIBLE_DEVICES: "${VISION_CARD:-1}", WHISPER_THREADS: "8"}
+    environment: {GGML_VK_VISIBLE_DEVICES: "${SPEECH_CARD:-${VISION_CARD:-1}}", WHISPER_THREADS: "8"}
     networks: {loupe: {aliases: [whisper]}}
 
 networks:

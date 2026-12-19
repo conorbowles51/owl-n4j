@@ -4,7 +4,7 @@
 #   ./loupe load [FOLDER]   load the image files (default ../images) into Docker
 #   ./loupe setup           make .env with new secrets (kept if it is already there)
 #   ./loupe start           start everything and wait until it is healthy; makes the one account the first time
-#   ./loupe health          exit 0 when every part is healthy and the models are there; otherwise say what is not
+#   ./loupe health          exit 0 when every part is healthy, the models are there and speech is on its card; otherwise say what is not
 #   ./loupe health --ask    also ask each model one short question, and check that it is wholly on the graphics card
 #   ./loupe stop            stop everything; nothing is deleted
 #   ./loupe status          each part, its state and its memory
@@ -73,6 +73,44 @@ $bad"
 
 models_answer() { compose exec -T backend python -m services.local_check "$@"; }
 
+# Where speech runs, from whisper.cpp's own start lines (read on stdin): "card NAME", "cpu NAME", "none" (it found no
+# card) or "silent" (it has not started). Mesa's llvmpipe is a Vulkan device made of processors: speech runs there,
+# many times slower, and only this line says so. The last start in the log decides.
+speech_device() {
+  awk '
+    /ggml_vulkan: Found [0-9]+ Vulkan devices/ { split("", name) }
+    match($0, /ggml_vulkan: [0-9]+ = /) {
+      d = substr($0, RSTART + RLENGTH); sub(/ \|.*/, "", d); name["Vulkan" substr($0, RSTART + 13, RLENGTH - 16)] = d }
+    /whisper_backend_init_gpu: no GPU found/ { used = ""; said = 1 }
+    /whisper_backend_init_gpu: using .* backend/ { u = $0; sub(/.*using /, "", u); sub(/ backend.*/, "", u); used = u; said = 1 }
+    END {
+      if (used == "") { print (said ? "none" : "silent"); exit }
+      d = (used in name) ? name[used] : used
+      if (used !~ /^Vulkan/ || d ~ /llvmpipe|lavapipe|SwiftShader/) print "cpu " d; else print "card " d }'
+}
+
+speech_on_card() {
+  grep -q '^COMPOSE_PROFILES=.*rocm' .env || return 0
+  local found
+  found="$(compose logs --no-log-prefix whisper-rocm 2>&1 | speech_device)"
+  case "$found" in
+    card\ *) say "  speech: on the graphics card (${found#card })"; return 0 ;;
+    cpu\ *) say "  NOT READY  speech: runs on the processors (${found#cpu }), not on the graphics card." ;;
+    none) say "  NOT READY  speech: whisper found no graphics card." ;;
+    *) say "  NOT READY  speech: whisper has not started yet." ;;
+  esac
+  say "             The runbook says what to do: 'Speech is not on the card'."
+  return 1
+}
+
+health() {
+  parts_healthy || return 1
+  local ok=0
+  models_answer "$@" || ok=1
+  speech_on_card || ok=1
+  return $ok
+}
+
 account() {
   local email="${1:-$(setting LOUPE_ACCOUNT_EMAIL)}"
   compose exec -T backend python -m services.first_account "$email"
@@ -91,7 +129,7 @@ case "${1:-help}" in
   load) shift; load "$@" ;;
   setup) setup ;;
   start) start ;;
-  health) shift; parts_healthy && models_answer "$@" ;;
+  health) shift; health "$@" ;;
   stop) compose stop ;;
   status) compose ps -a; docker stats --no-stream $(compose ps -q) ;;
   logs) shift; compose logs --tail 200 "$@" ;;
