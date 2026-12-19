@@ -121,7 +121,10 @@ export function PatternsPage() {
         </select>
         {subjects.data && (
           <span className="text-xs text-muted-foreground">
-            {subjects.data.total_extractions.toLocaleString()} phones, {subjects.data.total_dossiers.toLocaleString()} people linked to phones
+            {subjects.data.total_extractions.toLocaleString()} phones,{" "}
+            {subjects.data.total_dossiers
+              ? `${subjects.data.total_dossiers.toLocaleString()} people linked to phones`
+              : "no person linked to a phone yet. To follow a person here, link a phone's owner to them in Phone review."}
           </span>
         )}
       </div>

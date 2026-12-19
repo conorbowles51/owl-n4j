@@ -60,6 +60,9 @@ describe("Places over time", () => {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/cases/c/phone-patterns?view=places&subject=e:e1"]}><Routes>
       <Route path="/cases/:id/phone-patterns" element={<PatternsPage />} /></Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText(/still being read/)).toBeTruthy()
+    // A case with phones and no person linked to one says how to link, not "0 people linked to phones".
+    expect(screen.getByText(/no person linked to a phone yet/)).toBeTruthy()
+    expect(screen.queryByText(/0 people linked/)).toBeNull()
     subjects.mockResolvedValue(list(read))
     await client.invalidateQueries({ queryKey: ["pattern-subjects"] })
     await waitFor(() => expect(places.mock.lastCall?.slice(2, 4)).toEqual(["2024-04-20T00:00:00Z", "2024-04-27T00:00:00Z"]))
