@@ -16,7 +16,8 @@ export function RedCellPanel({ caseId, theoryId, canEdit }: { caseId: string; th
   })
   const run = useMutation({
     mutationFn: () => runRedCell(caseId, theoryId),
-    onSuccess: () => client.invalidateQueries({ queryKey: agentProposalKeys.all(caseId) }),
+    // A sweep is saved whole or not at all; after a failure the counts are read again so they show which.
+    onSettled: () => client.invalidateQueries({ queryKey: agentProposalKeys.all(caseId) }),
   })
   const result = run.data
   return (
@@ -36,7 +37,7 @@ export function RedCellPanel({ caseId, theoryId, canEdit }: { caseId: string; th
       )}
       {canEdit && (
         <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate()}>
-          {run.isPending ? "Reading on another model… (up to three minutes)" : "Look for other explanations"}
+          {run.isPending ? "Reading on another model… (up to fifteen minutes)" : "Look for other explanations"}
         </Button>
       )}
       {result && (

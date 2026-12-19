@@ -178,6 +178,9 @@ def sweep(session, *, case_id, theory_id, requested_by, reader=None, model=None,
     origin['red_cell'] = dict(provider=model[0], model_id=model[1], agent_provider=agent_model[0],
                               agent_model_id=agent_model[1], framing_removed=True, names_neutralised=len(names),
                               facts=len(facts), theory_id=str(theory.id))
+    # Every alternative of one sweep is saved in one transaction: a sweep cut short (the case row held by other
+    # work, a restart) keeps none of them, never the first few (17 Dec, demo case: one of six kept after the
+    # browser gave up at five minutes). The person runs it again.
     recorded, refused = [], []
     for alt in alternatives:
         cites = [by_id[f] for f in alt.get('facts') or [] if f in by_id]
@@ -199,7 +202,12 @@ def sweep(session, *, case_id, theory_id, requested_by, reader=None, model=None,
                                                                               if f in by_id]),
                                checked=checked, action=dict(action='create_alternative_theory',
                                                             theory_id=str(theory.id)),
-                               origin=origin, requested_by_user_id=requested_by.id))
+                               origin=origin, requested_by_user_id=requested_by.id, commit=False))
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
     return dict(theory_id=str(theory.id), model=dict(provider=model[0], model_id=model[1]),
                 agent_model=dict(provider=agent_model[0], model_id=agent_model[1]), facts=len(facts),
                 names_neutralised=len(set(names.values())), returned=len(alternatives), recorded=len(recorded),

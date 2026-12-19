@@ -267,7 +267,12 @@ export function rejectAgentProposal(caseId: string, id: string, reason: string) 
 }
 
 export function runRedCell(caseId: string, theoryId: string) {
-  return fetchAPI<RedCellResult>(`${base(caseId)}/red-cell`, { method: "POST", body: { theory_id: theoryId } })
+  // One model reading plus a check of every citation; on a busy server it can pass the usual five-minute limit.
+  return fetchAPI<RedCellResult>(`${base(caseId)}/red-cell`, {
+    method: "POST",
+    body: { theory_id: theoryId },
+    timeout: 15 * 60 * 1000,
+  })
 }
 
 export function fetchDisconfirm(caseId: string, theoryId: string) {

@@ -68,7 +68,8 @@ def _next_version(session, case_id, output_type):
     return int(current or 0) + 1
 
 
-def _store(session, *, case_id, output_type, content, checked, action, origin, requested_by_user_id=None):
+def _store(session, *, case_id, output_type, content, checked, action, origin, requested_by_user_id=None, commit=True):
+    """One review card. ``commit=False`` leaves the commit to a caller storing several as one unit (the red cell)."""
     import hashlib
     from postgres.models.case import Case
     from postgres.models.workspace_ai import WorkspaceAIOutput as W
@@ -97,7 +98,10 @@ def _store(session, *, case_id, output_type, content, checked, action, origin, r
              mandate_version_id=getattr(mandate, 'id', None), requested_by_user_id=_uuid(requested_by_user_id),
              started_at=_now(), completed_at=_now())
     session.add(item)
-    session.commit()
+    if commit:
+        session.commit()
+    else:
+        session.flush()
     return serialize(item)
 
 

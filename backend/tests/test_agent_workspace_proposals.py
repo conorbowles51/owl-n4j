@@ -251,6 +251,35 @@ def test_the_red_cell_leaves_out_the_framing_and_records_alternatives_as_proposa
     assert (kinds["alternative_explanation"]["accepted"], kinds["alternative_explanation"]["open"]) == (1, 1)
 
 
+def test_a_red_cell_sweep_cut_short_keeps_none_of_its_alternatives(db, monkeypatch):
+    # 17 Dec, demo case: the first alternative was saved, the sweep stalled and the rest were lost.
+    from services.agent import red_cell, workspace_proposals
+    case, owner, statement = db.info["case"], db.info["owner"], db.info["statement"]
+    theory = WorkspaceEntry(case_id=case.id, entry_type="theory", title="T", body="B", tags=[],
+                            lifecycle_state="proposed", review_state="accepted", author_user_id=owner.id,
+                            author_email=owner.email, author_name=owner.name, updated_by_user_id=owner.id,
+                            updated_by_email=owner.email, updated_by_name=owner.name)
+    db.add(theory)
+    db.commit()
+    monkeypatch.setattr(red_cell, "_facts", lambda s, c, t: [dict(cite=f"doc://{statement.id}/2", text="A fact.",
+                                                                  fact_id="F1")])
+    real, calls = workspace_proposals._store, []
+
+    def store(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("the sweep was cut short")
+        return real(*args, **kwargs)
+    monkeypatch.setattr(workspace_proposals, "_store", store)
+    reader = lambda prompt: json.dumps({"alternatives": [
+        {"title": f"Explanation {i}", "explanation": "Fits the fact.", "facts": ["F1"]} for i in range(3)]})
+    with pytest.raises(RuntimeError):
+        red_cell.sweep(db, case_id=case.id, theory_id=theory.id, requested_by=owner, reader=reader,
+                       model=("anthropic", "claude-opus-4-8"), agent_model=("deepseek", "deepseek-v4-pro"))
+    db.rollback()
+    assert db.query(WorkspaceAIOutput).filter_by(output_type="alternative_explanation").count() == 0
+
+
 def test_the_red_cell_never_runs_on_the_agents_own_model():
     from services.agent.red_cell import choose_model
     assert choose_model("deepseek", "deepseek-v4-pro", lambda p: p == "deepseek") == ("deepseek", "deepseek-v4-flash",
