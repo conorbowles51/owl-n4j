@@ -168,6 +168,24 @@ class BrokerageLedgerTests(DuplicateTestCase):
         assert (again['added'], again['unchanged'], again['superseded']) == (0, 1, 0)
         assert _rows_digest(self.db) == before
 
+    def test_a_regrade_of_the_statement_moves_its_trades_to_the_new_class(self):
+        # 9 Nov, a real case: 1,943 cash rows moved p3 -> p2 with their statement; 663 security rows stayed p3.
+        from services.financial.documents import SHAPE_METADATA_KEY, reclassify_after_reconciliation
+        from postgres.models.enums import ReconciliationStatus
+        from services.financial.proof_class import SourceShape
+        self.cash(INTERCAM_REPO_MATURITY, amount=102979554, direction='credit', day=date(2025, 4, 1))
+        self.sync()
+        assert [t.proof_class for t in self.admitted()] == ['p3']
+        self.doc.metadata_ = {**(self.doc.metadata_ or {}), SHAPE_METADATA_KEY: SourceShape.statement_document.value}
+        self.db.commit()
+        with patch('services.financial.brokerage_ledger._page_tables', return_value=[]):
+            reclassify_after_reconciliation(self.db, self.doc, ReconciliationStatus.balanced, printed_balances=True)
+        self.db.commit()
+        assert self.doc.proof_class == 'p2'
+        assert [t.proof_class for t in self.admitted()] == ['p2']
+        again = self.sync()
+        assert (again['added'], again['unchanged'], again['superseded']) == (0, 1, 0)
+
     def test_a_statement_of_a_bank_is_not_read_for_trades(self):
         self.account.institution_name = 'Intercam'
         self.cash(INTERCAM_REPO_MATURITY, amount=102979554, direction='credit', day=date(2025, 4, 1))

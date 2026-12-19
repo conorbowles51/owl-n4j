@@ -710,4 +710,10 @@ def reclassify_after_reconciliation(
 
     document.proof_class = graded.value
     session.flush()
+    if stale_rows:
+        # Trades and holdings carry their cash leg's class: a regrade that moves the cash rows moves them too. Without
+        # this, 663 security rows of a real case kept p3 after their 1,943 cash rows moved to p2 (9 Nov), and every
+        # later sync of those statements superseded all of them.
+        from services.financial.brokerage_ledger import after_cash_rows_changed
+        after_cash_rows_changed(session, document.id)
     return adjudication
