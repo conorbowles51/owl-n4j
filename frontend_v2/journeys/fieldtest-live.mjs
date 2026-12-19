@@ -108,7 +108,22 @@ if (ONLY !== "tour") {
     try {
       // The Guide sits in a case's footer: open the list from the case the last objective left us in.
       if (!page.url().includes("/cases/")) await page.goto(at, { waitUntil: "domcontentloaded" })
-      await page.locator('[data-guide="guide-menu"]').first().click({ timeout: 120000 })
+      // A screen's own tour (Corroborate on the graph) opens over the footer at 390 and covers the Guide button: a
+      // person skips it, and so does the check. Skipped tours are counted in the results.
+      // It can open late on a slow screen, so look again whenever the Guide button cannot be pressed.
+      const other = page.locator('[data-testid="tour-popup"]')
+      for (let attempt = 1; ; attempt++) {
+        if (await other.isVisible().catch(() => false)) {
+          await other.getByRole("button", { name: "Skip tour", exact: true }).click({ timeout: 30000 })
+          results.tours_skipped = (results.tours_skipped || 0) + 1
+        }
+        try {
+          await page.locator('[data-guide="guide-menu"]').first().click({ timeout: attempt < 4 ? 30000 : 120000 })
+          break
+        } catch (e) {
+          if (attempt >= 4) throw e
+        }
+      }
       await page.locator('[data-guide="guide-field-test"]').click({ timeout: 30000 })
       await page.getByRole("button", { name: `Open the screen for ${o.title}`, exact: true }).click({ timeout: 60000 })
       await page.waitForURL((u) => u.pathname === want, { timeout: 60000 })
