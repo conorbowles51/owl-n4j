@@ -779,7 +779,8 @@ def stage4():
                 {"context_instructions": words, "mandatory_instructions": [], "profile_overrides": None})
     exports = ok(*call("GET", f"/api/phones/exports?case_id={C}"), "phone exports")[1]
     exports = exports if isinstance(exports, list) else exports.get("items") or exports.get("exports") or []
-    if not any(x.get("format") == "rsmf" for x in exports):
+    # A failed export (a fresh copy's phones still settling: StaleSnapshot) is tried again, not counted as made.
+    if not any(x.get("format") == "rsmf" and x.get("state") != "failed" for x in exports):
         act("RSMF export of Mateo Ruiz's phone", "POST", "/api/phones/exports",
             {"case_id": C, "format": "rsmf", "source": "stream", "filter": {"phones": [phones["1"]]}})
     print(f"{len(made)} change(s) {'made' if apply else 'to make (dry run)'}")
