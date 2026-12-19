@@ -451,7 +451,7 @@ async def write_graph(
         async with neo4j_client.get_neo4j_driver().session() as session:
             async with await session.begin_transaction() as tx:
                 await (await tx.run('MERGE (lock:IngestionCaseWriteLock {case_id:$case_id}) '
-                    'SET lock.sequence=coalesce(lock.sequence,0)+1', {'case_id': case_id})).consume()
+                    'SET lock.sequence=coalesce(lock.sequence,0)+1, lock.system_node=true', {'case_id': case_id})).consume()
                 token = _replacement_transaction.set(tx)
                 try:
                     await retire_graph_contributions(tx, case_id, retired_claims)
@@ -485,7 +485,7 @@ async def add_checked_facts(updates: list[dict[str, Any]], case_id: str) -> set[
         batch = sanitize_json(rows[start:start + 100])
         guarded = (
             "MERGE (writeLock:IngestionCaseWriteLock {case_id: $case_id}) "
-            "SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1 WITH writeLock "
+            "SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1, writeLock.system_node = true WITH writeLock "
             f"UNWIND $rows AS row MATCH (n:{ENTITY_LABEL_EXPRESSION} {{id: row.id, case_id: $case_id}}) "
             "WHERE NOT n:RecycleBin AND coalesce(n.verified_facts, '') = coalesce(row.previous, '') "
             "SET n.verified_facts = row.facts, "
@@ -527,5 +527,5 @@ async def _bounded_graph_write(query, parameters):
     # write. Two ingestion runs must not both observe a missing entity and CREATE
     # it. This survives separate worker processes and releases on rollback/crash.
     guarded = ('MERGE (writeLock:IngestionCaseWriteLock {case_id: $case_id}) '
-        'SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1 WITH writeLock ' + query)
+        'SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1, writeLock.system_node = true WITH writeLock ' + query)
     await neo4j_client.execute_write(guarded, parameters)

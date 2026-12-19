@@ -43,7 +43,7 @@ async def _locked_write(query: str, params: dict) -> None:
     # The same case write lock as an ingestion's graph write, so a backfill never races one.
     await neo4j_client.execute_write(
         "MERGE (writeLock:IngestionCaseWriteLock {case_id: $case_id}) "
-        "SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1 WITH writeLock " + query, params)
+        "SET writeLock.sequence = coalesce(writeLock.sequence, 0) + 1, writeLock.system_node = true WITH writeLock " + query, params)
 
 
 async def run(case_ids: list[str], apply: bool) -> list[dict]:

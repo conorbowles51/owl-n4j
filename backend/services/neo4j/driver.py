@@ -21,7 +21,9 @@ logger = logging.getLogger(__name__)
 def active_node_predicate(alias: str, case_scoped: bool = True) -> str:
     """Cypher predicate for nodes that belong to the active investigation graph."""
     clauses = [
-        f"NONE(label IN labels({alias}) WHERE label IN ['RecycleBin', 'RecycleBinItem'])",
+        # The evidence engine's per-case write lock (IngestionCaseWriteLock) carries the case id; locks written
+        # before it was marked a system node showed in the Graph (demo and Fraud 2 cases, 17-19 Dec).
+        f"NONE(label IN labels({alias}) WHERE label IN ['RecycleBin', 'RecycleBinItem', 'IngestionCaseWriteLock'])",
         f"coalesce({alias}.system_node, false) <> true",
     ]
     if case_scoped:
