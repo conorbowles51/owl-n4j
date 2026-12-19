@@ -7,6 +7,7 @@ import json
 import sqlite3
 import zipfile
 from zoneinfo import ZoneInfo
+from pathlib import Path
 
 import pytest
 
@@ -213,3 +214,17 @@ def test_a_name_on_everything_does_not_raise_everything(tmp_path):
     cuts.finish(con, brief)
     assert [r[0] for r in con.execute("SELECT record_id FROM record WHERE priority = 5")] == ["r7"]
     assert con.execute("SELECT count(*) FROM hit WHERE term = 'Tom Vale'").fetchone()[0] == 100        # still shown on every file
+
+
+def test_report_shows_a_models_bold_without_marks_and_never_touches_printed_asterisks():
+    import re
+    page = (Path(__file__).parents[1] / "loupe_triage/report.html").read_text()
+    # A padded box that also clamps its lines shows half of the fourth line in its padding (1440 wide, 17 Dec).
+    assert not re.search(r'class: "[^"]*\bmodel\b[^"]*\bclamp\b|class: "[^"]*\bclamp\b[^"]*\bmodel\b', page)
+    pattern = re.search(r"const md = \(t\) => String\(t \?\? \"\"\)\.split\(/(.+?)/\)", page).group(1)
+    split = lambda t: re.split(pattern, t)
+    assert split("A **red car** at **12:21**.") == ["A ", "red car", " at ", "12:21", "."]
+    for printed in ("VISTACARD ****4417", "x ** y ** z", "***xx4417 and ***xx4418"):
+        assert split(printed) == [printed]
+    # Text read from the evidence (printed text, speech) is never passed through it.
+    assert 'OWN_WORDS.has(l.kind) ? md(' in page and not re.search(r'OWN_WORDS = new Set\(\[[^\]]*"(ocr|text|speech)"', page)

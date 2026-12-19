@@ -114,6 +114,10 @@ const el = (tag, attrs, ...kids) => {
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k);
   return e;
 };
+// A model's own words (its reason, a description) may carry Markdown bold (**word**): show it bold, not the marks.
+// Never used on text read from the evidence (printed text, speech): "****4417" on a receipt stays as printed.
+const md = (t) => String(t ?? "").split(/(?<!\*)\*\*(?=[^\s*])([^*]*?[^\s*])\*\*(?!\*)/).map((p, k) => k % 2 ? el("strong", {}, p) : p);
+const OWN_WORDS = new Set(["description", "scenes", "events"]);
 const num = (n) => Number(n || 0).toLocaleString("en");
 const size = (b) => { if (b === undefined || b === null) return ""; const u = ["bytes", "KB", "MB", "GB", "TB"]; let i = 0; while (b >= 1000 && i < 4) { b /= 1000; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; };
 const zoneFmt = new Intl.DateTimeFormat("en-GB", { timeZone: D.timezone, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -175,7 +179,7 @@ function card(i) {
       el("span", { class: "name" }, (i.position ? i.position + ". " : "") + (i.name || i.path)),
       el("span", { class: "small quiet" }, [ROUTE[i.route], said(i), size(i.size)].filter(Boolean).join(" · ")),
       i.deleted || i.mismatch ? el("span", {}, i.deleted ? el("span", { class: "tag warn" }, "Deleted") : null, i.mismatch ? el("span", { class: "tag warn" }, "False extension") : null) : null,
-      i.why ? el("span", { class: "model clamp" }, i.why) : el("span", { class: "clamp" }, isFlag(i) ? i.reason : i.priority_reason || ""),
+      i.why ? el("span", { class: "model" }, el("span", { class: "clamp" }, md(i.why))) : el("span", { class: "clamp" }, isFlag(i) ? i.reason : i.priority_reason || ""),
       !i.why && words ? el("span", { class: "small quiet clamp" }, start.slice(0, 300)) : null));
 }
 function column(key, title, list, total) {
@@ -207,12 +211,12 @@ function open(i) {
   if (i.route === "audio" && src) body.append(el("audio", { controls: true, preload: "none", src }));
   if (i.route === "video" && src) body.append(el("video", { controls: true, preload: "none", poster: i.thumb, src }));
   if (i.frames) body.append(el("div", { class: "frames" }, i.frames.map((f) => el("figure", {}, el("img", { src: f.src, alt: "Frame at " + clock(f.ms) }), el("figcaption", { class: "small quiet" }, clock(f.ms))))));
-  if (i.why) body.append(el("h3", {}, GROUP[i.group] || "No link to the brief found"), el("div", { class: "model" }, el("p", {}, i.why), i.quote ? el("p", { class: "quote", style: "margin-top:6px" }, i.quote) : null, i.frame !== undefined ? el("p", { class: "small" }, "At " + clock(i.frame)) : null, el("p", { class: "by" }, by(i.judge))));
+  if (i.why) body.append(el("h3", {}, GROUP[i.group] || "No link to the brief found"), el("div", { class: "model" }, el("p", {}, md(i.why)), i.quote ? el("p", { class: "quote", style: "margin-top:6px" }, i.quote) : null, i.frame !== undefined ? el("p", { class: "small" }, "At " + clock(i.frame)) : null, el("p", { class: "by" }, by(i.judge))));
   const player = body.querySelector("audio,video");
   const go = (at) => at.start_ms === undefined ? (at.page ? el("span", { class: "quiet small" }, "Page " + at.page) : null) : el("button", { class: "btn at", "aria-label": "Play from " + clock(at.frame_ms ?? at.start_ms), onclick: () => { if (player) { player.currentTime = (at.frame_ms ?? at.start_ms) / 1000; player.play(); player.scrollIntoView({ block: "nearest" }); } } }, clock(at.start_ms));
   for (const l of i.layers || []) add(el("h3", {}, LAYER[l.kind] || l.kind), el("div", { class: l.by.made_by === "model" ? "model" : "" },
     l.state !== "read" ? el("p", {}, l.why) : null, l.notes.map((n) => el("p", {}, n)), l.state === "read" && !l.total ? el("p", {}, "None found.") : null,
-    el("div", { class: "lines" }, l.items.map((x) => el("div", { class: "line" }, go(x.at) || el("span"), el("div", {}, [x.person || x.speaker || (x.number ? "Scene " + x.number : null), x.label, x.name ? `${x.source}, ${x.name}` : null].filter(Boolean).join(", "), x.person || x.speaker || x.number || x.label || x.name ? (x.text || x.printed ? ": " : "") : "", x.text || x.printed || "", x.translation ? el("p", { class: "quiet" }, "Translation: " + x.translation) : null)))),
+    el("div", { class: "lines" }, l.items.map((x) => el("div", { class: "line" }, go(x.at) || el("span"), el("div", {}, [x.person || x.speaker || (x.number ? "Scene " + x.number : null), x.label, x.name ? `${x.source}, ${x.name}` : null].filter(Boolean).join(", "), x.person || x.speaker || x.number || x.label || x.name ? (x.text || x.printed ? ": " : "") : "", l.by.made_by === "model" && OWN_WORDS.has(l.kind) ? md(x.text || x.printed) : x.text || x.printed || "", x.translation ? el("p", { class: "quiet" }, "Translation: " + x.translation) : null)))),
     l.total > l.items.length ? el("p", { class: "small" }, `The page shows the first ${num(l.items.length)} of ${num(l.total)}.`) : null,
     l.state === "refused" ? null : el("p", { class: "by" }, l.by.made_by === "model" ? by(l.by) : `Read by ${l.by.model || "a program"} ${l.by.version || ""}`)));
   for (const r of i.readings || []) if (r.kind !== "judgement" && !(i.layers || []).length) body.append(el("h3", {}, READ[r.kind] || r.kind), el("div", { class: "model" }, r.error ? el("p", {}, r.error) : r.segments.length ? el("pre", {}, r.segments.map((s) => `[${clock(s.start_ms)}] ${s.speaker ? s.speaker + ": " : ""}${s.text}`).join("\n")) : el("pre", {}, r.text), r.cut ? el("p", { class: "small" }, "The page shows the first 6,000 characters.") : null, el("p", { class: "by" }, by(r))));
