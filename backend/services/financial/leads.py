@@ -167,7 +167,8 @@ def context(matter, accounts):
 def pairs_to_trusted(rows, ctx):
     """Payments out of the owner's accounts (and accounts held in several names, still holding her money) that arrive
     in an account of the trusted person: exact amount and currency, at most 7 days apart either way (a check is often
-    deposited before it clears), one payment to one arrival, nearest first. Cash is never paired: who took it is not
+    deposited before it clears; a check pairs only with a credit that reads as a deposit), one payment to one
+    arrival, nearest first. Cash is never paired: who took it is not
     on a statement. {debit id: credit row}."""
     sources = ctx['owner'] | ctx['joint']
     credits = defaultdict(list)
@@ -178,12 +179,16 @@ def pairs_to_trusted(rows, ctx):
     used, out = set(), {}
     debits = [r for r in rows if r['account_id'] in sources and r['direction'] == 'debit' and r['chronology_date']
               and not CASH_WORDS.search(r['description'])]
+    from services.financial.matter_suggestions import reads_as_check_deposit
     for d in sorted(debits, key=lambda r: (r['chronology_date'], r['key'])):
         day = _day(d['chronology_date'])
+        is_check = bool(CHECK_WORDS.match(d['description'] or ''))
         best = None
         for c in credits.get((d['currency'], d['amount_minor']), ()):
             if c['key'] in used or c['account_id'] == d['account_id']:
                 continue
+            if is_check and not reads_as_check_deposit(c['description']):
+                continue        # a check arrives as a deposit, never as a Zelle, wire or transfer
             gap = abs((_day(c['chronology_date']) - day).days)
             if gap <= PAIR_WINDOW_DAYS and (best is None or gap < best[0]):
                 best = (gap, c)

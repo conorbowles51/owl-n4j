@@ -97,6 +97,14 @@ class RoutesTests(unittest.TestCase):
         self.assertEqual((check['count'], check['counted']), (1, {'USD': 240000}))
         self.assertEqual(check['pairs'][0]['days'], -1)  # deposited the day before the check cleared
 
+    def test_a_check_never_pairs_with_a_zelle_of_the_same_amount(self):
+        # Synthetic case 914265f8: CHECK 2166 (75.00, 20 Aug) was shown as "By check, deposited into their account"
+        # against "ZELLE FROM M PRENTISS" (75.00, 18 Aug) into Dale's account.
+        rows = [row(OWNER, '2024-08-20', -7500, 'CHECK 2166'), row(OWN, '2024-08-18', 7500, 'ZELLE FROM M PRENTISS')]
+        self.assertEqual(R.pair_payments(rows, {OWNER}, {OWN}), [])
+        rows.append(row(OWN, '2024-08-19', 7500, 'MOBILE DEPOSIT'))
+        self.assertEqual([c['description'] for _, c, _ in R.pair_payments(rows, {OWNER}, {OWN})], ['MOBILE DEPOSIT'])
+
     def test_a_hop_is_counted_once_where_it_left_the_owner(self):
         control = route(self.view, 'control')  # an invoice from a company under his control stays in the route
         self.assertEqual(control['counted'], {'USD': 245000})

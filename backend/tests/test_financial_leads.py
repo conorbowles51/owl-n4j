@@ -87,6 +87,14 @@ class PairingTests(unittest.TestCase):
                 row(HIS, '2025-04-01', 'ONLINE TRANSFER FROM R LOWE', 400_00, 'credit')]
         self.assertEqual(len(L.pairs_to_trusted(rows, L.context(matter(), ACCOUNTS))), 1)
 
+    def test_a_check_pairs_only_with_a_credit_that_reads_as_a_deposit(self):
+        # Synthetic case 914265f8: CHECK 2166 (75.00, 20 Aug) was paired with "ZELLE FROM M PRENTISS" two days earlier.
+        rows = [row(OWN, '2024-08-20', 'CHECK 2166', 75_00), row(HIS, '2024-08-18', 'ZELLE FROM M PRENTISS', 75_00, 'credit')]
+        self.assertEqual(L.pairs_to_trusted(rows, L.context(matter(), ACCOUNTS)), {})
+        rows.append(row(HIS, '2024-08-19', 'MOBILE DEPOSIT', 75_00, 'credit'))
+        pairs = L.pairs_to_trusted(rows, L.context(matter(), ACCOUNTS))
+        self.assertEqual([c['description'] for c in pairs.values()], ['MOBILE DEPOSIT'])
+
 
 def rows_by(rows):
     return {r['key']: r for r in rows}

@@ -156,6 +156,20 @@ def care_of(line):
     return found.group(1).strip() if found else None
 
 
+# A check reaches an account as a deposit ("MOBILE DEPOSIT", "DEPOSIT", "REMOTE DEP CHECK 1234"), never as a payment
+# by another means: a Zelle from a third person for the same amount two days earlier is someone else's money. Both
+# pairing paths (money_reaching.pair_payments, leads.pairs_to_trusted) read this.
+_DEPOSIT_WORDS = re.compile(r'\b(?:DEPOSITS?|DEP|CHECK|CHEQUE|CHK)\b')
+_OTHER_MEANS = re.compile(r'\b(?:ZELLE|VENMO|PAYPAL|CASH ?APP|ACH|WIRE|WIRES|TRANSFER|XFER|TRF|PAYROLL|SALARY|'
+                          r'REFUND|INTEREST|DIVIDEND|DIRECT DEP)\b')
+
+
+def reads_as_check_deposit(description):
+    """True when a credit line reads as a deposited check: a deposit or check word and no other means of payment."""
+    text = plain(description)
+    return bool(_DEPOSIT_WORDS.search(text)) and not _OTHER_MEANS.search(text)
+
+
 def receiver_name(description):
     found = _RECEIVER.search(plain(description))
     return found.group(1).strip() if found else None

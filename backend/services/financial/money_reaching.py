@@ -17,7 +17,7 @@ Routes, per person (plan U3 A):
    account is listed as the next step and never added. Where the onward amounts differ, the amount that reached
    them is shown under each tracing rule side by side (services.financial.tracing), none chosen.
 3. **By check**: a check from an owner's account paired with a deposit of the same amount into their account
-   within the check window, before or after.
+   within the check window, before or after. The credit must read as a deposit (never a Zelle, wire or transfer).
 4. **Payroll or a credit under another name**: the line names someone else and the money lands in their account.
 5. **Out of an account held in several names**: only what leaves that account for them counts. Moving the owner's
    money into it is shown and never counted as reaching anyone.
@@ -205,11 +205,15 @@ def pair_payments(rows, sources, targets, *, transfer_days=TRANSFER_WINDOW_DAYS,
             credits[(r.get('currency'), abs(int(r['amount_minor'])))].append(r)
     candidates = []
     order = {r['key']: i for i, r in enumerate(rows)}
+    from services.financial.matter_suggestions import reads_as_check_deposit
     for d in debits:
-        window = check_days if _CHECK.search(_plain(d['description'])) else transfer_days
+        is_check = bool(_CHECK.search(_plain(d['description'])))
+        window = check_days if is_check else transfer_days
         for c in credits.get((d.get('currency'), abs(int(d['amount_minor']))), ()):
             if c['account_id'] == d['account_id']:
                 continue
+            if is_check and not reads_as_check_deposit(c['description']):
+                continue        # a check arrives as a deposit, never as a Zelle, wire or transfer
             gap = (_day(c) - _day(d)).days
             if abs(gap) <= window:
                 candidates.append((abs(gap), gap < 0, order[d['key']], order[c['key']], d, c, gap))
