@@ -46,3 +46,9 @@ def test_the_engines_case_write_lock_never_shows_as_a_graph_node():
         path, lineno = where.rsplit(":", 1)
         following = (engine / path).read_text(encoding="utf-8").splitlines()[int(lineno) - 1:int(lineno) + 2]
         assert any("system_node" in line for line in following), where
+
+
+def test_locks_written_before_the_mark_are_marked_by_the_engine():
+    source = (BACKEND.parent / "evidence-engine" / "app" / "services" / "graph_identity.py").read_text(encoding="utf-8")
+    assert "MATCH (n:IngestionCaseWriteLock) WHERE coalesce(n.system_node, false) <> true" in source
+    assert "await execute_write(MARK_LOCKS)" in source
