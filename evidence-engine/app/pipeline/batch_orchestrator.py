@@ -268,7 +268,7 @@ async def _extract_file(
         )
 
         await _update_job_status(job_id, JobStatus.EXTRACTING_TEXT, 0.15, "Generating document summary...")
-        enriched_context = build_enriched_context(folder_context, sibling_files, llm_profile)
+        enriched_context = build_enriched_context(folder_context, sibling_files, llm_profile, file_name)
         summary_context = effective_context or enriched_context
         doc_summary = await generate_document_summary(
             doc,

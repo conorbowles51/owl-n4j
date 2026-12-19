@@ -218,6 +218,7 @@ async def run_pipeline(job_id: str, db: AsyncSession) -> None:
                 job.folder_context,
                 job.sibling_files,
                 job.llm_profile or "",
+                job.file_name,
             )
             summary_context = job.effective_context or enriched_context
             doc_summary = await generate_document_summary(
