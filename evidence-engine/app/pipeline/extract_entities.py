@@ -26,6 +26,29 @@ from app.services.openai_client import chat_completion
 _NUMBER_RE = re.compile(r"[-+]?\d*\.?\d+")
 
 
+# An association read from a denial: on synthetic case 83554f38 Okafor and Mateo Ruiz were joined by ASSOCIATED_WITH
+# edges whose every quote was "Do you know Mateo Ruiz? - No. Never met him." or "Only from the news." The Graph showed
+# two men as connected where the evidence says the opposite. A link of an association type whose quote answers "do
+# you know ...?" with a denial is stored as DENIES_KNOWING.
+ASSOCIATION_TYPES = frozenset({"ASSOCIATED_WITH", "KNOWS", "KNOWN_ASSOCIATE_OF", "RELATED_TO", "ASSOCIATE_OF"})
+# A question about knowing a named person (or him/her/them), answered with a denial.
+# "Did you know?" with no person, or "I know you said ... right?", is not a denial.
+_DENIAL = re.compile(
+    r"\b(?:do|did|does)\s+(?:you|he|she|they)\s+(?:ever\s+)?know\s+"
+    r"(?:him|her|them|this\s+(?:man|woman|person)|(?-i:[A-Z])[\w.'-]+)[^?\n]{0,40}\?\s*"
+    r"(?:[A-Z][A-Za-z .'-]{0,30}:\s*)?(?:(?:honestly|well|let me think|um+|uh+)[,.]?\s*)*"
+    r"(?:no\b|nope\b|never\b|not\s+really\b|i\s+do\s*n[o']t\b|i\s+don.t\b|"
+    r"only\s+(?:from|on|in)\s+the\s+(?:news|tv|papers?)|only\s+by\s+name)", re.IGNORECASE)
+
+
+def denial_type(rel_type: Any, quote: str) -> str:
+    """DENIES_KNOWING for an association-type link whose quote is a denial of knowing the other; else the type."""
+    kind = str(rel_type or "ASSOCIATED_WITH")
+    if kind.upper() in ASSOCIATION_TYPES and _DENIAL.search(quote or ""):
+        return "DENIES_KNOWING"
+    return kind
+
+
 def _coerce_confidence(value: Any, default: float = 0.5) -> float:
     """Parse confidence values that may arrive as numbers or malformed LLM strings.
 
@@ -908,7 +931,7 @@ async def _extract_relationships_from_chunk(
             RawRelationship(
                 source_entity_id=src,
                 target_entity_id=tgt,
-                type=r.get("type", "ASSOCIATED_WITH"),
+                type=denial_type(r.get("type", "ASSOCIATED_WITH"), grounded_source_quote[0]),
                 detail=r.get("detail", ""),
                 properties=r.get("properties", {}),
                 source_quote=grounded_source_quote[0],

@@ -493,6 +493,12 @@ entity_categories:
 relationship_types:
 
   # General
+  DENIES_KNOWING:
+    description: "The source person says they do not know the target, or know them only from the news or by name; a denial, never an association"
+    typical_source: [Person]
+    typical_target: [Person, Organization]
+    properties: {}
+
   ASSOCIATED_WITH:
     description: "General association between entities (fallback when no specific type fits)"
     typical_source: []

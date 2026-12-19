@@ -321,6 +321,7 @@ def build_relationship_extraction_prompt(
         "- OWNER_OF_PROPERTY must target a property or asset, never a purchase Transaction; use PARTICIPATED_IN for the purchase event",
         "- Both entities in a relationship must be from the provided list",
         "- Prefer specific relationship types over ASSOCIATED_WITH when possible",
+        "- A person saying they do not know someone (\"Never met him\", \"Only from the news\") is DENIES_KNOWING from that person; never ASSOCIATED_WITH, KNOWS or KNOWN_ASSOCIATE_OF",
         "",
     ]
 
