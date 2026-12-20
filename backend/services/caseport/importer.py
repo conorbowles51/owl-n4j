@@ -177,6 +177,13 @@ def build_remap(reader, manifest, new_case: str, people: dict) -> Remap:
     for line in reader.lines("pg/phone_analysis_result_subjects.jsonl.gz"):
         row = json.loads(line)
         remap.set(row["id"], str(uuid.uuid5(SUBJECT_NS, f"{new_case}|{row['approach']}|{row['result_key']}")))
+    for line in reader.lines("pg/financial_import_batch_items.jsonl.gz"):
+        # services/financial/import_batches.batch_item: uuid5(batch, "<file>:<statement key>"). With a fresh id the
+        # copy's held statements could never be prepared again (a second item for the same statement).
+        row = json.loads(line)
+        batch, file, key = row["batch_id"], row["file_id"], row.get("statement_key") or ""
+        remap.set(row["id"], str(uuid.uuid5(uuid.UUID(remap.table.get(batch, batch)),
+                                            f"{remap.table.get(file, file)}:{remap.table.get(key, key)}")))
     for line in reader.lines("pg/timeline_entries.jsonl.gz"):
         row = json.loads(line)
         kind, source = row["source_kind"], row["source_id"]

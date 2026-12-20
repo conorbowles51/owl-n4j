@@ -589,6 +589,18 @@ def carry_person_skips(session, case_id, *, apply=False):
     return changes
 
 
+def batch_item(session, batch_id, file_id, key):
+    """The batch item of one statement of one file. Its id is derived from the three (uuid5), but a case copy made
+    before the copy derived item ids gave them fresh ones, so a miss also looks the item up by its unique key:
+    otherwise preparing the file again added a second item for the statement and failed on uq_financial_batch_period
+    (every held statement of the two Fraud scenario 2 copies, 18 Dec)."""
+    item = session.get(Item, uuid5(batch_id, str(file_id) + ':' + key))
+    if item is None:
+        item = session.scalar(select(Item).where(Item.batch_id == batch_id, Item.file_id == file_id,
+                                                 Item.statement_key == key))
+    return item
+
+
 def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
     """``stop``: called (at most every REVIEW_STOP_CHECK_SECONDS) at statement boundaries; when it returns
     True the work so far is committed and ReviewStopped is raised."""
@@ -621,7 +633,7 @@ def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
         if file.get('standalone_import') and key != (file.get('statement_id') or ''):
             continue
         identifier = uuid5(batch.id, str(fid)+':'+key)
-        existing = session.get(Item,identifier)
+        existing = batch_item(session, batch.id, fid, key)
         if existing and existing.status in ('imported','pending_import','skipped','duplicate_ignored'):
             continue
         if not proposal.get('saved_review') and key:
@@ -672,7 +684,7 @@ def prepare_reviews(session, batch, file, *, lock_slice=None, stop=None):
                 _carry_skip(target, *skipped_elsewhere)
     # A former file-level currency question is replaced by its actual periods.
     if choices:
-        stale = session.get(Item,uuid5(batch.id,str(fid)+':'))
+        stale = batch_item(session, batch.id, fid, '')
         if stale and stale.status=='attention' and not stale.review_request:
             session.delete(stale)
         elif stale and carried_from_file_level and stale.status in ('ready', 'attention'):

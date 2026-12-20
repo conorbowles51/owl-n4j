@@ -507,3 +507,23 @@ def test_the_phone_workers_marker_is_not_loaded_before_the_case_is_committed():
     graph.create_nodes = lambda labels, rows: made.extend(labels) or {r["i"]: r["i"] for r in rows}
     assert M._load_graph(graph, Reader(), M.Remap(str(uuid.uuid4())), "c")["nodes"] == 2, "both are accounted for"
     assert made == ["PhoneIdentity"]
+
+
+def test_a_copied_batch_item_takes_the_id_the_reader_derives():
+    """20 Dec: copies gave batch items fresh ids, so preparing a held statement again looked for uuid5(batch,
+    "<file>:<key>"), missed, added a second item for the statement and failed on uq_financial_batch_period (all 24
+    held statements of each Fraud scenario 2 copy)."""
+    old_case, new_case = str(uuid.uuid4()), str(uuid.uuid4())
+    batch, file, key = str(uuid.uuid4()), str(uuid.uuid4()), "a" * 64
+    items = [{"id": str(uuid.uuid4()), "batch_id": batch, "file_id": file, "statement_key": key},
+             {"id": str(uuid.uuid4()), "batch_id": batch, "file_id": file, "statement_key": None}]
+
+    class Reader:
+        def lines(self, name):
+            if name == "ids.txt.gz":
+                return [batch, file] + [row["id"] for row in items]
+            return [json.dumps(row) for row in items] if name == "pg/financial_import_batch_items.jsonl.gz" else []
+    remap = M.build_remap(Reader(), {"source_case": {"id": old_case}}, new_case, {})
+    new_batch, new_file = uuid.UUID(remap.table[batch]), remap.table[file]
+    assert remap.table[items[0]["id"]] == str(uuid.uuid5(new_batch, f"{new_file}:{key}"))
+    assert remap.table[items[1]["id"]] == str(uuid.uuid5(new_batch, f"{new_file}:"))

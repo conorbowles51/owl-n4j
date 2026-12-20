@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest import mock
 from unittest.mock import AsyncMock
 from uuid import uuid4, UUID
-from sqlalchemy import select
+from sqlalchemy import select, update
 from postgres.base import Base
 from postgres.models.financial import FinancialTransaction
 from postgres.models.financial_import_batches import FinancialImportBatch as Batch, FinancialImportBatchItem as Item
@@ -1296,6 +1296,23 @@ class BatchImportTests(TestCase):
             with self.assertRaisesRegex(PdfMappingError, 'saved corrections from an earlier reading'):
                 prepare(imported, switch)
         prepare(imported=True)
+
+    def test_a_copied_item_with_a_fresh_id_is_prepared_again_in_place(self):
+        """20 Dec, the two Fraud scenario 2 copies: their items had fresh ids, so preparing a file again looked for
+        uuid5(batch, "<file>:<key>"), missed, and added a second item for the statement (uq_financial_batch_period)."""
+        batch = self.create(); self.advance(batch)
+        with self.f.SessionLocal() as db:
+            item = db.scalars(select(Item).where(Item.batch_id == batch)).one()
+            fresh = uuid4()
+            db.execute(update(Item).where(Item.id == item.id).values(id=fresh, status='attention'))
+            db.commit()
+        with self.f.SessionLocal() as db:
+            owner = db.get(Batch, batch)
+            service.prepare_reviews(db, owner, owner.files[0])
+        with self.f.SessionLocal() as db:
+            items = db.scalars(select(Item).where(Item.batch_id == batch)).all()
+            self.assertEqual([i.id for i in items], [fresh])
+            self.assertEqual(items[0].status, 'ready')
 
     def test_a_page_kept_unread_after_an_ocr_timeout_holds_the_statement(self):
         from postgres.models.evidence import EvidenceDocumentText
