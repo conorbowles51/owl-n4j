@@ -170,6 +170,12 @@ def reads_as_check_deposit(description):
     return bool(_DEPOSIT_WORDS.search(text)) and not _OTHER_MEANS.search(text)
 
 
+def names_other_means(description):
+    """True when a line names a means of payment other than a paper check: "TRANSFER TO CHK 4400" is a transfer to a
+    checking account, not check 4400."""
+    return bool(_OTHER_MEANS.search(plain(description)))
+
+
 def receiver_name(description):
     found = _RECEIVER.search(plain(description))
     return found.group(1).strip() if found else None

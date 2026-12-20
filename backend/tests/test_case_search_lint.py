@@ -114,9 +114,8 @@ ALLOWED: dict[str, tuple[int, str]] = {
     "services/financial/category_breakdown.py": (2, "a ledger filter whose rows are summed into totals: a ranked page "
                                                     "would drop rows from the sum"),
     "services/financial/brokerage_ledger.py": (1, "an instrument's ticker or name as typed: " + IDENT),
-    "services/phone/streams.py": (3, "the stream's text facet beside its other filters, on the message and on its "
-                                     "English translation (the translation half came with df8fec5e9), and the fixed "
-                                     "'sync' label: " + IDENT),
+    "services/phone/streams.py": (1, "the fixed 'sync' label (the stream's text facet matches through "
+                                     "services.search.search.like_sql): " + IDENT),
     "services/phone/media.py": (1, "the Media grid's words filter (words read in a picture or heard in audio) beside "
                                    "its source, phone and kind filters: every matching file, not a ranked page"),
     "services/phone/translation_fix.py": (1, "a translation word rule's preview: every current line whose original "

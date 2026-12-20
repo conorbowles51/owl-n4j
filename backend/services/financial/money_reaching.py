@@ -205,10 +205,12 @@ def pair_payments(rows, sources, targets, *, transfer_days=TRANSFER_WINDOW_DAYS,
             credits[(r.get('currency'), abs(int(r['amount_minor'])))].append(r)
     candidates = []
     order = {r['key']: i for i, r in enumerate(rows)}
-    from services.financial.matter_suggestions import reads_as_check_deposit
+    from services.financial.matter_suggestions import names_other_means, reads_as_check_deposit
     for d in debits:
         is_check = bool(_CHECK.search(_plain(d['description'])))
         window = check_days if is_check else transfer_days
+        # "TRANSFER TO CHK 4400" names a checking account, not check 4400: it is a transfer, paired as before
+        is_check = is_check and not names_other_means(d['description'])
         for c in credits.get((d.get('currency'), abs(int(d['amount_minor']))), ()):
             if c['account_id'] == d['account_id']:
                 continue

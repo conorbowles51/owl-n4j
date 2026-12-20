@@ -105,6 +105,11 @@ class RoutesTests(unittest.TestCase):
         rows.append(row(OWN, '2024-08-19', 7500, 'MOBILE DEPOSIT'))
         self.assertEqual([c['description'] for _, c, _ in R.pair_payments(rows, {OWNER}, {OWN})], ['MOBILE DEPOSIT'])
 
+    def test_a_transfer_to_a_checking_account_is_not_read_as_a_check(self):
+        # "TRANSFER TO CHK 4400" names checking account 4400, not check 4400: it pairs with the transfer that arrives.
+        rows = [row(OWNER, '2025-03-08', -240000, 'TRANSFER TO CHK 4400'), row(OWN, '2025-03-08', 240000, 'TRANSFER IN')]
+        self.assertEqual([c['description'] for _, c, _ in R.pair_payments(rows, {OWNER}, {OWN})], ['TRANSFER IN'])
+
     def test_a_hop_is_counted_once_where_it_left_the_owner(self):
         control = route(self.view, 'control')  # an invoice from a company under his control stays in the route
         self.assertEqual(control['counted'], {'USD': 245000})
