@@ -135,6 +135,38 @@ def test_s10_slashes_and_plus_signs_are_searched_as_typed(world):
     assert g["messages"]["items"][0]["snippet"]["match"] == "a/b+c"
 
 
+def test_s11_a_short_code_of_letters_and_digits_is_searched_as_whole_tokens():
+    """"E-7" folds to "e 7", two letters and digits: it was refused as too short in every group. Searched as a
+    substring it is inside "page 7" and "use 7"; as whole tokens it finds the label only (demo case: the discovery
+    index's "E-7 second handset")."""
+    with fresh_engine() as engine:
+        with engine.begin() as c:
+            case = make_case(c)
+            phone(c, case, events=[msg(at(2023, 3, 14, 10), ANA, [OWNER], body="Bagged E-7 at the scene", thread="t"),
+                                   msg(at(2023, 3, 14, 11), OWNER, [ANA], body="use 7 for now", thread="t")])
+            _doc(c, case, "discovery-index.pdf", "Item list\nE-7 second handset recovered from the vehicle.")
+            _doc(c, case, "log.pdf", "See page 7 of the log.")
+        with engine.connect() as c:
+            out = S.search(c, case, "E-7")
+            groups = {g["group"]: g for g in out["groups"]}
+            assert out["short"] is None
+            assert groups["documents"]["total"] == 1
+            assert groups["documents"]["items"][0]["title"] == "discovery-index.pdf"
+            assert groups["documents"]["items"][0]["snippet"]["match"] == "E-7"
+            assert groups["messages"]["total"] == 1
+            assert S.search(c, case, "e7")["short"] is None
+            assert S.search(c, case, "o")["short"] == S.SHORT
+
+
+def test_s12_only_a_short_mix_of_letters_and_digits_is_a_code():
+    assert S.is_code("E-7") and S.is_code("E7") and S.is_code("7B") and S.is_code("A/1") and S.is_code("TT-2291")
+    assert not S.is_code("7") and not S.is_code("ab") and not S.is_code("E-7 handset second") and not S.is_code("--")
+    assert S.is_short("o") and S.is_short("12") and not S.is_short("E-7") and not S.is_short("dock")
+    assert not S.whole_tokens("TT-2291") and S.whole_tokens("E-7") and not S.whole_tokens("E-7", exact=True)
+    assert S.find_folded("see page 7 then e 7 second", "E-7") == 16 and S.find_folded("e 7 x", "E-7") == 0
+    assert S.find_folded("page 7", "E-7") == -1
+
+
 def test_another_case_is_never_searched(world):
     document_folds.backfill(world["engine"])
     with world["engine"].connect() as c:

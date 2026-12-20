@@ -47,6 +47,48 @@ class SearchError(ValueError):
     pass
 
 
+# A code of letters and digits ("E-7", "E7", "7B", "A/1"): exhibit, item and room labels are this short. Searched as
+# a substring its fold ("e 7") is inside "page 7" and "use 7" (157 documents on the demo case, the discovery index
+# not among the first); searched as whole tokens it finds the label itself. Shorter than MIN_TEXT it was refused.
+_CODE = re.compile(r"^(?=.*[^\W\d_])(?=.*\d)[^\W_]+(?:[-/.#: ]?[^\W_]+)*$")
+
+
+def is_code(q) -> bool:
+    """A short query that is a code of letters and digits (``_CODE``), at most 12 characters as typed."""
+    q = (q or "").strip()
+    return len(q) <= 12 and bool(_CODE.match(q))
+
+
+def is_short(q, exact=False) -> bool:
+    """Too short to search: under MIN_TEXT letters and digits after folding, unless it is a code (``is_code``)."""
+    return len(F.fold(q, exact=exact).replace(" ", "")) < MIN_TEXT and not is_code(q)
+
+
+def whole_tokens(q, exact=False) -> bool:
+    """Whether the folded query is matched only as whole tokens: a code shorter than MIN_TEXT."""
+    return not exact and is_code(q) and len(F.fold(q).replace(" ", "")) < MIN_TEXT
+
+
+def like_sql(col, q, add, exact=False) -> str:
+    """``col`` (a folded column) holds the folded query; for ``whole_tokens`` with a space or the text's edge on
+    each side. ``add(value)`` returns the placeholder of a new parameter. The substring test stays first so a trigram
+    index on ``col`` still narrows the rows."""
+    fq = F.fold(q)
+    cond = "%s LIKE %s" % (col, add(_like(fq)))
+    if whole_tokens(q, exact):
+        cond = "(%s AND (' ' || %s || ' ') LIKE %s)" % (cond, col, add("% " + _like(fq)[1:-1] + " %"))
+    return cond
+
+
+def find_folded(folded, q) -> int:
+    """Where the folded query starts in folded text, as ``like_sql`` matches it; -1 when absent."""
+    fq = F.fold(q)
+    if not whole_tokens(q):
+        return folded.find(fq)
+    # the padded text is one character longer at the front, and the match starts one character before the token
+    return (" %s " % folded).find(" %s " % fq)
+
+
 def _like(q):
     return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
@@ -310,6 +352,9 @@ def records_match(q, exact, p):
         plain, hidden = "position(:q in lower(t.value)) > 0", "lower(t.value) = :whole"
     else:
         plain, hidden = "t.value_folded LIKE :like", "t.value_folded = :whole"
+        if whole_tokens(q):
+            p["wlike"] = "% " + p["like"][1:-1] + " %"
+            plain = "(t.value_folded LIKE :like AND (' ' || t.value_folded || ' ') LIKE :wlike)"
         number = number_words.sql("t.value_folded", q, lambda v: p.setdefault("digits", v) and ":digits")
         if number:
             plain = "(%s OR %s)" % (plain, number)
@@ -406,6 +451,10 @@ def _documents(conn, case_id, q, exact, offset, limit):
         cond = "((x.evidence_file_id IS NOT NULL AND x.content_folded LIKE :like) OR (x.evidence_file_id IS NULL AND " \
                "position(:qe in lower(t.content)) > 0))"
     p = {"c": case_id, "v": document_folds.FOLD_VERSION, "like": _like(fq), "qe": fq_exact}
+    if whole_tokens(q, exact):
+        p["wlike"] = "% " + p["like"][1:-1] + " %"
+        cond = cond.replace("x.content_folded LIKE :like", "x.content_folded LIKE :like AND (' ' || x.content_folded "
+                            "|| ' ') LIKE :wlike")
     counts = conn.execute(text(
         "SELECT count(*) AS n, count(*) FILTER (WHERE x.evidence_file_id IS NULL) AS unfolded " + DOC_FROM +
         "AND " + cond), p).one()
@@ -422,7 +471,7 @@ def _documents(conn, case_id, q, exact, offset, limit):
     for r in rows:
         snip, page, at = None, None, -1
         if not exact and r.content_folded is not None and fq:
-            at = r.content_folded.find(fq)
+            at = find_folded(r.content_folded, q)
             if at >= 0:
                 s, e = F.original_span(r.fold_map, at, at + len(fq))
                 snip, page, at = _cut(r.content, s, e), _page(r.source_locations, s), s
@@ -472,22 +521,27 @@ def _page(locations, at):
 
 # ---- machine-generated text (OCR and transcripts) -----------------------------------------------------------------
 
-def _machine_sql(exact):
+def _whole(col, whole):
+    """The ``:like`` test on ``col``, and for a whole-token query (``whole_tokens``) also ``:wlike``."""
+    return "%s LIKE :like" % col if not whole else "(%s LIKE :like AND (' ' || %s || ' ') LIKE :wlike)" % (col, col)
+
+
+def _machine_sql(exact, whole=False):
     # a person's correction replaces the machine text in search (07 4.6); the machine text is not searched then
     cond = ("position(:qe in lower(coalesce(d.corrected_text, d.text))) > 0" if exact
-            else "coalesce(d.corrected_text_folded, d.text_folded) LIKE :like")
+            else _whole("coalesce(d.corrected_text_folded, d.text_folded)", whole))
     return ("FROM (SELECT DISTINCT ON (d.file_uid, d.kind) d.* FROM phone_derived_texts d WHERE d.case_id = :c AND "
             "d.state = 'done' " + IN_USE_ORDER + ") d JOIN pv_file f ON f.file_uid = "
             "d.file_uid AND f.case_id = :c WHERE (CAST(:p AS uuid[]) IS NULL OR f.extraction_id = ANY(CAST(:p AS "
             "uuid[]))) AND " + cond)
 
 
-def _translation_sql(exact, messages=True):
+def _translation_sql(exact, messages=True, whole=False):
     # the latest finished translation of each source, and only one of the text in effect now: a translation of a
     # text corrected since is not searched (05 17.5; only the corrected value is searched)
     # a person's correction of a translation is what is searched; the machine translation stays shown beside it
     exact_cond, like_cond = "lower(coalesce(t.corrected_text, t.text))", "coalesce(t.corrected_text_folded, t.text_folded)"
-    cond = "position(:qe in %s) > 0" % exact_cond if exact else "%s LIKE :like" % like_cond
+    cond = "position(:qe in %s) > 0" % exact_cond if exact else _whole(like_cond, whole)
     return ("FROM (SELECT DISTINCT ON (t.source_type, t.source_key) t.* FROM phone_translations t WHERE t.case_id = :c "
             + ("" if messages else "AND t.source_type <> 'message' ") +
             "AND t.state = 'done' ORDER BY t.source_type, t.source_key, t.finished_at DESC, t.id) t "
@@ -510,14 +564,17 @@ def _machine(conn, case_id, q, exact, phones, offset, limit, ctx, messages=True)
     says which it is; a translation cites its original. ``messages`` off leaves out translations of messages: Search
     every phone finds a message by its English among the messages (pd-search, UXP-04)."""
     p = {"c": case_id, "qe": F.fold(q, exact=True), "like": _like(F.fold(q)), "p": phones or None}
-    total = int(conn.execute(text("SELECT (SELECT count(*) " + _machine_sql(exact) + ") + (SELECT count(*) "
-                                  + _translation_sql(exact, messages) + ")"), p).scalar() or 0)
+    whole = whole_tokens(q, exact)
+    if whole:
+        p["wlike"] = "% " + p["like"][1:-1] + " %"
+    total = int(conn.execute(text("SELECT (SELECT count(*) " + _machine_sql(exact, whole) + ") + (SELECT count(*) "
+                                  + _translation_sql(exact, messages, whole) + ")"), p).scalar() or 0)
     if not total or not limit:
         return total, []
     p.update({"lim": limit, "off": offset})
     page = conn.execute(text(
-        "SELECT * FROM (SELECT 'derived' AS src, d.id, d.finished_at " + _machine_sql(exact) + " UNION ALL "
-        "SELECT 'translation' AS src, t.id, t.finished_at " + _translation_sql(exact, messages) + ") u "
+        "SELECT * FROM (SELECT 'derived' AS src, d.id, d.finished_at " + _machine_sql(exact, whole) + " UNION ALL "
+        "SELECT 'translation' AS src, t.id, t.finished_at " + _translation_sql(exact, messages, whole) + ") u "
         "ORDER BY u.finished_at DESC, u.src, u.id LIMIT :lim OFFSET :off"), p).fetchall()
     derived = _derived_items(conn, case_id, q, exact, [r.id for r in page if r.src == "derived"], ctx)
     translated = _translation_items(conn, case_id, q, exact, [r.id for r in page if r.src == "translation"], ctx)
@@ -639,7 +696,7 @@ def search(conn, case_id, q, *, exact=False, groups=GROUPS, phones=None, start=N
     q = (q or "").strip()
     if not q:
         raise SearchError("Type something to search for.")
-    short = len(F.fold(q, exact=exact).replace(" ", "")) < MIN_TEXT
+    short = is_short(q, exact)
     ctx = _context(conn, case_id)
     out = [_group(conn, case_id, g, q, exact, phones, start, end, 0, FIRST, ctx, short) for g in groups]
     for g in out:  # the Enter rule's order (11.4): exact name first, then the group whose top hit is newest text
@@ -683,7 +740,7 @@ def group_page(conn, case_id, q, group, *, cursor=None, limit=MAX_PAGE, exact=Fa
     if not 1 <= limit <= MAX_PAGE:
         raise SearchError("A page holds 1 to 200 hits.")
     offset = int(cursor or 0)
-    short = len(F.fold(q, exact=exact).replace(" ", "")) < MIN_TEXT
+    short = is_short(q, exact)
     limits = coverage_limits(conn, case_id, phones)
     return dict(_group(conn, case_id, group, q, exact, phones, start, end, offset, limit, _context(conn, case_id),
                        short), query=q, complete=not limits, limits=limits)

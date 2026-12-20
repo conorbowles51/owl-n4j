@@ -527,7 +527,7 @@ def phone_search(conn, case_id, q, *, exact=False, phones=None, start=None, end=
     scope = _scope_phones(conn, case_id, phones)
     start, end = period(conn, case_id, start, end)
     ctx = S._context(conn, case_id)
-    short = len(F.fold(q, exact=exact).replace(" ", "")) < S.MIN_TEXT
+    short = S.is_short(q, exact)
     counts, deleted = defaultdict(dict), defaultdict(int)
     file_records = 0
     span = [None, None]
@@ -587,7 +587,7 @@ def elsewhere_step(conn, case_id, q, *, exact=False) -> dict:
     """The corroborate next step on its own: the same words in the case's documents and payments, with the step
     ``next_steps`` would rank (None when neither holds them)."""
     q = _check(q)
-    short = len(F.fold(q, exact=exact).replace(" ", "")) < S.MIN_TEXT
+    short = S.is_short(q, exact)
     counts = {} if short else _elsewhere(conn, case_id, q, exact)
     steps = [s for s in next_steps(q, [], [], [], [], 0, counts, None) if s["id"] == "corroborate"]
     return {"query": q, "counts": counts, "step": steps[0] if steps else None}

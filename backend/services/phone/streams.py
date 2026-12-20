@@ -283,8 +283,9 @@ class Query:
                 cond = "position(%s in lower(t.effective_value)) > 0" % self._p(q)
             else:
                 q = F.fold(f.text.query)
-                cond = "t.value_folded LIKE %s" % self._p("%" + q.replace("\\", "\\\\").replace("%", "\\%")
-                                                           .replace("_", "\\_") + "%")
+                # a short code ("E-7") as whole tokens, as the case search matches it (search.like_sql)
+                from services.search.search import like_sql
+                cond = like_sql("t.value_folded", f.text.query, self._p)
                 # a phone number typed any way also finds it stored any way (search/number_words.py)
                 from services.search import number_words
                 number = number_words.sql("t.value_folded", f.text.query, self._p)
@@ -303,8 +304,7 @@ class Query:
                 if f.text.translations:
                     tr_cond = (("position(%s in lower(coalesce(tr.corrected_text, tr.text))) > 0" % self._p(q))
                                if f.text.exact_characters else
-                               ("coalesce(tr.corrected_text_folded, tr.text_folded) LIKE %s" % self._p(
-                                   "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")))
+                               like_sql("coalesce(tr.corrected_text_folded, tr.text_folded)", f.text.query, self._p))
                     own = "%s OR EXISTS (SELECT 1 FROM phone_translations tr WHERE %s AND %s)" % (
                         own, TRANSLATION_OF_EV_SQL, tr_cond)
                 w.append("(%s)" % own)
