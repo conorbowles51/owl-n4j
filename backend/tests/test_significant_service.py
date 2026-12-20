@@ -15,6 +15,7 @@ from postgres.models.user import User
 from services.significant_service import (
     add_significant_entities,
     add_significant_relationships,
+    clear_significant_entities,
     list_significant_entities,
     remove_significant_relationships,
     transfer_significant_relationships_after_merge,
@@ -206,6 +207,16 @@ class SignificantServiceTests(unittest.TestCase):
                                               relationships=[self.rel("p1", "OWNS", "c1")], addition_source="manual")
         self.assertEqual(len(again["relationships"]), 1)
         self.assertEqual(self.db.query(SignificantRelationship).count(), 1)
+
+    def test_clearing_the_layer_also_unmarks_its_relationships(self):
+        self.add("p1")
+        add_significant_relationships(self.db, case_id=self.case.id, current_user=self.user,
+                                      relationships=[self.rel("p1", "OWNS", "c1"), self.rel("x", "PAID", "y")],
+                                      addition_source="manual")
+        out = clear_significant_entities(self.db, case_id=self.case.id, current_user=self.user)
+        self.assertEqual((out["count"], out["relationships"], out["removed_relationship_count"]), (0, [], 2))
+        self.assertEqual(get_significant_layer_keys(self.db, case_id=self.case.id), [])
+        self.assertEqual({r.removal_reason for r in self.db.query(SignificantRelationship)}, {"clear"})
 
     def test_a_merge_carries_relationship_marks_to_the_merged_entity(self):
         add_significant_relationships(self.db, case_id=self.case.id, current_user=self.user,

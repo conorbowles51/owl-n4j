@@ -242,14 +242,36 @@ def clear_significant_entities(
     case_id: UUID,
     current_user: User,
 ) -> dict[str, Any]:
+    """Empties the Significant layer: every marked entity and every marked relationship, in one commit. A marked
+    relationship left behind kept both its ends in the layer (``get_significant_layer_keys``), so a cleared layer
+    still showed them."""
     active_keys = get_significant_entity_keys(db, case_id=case_id)
-    return remove_significant_entities(
+    links = db.scalars(select(SignificantRelationship).where(
+        SignificantRelationship.case_id == case_id, SignificantRelationship.removed_at.is_(None))).all()
+    timestamp = _now()
+    for row in links:
+        row.removed_at = timestamp
+        row.removed_by_user_id = current_user.id
+        row.removal_reason = "clear"
+        row.updated_at = timestamp
+    if links:
+        system_log_service.log(
+            log_type=LogType.CASE_OPERATION,
+            origin=LogOrigin.BACKEND,
+            action="Remove Relationships from Significant",
+            details={"case_id": str(case_id), "removal_reason": "clear",
+                     "relationships": [[r.source_key, r.rel_type, r.target_key] for r in links]},
+            user=current_user.email,
+            db=db,
+        )
+    out = remove_significant_entities(  # commits both
         db,
         case_id=case_id,
         current_user=current_user,
         entity_keys=active_keys,
         removal_reason="clear",
     )
+    return {**out, "removed_relationship_count": len(links)}
 
 
 def suspend_significant_entity_for_delete(
