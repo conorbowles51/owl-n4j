@@ -28,7 +28,7 @@ export function NextStepsHost({ caseId }: { caseId: string }) {
   const popped = opened ? cards : cards.filter((c) => !quiet(c)).slice(0, 2)
   const waiting = cards.length - popped.length
   return (
-    <div className="pointer-events-none absolute bottom-2 left-2 z-40 flex max-w-[min(26rem,calc(100%-1rem))] flex-col items-start gap-2">
+    <div className="pointer-events-none absolute bottom-2 left-2 z-40 flex max-w-[min(26rem,calc(100%-1rem))] max-md:max-w-[min(26rem,calc(100%-4.5rem))] flex-col items-start gap-2">
       {popped.map((card) => (
         <NextStepsCardView key={card.id} card={card} onClose={() => dismiss(card.id)} />
       ))}

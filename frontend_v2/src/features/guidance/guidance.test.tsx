@@ -111,6 +111,15 @@ describe("next steps after an action", () => {
     expect(screen.queryByTestId("next-steps-card")).toBeNull()
   })
 
+  it("keeps clear of the side rail, which covers the right 48 px of the page below 768 px wide", async () => {
+    api.mockResolvedValue(settings() as never)
+    wrap(<NextStepsHost caseId="c1" />)
+    act(() => void announce("c1", { kind: "document-processed", files: 3, names: 12, links: 4 }))
+    const card = await screen.findByTestId("next-steps-card")
+    const host = card.closest("div[class*='absolute']") as HTMLElement
+    expect(host.className).toMatch(/max-md:max-w-\[min\(26rem,calc\(100%-4\.5rem\)\)\]/)
+  })
+
   it("a search's card waits behind the link on another screen, and a new search replaces it", async () => {
     server()
     window.history.replaceState(null, "", "/cases/c1/search")
