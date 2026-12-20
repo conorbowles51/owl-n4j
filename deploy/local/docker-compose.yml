@@ -13,6 +13,9 @@ x-service: &service
   init: true
   pull_policy: never
   networks: [loupe]
+  # No search domains from the host: under load a lookup of "postgres" fell through to the host's own domains
+  # ("postgres.google.internal", 88 tries in 11 hours, 19-20 Dec). "." leaves the search list empty.
+  dns_search: .
   security_opt: ["no-new-privileges:true"]
   logging: {driver: json-file, options: {max-size: 20m, max-file: "5"}}
 
