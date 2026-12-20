@@ -11,6 +11,7 @@ import { nextSteps } from "./next-steps"
 import { NextStepsHost } from "./NextStepsHost"
 import { startSteps } from "./start-steps"
 import { START_TOUR, TourHost } from "./TourHost"
+import { StartHere } from "./StartHere"
 import { localDay } from "./settings"
 import { findTarget, panelAreas, stepsOnScreen, tourArea, TOURS } from "./tours"
 import { finishedBetween, processedFacts } from "./watchers"
@@ -383,5 +384,17 @@ describe("next steps for the features added since the first guidance (lx-guideco
     announce("c1", { kind: "layers-changed", on: 2, total: 5 })
     announce("c1", { kind: "layers-changed", on: 3, total: 5 })
     expect(useNextSteps.getState().cards.map((c) => c.title)).toEqual(["3 of 5 phones on. Phones that are off are not drawn or counted on any phone screen."])
+  })
+})
+
+describe("Start here on a narrow screen", () => {
+  it("keeps clear of the side rail, which covers the right 48 px of the page below 768 px wide", async () => {
+    api.mockImplementation(async (endpoint: string) => (endpoint.endsWith("/start")
+      ? { files: 3, unprocessed: 0, phones: 1, payments: 3136, theories: 0, unavailable: [] }
+      : settings()) as never)
+    wrap(<StartHere caseId="c1" />)
+    const card = (await screen.findByText("Start here")).closest("section, div[class*='absolute']") as HTMLElement
+    expect(card.className).toMatch(/max-md:right-\[3\.75rem\]/)
+    expect(card.className).toMatch(/max-md:w-\[min\(24rem,calc\(100%-4\.5rem\)\)\]/)
   })
 })

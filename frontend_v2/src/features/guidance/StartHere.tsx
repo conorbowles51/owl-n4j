@@ -24,7 +24,7 @@ export function StartHere({ caseId }: { caseId: string }) {
     <section
       data-guide="start-here"
       aria-label="Start here"
-      className="pointer-events-auto absolute right-3 top-3 z-30 w-[min(24rem,calc(100%-1.5rem))] rounded-lg border border-primary/40 border-l-4 border-l-primary bg-card p-3 text-sm shadow-lg"
+      className="pointer-events-auto absolute right-3 top-3 z-30 w-[min(24rem,calc(100%-1.5rem))] max-md:right-[3.75rem] max-md:w-[min(24rem,calc(100%-4.5rem))] rounded-lg border border-primary/40 border-l-4 border-l-primary bg-card p-3 text-sm shadow-lg"
     >
       <div className="flex items-start gap-2">
         <h2 className="flex-1 font-semibold">Start here</h2>

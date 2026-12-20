@@ -721,7 +721,8 @@ function FinancialPageContent() {
       data-narrow-page-scroll={narrowPage ? "true" : undefined}
       className={`flex h-full flex-col bg-background ${narrowPage ? "max-md:overflow-y-auto" : ""}`}
     >
-      <div className="flex shrink-0 items-center gap-3 bg-[#0b0c0f] px-4 pt-2.5 text-[#f7f7f8]">
+      {/* wraps on a narrow screen, so Around an event and the Financial guide stay on it (390 px wide) */}
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 bg-[#0b0c0f] px-4 pt-2.5 text-[#f7f7f8]">
         <span
           aria-hidden="true"
           className="inline-flex items-center gap-2 text-[17px] font-bold"
