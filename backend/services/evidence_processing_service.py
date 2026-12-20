@@ -71,9 +71,9 @@ def _serialize_profile_snapshot(snapshot: dict[str, Any]) -> dict[str, Any]:
 
 def _financial_processing_files(db: Session, case_id: uuid.UUID, file_ids: list[uuid.UUID]):
     """Recheck the source choice atomically with the later processing handoff."""
-    from postgres.models.case import Case
     from services.financial.file_visibility import require_financial_file
-    db.execute(select(Case.id).where(Case.id == case_id).with_for_update()).all()
+    from services.case_row_lock import lock_case_row
+    lock_case_row(db, case_id).all()
     files = list(db.scalars(select(EvidenceFile).where(
         EvidenceFile.id.in_(file_ids)).order_by(EvidenceFile.id).with_for_update()
         .execution_options(populate_existing=True)))

@@ -419,7 +419,8 @@ def test_import_is_not_held_behind_a_slow_worker_file_review(pg, monkeypatch):
             sleep(warm if built else cold)
         return original(*args, **kwargs)
     def capture(conn, cursor, statement, parameters, context, many):
-        if current_thread().name == 'synthetic-file-review' and 'FROM cases' in statement and 'FOR UPDATE' in statement:
+        # the case row's work lock is FOR NO KEY UPDATE (services/case_row_lock.py)
+        if current_thread().name == 'synthetic-file-review' and 'FROM cases' in statement and ('FOR UPDATE' in statement or 'FOR NO KEY UPDATE' in statement):
             review_locked.set()
     with pg.SessionLocal() as db:
         entry = deepcopy(db.get(Batch, pg.batch_id).files[0])

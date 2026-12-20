@@ -324,8 +324,9 @@ class EvidenceDBStorage:
     @staticmethod
     def _lock_case(db, case_id):
         # Serialize hierarchy changes within a case, including concurrent cycle checks.
-        from postgres.models.case import Case
-        db.execute(select(Case.id).where(Case.id == case_id).with_for_update()).first()
+        # FOR NO KEY UPDATE: not held up by rows being added to the case (services/case_row_lock.py)
+        from services.case_row_lock import lock_case_row
+        lock_case_row(db, case_id).first()
 
     @staticmethod
     def _validate_destination(db, case_id, folder_id):

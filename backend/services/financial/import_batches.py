@@ -40,8 +40,8 @@ def batch_for(session, case_id, batch_id, lock=False):
 
 
 def create_batch(session, *, case_id, request_id, file_ids, folder_ids, actor, start_new=False):
-    from postgres.models.case import Case
-    session.execute(select(Case.id).where(Case.id == case_id).with_for_update()).all()
+    from services.case_row_lock import lock_case_row
+    lock_case_row(session, case_id).all()
     selection = resolve_financial_selection(session, case_id=case_id, file_ids=file_ids, folder_ids=folder_ids)
     existing = session.get(Batch, request_id)
     if existing:
@@ -396,8 +396,9 @@ class _ReviewLock:
         self.releases = 0
 
     def lock(self):
-        from postgres.models.case import Case
-        self.session.execute(select(Case.id).where(Case.id == self.case_id).with_for_update()).all()
+        # FOR NO KEY UPDATE: a phone sweep adding texts to the case no longer holds preparation up (case_row_lock.py)
+        from services.case_row_lock import lock_case_row
+        lock_case_row(self.session, self.case_id).all()
         self.session.execute(select(EvidenceFile).where(EvidenceFile.id == self.file_id,
             EvidenceFile.case_id == self.case_id).with_for_update().execution_options(populate_existing=True)).all()
         self.since = time.monotonic()
