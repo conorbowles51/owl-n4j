@@ -281,9 +281,9 @@ export function InvestigatorOverview({
         style={{ background: "radial-gradient(1100px 420px at 90% -20%, #3a1319 0%, #0b0c0f 62%)" }}
       >
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-[1_1_320px] flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex min-w-0 flex-[1_1_min(320px,100%)] flex-wrap items-center gap-x-3 gap-y-2">
             <span className={`${eyebrow} text-[#e33b4c]`}>Next for you</span>
-            <h2 className="min-w-0 flex-[1_1_220px] text-sm font-semibold leading-snug">
+            <h2 className="min-w-0 flex-[1_1_min(220px,100%)] text-sm font-semibold leading-snug">
               {next.title} <span className="font-normal text-[#9a9da5]">{next.sub}</span>
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -464,6 +464,8 @@ export function InvestigatorOverview({
                   </Button>
                   <Button
                     variant="outline"
+                    // wraps on a narrow screen: one line it is 311 px, wider than the overview at 390 px
+                    className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left"
                     onClick={() => navigate("follow-money")}
                   >
                     Compare incoming and outgoing payments{" "}

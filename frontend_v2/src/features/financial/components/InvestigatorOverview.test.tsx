@@ -472,3 +472,19 @@ it("puts money in, money out, net movement and outstanding items before the next
   // the big shortcut cards are no longer the first thing on the page
   expect(jump.querySelector('[class*="min-h-[170px]"]')).toBeNull()
 })
+
+it("fits a 390 px screen: the next step's text and the long comparison button wrap instead of running past the pane", () => {
+  render(
+    <MemoryRouter>
+      <InvestigatorOverview caseId="case" />
+    </MemoryRouter>
+  )
+  // at 390 px the overview pane is about 262 px wide; a 320 px flex basis and a 311 px one-line button ran past it
+  const next = screen.getByRole("region", { name: "Next for you" })
+  expect(next.innerHTML).not.toMatch(/flex-\[1_1_320px\]|flex-\[1_1_220px\]/)
+  expect(next.innerHTML).toMatch(/flex-\[1_1_min\(320px,100%\)\]/)
+  const compare = screen.getByRole("button", { name: /Compare incoming and outgoing payments/ })
+  expect(compare.className).toMatch(/whitespace-normal/)
+  expect(compare.className).toMatch(/max-w-full/)
+  expect(compare.className).not.toMatch(/whitespace-nowrap/)
+})
