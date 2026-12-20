@@ -478,7 +478,7 @@ export function InvestigatorOverview({
               className="space-y-3 rounded-[14px] bg-card p-5"
               style={card}
             >
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-lg font-semibold" style={heading}>
                   Saved investigation work
                 </h3>

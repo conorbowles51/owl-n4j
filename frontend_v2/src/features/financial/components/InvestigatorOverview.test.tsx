@@ -487,4 +487,7 @@ it("fits a 390 px screen: the next step's text and the long comparison button wr
   expect(compare.className).toMatch(/whitespace-normal/)
   expect(compare.className).toMatch(/max-w-full/)
   expect(compare.className).not.toMatch(/whitespace-nowrap/)
+  // the saved-work heading and its button share a row that wraps
+  const saved = screen.getByRole("heading", { name: "Saved investigation work" }).parentElement as HTMLElement
+  expect(saved.className).toMatch(/flex-wrap/)
 })

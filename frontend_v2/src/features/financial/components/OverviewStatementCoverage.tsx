@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type CSSProperties } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -198,8 +198,10 @@ export function OverviewStatementCoverage({
                       </span>
                     </div>
                     <ul
-                      className="grid gap-1"
-                      style={{ gridTemplateColumns: `repeat(${Math.min(coverage.months.length, 24)}, minmax(10px, 1fr))` }}
+                      // up to 24 months a row, 12 below 768 px: 24 cells of at least 10 px are 332 px, wider than the
+                      // overview at 390 px
+                      className="grid gap-1 [grid-template-columns:repeat(var(--months),minmax(10px,1fr))] max-md:[grid-template-columns:repeat(var(--months-narrow),minmax(10px,1fr))]"
+                      style={{ "--months": Math.min(coverage.months.length, 24), "--months-narrow": Math.min(coverage.months.length, 12) } as CSSProperties}
                       aria-label={`${group.currency} statement months`}
                     >
                       {coverage.months.map((month) => {
