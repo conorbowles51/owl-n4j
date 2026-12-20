@@ -3,7 +3,7 @@ import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { GLOSSARY, glossaryMarkdown } from "./glossary"
 import { PHONE_GUIDES } from "./guide"
-import { GUIDE_SCREENS } from "./ui/screen-guide"
+import { GUIDE_SCREENS, stripGuide } from "./ui/screen-guide"
 
 // 07 9: the guide and checklist live in docs/user-guide and are served to the Guide button from
 // public/docs/phone-guide. The copies must be identical; the glossary page is the glossary list itself.
@@ -71,5 +71,12 @@ describe("per-screen Guide links (07 9)", () => {
   it("every screen's link lands on a heading of the served user guide", () => {
     const headings = new Set([...served("phone-user-guide.md").matchAll(/^## (.+)$/gm)].map((m) => slug(m[1])))
     for (const anchor of GUIDE_SCREENS) expect(headings, anchor).toContain(anchor)
+  })
+
+  it("the strip's Guide opens the Financial guide on Financial and the phone guide on phone screens", () => {
+    expect(stripGuide("/cases/c1/financial")).toEqual({ phone: false, area: "financial" })
+    expect(stripGuide("/cases/c1/phones")).toEqual({ phone: true, anchor: "first-look-at-a-phone" })
+    expect(stripGuide("/cases/c1/graph")).toEqual({ phone: true, anchor: "everything-with-one-person-or-between-two" })
+    expect(stripGuide("/cases/c1/phone-patterns")).toMatchObject({ phone: true })
   })
 })

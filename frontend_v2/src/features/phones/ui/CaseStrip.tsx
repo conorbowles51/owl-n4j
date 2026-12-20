@@ -12,7 +12,8 @@ import { installKeymap } from "@/lib/keymap"
 import { getJobs, JOB_FRESH_MS, JOB_POLL_MS, jobsQueryKey, justFinished, trayJob } from "@/features/phones/job-list"
 import { phonesQuery } from "@/features/phones/phones-query"
 import { PHONE_GUIDES } from "@/features/phones/guide"
-import { guideAnchor } from "./screen-guide"
+import { guidesFor } from "@/features/guidance/guides"
+import { stripGuide } from "./screen-guide"
 import { useBindings } from "./use-bindings"
 import { plainError } from "@/lib/plain-error"
 import { announce } from "@/features/guidance/announce"
@@ -103,16 +104,18 @@ function HeaderJobs({ caseId, onList }: { caseId: string; onList: (jobs: number)
 
 function GuideButton() {
   const { pathname } = useLocation()
-  const [open, setOpen] = useState<{ anchor?: string } | null>(null)
+  const [open, setOpen] = useState<ReturnType<typeof stripGuide> | null>(null)
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen({ anchor: guideAnchor(pathname) })}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(stripGuide(pathname))}>
         <BookOpen className="size-4" aria-hidden="true" />
         Guide
       </Button>
       {open && (
         <Suspense fallback={<span role="status" className="text-sm">Opening the guide</span>}>
-          <GuideDialog guides={PHONE_GUIDES} noTrigger defaultOpen initial="user" anchor={open.anchor} onOpenChange={(v) => { if (!v) setOpen(null) }} />
+          {open.phone
+            ? <GuideDialog guides={PHONE_GUIDES} noTrigger defaultOpen initial="user" anchor={open.anchor} onOpenChange={(v) => { if (!v) setOpen(null) }} />
+            : <GuideDialog guides={guidesFor(open.area)} noTrigger defaultOpen onOpenChange={(v) => { if (!v) setOpen(null) }} />}
         </Suspense>
       )}
     </>
