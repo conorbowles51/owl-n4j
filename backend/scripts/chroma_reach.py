@@ -65,11 +65,11 @@ class Chroma:
         self.url = url.rstrip("/")
         self.pause = pause
 
-    def call(self, path, body=None, method=None):
+    def call(self, path, body=None, method=None, timeout=900):
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(f"{self.url}/{API}/{path}", data=data, method=method,
                                          headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=900) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             answer = json.load(response)
         if self.pause:
             time.sleep(self.pause)
@@ -168,15 +168,15 @@ def sweep(chroma, name):
             "largest_case": max((len(v) for v in by_case.values()), default=0), "unreached": unreached}
 
 
-def whole_case(chroma, cid, case, probe_id, rows):
+def whole_case(chroma, cid, case, probe_id, rows, timeout=900):
     """The ids one search the size of the case returns: everything linked in it."""
-    probe = chroma.call(f"collections/{cid}/get", {"ids": [probe_id], "include": ["embeddings"]})
+    probe = chroma.call(f"collections/{cid}/get", {"ids": [probe_id], "include": ["embeddings"]}, timeout=timeout)
     if not probe["ids"]:
         return set()
     body = {"query_embeddings": probe["embeddings"], "n_results": max(rows, 1), "include": []}
     if case is not None:
         body["where"] = {"case_id": case}
-    return set(chroma.call(f"collections/{cid}/query", body)["ids"][0])
+    return set(chroma.call(f"collections/{cid}/query", body, timeout=timeout)["ids"][0])
 
 
 def found_by_own_vector(chroma, cid, metadata_by_id, depth):
@@ -194,7 +194,7 @@ def found_by_own_vector(chroma, cid, metadata_by_id, depth):
     return found
 
 
-def reached(chroma, cid, name, metadata_by_id):
+def reached(chroma, cid, name, metadata_by_id, timeout=900):
     """Which of these records the app's search reaches. A collection searched as deep as its largest case
     (EF_SEARCH) is asked with one search per case; any other with each record's own vector at the app's depth.
     One search per case replaced a search per record after a relink: 1,104 of those at ef_search 50,000 held a
@@ -209,7 +209,7 @@ def reached(chroma, cid, name, metadata_by_id):
         by_case.setdefault((metadata or {}).get("case_id") or None, []).append(rid)
     found = set()
     for case, ids in by_case.items():
-        found |= set(ids) & whole_case(chroma, cid, case, ids[0], rows)
+        found |= set(ids) & whole_case(chroma, cid, case, ids[0], rows, timeout)
     return found
 
 
@@ -234,7 +234,19 @@ def relink(chroma, name, ids, apply, attempts=RELINK_ATTEMPTS, keep=None, deadli
         got = chroma.call(f"collections/{cid}/get", {"ids": list(ids[start:start + PAGE]), "include": ["metadatas"]})
         stored.update(zip(got["ids"], got["metadatas"]))
     report["gone"] = [rid for rid in dict.fromkeys(ids) if rid not in stored]
-    already = reached(chroma, cid, name, stored)
+    # Asking whether the listed records are reached already is one search per case, each as deep as the collection;
+    # on a slow store it held the release past the budget and then failed it (20 Dec 05:28-05:43: 11 chunks, a
+    # search that did not answer in 900 s, release NOT RELEASED). It may take what is left of the budget; past it, or
+    # when the store does not answer, nothing has been deleted, and every listed record is left for the next release.
+    budget = None if deadline is None else deadline - time.monotonic()
+    try:
+        if budget is not None and budget <= 0:
+            raise TimeoutError("no time left in the relink budget")
+        already = reached(chroma, cid, name, stored, timeout=900 if budget is None else max(1.0, min(900.0, budget)))
+    except (OSError, http.client.HTTPException) as exc:
+        report.update(left=[rid for rid in dict.fromkeys(ids) if rid in stored], lost=[],
+                      not_asked=f"{type(exc).__name__}: {exc}"[:200], after=before)
+        return report
     report["reached_before"] = len(already)
     pending = [rid for rid in dict.fromkeys(ids) if rid in stored and rid not in already]
     questions = {}

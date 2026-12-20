@@ -34,6 +34,7 @@ class Store:
         self.drop_adds = False    # the server answers an add and stores nothing
         self.missed_once = set()  # the next query misses them, later ones find them (a search beside a writer)
         self.queries = 0
+        self.query_seconds = 0.0  # each search answers this late (a store under load)
 
     def add(self, cid, rid, case, state="active", vector=None):
         self.records[cid][rid] = {"vector": vector or [float(len(self.records[cid]) + 1), 0.0], "document": f"text {rid}",
@@ -104,6 +105,7 @@ def serve(store):
                 ids_out, dist_out = [], []
                 case = (body.get("where") or {}).get("case_id")
                 store.queries += 1
+                time.sleep(store.query_seconds)
                 once, store.missed_once = store.missed_once, set()
                 for q in body["query_embeddings"]:
                     pool = [i for i in records if not case or records[i]["metadata"]["case_id"] == case]
@@ -635,6 +637,26 @@ def test_release_step_keeps_what_its_time_limit_left_for_the_next_release(chroma
     assert (tmp_path / "chunks.ids").read_text() == "a0\na1\n" and "delete" not in store.writes
     report = json.loads((tmp_path / "chunks.ids.result").read_text())
     assert report["left"] == ["a0", "a1"] and report["found"] == 0
+    again = release_step(url, tmp_path)
+    assert again.returncode == 0 and not store.orphans and not (tmp_path / "chunks.ids").exists()
+
+
+def test_a_slow_search_leaves_the_list_for_the_next_release_and_does_not_fail_this_one(chroma, tmp_path):
+    """20 Dec 05:28-05:43: asking whether 11 listed chunks were reached already took one search per case as deep as
+    the collection; one did not answer within 900 s and the release failed (NOT RELEASED). The question now takes at
+    most what is left of the relink budget."""
+    store, url = chroma
+    store.add("c1", "a0", "case-a")
+    store.add("c1", "b0", "case-b")
+    store.orphans.update({"a0", "b0"})
+    store.query_seconds = 30
+    (tmp_path / "chunks.ids").write_text("a0\nb0\n")
+    done = release_step(url, tmp_path, CHROMA_RELINK_BUDGET_S="2")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "chunks.ids").read_text() == "a0\nb0\n" and not {"delete", "add"} & set(store.writes)
+    report = json.loads((tmp_path / "chunks.ids.result").read_text())
+    assert report["left"] == ["a0", "b0"] and report["found"] == 0 and "timed out" in report["not_asked"]
+    store.query_seconds = 0
     again = release_step(url, tmp_path)
     assert again.returncode == 0 and not store.orphans and not (tmp_path / "chunks.ids").exists()
 
