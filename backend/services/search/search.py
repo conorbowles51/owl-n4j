@@ -71,13 +71,14 @@ def whole_tokens(q, exact=False) -> bool:
 
 def like_sql(col, q, add, exact=False) -> str:
     """``col`` (a folded column) holds the folded query; for ``whole_tokens`` with a space or the text's edge on
-    each side. ``add(value)`` returns the placeholder of a new parameter. The substring test stays first so a trigram
-    index on ``col`` still narrows the rows."""
+    each side. ``add(value)`` returns the placeholder of a new parameter. A whole-token query has no substring test:
+    the trigrams of one-character words ("e", "7") are in nearly every row, so a trigram index on ``col`` narrowed
+    nothing and the search read every case's text (E-7 on the demo case: 92 s for messages against 1.3 s for "tow").
+    The padded test cannot use that index, so only the case's own rows are read."""
     fq = F.fold(q)
-    cond = "%s LIKE %s" % (col, add(_like(fq)))
     if whole_tokens(q, exact):
-        cond = "(%s AND (' ' || %s || ' ') LIKE %s)" % (cond, col, add("% " + _like(fq)[1:-1] + " %"))
-    return cond
+        return "(' ' || %s || ' ') LIKE %s" % (col, add("% " + _like(fq)[1:-1] + " %"))
+    return "%s LIKE %s" % (col, add(_like(fq)))
 
 
 def find_folded(folded, q) -> int:
@@ -354,7 +355,7 @@ def records_match(q, exact, p):
         plain, hidden = "t.value_folded LIKE :like", "t.value_folded = :whole"
         if whole_tokens(q):
             p["wlike"] = "% " + p["like"][1:-1] + " %"
-            plain = "(t.value_folded LIKE :like AND (' ' || t.value_folded || ' ') LIKE :wlike)"
+            plain = "(' ' || t.value_folded || ' ') LIKE :wlike"  # no trigram test: see like_sql
         number = number_words.sql("t.value_folded", q, lambda v: p.setdefault("digits", v) and ":digits")
         if number:
             plain = "(%s OR %s)" % (plain, number)
@@ -453,8 +454,7 @@ def _documents(conn, case_id, q, exact, offset, limit):
     p = {"c": case_id, "v": document_folds.FOLD_VERSION, "like": _like(fq), "qe": fq_exact}
     if whole_tokens(q, exact):
         p["wlike"] = "% " + p["like"][1:-1] + " %"
-        cond = cond.replace("x.content_folded LIKE :like", "x.content_folded LIKE :like AND (' ' || x.content_folded "
-                            "|| ' ') LIKE :wlike")
+        cond = cond.replace("x.content_folded LIKE :like", "(' ' || x.content_folded || ' ') LIKE :wlike")
     counts = conn.execute(text(
         "SELECT count(*) AS n, count(*) FILTER (WHERE x.evidence_file_id IS NULL) AS unfolded " + DOC_FROM +
         "AND " + cond), p).one()
@@ -522,8 +522,8 @@ def _page(locations, at):
 # ---- machine-generated text (OCR and transcripts) -----------------------------------------------------------------
 
 def _whole(col, whole):
-    """The ``:like`` test on ``col``, and for a whole-token query (``whole_tokens``) also ``:wlike``."""
-    return "%s LIKE :like" % col if not whole else "(%s LIKE :like AND (' ' || %s || ' ') LIKE :wlike)" % (col, col)
+    """The ``:like`` test on ``col``, or for a whole-token query (``whole_tokens``) only ``:wlike`` (see like_sql)."""
+    return "%s LIKE :like" % col if not whole else "(' ' || %s || ' ') LIKE :wlike" % col
 
 
 def _machine_sql(exact, whole=False):
@@ -676,7 +676,9 @@ def _group(conn, case_id, group, q, exact, phones, start, end, offset, limit, ct
         total, items = _production_numbers(conn, case_id, q, offset, limit)
     elif group == "payments":
         from services.search.payments import NOT_SEARCHED as PAYMENTS_NOT_SEARCHED, search_payments
-        total, items, totals = (0, [], None) if short else search_payments(conn, case_id, q, offset=offset,
+        # a short code (whole_tokens) is not searched among payments: as a substring of amounts and descriptions it
+        # read every payment (43 s on the demo case) and matched none
+        total, items, totals = (0, [], None) if short or whole_tokens(q, exact) else search_payments(conn, case_id, q, offset=offset,
                                                                               limit=limit)
         out = {"group": group, "total": total, "items": items, "totals": totals, "searched": PAYMENTS_NOT_SEARCHED,
                "next_cursor": str(offset + len(items)) if offset + len(items) < total else None}

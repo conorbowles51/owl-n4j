@@ -167,6 +167,28 @@ def test_s12_only_a_short_mix_of_letters_and_digits_is_a_code():
     assert S.find_folded("page 7", "E-7") == -1
 
 
+def test_s13_a_short_code_never_uses_the_substring_test_and_skips_payments(monkeypatch):
+    """E-7 on the demo case took 440 s: 'e 7' as a substring has only the trigrams of one-character words, in nearly
+    every row, so the trigram index read every case's text (messages 92 s, other records 84 s, payments 43 s against
+    about 1 s for "tow"). A code is matched by the padded whole-token test alone, and payments are not searched."""
+    params = []
+
+    def add(value):
+        params.append(value)
+        return ":p%d" % len(params)
+    assert S.like_sql("c", "E-7", add) == "(' ' || c || ' ') LIKE :p1" and params == ["% e 7 %"]
+    assert S.like_sql("c", "tow", add) == "c LIKE :p2" and params[-1] == "%tow%"
+    assert S._whole("c", True) == "(' ' || c || ' ') LIKE :wlike"
+    monkeypatch.setattr(S.licence_search, "require", lambda: None)
+    import services.search.payments as payments
+
+    def refuse(*a, **k):
+        raise AssertionError("a short code searched the payments")
+    monkeypatch.setattr(payments, "search_payments", refuse)
+    out = S._group(None, uuid.uuid4(), "payments", "E-7", False, None, None, None, 0, 20, {}, False)
+    assert out["total"] == 0 and out["items"] == []
+
+
 def test_another_case_is_never_searched(world):
     document_folds.backfill(world["engine"])
     with world["engine"].connect() as c:
