@@ -8,6 +8,7 @@ import { patternAPI, type Claim, type Evaluation, type EvaluationItem, type Grou
 import { BLANK_INPUT, changedFields, counterpartWords, fieldsFromInput, inputFromClaim, KIND_WORDS, MISSING_WORDS, placeWords, toleranceWords, type ClaimInput } from "../claim-form-lib"
 import { errorWords } from "../lanes-lib"
 import { ClaimFieldsEditor } from "./ClaimFieldsEditor"
+import { useCaseZoneName } from "@/features/phones/ui/case-zone"
 import { CollectBar } from "./CollectBar"
 import { DraftPanel } from "./DraftPanel"
 // Behind the switch corroborate-v2; lazy so it stays out of the main script budget.
@@ -263,7 +264,8 @@ function ClaimEditor({ caseId, subject, claim, focus, onClose, onSaved, onRefuse
   const [value, setValue] = useState<ClaimInput>(() => inputFromClaim(claim))
   const [saving, setSaving] = useState(false)
   async function save() {
-    const fields = changedFields(claim, value)
+    let fields: Record<string, unknown>
+    try { fields = changedFields(claim, value) } catch (e) { onRefused(e); return }
     if (!Object.keys(fields).length) { onClose(); return }
     setSaving(true)
     try { await patternAPI.editClaim(caseId, claim.id, fields, claim.version); onSaved() } catch (e) { onRefused(e) } finally { setSaving(false) }
@@ -281,7 +283,10 @@ function ClaimEditor({ caseId, subject, claim, focus, onClose, onSaved, onRefuse
 }
 
 function ClaimForm({ caseId, subject, onMade }: { caseId: string; subject: Subject; onMade: (c: Claim) => void }) {
-  const [value, setValue] = useState<ClaimInput>(BLANK_INPUT)
+  const [typed, setValue] = useState<ClaimInput>(BLANK_INPUT)
+  // the case's zone until a person types another, so times are entered as the case reads them
+  const caseZone = useCaseZoneName(caseId)
+  const value = typed.zone ? typed : { ...typed, zone: caseZone }
   const [err, setErr] = useState<string | null>(null)
   async function save() {
     setErr(null)

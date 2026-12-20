@@ -31,8 +31,8 @@ export function ClaimFieldsEditor({ caseId, subject, value, onChange, drafted, f
           {Object.entries(KIND_WORDS).map(([k, w]) => <option key={k} value={k}>{w}</option>)}
         </select></label>
       <label className="flex flex-col">The statement's own words<input value={value.words} onChange={(e) => set({ words: e.target.value })} className={INPUT} /></label>
-      <label className="flex flex-col">From (UTC)<input autoFocus={focus === "window_start"} type="datetime-local" value={value.start} onChange={(e) => set({ start: e.target.value })} className={INPUT} /></label>
-      <label className="flex flex-col">Until (UTC)<input autoFocus={focus === "window_end"} type="datetime-local" value={value.end} onChange={(e) => set({ end: e.target.value })} className={INPUT} /></label>
+      <label className="flex flex-col">From, in the statement's zone<input autoFocus={focus === "window_start"} type="datetime-local" value={value.start} onChange={(e) => set({ start: e.target.value })} className={INPUT} /></label>
+      <label className="flex flex-col">Until, in the statement's zone<input autoFocus={focus === "window_end"} type="datetime-local" value={value.end} onChange={(e) => set({ end: e.target.value })} className={INPUT} /></label>
       <label className="flex flex-col">Zone the statement uses<input autoFocus={focus === "window_zone"} placeholder="For example Europe/Dublin or UTC" value={value.zone} onChange={(e) => set({ zone: e.target.value })} className={INPUT} /></label>
       {value.kind === "inactive" && (
         <label className="flex flex-col">Minutes of use to allow at each end

@@ -3,12 +3,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { patternAPI, type Claim, type ClaimKind, type RoutineResponse, type Subject, type SubjectList } from "./api"
-import { changedFields, inputFromClaim, KIND_WORDS } from "./claim-form-lib"
+import { changedFields, fieldsFromInput, inputFromClaim, KIND_WORDS } from "./claim-form-lib"
 import { StatementCheckPanel } from "./components/StatementCheckPanel"
 import { allowanceWords } from "./together-words"
 
 vi.mock("./components/DraftPanel", () => ({ DraftPanel: () => null }))
 vi.mock("./components/TextPlacePicker", () => ({ default: () => <div>map</div> }))
+vi.mock("@/features/phones/ui/case-zone", () => ({ useCaseZoneName: () => "America/New_York" }))
 
 const subject: Subject = { kind: "extraction", extraction_id: "e1" }
 const list = { extractions: [{ extraction_id: "e1", label: "Phone 1" }, { extraction_id: "e2", label: "Phone 2" }],
@@ -69,8 +70,8 @@ function open() {
 }
 
 function fillWindow(root: HTMLElement) {
-  fireEvent.change(within(root).getByLabelText("From (UTC)"), { target: { value: "2023-03-14T23:00" } })
-  fireEvent.change(within(root).getByLabelText("Until (UTC)"), { target: { value: "2023-03-15T07:00" } })
+  fireEvent.change(within(root).getByLabelText("From, in the statement's zone"), { target: { value: "2023-03-14T23:00" } })
+  fireEvent.change(within(root).getByLabelText("Until, in the statement's zone"), { target: { value: "2023-03-15T07:00" } })
 }
 
 beforeEach(server)
@@ -211,6 +212,18 @@ describe("an edit sends only what changed", () => {
     expect(changedFields(c, { ...v, words: "after" })).toEqual({ window_text: "after" })
   })
 
+  it("a new statement's times are typed in the case's zone unless another is chosen", async () => {
+    open()
+    await screen.findByText("Statements for this phone or person (0)")
+    const form = screen.getByText("Enter a statement").closest("details") as HTMLElement
+    expect((within(form).getByLabelText("Zone the statement uses") as HTMLInputElement).value).toBe("America/New_York")
+    fillWindow(form)
+    fireEvent.click(within(form).getByText("Save as not confirmed"))
+    await waitFor(() => expect(patternAPI.createClaim).toHaveBeenCalled())
+    const sent = vi.mocked(patternAPI.createClaim).mock.calls[0][1]
+    expect([sent.window_zone, sent.window_start, sent.window_end]).toEqual(["America/New_York", "2023-03-15T03:00:00.000Z", "2023-03-15T11:00:00.000Z"])
+  })
+
   it("drops the routine place's name when its radius is changed by hand", async () => {
     open()
     await screen.findByText("Statements for this phone or person (0)")
@@ -238,6 +251,16 @@ describe("an edit sends only what changed", () => {
     const v = inputFromClaim(c)
     expect(changedFields(c, v)).toEqual({})
     expect(changedFields(c, { ...v, words: "other" })).toEqual({ window_text: "other" })
+  })
+
+  it("reads and shows a statement's times in its own zone, not UTC", () => {
+    const c = claim({ window_start: "2023-03-15T03:00:00Z", window_end: "2023-03-15T11:00:00Z", window_zone: "America/New_York" })
+    const v = inputFromClaim(c)
+    expect([v.start, v.end]).toEqual(["2023-03-14T23:00", "2023-03-15T07:00"])
+    expect(changedFields(c, v)).toEqual({})
+    expect(fieldsFromInput({ ...v, start: "2023-03-14T22:00" }).window_start).toBe("2023-03-15T02:00:00.000Z")
+    expect(() => fieldsFromInput({ ...v, zone: "Mars/Olympus" })).toThrow(/not a time zone Loupe knows/)
+    expect(() => fieldsFromInput({ ...v, start: "2023-03-12T02:30" })).toThrow(/clocks went forward/)
   })
 
   it("keeps other activity options when the tolerance changes", () => {

@@ -1,4 +1,5 @@
 import type { Claim, ClaimCounterpart, ClaimKind, ClaimPlace, Subject, SubjectList } from "./api"
+import { zonedResult } from "./lanes-lib"
 
 /** The statement form's values and how they map to a claim's fields (04 section 9.1). */
 export const KIND_WORDS: Record<ClaimKind, string> = {
@@ -33,14 +34,26 @@ export interface ClaimInput {
   counterpart: ClaimCounterpart | null
 }
 
-export const BLANK_INPUT: ClaimInput = { kind: "inactive", words: "", start: "", end: "", zone: "UTC", tolerance: "0",
+/** A new statement's zone is blank: the form shows the case's zone there until a person types another. */
+export const BLANK_INPUT: ClaimInput = { kind: "inactive", words: "", start: "", end: "", zone: "", tolerance: "0",
   lat: "", lon: "", radius: "100", clusterId: null, placeLabel: "", placeText: "", counterpart: null }
 
-const minuteUtc = (t: string | null) => t ? new Date(t).toISOString().slice(0, 16) : ""
+/** An instant as the wall-clock minute in a zone, as the form's time fields hold it; UTC when the zone is unknown. */
+export function wallIn(t: string | null, zone: string | null): string {
+  if (!t) return ""
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone || "UTC", hourCycle: "h23", year: "numeric", month: "2-digit",
+      day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t))
+    const get = (x: string) => parts.find((p) => p.type === x)?.value ?? ""
+    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`
+  } catch {
+    return new Date(t).toISOString().slice(0, 16)
+  }
+}
 
 export function inputFromClaim(c: Claim): ClaimInput {
   const p = c.place
-  return { kind: c.kind, words: c.window_text ?? "", start: minuteUtc(c.window_start), end: minuteUtc(c.window_end),
+  return { kind: c.kind, words: c.window_text ?? "", start: wallIn(c.window_start, c.window_zone), end: wallIn(c.window_end, c.window_zone),
     zone: c.window_zone ?? "", tolerance: String(c.activity?.tolerance_minutes ?? 0), lat: p?.lat != null ? String(p.lat) : "",
     lon: p?.lon != null ? String(p.lon) : "", radius: p?.radius_m != null ? String(p.radius_m) : "100",
     clusterId: p?.cluster_id ?? null, placeLabel: p?.label ?? "", placeText: p?.text ?? c.as_drafted?.place_text ?? "",
@@ -57,9 +70,18 @@ function placeField(v: ClaimInput): ClaimPlace | null {
   return text ? { text } : null
 }
 
-/** The claim's fields for this input. The form's times are UTC (its labels say so), whatever zone the statement uses. */
+/** The claim's fields for this input. The form's times are wall-clock times in the statement's zone (UTC when the
+ * zone is left blank), stored as instants. A zone Loupe does not know, or a time the clocks skipped, is refused with
+ * words, as a key date's time is. */
 export function fieldsFromInput(v: ClaimInput, activity?: Claim["activity"]): Record<string, unknown> {
-  const toIso = (t: string) => t ? new Date(`${t}:00Z`).toISOString() : null
+  const zone = v.zone.trim() || "UTC"
+  const toIso = (t: string) => {
+    if (!t) return null
+    const { instant, problem } = zonedResult(t, zone)
+    if (problem === "missing") throw new Error(`${t.replace("T", " ")} did not happen in ${zone}: the clocks went forward over it. Enter the time as the person meant it.`)
+    if (!instant) throw new Error(`${zone} is not a time zone Loupe knows (for example America/New_York or UTC).`)
+    return instant
+  }
   const tolerance = Number(v.tolerance || 0)
   const rest = { ...(activity ?? {}) }
   delete rest.tolerance_minutes
@@ -76,7 +98,14 @@ function sameValue(key: string, a: unknown, b: unknown) {
 /** Only what the person changed, so an edit never rewrites a field it did not touch (a stored time with seconds, a place's words). */
 export function changedFields(c: Claim, v: ClaimInput): Record<string, unknown> {
   const after = fieldsFromInput(v, c.activity)
-  const before: Record<string, unknown> = fieldsFromInput(inputFromClaim(c), c.activity)
+  let before: Record<string, unknown>
+  try {
+    before = fieldsFromInput(inputFromClaim(c), c.activity)
+  } catch {
+    // a stored zone Loupe does not know: the stored instants as they are
+    before = { ...fieldsFromInput({ ...inputFromClaim(c), start: "", end: "", zone: "UTC" }, c.activity),
+      window_zone: c.window_zone ?? null, window_start: c.window_start ?? null, window_end: c.window_end ?? null }
+  }
   return Object.fromEntries(Object.entries(after).filter(([k, x]) => !sameValue(k, before[k], x)))
 }
 
