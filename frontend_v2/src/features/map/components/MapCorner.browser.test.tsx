@@ -23,15 +23,15 @@ const point = {
   accuracy_m: 7, accuracy_words: "Within 7 m", source_words: "Location services", affiliation: null, instant: "2024-01-02T12:30:00Z",
   time: { full: "Tue, Jan 2, 2024, 12:30:00 PM UTC" }, model_type: "Location", flags: [], deleted_state: null,
 }
-const places = ["Person", "Location", "Event"].map((type, i) => ({ id: `l${i}`, type, name: type, latitude: 40, longitude: -74 })) as unknown as MapLocation[]
+const places = ["Document", "Location", "Organization", "Company", "Person", "Event"].map((type, i) => ({ id: `l${i}`, type, name: type, latitude: 40, longitude: -74 })) as unknown as MapLocation[]
 
-it("with phones on at 1440x810 the legend and the phone positions card do not cover each other (showcase, 23 Dec)", async () => {
+for (const height of [640, 412]) it(`with phones on the legend and the phone positions card do not cover each other or squeeze each other shut in a ${height}px map (showcase, 23 Dec)`, async () => {
   await page.viewport(1440, 810)
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         {/* The map pane between the side menu and the right rail of a 1440x810 window. */}
-        <div style={{ position: "relative", width: 1000, height: 640 }} data-testid="map">
+        <div style={{ position: "relative", width: 1000, height }} data-testid="map">
           <MapCorner>
             <PhoneLayerPanel caseId="c" summary={summary} points={{ case_id: "c", total: 1, clustered: false, limits: [], items: [point] }} />
             <MapLegend locations={places} kinds={{ recorded: 1, placedByPerson: 2, lookedUp: 0 }} />
@@ -46,4 +46,7 @@ it("with phones on at 1440x810 the legend and the phone positions card do not co
   expect(overlaps(panel, legend)).toBe(false)
   expect(panel.top).toBeGreaterThanOrEqual(map.top)
   expect(legend.bottom).toBeLessThanOrEqual(map.bottom)
+  // The 412px map is the showcase case's at 1440x810 with every phone listed above it: the card's first lines stay readable.
+  expect(panel.height).toBeGreaterThanOrEqual(110)
+  expect(legend.height).toBeGreaterThanOrEqual(78)
 })

@@ -90,7 +90,7 @@ export function MapLegend({ locations, kinds }: MapLegendProps) {
   if (types.length === 0 && !hasKinds) return null
 
   return (
-    <div data-testid="map-legend" className="pointer-events-auto rounded-lg border border-border bg-card/95 shadow-md backdrop-blur">
+    <div data-testid="map-legend" className="pointer-events-auto min-h-[5rem] overflow-y-auto rounded-lg border border-border bg-card/95 shadow-md backdrop-blur">
       <button
         onClick={() => setCollapsed(!collapsed)}
         className="flex w-full items-center gap-2 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"

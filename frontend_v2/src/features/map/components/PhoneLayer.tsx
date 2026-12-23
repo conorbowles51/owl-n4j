@@ -60,7 +60,7 @@ export function PhoneLayerPanel({ caseId, summary, points, addDisabled }: { case
     ])
   }, [hasItems])
   return (
-    <section aria-label="Phone positions" className="pointer-events-auto flex max-h-[35vh] w-80 max-w-full flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card/95 p-3 text-xs shadow-md backdrop-blur">
+    <section aria-label="Phone positions" className="pointer-events-auto flex max-h-[35vh] min-h-[7rem] w-80 max-w-full flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-card/95 p-3 text-xs shadow-md backdrop-blur">
       <h2 className="text-sm font-semibold">Phone positions</h2>
       <p className="font-medium">{PLACE_LABEL}.</p>
       <p role="status">
