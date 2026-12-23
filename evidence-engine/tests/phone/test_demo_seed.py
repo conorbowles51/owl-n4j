@@ -42,6 +42,23 @@ class DemoSeedLabel(unittest.TestCase):
         # A rerun after the rewrite finds nothing.
         self.assertEqual(seed.retag_plan(dossiers[1:], {}, [], [], [], None), [])
 
+    def test_retag_rewords_slang_in_theory_title_body_note_and_objective(self):
+        theories = [{"id": "e1", "version": 2, "title": "T1 State's theory: Mateo Ruiz fenced the goods in bay 4",
+                     "body": "Mateo sold them on; the $650 monthly payments were his cut; the phone was his."}]
+        notes = [{"id": "n1", "title": "Bay 4", "body": "The State calls these payments the cooperator's cut. x"}]
+        mandate = {"objective": "Test the State's case that he fenced goods stolen from Brightwater."}
+        plan = seed.retag_plan([], {}, [], notes, theories, mandate)
+        self.assertEqual(plan[1][3], {"title": "T1 State's theory: Mateo Ruiz stored the stolen goods in bay 4",
+                                      "body": "Mateo sold them on; the $650 monthly payments were his share of the proceeds; the phone was his.",
+                                      "expected_version": 2})
+        self.assertEqual(plan[0][3], {"body": "The State calls these payments Mateo's share of the proceeds. x"})
+        self.assertEqual(plan[2][3]["objective"], "Test the State's case that he stored and sold goods stolen from Brightwater.")
+        with open(seed.__file__) as f:
+            src = f.read()
+        seeded = src.split("REWORDS = [")[0] + src.split("REWORDS = [")[1].split("]\n", 1)[1]
+        for word in ("fenced", "his cut", "cooperator's cut"):
+            self.assertNotIn(word, seeded)
+
 
 if __name__ == "__main__":
     unittest.main()

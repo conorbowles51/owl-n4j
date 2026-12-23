@@ -6,7 +6,7 @@ const THEORIES = "workspace?view=casework&kind=theory"
 const OPEN_THEORIES: TutorialStep = {
   title: "Open the theories",
   body: "Open Workspace, then Casework and Theories. Each theory is a working explanation to test as the evidence develops.",
-  expect: "3 theories: T1, the State's (Mateo Ruiz fenced the goods in bay 4), T2, the defence's (Kell's operation), and T3 (Desmond Okafor as the inside man).",
+  expect: "3 theories: T1, the State's (Mateo Ruiz stored the stolen goods in bay 4), T2, the defence's (Kell's operation), and T3 (Desmond Okafor as the inside man).",
   shot: "ws-theories",
   alt: "The theories in Casework, with T2 marked.",
   open: { to: THEORIES, target: ["text=New theory"] },
@@ -401,7 +401,7 @@ export const DEFENCE_REVIEW: TutorialStep[] = [
   {
     title: "Set the other side's case down as a theory",
     body: "Write the other side's account as a theory, so every item can be weighed for and against it.",
-    expect: "T1, the State's theory: Mateo Ruiz fenced the goods in bay 4; the $650 payments were his cut; the glovebox phone was his.",
+    expect: "T1, the State's theory: Mateo Ruiz stored the stolen goods in bay 4; the $650 payments were his share of the proceeds; the glovebox phone was his.",
     shot: "ws-theories",
     alt: "The theories in Casework.",
     open: { to: THEORIES, target: ["text=New theory"] },

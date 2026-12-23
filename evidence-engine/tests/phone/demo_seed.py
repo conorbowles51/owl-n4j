@@ -135,7 +135,7 @@ def stage1():
     context = ok(*call("GET", f"/api/workspace/{C}/context"), "case context")[1]
     if not ((context or {}).get("active_mandate") or (context or {}).get("mandate")):
         ok(*call("POST", f"/api/workspace/{C}/context/mandates", {
-            "objective": "Defence investigation for Mateo Ruiz: test the State's case that he fenced goods stolen from "
+            "objective": "Defence investigation for Mateo Ruiz: test the State's case that he stored and sold goods stolen from "
                          "Brightwater Logistics, and establish who ran the thefts. " + SEED + " Every person and record in "
                          "this case is invented.",
             "key_questions": ["Where was Mateo Ruiz on each of the five theft nights?",
@@ -150,7 +150,7 @@ def stage1():
     # Notes
     s, r = ok(*call("GET", f"/api/notebook/{C}/notes"), "list notes")
     bodies = {n.get("title") for n in r.get("notes", [])}
-    for title, body in [("Bay 4 lease predates the thefts", "Kell has rented bay 4 since 1 October 2023 at $650 a month. The State calls these payments the cooperator's cut. " + SEED),
+    for title, body in [("Bay 4 lease predates the thefts", "Kell has rented bay 4 since 1 October 2023 at $650 a month. The State calls these payments Mateo's share of the proceeds. " + SEED),
                         ("Glovebox phone timing", "Check where the prepaid phone was before 8 June, the day Mateo towed Kell's car with Kell in the cab. " + SEED)]:
         if title not in bodies:
             ok(*call("POST", f"/api/notebook/{C}/notes", {"title": title, "body": body, "tags": ["demo-seed"]}), f"note {title}")
@@ -182,8 +182,8 @@ def stage2():
         return {"target_type": tt, "target_id": tid, "relationship": rel, "target_label": label} if tid else None
 
     theories = [
-        ("T1 State's theory: Mateo Ruiz fenced the goods in bay 4",
-         "The State says the goods went to bay 4 of Ruiz Auto & Tire after each theft and Mateo sold them on; the $650 monthly payments were his cut; the glovebox phone was his. " + SEED,
+        ("T1 State's theory: Mateo Ruiz stored the stolen goods in bay 4",
+         "The State says the goods went to bay 4 of Ruiz Auto & Tire after each theft and Mateo sold them on; the $650 monthly payments were his share of the proceeds; the glovebox phone was his. " + SEED,
          [link("evidence", E("kell-proffer-transcript-2024-06-20.docx"), "supports", "Kell's proffer"),
           link("evidence", E("marsh-handwritten-statement-2024-06-12.pdf"), "supports", "Marsh's written statement"),
           link("evidence", E("state-cell-site-report.pdf"), "supports", "Cell-site opinion"),
@@ -819,11 +819,25 @@ def challenge():
             print("reads:", got["job_status"], json.dumps(got)[:900])
 
 
+# Older seed wording and its plain replacement (Neil 23 Dec 2026: no slang such as "fence" or "cut" in seeded text).
+# Evidence text (quotes in the proffer) is never seeded here and never rewritten.
+REWORDS = [
+    (OLD_SEED, SEED.rstrip(".")),
+    ("Mateo Ruiz fenced the goods in bay 4", "Mateo Ruiz stored the stolen goods in bay 4"),
+    ("the $650 monthly payments were his cut", "the $650 monthly payments were his share of the proceeds"),
+    ("The State calls these payments the cooperator's cut", "The State calls these payments Mateo's share of the proceeds"),
+    ("that he fenced goods stolen from", "that he stored and sold goods stolen from"),
+]
+
+
 def relabel(value):
-    """The text with an older seed label rewritten, or None when it holds none."""
-    if not isinstance(value, str) or OLD_SEED not in value:
+    """The text with older seed wording rewritten, or None when it holds none."""
+    if not isinstance(value, str):
         return None
-    return value.replace(OLD_SEED, SEED.rstrip("."))
+    new = value
+    for old, plain in REWORDS:
+        new = new.replace(old, plain)
+    return new if new != value else None
 
 
 def retag_plan(dossiers, details, tasks, notes, theories, mandate):
@@ -847,10 +861,11 @@ def retag_plan(dossiers, details, tasks, notes, theories, mandate):
         if new:
             plan.append((f"note {n.get('title')}", "PATCH", f"/api/notebook/{C}/notes/{n['id']}", {"body": new}))
     for e in theories:
-        new = relabel(e.get("body"))
-        if new:
+        body, title = relabel(e.get("body")), relabel(e.get("title"))
+        if body or title:
+            change = {k: v for k, v in (("title", title), ("body", body)) if v}
             plan.append((f"theory {e.get('title')}", "PATCH", f"/api/workspace/{C}/entries/{e['id']}",
-                         {"body": new, "expected_version": e.get("version")}))
+                         {**change, "expected_version": e.get("version")}))
     if mandate and relabel(mandate.get("objective")):
         # A mandate is versioned: the new version carries every field of the current one; the old stays in history.
         fields = ("objective", "key_questions", "in_scope", "out_of_scope", "perspective", "success_criteria", "constraints")
