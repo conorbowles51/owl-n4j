@@ -142,7 +142,7 @@ class Store(unittest.TestCase):
 
     def test_backfill_uses_the_same_path_and_counts_per_case(self):
         dry = S.backfill(self.db)
-        self.assertEqual(dry[str(self.case)], {"files": 1, "readings": 0})
+        self.assertEqual(dry[str(self.case)], {"files": 1, "readings": 1})
         self.assertEqual(self.db.query(DocumentDateReading).count(), 0)
         self.assertEqual(S.backfill(self.db, apply=True)[str(self.case)]["readings"], 1)
         self.assertEqual(S.backfill(self.db, apply=True), {})
@@ -153,6 +153,17 @@ class Store(unittest.TestCase):
         rec.status = "processing"
         _sync_db_record_from_job(rec, {"status": "completed"}, self.db, request_checked=True)
         self.assertEqual(self.db.query(DocumentDateReading).count(), 1)
+
+    def test_the_status_subscriber_settle_stores_dates_too(self):
+        from services.evidence_db_storage import EvidenceDBStorage
+        self.db.get(EvidenceFile, self.file).status = "processing"
+        EvidenceDBStorage.mark_processed(self.db, [self.file])
+        self.assertEqual(self.db.query(DocumentDateReading).count(), 1)
+
+    def test_a_failed_settle_reads_no_dates(self):
+        from services.evidence_db_storage import EvidenceDBStorage
+        EvidenceDBStorage.mark_processed(self.db, [self.file], error="engine failed")
+        self.assertEqual(self.db.query(DocumentDateReading).count(), 0)
 
 
 if __name__ == "__main__":

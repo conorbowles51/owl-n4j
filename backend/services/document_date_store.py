@@ -203,7 +203,12 @@ def backfill(db, case_id=None, limit: int | None = None, apply: bool = False, mo
         if apply:
             with db.begin_nested():
                 s["readings"] += store_for_file(db, f)
-        undated = not _has_readings(db, f) and (apply or not store_for_file(db, f, apply=False))
+            undated = not _has_readings(db, f)
+        else:
+            # A dry run counts the readings the same call would add, so it reports what --apply will do.
+            would = store_for_file(db, f, apply=False)
+            s["readings"] += would
+            undated = not would and not _has_readings(db, f)
         if model is not None and undated and f in checked:
             s["model_checked"] = s.get("model_checked", 0) + 1
         elif model is not None and undated:

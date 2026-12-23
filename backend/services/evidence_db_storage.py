@@ -930,6 +930,12 @@ class EvidenceDBStorage:
                 ef.processing_stale = False
                 ef.processed_at = now
         db.flush()
+        if not error:
+            # Dates the document states about itself, read the moment the file settles, whichever path settles it
+            # (the job sync, or the status subscriber that wins the row). A failure costs the dates, not the settle.
+            from services.document_date_store import store_for_file_safe
+            for fid in file_ids:
+                store_for_file_safe(db, fid)
 
     @staticmethod
     def set_processing_snapshot(
