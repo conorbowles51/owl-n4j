@@ -603,8 +603,10 @@ def attach_levels(db, case_id, grid: dict) -> dict:
 
 # Measured 18 Nov on the server (load 16-52, nice 15): the demo case (2,126 records) reads in 4-9 s, Phone reference 2
 # (7,417) in 15.6 s; Phone reference 1 (527,856) took 810 s for shared words alone and was still reading the grid at
-# 2.5 GB after 25 minutes. A request never reads more than this.
-MAX_RECORDS = 10_000
+# 2.5 GB after 25 minutes. Measured 23 Dec (load 6, nice 5, read-only): the rebuilt Ruiz demo (36,481) in 42 s at 263 MB,
+# case 1e8441aa (29,259) in 64 s at 256 MB; no case lies between 36,481 and Phone reference 1. A request never reads
+# more than this.
+MAX_RECORDS = 50_000
 
 
 def case_size(db, case_id) -> int:

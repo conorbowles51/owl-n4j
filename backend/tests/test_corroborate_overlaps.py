@@ -315,6 +315,18 @@ def test_same_words_come_from_shared_words_with_deletions_and_files_between_the_
     assert not any("not searched" in n for n in g["notes"])
 
 
+def test_the_largest_demo_case_is_read_not_refused(monkeypatch):
+    # the rebuilt Ruiz demo holds 36,481 phone records and positions; it reads in 42 s (measured 23 Dec)
+    monkeypatch.setattr(O, "case_size", lambda db, case_id: 36_481)
+    monkeypatch.setattr(O, "build", lambda *a, **k: {"people": [], "pairs": []})
+    monkeypatch.setattr(O, "shared_content", lambda store: None)
+    monkeypatch.setattr(O, "attach_levels", lambda db, case_id, grid: grid)
+    import services.corroborate.store as st
+    monkeypatch.setattr(st, "CaseStore", lambda db, case_id: object())
+    out = O.cached_build(None, "c-ruiz", fresh=True)
+    assert not out.get("refused") and "read_at" in out
+
+
 def test_a_case_over_the_limit_is_refused_with_its_size_and_never_read(monkeypatch):
     monkeypatch.setattr(O, "case_size", lambda db, case_id: O.MAX_RECORDS + 1)
     monkeypatch.setattr(O, "build", lambda *a, **k: (_ for _ in ()).throw(AssertionError("read")))
