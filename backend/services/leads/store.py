@@ -142,7 +142,7 @@ def save(db, case_id, *, origin: str, selection_id, result: dict | None, members
         raise LeadError("A lead needs the level Corroborate's rules gave it.")
     all_refs = refs_of(result, members)
     fields = dict(
-        title=_shorten(" ".join(str(title or "").split()), LEAD_TITLE_MAX), summary=" ".join(str(summary or "").split())[:4000],
+        title=_shorten(" ".join(str(title or "").split()), LEAD_TITLE_MAX), summary=" ".join(str(summary or "").split()),
         people=people_of(result), period=period_of(result), kinds=kinds if kinds is not None else kinds_of(result),
         record_refs=all_refs[:MAX_REFS], raises=raises if raises is not None else raises_of(result),
         lowers=lowers if lowers is not None else lowers_of(result), searched=result.get("searched") or {},
@@ -339,9 +339,12 @@ def correct(db, case_id, lead_id, *, field: str, value: str, user) -> dict:
     """A person's correction of the lead's words. Loupe's words stay, visible, beside it."""
     if field not in ("title", "summary"):
         raise LeadError("Only a lead's title and summary can be corrected; its level comes from the rules.")
-    value = " ".join(str(value or "").split())[:4000]
+    value = " ".join(str(value or "").split())
     if not value:
         raise LeadError("Write the corrected words.")
+    if len(value) > CORRECTION_MAX:
+        raise LeadError(f"A correction holds at most {CORRECTION_MAX:,} characters; this one has {len(value):,}. "
+                        "Shorten it and save again.")
     w = _row(db, case_id, lead_id)
     w.corrections = list(w.corrections or []) + [{"field": field, "original": getattr(w, field), "value": value,
                                                   "by": str(getattr(user, "id", "") or "") or None,
@@ -355,6 +358,9 @@ def correct(db, case_id, lead_id, *, field: str, value: str, user) -> dict:
 # its text), so nothing of it is lost and nothing is cut mid-word.
 FINDING_TITLE_MAX = 255
 LEAD_TITLE_MAX = 500
+# A lead's summary is kept whole (Loupe's words, however long). A person's correction holds at most 20,000
+# characters; a longer one is refused with its length, never cut.
+CORRECTION_MAX = 20_000
 
 
 def _shorten(text: str, limit: int) -> str:

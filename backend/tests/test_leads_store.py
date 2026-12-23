@@ -154,6 +154,21 @@ class LeadStoreTests(DuplicateTestCase):
         self.assertTrue(row.body.startswith(question))
         self.assertEqual(row.body.count("strong sentence"), 1)
 
+    def test_a_long_summary_is_kept_whole(self):
+        summary = " ".join(f"word{n}" for n in range(900))  # about 7,000 characters
+        lead = self.save(summary=summary)
+        self.assertEqual(lead["summary"], summary)
+        self.assertEqual(lead["read"]["summary"], summary)
+
+    def test_a_correction_too_long_is_refused_with_its_length_never_cut(self):
+        lead = self.save()
+        long = " ".join(f"word{n}" for n in range(900))
+        after = L.correct(self.db, self.case.id, lead["id"], field="summary", value=long, user=self.user)
+        self.assertEqual(after["summary"], long)
+        with self.assertRaises(L.LeadError) as e:
+            L.correct(self.db, self.case.id, lead["id"], field="summary", value="x" * 20_001, user=self.user)
+        self.assertIn("20,001", str(e.exception))
+
     def test_a_finder_rerun_updates_the_same_lead_and_keeps_state_and_corrections(self):
         lead = self.save(finder_key="relay:a:b")
         L.set_state(self.db, self.case.id, lead["id"], state="looking", user=self.user)
