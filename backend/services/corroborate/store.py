@@ -71,7 +71,8 @@ class CaseStore:
     def people(self) -> list[dict]:
         """Everyone the case knows: each dossier with its recorded numbers and e-mails, each phone's owner, and the
         bank accounts whose holder is a dossier's name. A phone joins a dossier when the dossier records the phone's
-        owner number; that join and an account's are Loupe's suggestions, labelled so."""
+        owner number; that join and an account's are Loupe's suggestions, labelled so. A person's owner decision on the
+        phone replaces the suggested owner numbers, and its join is labelled confirmed."""
         if self._people is not None:
             return self._people
         from services.phone.readings import phone_labels
@@ -97,19 +98,32 @@ class CaseStore:
                 "ON e.id = p.extraction_id AND e.standing = 'active' WHERE p.case_id = :c AND p.is_phone_owner AND "
                 "p.identifier_raw IS NOT NULL"):
             owners[str(ext)].add(str(raw))
+        from services.phone.readings import owner_decision
+        conn = self.db.connection()
         for ext in labels:
-            if ext not in owners:
+            # a person's owner decision (Phones > owner) names the phone's owner number; it replaces the numbers the
+            # phone's own records suggest, and a join it makes to a dossier recording that number is confirmed
+            decided = owner_decision(conn, ext)
+            dnums = {M.norm_number(k.split(":", 1)[1]) for k in (decided or {}).get("identity_keys") or []
+                     if str(k).startswith("phone:")}
+            dnums.discard(None)
+            if ext not in owners and not dnums:
                 continue
-            vals = owners[ext]
-            nums = {M.norm_number(v.split("@")[0]) for v in vals if "@" not in v or v.endswith("whatsapp.net")}
+            vals = owners.get(ext, set())
+            nums = dnums or {M.norm_number(v.split("@")[0]) for v in vals if "@" not in v or v.endswith("whatsapp.net")}
             nums.discard(None)
             handles = {v.lower() for v in vals if v.startswith("@")}
             emails = {v.lower() for v in vals if "@" in v and not v.startswith("@") and not v.endswith("whatsapp.net")}
             match = [p for p in people.values() if p["numbers"] & nums]
             if len(match) == 1:
                 p = match[0]
-                p["links"].append({"identifier": labels[ext], "how": "suggested",
-                                   "basis": "the phone's owner number is recorded on the dossier"})
+                if dnums:
+                    p["links"].append({"identifier": labels[ext], "how": "confirmed",
+                                       "basis": f"{decided.get('by') or 'a person'} set the phone's owner to "
+                                                f"{', '.join('+' + n for n in sorted(dnums))}, recorded on the dossier"})
+                else:
+                    p["links"].append({"identifier": labels[ext], "how": "suggested",
+                                       "basis": "the phone's owner number is recorded on the dossier"})
             else:
                 shown = sorted(nums)[0] if nums else ext[:8]
                 key = f"phone:{ext}"
@@ -120,7 +134,9 @@ class CaseStore:
             p["phones"].append(ext)
             p.setdefault("phone_labels", {})[ext] = labels[ext]
             for n in sorted(nums - p["numbers"]):
-                p["links"].append({"identifier": "+" + n, "how": "suggested", "basis": f"owner number of {labels[ext]}"})
+                p["links"].append({"identifier": "+" + n, "how": "confirmed" if n in dnums else "suggested",
+                                   "basis": (f"owner number of {labels[ext]}, set by {decided.get('by') or 'a person'}"
+                                             if n in dnums else f"owner number of {labels[ext]}")})
             for h in sorted(handles - p["handles"]):
                 p["links"].append({"identifier": h, "how": "suggested", "basis": f"owner handle of {labels[ext]}"})
             p["numbers"] |= nums

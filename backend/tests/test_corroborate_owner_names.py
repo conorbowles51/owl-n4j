@@ -11,7 +11,7 @@ E1, E2, E3 = "e1000000-0000-0000-0000-000000000001", "e2000000-0000-0000-0000-00
     "e3000000-0000-0000-0000-000000000003"
 
 
-def _store(monkeypatch, *, dossiers=(), owners=(), names=None, accounts=()):
+def _store(monkeypatch, *, dossiers=(), owners=(), names=None, accounts=(), decisions=None):
     st = S.CaseStore.__new__(S.CaseStore)
     st.case, st.c, st._people, st.db = "case", {"c": "case"}, None, SimpleNamespace(connection=lambda: None)
 
@@ -27,6 +27,7 @@ def _store(monkeypatch, *, dossiers=(), owners=(), names=None, accounts=()):
     import services.phone.readings as readings
     import services.phone.labels as labels
     monkeypatch.setattr(readings, "phone_labels", lambda conn, case: {E1: "Phone 1", E2: "Phone 2", E3: "Phone 3"})
+    monkeypatch.setattr(readings, "owner_decision", lambda conn, ext: (decisions or {}).get(ext))
 
     class Ctx:
         def __init__(self, conn, case):
@@ -93,3 +94,29 @@ def test_an_account_holder_no_dossier_or_phone_names_is_a_person_with_their_acco
     choice = next(c for c in questions.people_choices(st) if c["key"] == "holder:a2")
     assert choice["accounts"] == 2 and choice["label"] == "DORIAN PELL"
     assert S.M.person_for_name(st.people(), "Dorian Pell deposited the cheques") == "holder:a2"
+
+
+def test_a_person_s_owner_decision_makes_the_phone_s_join_to_the_dossier_confirmed(monkeypatch):
+    # showcase case, 23 Dec: five owners confirmed on Phones > owner still joined their dossiers as "suggested"
+    dossier = ("d1", "Lena Marsh", [{"kind": "phone", "value": "+1 410 555 0161"}])
+    decided = {"identity_keys": ["phone:+14105550161"], "decision_id": "x", "by": "Ann Reviewer", "at": "2026-12-23"}
+    st = _store(monkeypatch, dossiers=[dossier], owners=[(E1, "+14105550161")], decisions={E1: decided})
+    (p,) = st.people()
+    (join,) = [x for x in p["links"] if x["identifier"] == "Phone 1"]
+    assert join["how"] == "confirmed" and "Ann Reviewer set the phone's owner to +14105550161" in join["basis"]
+    assert not any(x["how"] == "suggested" for x in p["links"])
+    assert p["phones"] == [E1]
+    # with no decision, the same join stays Loupe's suggestion
+    st = _store(monkeypatch, dossiers=[dossier], owners=[(E1, "+14105550161")])
+    (p,) = st.people()
+    assert [x["how"] for x in p["links"] if x["identifier"] == "Phone 1"] == ["suggested"]
+
+
+def test_an_owner_decision_replaces_the_suggested_owner_number(monkeypatch):
+    # the phone's records suggest +1443...0131; a person set the owner to +1410...0161, on Marsh's dossier
+    dossier = ("d1", "Lena Marsh", [{"kind": "phone", "value": "+1 410 555 0161"}])
+    decided = {"identity_keys": ["phone:+14105550161"], "decision_id": "x", "by": "Ann Reviewer", "at": "2026-12-23"}
+    st = _store(monkeypatch, dossiers=[dossier], owners=[(E3, "+14435550131")], decisions={E3: decided})
+    people = st.people()
+    assert [p["key"] for p in people] == ["person:d1"] and people[0]["phones"] == [E3]
+    assert "14435550131" not in people[0]["numbers"]

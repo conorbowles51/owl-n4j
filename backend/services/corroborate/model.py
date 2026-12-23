@@ -7,6 +7,7 @@ People. Every record joins to people through what identifies them: phone numbers
 bank accounts, names. A person is ``{key, label, numbers, handles, emails, accounts, names, phones, links}``. Each
 entry of ``links`` says how one identifier was tied to the person and whether a person recorded it (``recorded``)
 or Loupe suggests it (``suggested``, with its basis), so a suggested link is never shown as an established one.
+A phone whose owner a person set (Phones > owner) joins its dossier as ``confirmed``, naming who set it.
 
 Records. ``{ref, kind, at, day_only, phone, owner, parties, counterpart_values, thread, app, body, place, amount_minor,
 dup_key, source, deleted}``. ``kind`` is one of RECORD_KINDS. ``at`` is a timezone-aware instant (UTC); a record known
