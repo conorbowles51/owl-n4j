@@ -179,7 +179,8 @@ export function GraphToolbar({
   return (
     <div className="flex items-center gap-2 overflow-x-auto border-b border-border bg-card/95 px-3 py-1.5 backdrop-blur-sm">
       {/* Search */}
-      <div className="flex min-w-[340px] max-w-xl flex-1 items-center gap-1.5">
+      {/* Never narrower than its contents: at 340px the "19,315 of 19,315 shown" count ran into Types (showcase, 23 Dec). */}
+      <div className="flex min-w-[max(340px,min-content)] max-w-xl flex-1 items-center gap-1.5">
         <div className="relative min-w-[160px] flex-1">
           <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

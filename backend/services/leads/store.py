@@ -284,14 +284,15 @@ def list_leads(db, case_id, *, records: Iterable[str] | None = None, people: Ite
 
 
 def count(db, case_id) -> dict:
-    """The side menu's count: leads that are likelihoods (not set aside, not "No link found") and not marked not
-    relevant. ``new`` is how many no one has opened yet."""
+    """The side menu's count, the same number as the "Leads Loupe found" tab and its "All" filter: leads not asked by
+    a person (those are "Your earlier questions") that are likelihoods (not set aside, not "No link found") and not
+    marked not relevant. ``new`` is how many no one has opened yet."""
     from postgres.models.corroborate import CorroborateWatch
     n = new = 0
-    for level, state, unseen in db.execute(select(CorroborateWatch.level, CorroborateWatch.state,
-                                                  CorroborateWatch.unseen)
-                                           .where(CorroborateWatch.case_id == _uuid(case_id))):
-        if (level or {}).get("key") in ("set_aside", "no_link_found") or state == "not_relevant":
+    for level, state, unseen, origin in db.execute(select(CorroborateWatch.level, CorroborateWatch.state,
+                                                          CorroborateWatch.unseen, CorroborateWatch.origin)
+                                                   .where(CorroborateWatch.case_id == _uuid(case_id))):
+        if origin == "asked" or (level or {}).get("key") in ("set_aside", "no_link_found") or state == "not_relevant":
             continue
         n += 1
         new += 1 if unseen else 0

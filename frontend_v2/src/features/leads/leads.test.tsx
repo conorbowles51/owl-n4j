@@ -112,7 +112,7 @@ describe("Corroborate from anywhere (lx-corroredo A)", () => {
     expect(screen.queryByText("page under")).toBeNull()
     expect(screen.queryByRole("dialog", { name: "Corroborate" })).toBeNull()  // no panel over the page any more
     await waitFor(() => expect(screen.getByTestId("question-sentence").textContent).toBe("Were Kell and Okafor together on the day you chose?"))
-    expect(screen.getByRole("tab", { name: "Leads Loupe found (5)" })).toBeTruthy()
+    expect(screen.getByRole("tab", { name: "Leads Loupe found (3)" })).toBeTruthy()
     expect(getSelection("c1")).toHaveLength(1)
     expect(run).not.toHaveBeenCalled()
   })
@@ -139,7 +139,19 @@ describe("Corroborate from anywhere (lx-corroredo A)", () => {
       <Route path="/cases/:id"><Route path="leads" element={<Navigate to="../corroborate?tab=leads" replace />} /><Route path="corroborate" element={<CorroboratePage />} /></Route>
     </Routes></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText("Kell and Okafor through the prepaid phone")).toBeTruthy()
-    expect(screen.getByRole("tab", { name: "Leads Loupe found (5)" }).getAttribute("aria-selected")).toBe("true")
+    expect(screen.getByRole("tab", { name: "Leads Loupe found (3)" }).getAttribute("aria-selected")).toBe("true")
+  })
+
+  it("the tab and the All filter give one number of leads: no set-aside, no-link, not-relevant or asked ones (showcase 23 Dec: 97, 23 and 29 at once)", async () => {
+    vi.spyOn(leadsAPI, "list").mockResolvedValue({ leads: [...LEADS,
+      lead({ id: "f", title: "dropped", state: "not_relevant" }),
+      lead({ id: "g", title: "my question", origin: "asked" })], total: 7, finder: { status: "done" } })
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={["/cases/c1/corroborate?tab=leads"]}><Routes>
+      <Route path="/cases/:id/corroborate" element={<CorroboratePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+    expect(await screen.findByText("Kell and Okafor through the prepaid phone")).toBeTruthy()
+    expect(screen.getByRole("tab", { name: "Leads Loupe found (3)" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "All 3" })).toBeTruthy()
   })
 
   it("a lead's Corroborate asks only the records a question can hold and names the rest (live 26 Nov: a dated document line made the whole question refused)", () => {

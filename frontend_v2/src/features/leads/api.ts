@@ -122,3 +122,12 @@ export function searchedWords(s: Lead["searched"]): string {
   const nights = s.instances ? `${s.instances} nights and days compared` : ""
   return [parts.join(", "), nights].filter(Boolean).join("; ")
 }
+
+/** The graded levels shown in the main list (coincidence has its own fold). */
+export const MAIN_LEVELS = new Set(["strong", "probable", "possible", "cant_tell"])
+
+/** The one count of leads, shared by the Corroborate tab, the "All" filter and (server side, ``store.count``) the side
+ * menu badge: graded leads (strong to coincidence), not set aside, not "No link found", not marked not relevant. */
+export function isCountedLead(l: Lead): boolean {
+  return (MAIN_LEVELS.has(l.level.key) || l.level.key === "coincidence") && l.state !== "not_relevant"
+}

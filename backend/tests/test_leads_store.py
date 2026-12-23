@@ -200,6 +200,12 @@ class LeadStoreTests(DuplicateTestCase):
         L.set_state(self.db, self.case.id, a["id"], state="not_relevant", user=self.user)
         self.assertEqual(L.count(self.db, self.case.id)["count"], 0)
 
+    def test_the_count_leaves_out_asked_questions_as_the_leads_tab_does(self):
+        self.save(title="found")
+        L.save_asked(self.db, self.case.id, selection_id=self.sel, run_id=uuid.uuid4(), result=result(), members=[],
+                     user=self.user)
+        self.assertEqual(L.count(self.db, self.case.id)["count"], 1)
+
     def test_an_asked_answer_saves_once_per_run_and_says_who_asked(self):
         run = uuid.uuid4()
         lead = L.save_asked(self.db, self.case.id, selection_id=self.sel, run_id=run, result=result(),

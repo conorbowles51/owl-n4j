@@ -5,10 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/cn"
 import { useSwitch } from "@/lib/ui-switches"
-import { KIND_FILTERS, leadsAPI, searchedWords, type Lead } from "./api"
+import { isCountedLead, KIND_FILTERS, leadsAPI, MAIN_LEVELS as MAIN, searchedWords, type Lead } from "./api"
 import { LeadCard } from "./LeadCard"
-
-const MAIN = new Set(["strong", "probable", "possible", "cant_tell"])
 
 function when(iso?: string | null): string {
   if (!iso) return ""
@@ -34,7 +32,7 @@ export function LeadsPage({ embedded = false, exclude }: { embedded?: boolean; e
   const leads = useMemo(() => (list.data?.leads ?? []).filter((l) => l.origin !== exclude), [list.data, exclude])
   const counts = useMemo(() => {
     const c: Record<string, number> = {}
-    for (const f of KIND_FILTERS) c[f.key] = leads.filter((l) => MAIN.has(l.level.key) || l.level.key === "coincidence").filter((l) => l.kinds.some((k) => f.kinds.includes(k))).length
+    for (const f of KIND_FILTERS) c[f.key] = leads.filter(isCountedLead).filter((l) => l.kinds.some((k) => f.kinds.includes(k))).length
     return c
   }, [leads])
   if (!on) return <div className="p-6 text-sm text-muted-foreground">Leads are not turned on for this browser.</div>
@@ -45,7 +43,7 @@ export function LeadsPage({ embedded = false, exclude }: { embedded?: boolean; e
   const noLink = leads.filter((l) => l.level.key === "no_link_found")
   const aside = leads.filter((l) => l.level.key === "set_aside")
   const notRelevant = leads.filter((l) => l.state === "not_relevant" && l.level.key !== "set_aside" && l.level.key !== "no_link_found")
-  const all = leads.filter((l) => MAIN.has(l.level.key) || l.level.key === "coincidence").length
+  const all = leads.filter(isCountedLead).length
   const finder = list.data?.finder
   const busy = finder && ["queued", "running"].includes(finder.status)
   return (

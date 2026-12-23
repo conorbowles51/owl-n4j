@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query"
 import { cn } from "@/lib/cn"
 import { useSwitch } from "@/lib/ui-switches"
 import { relationAPI, runIsWorking, setCurrentQuery, type RelationMember } from "@/features/relations/api"
-import { leadsAPI } from "@/features/leads/api"
+import { isCountedLead, leadsAPI } from "@/features/leads/api"
 import { LeadCard } from "@/features/leads/LeadCard"
 import { LeadsPage } from "@/features/leads/LeadsPage"
 import { readCorroborateRequest } from "@/features/leads/open"
@@ -30,7 +30,7 @@ export function CorroboratePage() {
   const setTab = (t: Tab) => { const next = new URLSearchParams(params); next.set("tab", t); setParams(next) }
   const leads = useQuery({ queryKey: ["leads", caseId], queryFn: () => leadsAPI.list(caseId), enabled: !!caseId && on })
   const all = leads.data?.leads ?? []
-  const found = all.filter((l) => l.origin !== "asked").length
+  const found = all.filter((l) => l.origin !== "asked" && isCountedLead(l)).length
   const earlier = all.filter((l) => l.origin === "asked")
   if (!on) return <div className="p-6 text-sm text-muted-foreground">Corroborate is turned off in this browser. Add ?corroborate-v2=on to the address to turn it on.</div>
   return (

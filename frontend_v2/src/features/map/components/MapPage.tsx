@@ -37,6 +37,7 @@ import { pointKind, splitByKind } from "../lib/point-kind"
 import { MapCanvas } from "./MapCanvas"
 import { MapToolbar } from "./MapToolbar"
 import { MapLegend } from "./MapLegend"
+import { MapCorner } from "./MapCorner"
 import { MapControls } from "./MapControls"
 import { NeedsReviewPanel } from "./NeedsReviewPanel"
 import { ProximityAnalysisPanel } from "./ProximityAnalysisPanel"
@@ -283,19 +284,21 @@ export function MapPage() {
             Phones
           </button>
         )}
-        {phones.on && phones.summary.data && phones.summary.data.total > 0 && (
-          <PhoneLayerPanel caseId={caseId!} summary={phones.summary.data} points={phones.points.data} addDisabled={canEdit ? undefined : "A case member who can edit can add."} />
-        )}
         {phones.on && lastShape && <PhonesInArea caseId={caseId!} shape={lastShape} />}
         {caseId && <LazyAreaCompare caseId={caseId} areas={shapes.map((b) => b.coordinates)} />}
-        <MapLegend
-          locations={drawn}
-          kinds={{
-            recorded: byKind.shown.length - placedByPerson + (phones.on ? phones.summary.data?.positioned ?? 0 : 0),
-            placedByPerson,
-            lookedUp: byKind.lookedUp.length,
-          }}
-        />
+        <MapCorner>
+          {phones.on && phones.summary.data && phones.summary.data.total > 0 && (
+            <PhoneLayerPanel caseId={caseId!} summary={phones.summary.data} points={phones.points.data} addDisabled={canEdit ? undefined : "A case member who can edit can add."} />
+          )}
+          <MapLegend
+            locations={drawn}
+            kinds={{
+              recorded: byKind.shown.length - placedByPerson + (phones.on ? phones.summary.data?.positioned ?? 0 : 0),
+              placedByPerson,
+              lookedUp: byKind.lookedUp.length,
+            }}
+          />
+        </MapCorner>
         <MapControls
           onZoomIn={zoomIn}
           onZoomOut={zoomOut}
