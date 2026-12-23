@@ -328,3 +328,26 @@ def test_nearest_phone_windows_past_the_cutoff_stay_in_only_when_a_model_grades_
                           phone_windows_past_cutoff=3)
     assert [(h["cite"], h.get("past_cutoff", False)) for h in near] == [("rec://u1", False), ("rec://u2", True)]
     assert S.meaning_hits("c", [0.1], None, Coll([window(5, 1.60)]), ["phone_text"], phone_windows_past_cutoff=3) == []
+
+
+def test_a_case_of_some_thousands_of_passages_is_scored_here(monkeypatch):
+    # rebuilt Ruiz case, 23 Dec: 5,059 passages; the store took 478 s for the phone-message query, scoring here 10.9 s.
+    # Fails on the code before (at most 5,000 rows were scored here).
+    monkeypatch.setattr(S, "_vectors", S.OrderedDict()); monkeypatch.setattr(S, "_large", {})
+    rows = [_chunk("p%d" % i, "message %d" % i, [1.0, i / 10000.0]) for i in range(5059)]
+    store = Store("chunks", rows)
+    hits = S.meaning_hits("c", [1.0, 0.0], None, store, ["phone_text"])
+    assert store.queries == 0 and hits[0]["key"] == "p0:0"
+
+
+def test_a_large_case_is_known_by_its_ids_before_any_text_is_read(monkeypatch):
+    # fails on the code before: it read every row's metadata and text (9.2 s for 5,059 rows) to learn the case was
+    # too large, then asked the store anyway
+    monkeypatch.setattr(S, "_vectors", S.OrderedDict()); monkeypatch.setattr(S, "_large", {})
+    monkeypatch.setattr(S, "LOCAL_MAX_ROWS", 2)
+    store = Store("chunks", _store_rows())
+    reads = []
+    get = store.get
+    store.get = lambda **kw: (reads.append(tuple(kw.get("include") or ())), get(**kw))[1]
+    S.meaning_hits("c", [1.0, 0.0], None, store, ["phone_text"])
+    assert store.queries == 1 and reads == [()]

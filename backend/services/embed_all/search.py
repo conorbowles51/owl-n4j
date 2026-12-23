@@ -104,13 +104,15 @@ _STORE_SLOTS = threading.BoundedSemaphore(QUERY_WORKERS)
 
 # A case with at most this many rows in a collection is scored here, not by the vector store. Measured on the demo case
 # (23 Nov, load 7): a filtered store query took 3.9-5.3 s over 193 chunks; reading the case's chunks took 0.3 s, and
-# exact distances gave the same hits.
-LOCAL_MAX_ROWS = 5000
+# exact distances gave the same hits. Raised to the vector cache's size: the rebuilt Ruiz case (83554f38, 23 Dec, load
+# 5-9) has 5,059 passages; the store took 478 s for its phone-message query and the search never answered on screen,
+# while reading and scoring its rows here took 10.9 s (9.2 s warm).
+LOCAL_MAX_ROWS = 20000
 # Only the passages collection: there the store's filtered query is slowest (3.9-5.3 s) and exact distances gave the
 # store's own hits. On case_items, exact distances found records the store's index does not return, and the relevance
 # gate (23 Nov) ranked 9 answers one to three places lower and 1 higher; the items stay with the store.
 LOCAL_COLLECTIONS = frozenset({"chunks"})
-_VECTOR_CACHE_MAX = 20000  # vectors kept per process, by row id and text (float32: about 120 MB at most)
+_VECTOR_CACHE_MAX = LOCAL_MAX_ROWS  # vectors kept per process, by row id and text (float32: about 120 MB at most)
 _vectors: "OrderedDict[tuple, Any]" = OrderedDict()
 _vectors_lock = threading.Lock()
 _large: dict[tuple, float] = {}  # (collection, case) found over LOCAL_MAX_ROWS -> when; asked again after LARGE_TTL_S
@@ -174,6 +176,11 @@ def _case_rows(collection, case_id: str):
         return None
     big = (name, case_id)
     if time.time() - _large.get(big, -1e9) < LARGE_TTL_S:
+        return None
+    # the row count first, from ids alone (0.6 s for 5,059 rows), so a large case does not read its text to learn it
+    if len(collection.get(where={"case_id": case_id}, include=[], limit=LOCAL_MAX_ROWS + 1).get("ids") or []) \
+            > LOCAL_MAX_ROWS:
+        _large[big] = time.time()
         return None
     got = collection.get(where={"case_id": case_id}, include=["metadatas", "documents"], limit=LOCAL_MAX_ROWS + 1)
     ids = got.get("ids") or []

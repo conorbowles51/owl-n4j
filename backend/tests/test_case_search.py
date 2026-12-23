@@ -349,6 +349,37 @@ def test_the_meaning_searches_of_one_question_run_side_by_side_and_keep_their_or
                     "ledger-3.0", "ledger-4.0"]
 
 
+def test_a_meaning_search_the_store_does_not_answer_in_time_gives_the_words_and_says_so(monkeypatch):
+    """Fails on the code before: the search waited for the vector store however long it took (rebuilt Ruiz case,
+    23 Dec: 364 s for one query, then "pool timed out"; the Search panel never answered)."""
+    import threading
+    import time as _t
+    from services.case_search import net
+    from services.embed_all import search as ES
+    release = threading.Event()
+
+    def meaning(case_id, vec, items, chunks, areas, **kw):
+        if vec[0] == 1.0:  # the question's own meaning search hangs in the store
+            release.wait(10)
+        return [{"area": a, "key": "m-%s-%s" % (a, vec[0]), "text": "t", "distance": 0.1, "area_rank": 1}
+                for a in areas]
+    monkeypatch.setattr(ES, "meaning_hits", meaning)
+    monkeypatch.setattr(ES, "word_hits", lambda conn, case_id, terms, areas, **k: [
+        {"area": "ledger", "key": "w1", "text": "night guard paid", "words": 2}] if "ledger" in areas else [])
+    monkeypatch.setattr(net, "MEANING_WAIT_S", 0.5)
+    t0 = _t.time()
+    try:
+        got = net.gather(object(), "c", "q", {"phrasings": ["p1"], "expansions": []}, ("ledger",),
+                         areas=["ledger"], embed_query=lambda q: {"q": [1.0], "p1": [2.0]}[q],
+                         collections=(object(), object()))
+    finally:
+        release.set()
+    assert _t.time() - t0 < 3
+    assert net.MEANING_LATE in got["notes"] and got["meaning_search"] is False
+    assert {c["key"] for c in got["candidates"]} == {"w1", "m-ledger-2.0"}  # the words, and the phrasing that answered
+    assert "ledger (words only)" in got["searched"]
+
+
 def test_graph_entities_take_their_turn_in_the_shared_lists_not_lists_of_their_own(monkeypatch):
     """Fails on the code before: graph entities by name and by meaning were two more lists, so each one's first hit
     scored beside the best of every other area together (gate 17 Nov: 30 of a question's first 60 places)."""

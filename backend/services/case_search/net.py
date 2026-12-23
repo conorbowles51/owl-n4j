@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FutureTimeout
 from typing import Any, Callable
 
 from services import local_models
@@ -29,6 +29,26 @@ logger = logging.getLogger(__name__)
 # meaning searches of one question run side by side (the question, its dated areas, three phrasings, the graph);
 # each sends its own Chroma queries side by side too (embed_all.search.QUERY_WORKERS), so this stays small
 POOL_WORKERS = 4
+# How long one search waits for its meaning searches, counted from the start of the gathering. The words are searched
+# meanwhile; past this the search answers with what it has and says the meaning search did not finish. The rebuilt Ruiz
+# case (83554f38, 23 Dec) waited 364 s for one vector store query and the Search panel never answered.
+MEANING_WAIT_S = 90.0
+MEANING_LATE = ("Meaning search unavailable (the vector store did not answer within %d seconds); searched the words "
+                "only." % MEANING_WAIT_S)
+
+
+class _Bounded:
+    """A meaning search's future whose ``result`` waits until the search's deadline at most, then gives no hits and
+    ``MEANING_LATE``."""
+    def __init__(self, future, deadline: float):
+        self.future, self.deadline = future, deadline
+
+    def result(self):
+        try:
+            return self.future.result(timeout=max(0.0, self.deadline - time.time()))
+        except _FutureTimeout:
+            self.future.cancel()
+            return [], [MEANING_LATE]
 
 # The kinds a caller asks for, and the embedded areas each covers.
 KIND_AREAS: dict[str, tuple[str, ...]] = {
@@ -423,17 +443,20 @@ def gather(conn, case_id, question: str, understood: dict, kinds: tuple[str, ...
         except Exception:  # noqa: BLE001 - each meaning search then says why it failed
             pass
 
+    deadline = t0 + MEANING_WAIT_S
+
     def soon(q, ars, df=None, dt=None, tag=""):
         if not meaning_ok or not ars:
             return None
-        return pool.submit(_meaning, case_id, q, ars, embed_query=embed, collections=collections, phone=phone,
-                           person=person, date_from=df, date_to=dt, tag=tag, graded=graded)
+        return _Bounded(pool.submit(_meaning, case_id, q, ars, embed_query=embed, collections=collections, phone=phone,
+                           person=person, date_from=df, date_to=dt, tag=tag, graded=graded), deadline)
+
     def soon_phone(o):
         if not meaning_ok:
             return None
-        return pool.submit(_meaning, case_id, without_name(question, o["name"]), ["phone_text"], embed_query=embed,
-                           collections=collections, phone=o["extraction_id"], person=person,
-                           tag=own_tag(o), graded=graded)
+        return _Bounded(pool.submit(_meaning, case_id, without_name(question, o["name"]), ["phone_text"],
+                                    embed_query=embed, collections=collections, phone=o["extraction_id"],
+                                    person=person, tag=own_tag(o), graded=graded), deadline)
     f_undated = soon(question, undated, date_from, date_to)
     f_dated = soon(question, dated)
     f_phrasings = [soon(p, areas, tag=" (other phrasing)") for p in (understood.get("phrasings") or [])] if areas else []
@@ -478,8 +501,10 @@ def _gather_lists(conn, case_id, question, understood, kinds, areas, only, dated
             meaning_ok = False
         for f in f_phrasings:
             if f is not None:
-                pm, _ = f.result()
+                pm, pn = f.result()
                 lists.append(pm)
+                if MEANING_LATE in pn and MEANING_LATE not in notes:
+                    notes.append(MEANING_LATE)
         # every name tie (a person's numbers, accounts and other names) in one list, the ties taking turns: a list
         # each gave every row of a tied account a credit per tie (demo case, 17 Nov: 40 of a question's first 50
         # places were one account's ledger rows)
