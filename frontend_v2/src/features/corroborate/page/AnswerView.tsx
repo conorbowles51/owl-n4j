@@ -12,7 +12,7 @@ import { corroborateAPI } from "../api"
 import { ResultView } from "../ResultView"
 import { StoryLanes } from "../StoryLanes"
 import type { CellState, Corroboration, DayTile } from "../result-types"
-import { changes, innocentExplanations, LEVEL_GLOSS, names, nextSteps, opening, SCALE, tally, type Pill } from "./answer-model"
+import { changes, innocentExplanations, LEVEL_GLOSS, names, nextSteps, opening, SCALE, tally, type Pill, phoneChipLabel } from "./answer-model"
 
 const PILL_CLASS: Record<Pill, string> = {
   "Ruled out": "bg-status-success-soft text-status-success",
@@ -112,7 +112,7 @@ function DayByDay({ c, caseId, onOpen }: { c: Corroboration; caseId: string; onO
       <p className="text-sm">{rel.definition} Open a day to see the places and times.</p>
       {chips.length > 0 && (
         <p className="flex flex-wrap gap-2" aria-label="The phones in this answer">
-          {chips.map((x) => <PhoneChip key={x.ph.id} label={`${x.ph.label} · ${x.owner}`} index={x.index ?? 0} />)}
+          {chips.map((x) => <PhoneChip key={x.ph.id} label={phoneChipLabel(x.ph.label, x.owner)} index={x.index ?? 0} />)}
         </p>
       )}
       <div>

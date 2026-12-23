@@ -229,3 +229,9 @@ export function nextSteps(c: Corroboration, caseId: string): NextStep[] {
 export function opening(text: string): string {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text
 }
+
+/** A phone chip names the phone and its owner; an owner known only as the phone's user ("the user of Prepaid phone
+ * (+1443…)") already names the phone, so it is said once (showcase case, 23 Dec). */
+export function phoneChipLabel(phone: string, owner: string): string {
+  return owner.includes(phone) ? owner : `${phone} · ${owner}`
+}

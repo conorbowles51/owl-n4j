@@ -117,3 +117,29 @@ def test_a_run_still_working_can_be_read_while_its_answer_is_partial():
     assert out["candidates"] == [] and out["no_links"] == [] and out["paging"]["candidates"]["total"] == 0
     assert out["corroboration"]["level"]["name"] == "Possible link" and out["partial"] is True
     json.dumps(out)
+
+
+def _row(rid, kind, people, inc_present, ord_present):
+    return {"id": rid, "link_kind": kind, "label": rid, "people": people, "cells": {}, "records": {}, "weight": "full",
+            "incident": {"present": inc_present, "absent": 5 - inc_present, "of": 5},
+            "ordinary": {"present": ord_present, "absent": 10 - ord_present, "of": 10}}
+
+
+def test_a_question_about_several_people_is_answered_by_a_link_between_two_of_them():
+    # showcase case, 23 Dec: "every time" for Kell, the prepaid phone's user and Marsh drew the prepaid phone alone
+    # inside the area chosen ("Together means Prepaid phone ... were placed"), a row of one person
+    alone = _row("place:p", "together", ["p"], 3, 0)  # separates incidents best, yet names one phone
+    pair = _row("together:k:p", "together", ["k", "p"], 3, 2)
+    contact = _row("contact:m:p", "contact", ["m", "p"], 4, 3)
+    assert D.pick_row([alone, pair, contact], "every_time", ["k", "p", "m"])["id"] != "place:p"
+    assert D.pick_row([alone, pair], "together", ["k", "p", "m"])["id"] == "together:k:p"
+    # with no row between two of them, the one-person row still answers
+    assert D.pick_row([alone], "every_time", ["k", "p", "m"])["id"] == "place:p"
+
+
+def test_a_one_person_area_row_is_defined_as_inside_the_area_not_together_with_others():
+    people = {"p": {"key": "p", "label": "the user of Prepaid (+1443)", "dossier_id": None, "phones": ["e"],
+                    "phone_labels": {"e": "Prepaid"}}}
+    text = D._definition(_row("place:p", "together", ["p"], 2, 0), people)
+    assert "Prepaid was placed inside the area chosen" in text
+    assert "were placed within each other's" not in text

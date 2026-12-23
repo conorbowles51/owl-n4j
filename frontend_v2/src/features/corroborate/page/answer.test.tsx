@@ -6,7 +6,7 @@ import { leadsAPI } from "@/features/leads/api"
 import { corroborateAPI } from "../api"
 import type { Corroboration, DayTile } from "../result-types"
 import { AnswerView } from "./AnswerView"
-import { changes, innocentExplanations, nextSteps, template } from "./answer-model"
+import { changes, innocentExplanations, nextSteps, phoneChipLabel, template } from "./answer-model"
 
 vi.mock("@/features/phones/collect-targets", () => ({ useCollectTargets: () => ({ targets: [], note: null, loading: false, error: null }) }))
 vi.mock("@/features/phones/ui/use-case-phones", () => ({ useCasePhones: () => [{ id: "e2", label: "Phone 2", index: 1 }, { id: "e3", label: "Phone 3", index: 2 }] }))
@@ -178,5 +178,13 @@ describe("next steps are computed from the result (COMMON rule 4)", () => {
     expect(template("connected", 1).parts.join("")).toBe("Is {who} {rel} to the others on {events}?")
     expect(template("in_contact", 1).parts.join("")).toBe("Was {who} {rel} on {events}?")
     expect(template("payment", 1).rel).toBe("connected to anyone by a payment")
+  })
+})
+
+describe("the phones in the answer", () => {
+  it("names a phone whose owner is known only as its user once (showcase case, 23 Dec)", () => {
+    expect(phoneChipLabel("Prepaid phone from the tow truck", "the user of Prepaid phone from the tow truck (+14435550131)"))
+      .toBe("the user of Prepaid phone from the tow truck (+14435550131)")
+    expect(phoneChipLabel("Phone 2", "Marisol Teague")).toBe("Phone 2 · Marisol Teague")
   })
 })

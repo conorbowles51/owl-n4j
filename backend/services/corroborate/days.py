@@ -58,8 +58,14 @@ def pick_row(rows: list[dict], kind: str, people: list[str]) -> dict | None:
         seen = c["present"] + c.get("absent", 0)
         return c["present"] / seen if seen else 0.0
 
-    first = [r for r in usable if r["link_kind"] == want and (len(asked) < 2 or len(set(r["people"]) & asked) >= 2)]
-    pool = first or [r for r in usable if r["link_kind"] == want] or usable
+    def between(r):
+        return len(asked) < 2 or len(set(r["people"]) & asked) >= 2
+
+    # a question about several people is answered by a link between two of them, of its own kind first; a row of one
+    # person (their phone inside the area chosen) only when no row joins two (showcase case, 23 Dec: "every time" for
+    # three people drew a prepaid phone alone inside the area)
+    pool = ([r for r in usable if r["link_kind"] == want and between(r)] or
+            [r for r in usable if r["link_kind"] == want] or [r for r in usable if between(r)] or usable)
     if not pool:
         return None
     return max(pool, key=lambda r: (share(r, "incident") - share(r, "ordinary"), r["incident"]["present"],
@@ -171,6 +177,10 @@ def _phone_words(people: dict, keys: list[str]) -> list[str]:
 def _definition(row: dict, people: dict) -> str:
     word = _words(row["link_kind"])[0]
     phones = _names(_phone_words(people, row["people"]))
+    if row["link_kind"] == "together" and len(set(row["people"])) == 1:
+        # one person's phone inside the area chosen: where it was, not with whom
+        return (f"“{word.capitalize()}” here means {phones} was placed inside the area chosen, within its location's "
+                f"accuracy, from its location records.")
     if row["link_kind"] == "together":
         prec = row.get("precision_m")
         reach = f" (the roughest location used is accurate to about {prec:,.0f} m)" if prec else ""
