@@ -394,6 +394,17 @@ def _set_owner(api):
     p = c.get(f"/api/phones/{ext}/profile", params={"case_id": case}).json()
     assert p["owner"]["decided"] and p["owner"]["keys"] == [ANA]
     assert p["owner"]["words"].startswith("Set by a person")
+    # the same owner again with a better reason: kept as a review beside the first, owner unchanged (was a 500)
+    r = c.post(url, json={"case_id": case, "identity_key": ANA, "reason": "synthetic: her own number on her card"})
+    assert r.status_code == 200, r.text
+    assert r.json()["unchanged"] is True and r.json()["owner_identity_keys"] == [ANA]
+    with api["engine"].connect() as conn:
+        rows = conn.execute(text("SELECT before, after, reason FROM adjudications WHERE subject_id::text = :e AND "
+                                 "decision = 'set_phone_owner' ORDER BY subject_sequence"), {"e": ext}).all()
+    assert [(x.before, x.after) for x in rows][1] == (None, None)
+    assert [x.reason for x in rows] == ["synthetic: owner's own statement", "synthetic: her own number on her card"]
+    p = c.get(f"/api/phones/{ext}/profile", params={"case_id": case}).json()
+    assert p["owner"]["decided"] and p["owner"]["keys"] == [ANA]
 
 
 def test_naming_a_phone_is_a_decision_with_its_reason_and_every_screen_uses_the_name(api):

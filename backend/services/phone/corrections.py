@@ -372,6 +372,14 @@ def set_owner(db, *, case_id, extraction_id, identity_key=None, reason, actor, o
     if owner_name is not None:
         before["owner_name"] = before_name
         after["owner_name"] = owner_name
+    if before == after:
+        # The owner is already this one: the person gives a new reason. It is kept as a review of the owner (no
+        # change claimed), so the earlier reason stays in the record beside it and the owner is unchanged.
+        row = decisions.record(db, case_id=case_id, subject=ext, subject_type=AdjudicationSubject.phone_extraction,
+                               decision=AdjudicationDecision.set_phone_owner, reason=reason.strip(), actor=actor,
+                               before=None, after=None)
+        return {"decision_id": str(row.id), "owner_identity_keys": before.get("owner_identity_keys", before_keys),
+                "owner_name": before_name, "unchanged": True}
     row = decisions.record(db, case_id=case_id, subject=ext, subject_type=AdjudicationSubject.phone_extraction,
                            decision=AdjudicationDecision.set_phone_owner, reason=reason.strip(), actor=actor,
                            before=before, after=after)
