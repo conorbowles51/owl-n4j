@@ -133,6 +133,16 @@ class LeadStoreTests(DuplicateTestCase):
         with self.assertRaises(L.LeadError):
             L.confirm(self.db, self.case.id, lead["id"], theory_id=self.theory["id"], user=self.user)
 
+    def test_a_long_question_is_confirmed_with_a_shortened_title_and_the_whole_question_in_the_finding(self):
+        question = "Do Desmond Okafor, Lena Marsh, the user of Prepaid phone from the tow truck (+14435550131) " * 4
+        lead = self.save(title=question.strip())
+        after = L.confirm(self.db, self.case.id, lead["id"], theory_id=self.theory["id"], user=self.user)
+        row = self.db.get(WorkspaceEntry, uuid.UUID(after["finding_id"]))
+        self.assertLessEqual(len(row.title), 255)
+        self.assertTrue(row.title.endswith("…"))
+        self.assertTrue(question.strip().startswith(row.title[:-1]))
+        self.assertTrue(row.body.startswith(question.strip()))
+
     def test_a_finder_rerun_updates_the_same_lead_and_keeps_state_and_corrections(self):
         lead = self.save(finder_key="relay:a:b")
         L.set_state(self.db, self.case.id, lead["id"], state="looking", user=self.user)

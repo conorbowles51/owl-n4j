@@ -349,6 +349,20 @@ def correct(db, case_id, lead_id, *, field: str, value: str, user) -> dict:
     return view(w, _names(db, [w.created_by]), getattr(user, "id", None))
 
 
+# A finding's title holds at most 255 characters (workspace entries). A longer question is shortened at a word with
+# an ellipsis, and the whole question opens the finding's text, so nothing of it is lost.
+FINDING_TITLE_MAX = 255
+
+
+def _finding_title(question: str) -> str:
+    if len(question) <= FINDING_TITLE_MAX:
+        return question
+    cut = question[:FINDING_TITLE_MAX - 1]
+    if " " in cut[FINDING_TITLE_MAX // 2:]:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,;:") + "…"
+
+
 def confirm(db, case_id, lead_id, *, theory_id, user, why: str | None = None) -> dict:
     """A person confirms the lead into a theory. It becomes a finding under that person's name, with the reader that
     found it named as the finding's author, holding the lead's records; the finding is added to the theory."""
@@ -358,21 +372,24 @@ def confirm(db, case_id, lead_id, *, theory_id, user, why: str | None = None) ->
     if w.finding_id:
         raise LeadError("This lead is already in the theory.", 409)
     current = view(w, {})
-    body = "\n\n".join(x for x in [current["summary"], (w.level or {}).get("sentence"),
+    question = current["title"] or "Lead"
+    title = _finding_title(question)
+    body = "\n\n".join(x for x in [question if title != question else None, current["summary"],
+                                   (w.level or {}).get("sentence"),
                                    *(f"Raises it: {r}" for r in w.raises or []),
                                    *(f"Lowers it: {r}" for r in w.lowers or [])] if x)
     origin = {"kind": "model", "model": w.read_by, "for": {"name": _user_name(user), "user_id": str(user.id)},
               "how": f"{ORIGINS.get(w.origin, '')}; level from Corroborate's rules: {(w.level or {}).get('name')}.",
               "citation": {"lead_id": str(w.id), "selection_id": str(w.selection_id)}}
     finding = create_entry(db, case_id=w.case_id, current_user=user, entry_type="finding",
-                           title=current["title"][:300] or "Lead", body=body or current["title"],
+                           title=title, body=body or question,
                            actor_origin=origin, review_state="accepted",
                            links=[{"target_type": "relation_query", "target_id": str(w.selection_id),
                                    "relationship": "supports"}], commit=False)
     theory_additions.add(db, case_id=w.case_id, entry_id=theory_id, user=user, surface="relation",
-                         why=why or f"Lead confirmed: {current['title']}"[:1000],
+                         why=why or f"Lead confirmed: {question}"[:1000],
                          items=[{"target_type": "entry", "target_id": finding["id"],
-                                 "target_label": current["title"][:300]}], commit=False)
+                                 "target_label": title}], commit=False)
     now = _now()
     w.finding_id = _uuid(finding["id"])
     w.confirmed_by, w.confirmed_by_name, w.confirmed_at = user.id, _user_name(user), now
