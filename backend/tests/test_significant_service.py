@@ -289,6 +289,11 @@ class RelationshipLookupTests(unittest.TestCase):
         self.assertIn("b.case_id = $case_id", q)
         self.assertIn("r.case_id = $case_id", q)
         self.assertEqual(seen["params"]["case_id"], "case-1")
+        # the ends are looked up once by key, not once per requested relationship (58 timed out, 23 Dec)
+        self.assertNotIn("UNWIND", q)
+        self.assertIn("a.key IN $sources", q)
+        self.assertEqual(seen["params"]["sources"], ["p1"])
+        self.assertEqual(seen["params"]["targets"], ["c1", "gone"])
 
 if __name__ == "__main__":
     unittest.main()

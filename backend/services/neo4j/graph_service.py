@@ -75,17 +75,23 @@ class GraphService:
                 clean.append({"s": triple[0], "y": triple[1], "t": triple[2]})
         if not clean:
             return []
+        # The ends are found once, by key, and only their own relationships are read. Matching each requested
+        # relationship on its own scanned the case's nodes once per relationship: 58 relationships passed the
+        # transaction timeout on the demo copy (23 Dec), and 4 took 2.6 s.
         with driver.session() as session:
             result = session.run(
                 f"""
-                UNWIND $rels AS rel
+                MATCH (a)
+                WHERE {active_node_predicate("a")} AND a.key IN $sources
                 MATCH (a)-[r]->(b)
-                WHERE {active_node_predicate("a")} AND {active_node_predicate("b")}
-                  AND a.key = rel.s AND b.key = rel.t AND type(r) = rel.y AND r.case_id = $case_id
-                RETURN DISTINCT rel.s AS s, rel.y AS y, rel.t AS t
+                WHERE r.case_id = $case_id AND b.key IN $targets AND {active_node_predicate("b")}
+                  AND type(r) IN $types
+                RETURN DISTINCT a.key AS s, type(r) AS y, b.key AS t
                 """,
                 case_id=case_id,
-                rels=clean,
+                sources=sorted({c["s"] for c in clean}),
+                targets=sorted({c["t"] for c in clean}),
+                types=sorted({c["y"] for c in clean}),
             )
             found = {(r["s"], r["y"], r["t"]) for r in result}
         return [{"source_key": c["s"], "type": c["y"], "target_key": c["t"]}
