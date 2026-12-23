@@ -211,7 +211,10 @@ def ranked(conn, case_id, question: str, *, kinds: tuple[str, ...], areas=None, 
     with _lock:
         for k in [k for k, v in _cache.items() if now - v[0] >= CACHE_S]:
             _cache.pop(k, None)
-        _cache[key] = (now, out)
+        # a search whose meaning search ran past its wait is not kept: asked again, it searches again (live, 23 Dec:
+        # the first searches after a release ran late and the same question would have read the words-only answer)
+        if net.MEANING_LATE not in notes:
+            _cache[key] = (now, out)
     return out
 
 

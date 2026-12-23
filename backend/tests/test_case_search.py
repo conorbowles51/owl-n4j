@@ -380,6 +380,27 @@ def test_a_meaning_search_the_store_does_not_answer_in_time_gives_the_words_and_
     assert "ledger (words only)" in got["searched"]
 
 
+def test_a_search_whose_meaning_ran_late_is_not_kept_for_paging(monkeypatch):
+    """Fails on the code before: the words-only answer was kept 10 minutes, so asking again read it again."""
+    from services.case_search import net
+    calls = []
+
+    def gather(*a, **k):
+        calls.append(1)
+        return {"candidates": _cands(2), "searched": [], "not_searched": [], "meaning_search": len(calls) > 1,
+                "notes": [net.MEANING_LATE] if len(calls) == 1 else [], "clock": {}}
+    monkeypatch.setattr(net, "gather", gather)
+    monkeypatch.setattr(S, "_cache", {})
+    monkeypatch.setattr(S, "understand", lambda conn, case, q: {
+        "terms": ["q"], "names": [], "expansions": [], "windows": [], "zone": "UTC", "notes": [], "phrasings": []})
+    monkeypatch.setattr(S.units, "build", lambda conn, case, h, terms: dict(h, unit="record", chars_not_shown=0))
+    first = S.search(None, "c-late", "q", rank=False, phrase=False)
+    again = S.search(None, "c-late", "q", rank=False, phrase=False)
+    assert net.MEANING_LATE in first["notes"] and net.MEANING_LATE not in again["notes"] and len(calls) == 2
+    S.search(None, "c-late", "q", rank=False, phrase=False)
+    assert len(calls) == 2  # a whole answer is kept as before
+
+
 def test_graph_entities_take_their_turn_in_the_shared_lists_not_lists_of_their_own(monkeypatch):
     """Fails on the code before: graph entities by name and by meaning were two more lists, so each one's first hit
     scored beside the best of every other area together (gate 17 Nov: 30 of a question's first 60 places)."""
