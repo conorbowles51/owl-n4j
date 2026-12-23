@@ -143,3 +143,10 @@ def test_a_one_person_area_row_is_defined_as_inside_the_area_not_together_with_o
     text = D._definition(_row("place:p", "together", ["p"], 2, 0), people)
     assert "Prepaid was placed inside the area chosen" in text
     assert "were placed within each other's" not in text
+
+
+def test_a_phone_named_after_its_owner_is_said_once():
+    people = {"k": {"key": "k", "label": "Travis Kell", "dossier_id": "d", "phones": ["e"],
+                    "phone_labels": {"e": "Travis Kell's phone"}},
+              "m": {"key": "m", "label": "Lena Marsh", "dossier_id": "d2", "phones": ["f"], "phone_labels": {"f": "Phone 2"}}}
+    assert D._phone_words(people, ["k", "m"]) == ["Travis Kell's phone", "Lena Marsh's phone (Phone 2)"]

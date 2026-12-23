@@ -168,7 +168,10 @@ def _phone_words(people: dict, keys: list[str]) -> list[str]:
         if not labels:
             out.append(f"{p['label']} (no phone of theirs is in the case)")
         elif len(labels) == 1:
-            out.append(f"{p['label']}'s phone ({labels[0]})" if p.get("dossier_id") else labels[0])
+            # a phone named after its owner ("Ann Lee's phone") is said once, not "Ann Lee's phone (Ann Lee's
+            # phone)" (showcase case, 23 Dec)
+            out.append(labels[0] if not p.get("dossier_id") or p["label"] in labels[0] else
+                       f"{p['label']}'s phone ({labels[0]})")
         else:
             out.append(f"{p['label']}'s phones ({_names(labels)})" if p.get("dossier_id") else _names(labels))
     return out

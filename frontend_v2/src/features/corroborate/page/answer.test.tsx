@@ -186,5 +186,6 @@ describe("the phones in the answer", () => {
     expect(phoneChipLabel("Prepaid phone from the tow truck", "the user of Prepaid phone from the tow truck (+14435550131)"))
       .toBe("the user of Prepaid phone from the tow truck (+14435550131)")
     expect(phoneChipLabel("Phone 2", "Marisol Teague")).toBe("Phone 2 · Marisol Teague")
+    expect(phoneChipLabel("Travis Kell's phone", "Travis Kell")).toBe("Travis Kell's phone")
   })
 })
