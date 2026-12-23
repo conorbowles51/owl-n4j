@@ -84,9 +84,9 @@ def container(db, case_id, name, file_id, minutes):
 def test_first_upload_reads_the_report_a_later_upload_is_a_copy_and_a_file_from_another_case_names_it(world):
     client, Session, case_id, other_case = world
     with Session() as db:
-        elsewhere = evidence(db, other_case, "PH3.zip")
-        first_file = evidence(db, case_id, "PH3.zip", duplicate_of=elsewhere)
-        copy_file = evidence(db, case_id, "PH3 (1).zip")
+        evidence(db, other_case, "PH3.zip")
+        first_file = evidence(db, case_id, "PH3.zip")
+        copy_file = evidence(db, case_id, "PH3 (1).zip", duplicate_of=first_file)
         first = container(db, case_id, "PH3.zip", first_file, 0)
         second = container(db, case_id, "PH3 (1).zip", copy_file, 5)
         job = uuid.uuid4()
@@ -127,8 +127,8 @@ def test_a_report_with_no_evidence_file_lists_none(world):
 def test_the_other_case_is_not_named_to_someone_who_cannot_view_it(world):
     client, Session, case_id, other_case = world
     with Session() as db:
-        elsewhere = evidence(db, other_case, "PH3.zip")
-        mine = evidence(db, case_id, "PH3.zip", duplicate_of=elsewhere)
+        evidence(db, other_case, "PH3.zip")
+        mine = evidence(db, case_id, "PH3.zip")
         c = container(db, case_id, "PH3.zip", mine, 0)
         db.add(PhoneExtraction(case_id=case_id, report_set_sha256="8" * 64, first_container_id=c, form="zip",
                                capture_state="captured", standing="active", capture_code_version="t", flags={}))

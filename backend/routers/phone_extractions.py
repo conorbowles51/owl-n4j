@@ -109,7 +109,7 @@ def describe(db: Session, extractions: list[PhoneExtraction], user=None) -> list
 def _evidence_files(db: Session, extractions: list[PhoneExtraction], user=None) -> dict:
     """The Evidence files that hold each report (pd-list C). The first upload is the report the case reads; a later
     upload of the same report in this case is linked to the same reading and is a copy (``first`` false). A file the
-    upload check found identical to a file in another case names that case (``same_file_in_case``), so a "copy" is
+    case's first copy of bytes also held in another case names that case (``same_file_in_case``), so a "copy" is
     never shown without saying where the other one is. The other case's title is given only to someone who can view
     that case; anyone else reads "another case"."""
     if not extractions:
@@ -124,11 +124,23 @@ def _evidence_files(db: Session, extractions: list[PhoneExtraction], user=None) 
     rows += [(firsts[r[0]], *r) for r in db.execute(select(*cols).where(C.id.in_(list(firsts))))
              if (firsts[r[0]], r[0]) not in linked]
     # the files themselves (a deleted file is left out by the session's own filter), then the files they copy
-    files = {r[0]: (r[1], r[2]) for r in db.execute(select(EvidenceFile.id, EvidenceFile.case_id,
-                                                           EvidenceFile.duplicate_of_id)
-                                                    .where(EvidenceFile.id.in_({r[2] for r in rows if r[2]})))}
-    originals = {r[0]: r[1] for r in db.execute(select(EvidenceFile.id, EvidenceFile.case_id).where(
-        EvidenceFile.id.in_({d for _, d in files.values() if d})))} if any(d for _, d in files.values()) else {}
+    files = {r[0]: (r[1], r[2], r[3]) for r in db.execute(select(EvidenceFile.id, EvidenceFile.case_id,
+                                                                  EvidenceFile.is_duplicate, EvidenceFile.sha256)
+                                                           .where(EvidenceFile.id.in_({r[2] for r in rows if r[2]})))}
+    # Duplicate marks stay within a case, so the same bytes in another case are looked up by fingerprint: for each
+    # file that is the case's own first copy, the earliest file in another case.
+    firsts_sha = {sha for _, dup, sha in files.values() if not dup and sha}
+    elsewhere: dict = {}
+    if firsts_sha:
+        for sha, other_case, _created in db.execute(
+                select(EvidenceFile.sha256, EvidenceFile.case_id, EvidenceFile.created_at)
+                .where(EvidenceFile.sha256.in_(firsts_sha)).order_by(EvidenceFile.created_at, EvidenceFile.id)):
+            elsewhere.setdefault(sha, []).append(other_case)
+    originals = {}
+    for fid, (file_case, dup, sha) in files.items():
+        other = next((c for c in elsewhere.get(sha, ()) if c != file_case), None) if not dup else None
+        if other is not None:
+            originals[fid] = other
     titles = dict(db.execute(select(Case.id, Case.title).where(Case.id.in_(set(originals.values())))).all()) \
         if originals else {}
     from services.phone import add_intent
@@ -139,9 +151,8 @@ def _evidence_files(db: Session, extractions: list[PhoneExtraction], user=None) 
         if file_id not in files or (ext, file_id) in seen:
             continue
         seen.add((ext, file_id))
-        file_case, dup = files[file_id]
-        dup_case = originals.get(dup)
-        other = dup_case is not None and dup_case != file_case
+        dup_case = originals.get(file_id)
+        other = dup_case is not None
         out.setdefault(ext, []).append(dict(
             evidence_file_id=str(file_id), name=name, first=container in firsts,
             added_choices=intents.get(str(file_id)),

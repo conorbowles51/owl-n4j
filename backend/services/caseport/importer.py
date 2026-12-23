@@ -547,6 +547,7 @@ def run_import(url, package_path, *, by_email, evidence_root, graph=None, vector
                         (owner[0], owner[2], owner[1], new_case, json.dumps(trail, ensure_ascii=False, default=str)))
             conn.commit()
         report["set_aside_statements"] = _recheck_set_aside(url, new_case)
+        report["duplicate_marks"] = _rescope_duplicates(url, new_case)
         return report
     except BaseException:
         for path in written:
@@ -577,6 +578,26 @@ def _recheck_set_aside(url, new_case) -> dict:
             return counts
     except Exception as exc:  # noqa: BLE001 - the import itself stands
         log.exception("Set-aside statements of case %s were not compared again", new_case)
+        return {"error": str(exc)[:300]}
+    finally:
+        engine.dispose()
+
+
+def _rescope_duplicates(url, new_case) -> dict:
+    """A duplicate mark whose target was outside the case arrives with no target (``_check_foreign_keys``): it is
+    pointed at the earliest copy in the new case, or cleared when the file is the case's first copy. A failure leaves
+    the marks as they came and says so; the import itself stands."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from services.evidence_db_storage import EvidenceDBStorage
+    engine = create_engine(str(url).replace("postgresql://", "postgresql+psycopg://", 1))
+    try:
+        with Session(engine) as session:
+            counts = EvidenceDBStorage.rescope_duplicate_marks(session, uuid.UUID(new_case), apply=True)
+            session.commit()
+            return counts.get(str(new_case), {})
+    except Exception as exc:  # noqa: BLE001 - the import itself stands
+        log.exception("Duplicate marks of case %s were not checked again", new_case)
         return {"error": str(exc)[:300]}
     finally:
         engine.dispose()

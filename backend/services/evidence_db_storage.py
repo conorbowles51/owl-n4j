@@ -14,7 +14,7 @@ from pathlib import PurePosixPath
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from sqlalchemy import func, select, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from postgres.models.evidence import EvidenceFile, EvidenceFolder, IngestionLog
 from services.processing_profile_service import normalize_instruction_list
@@ -669,8 +669,10 @@ class EvidenceDBStorage:
             is_dup = fd.get("is_duplicate", False)
             dup_of_id = fd.get("duplicate_of_id")
             if not is_dup:
+                # A duplicate is of a file in the same case only: a mark naming another case's file points at
+                # something a member of this case may not be able to open, and a copied case loses it.
                 existing = db.scalars(
-                    select(EvidenceFile).where(EvidenceFile.sha256 == sha256).limit(1)
+                    select(EvidenceFile).where(EvidenceFile.case_id == case_id, EvidenceFile.sha256 == sha256).limit(1)
                 ).first()
                 if existing:
                     is_dup = True
@@ -698,12 +700,14 @@ class EvidenceDBStorage:
         the live schema: per-file duplicate lookup, insert, and an activity event in its own savepoint).
 
         A file is a duplicate of a row already stored with its fingerprint, or else of the first earlier entry
-        here with it (as one call per entry finds the earlier entry's flushed row)."""
+        here with it (as one call per entry finds the earlier entry's flushed row). Only rows of the same case
+        count, as in ``add_files``."""
         stored: Dict[str, uuid.UUID] = {}
         wanted = sorted({fd["sha256"] for _, fd in entries if not fd.get("is_duplicate", False)})
         for at in range(0, len(wanted), 500):
             for file_id, sha256 in db.execute(select(EvidenceFile.id, EvidenceFile.sha256)
-                                              .where(EvidenceFile.sha256.in_(wanted[at:at + 500]))):
+                                              .where(EvidenceFile.case_id == case_id,
+                                                     EvidenceFile.sha256.in_(wanted[at:at + 500]))):
                 stored.setdefault(sha256, file_id)
         created: List[EvidenceFile] = []
         for folder_id, fd in entries:
@@ -790,6 +794,35 @@ class EvidenceDBStorage:
         return db.scalars(
             select(EvidenceFile).where(EvidenceFile.engine_job_id == engine_job_id).limit(1)
         ).first()
+
+    @staticmethod
+    def rescope_duplicate_marks(db: Session, case_id: Optional[uuid.UUID] = None, apply: bool = False) -> Dict[str, Any]:
+        """Marks set before duplicates were looked for within the case only: a file marked a duplicate of a file in
+        another case, or of nothing (a copied case drops a target outside it). Each such file becomes a duplicate of
+        the earliest other file of its own case with the same fingerprint, or is no longer a duplicate when it is the
+        first. Returns counts per case (``apply=False`` writes nothing)."""
+        Original = aliased(EvidenceFile)
+        q = (select(EvidenceFile).outerjoin(Original, Original.id == EvidenceFile.duplicate_of_id)
+             .where(EvidenceFile.is_duplicate.is_(True), EvidenceFile.deleted_at.is_(None),
+                    or_(EvidenceFile.duplicate_of_id.is_(None), Original.case_id != EvidenceFile.case_id)))
+        if case_id is not None:
+            q = q.where(EvidenceFile.case_id == case_id)
+        out: Dict[str, Any] = {}
+        for ef in db.scalars(q).all():
+            first = db.execute(select(EvidenceFile.id).where(
+                EvidenceFile.case_id == ef.case_id, EvidenceFile.sha256 == ef.sha256, EvidenceFile.id != ef.id,
+                EvidenceFile.deleted_at.is_(None),
+                or_(EvidenceFile.created_at < ef.created_at,
+                    (EvidenceFile.created_at == ef.created_at) & (EvidenceFile.id < ef.id)))
+                .order_by(EvidenceFile.created_at, EvidenceFile.id).limit(1)).scalar()
+            c = out.setdefault(str(ef.case_id), {"pointed_at_case_file": 0, "no_longer_duplicate": 0})
+            c["pointed_at_case_file" if first else "no_longer_duplicate"] += 1
+            if apply:
+                ef.duplicate_of_id = first
+                ef.is_duplicate = first is not None
+        if apply:
+            db.flush()
+        return out
 
     @staticmethod
     def find_by_hash(db: Session, sha256: str) -> Optional[EvidenceFile]:
