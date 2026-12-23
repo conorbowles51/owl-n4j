@@ -25,3 +25,15 @@ it("guards a theory's source navigation before changing the destination selectio
   expect(select).toHaveBeenCalledWith(["entity-1"])
   expect(screen.getByTestId("guard-route")).toHaveTextContent("/cases/example/map")
 })
+
+function Source() {
+  const state = useLocation().state as { workspaceGraphSource?: { sourceType: string } } | null
+  return <span data-testid="graph-source">{state?.workspaceGraphSource?.sourceType ?? ""}</span>
+}
+
+it("names a theory's graph source in words, not as a code", () => {
+  const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter initialEntries={["/cases/example/workspace"]}>{children}<Source /></MemoryRouter>
+  const { result } = renderHook(() => useOpenGroup("example"), { wrapper })
+  act(() => result.current({ label: "Defence theory", linkId: "t-1", targetType: "graph_selection", members: [{ type: "graph_entity", id: "entity-1" }] }))
+  expect(screen.getByTestId("graph-source")).toHaveTextContent(/^From a theory$/)
+})

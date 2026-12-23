@@ -93,7 +93,7 @@ export function useOpenGroup(caseId: string, onBeforeNavigate?: () => boolean) {
     }
     if (keys.length) {
       navigate(`${c(caseId)}/graph`, {
-        state: { workspaceGraphSource: { sourceType: "theory_addition", sourceId: t.linkId, sourceLabel: t.label, entityKeys: keys } },
+        state: { workspaceGraphSource: { sourceType: "From a theory", sourceId: t.linkId, sourceLabel: t.label, entityKeys: keys } },
       })
     }
   }
