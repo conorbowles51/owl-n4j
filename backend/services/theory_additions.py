@@ -107,6 +107,20 @@ def _link(db, entry: WorkspaceEntry, link_id) -> WorkspaceEntryLink:
 
 # --- adding ---------------------------------------------------------------------------------------------------------
 
+# The entry's event line holds 500 characters; a longer why is shortened there at a word with an ellipsis. The whole
+# why is kept on each addition (link metadata), where the theory shows it.
+EVENT_WORDS_MAX = 500
+
+
+def _event_words(text: str) -> str:
+    if len(text) <= EVENT_WORDS_MAX:
+        return text
+    cut = text[:EVENT_WORDS_MAX - 1]
+    if " " in cut[EVENT_WORDS_MAX // 2:]:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,;:") + "…"
+
+
 def add(db, *, case_id, entry_id, user: User, surface: str, why: str | None = None,
         items: Iterable[Mapping[str, Any]] | None = None, group: Mapping[str, Any] | None = None,
         narrative: str | None = None, relationship: str = "unclassified", commit: bool = True) -> dict[str, Any]:
@@ -139,7 +153,7 @@ def add(db, *, case_id, entry_id, user: User, surface: str, why: str | None = No
         "source_anchor": item.get("source_anchor") or {}, "metadata": {},
     } for item in items]
     result = batch_add_entry_links(db, case_id=entry.case_id, entry_id=entry.id, current_user=user, links=links,
-                                   rationale=f"Added from {SURFACES[surface]}" + (f": {why}" if why else ""),
+                                   rationale=_event_words(f"Added from {SURFACES[surface]}" + (f": {why}" if why else "")),
                                    commit=False)
     record = {"surface": surface, "why": why or None, "origin": "person", "by_user_id": str(user.id),
               "by_name": user.name, "at": _now().isoformat()}

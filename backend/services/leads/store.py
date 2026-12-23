@@ -142,11 +142,12 @@ def save(db, case_id, *, origin: str, selection_id, result: dict | None, members
         raise LeadError("A lead needs the level Corroborate's rules gave it.")
     all_refs = refs_of(result, members)
     fields = dict(
-        title=" ".join(str(title or "").split())[:500], summary=" ".join(str(summary or "").split())[:4000],
+        title=_shorten(" ".join(str(title or "").split()), LEAD_TITLE_MAX), summary=" ".join(str(summary or "").split())[:4000],
         people=people_of(result), period=period_of(result), kinds=kinds if kinds is not None else kinds_of(result),
         record_refs=all_refs[:MAX_REFS], raises=raises if raises is not None else raises_of(result),
         lowers=lowers if lowers is not None else lowers_of(result), searched=result.get("searched") or {},
-        detail={**(detail or {}), "refs_total": len(all_refs)},
+        detail={**(detail or {}), "refs_total": len(all_refs),
+                **({"full_title": " ".join(str(title).split())} if len(" ".join(str(title or "").split())) > LEAD_TITLE_MAX else {})},
         read_by=read_by or (FINDER if origin == "found_by_loupe" else CORROBORATE),
     )
     q = question if question is not None else {
@@ -349,18 +350,39 @@ def correct(db, case_id, lead_id, *, field: str, value: str, user) -> dict:
     return view(w, _names(db, [w.created_by]), getattr(user, "id", None))
 
 
-# A finding's title holds at most 255 characters (workspace entries). A longer question is shortened at a word with
-# an ellipsis, and the whole question opens the finding's text, so nothing of it is lost.
+# A finding's title holds at most 255 characters (workspace entries); a lead's at most 500. A longer one is shortened
+# at a word with an ellipsis, and the whole text is kept (a lead's in detail["full_title"], a finding's at the head of
+# its text), so nothing of it is lost and nothing is cut mid-word.
 FINDING_TITLE_MAX = 255
+LEAD_TITLE_MAX = 500
+
+
+def _shorten(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    if " " in cut[limit // 2:]:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,;:") + "…"
 
 
 def _finding_title(question: str) -> str:
-    if len(question) <= FINDING_TITLE_MAX:
-        return question
-    cut = question[:FINDING_TITLE_MAX - 1]
-    if " " in cut[FINDING_TITLE_MAX // 2:]:
-        cut = cut[:cut.rindex(" ")]
-    return cut.rstrip(" ,;:") + "…"
+    return _shorten(question, FINDING_TITLE_MAX)
+
+
+def _whole_title(w, current: dict) -> str:
+    """The lead's title in full: as a person corrected it, else as saved before it was shortened. A lead saved before
+    the whole title was kept was cut at 500 characters; its question, when it begins with that cut, holds the rest."""
+    title = current["title"] or ""
+    if title != (w.title or ""):
+        return title
+    full = (w.detail or {}).get("full_title")
+    if full:
+        return full
+    text = " ".join(str((w.question or {}).get("text") or "").split())
+    if len(title) >= LEAD_TITLE_MAX and text.startswith(title):
+        return text
+    return title
 
 
 def confirm(db, case_id, lead_id, *, theory_id, user, why: str | None = None) -> dict:
@@ -372,10 +394,11 @@ def confirm(db, case_id, lead_id, *, theory_id, user, why: str | None = None) ->
     if w.finding_id:
         raise LeadError("This lead is already in the theory.", 409)
     current = view(w, {})
-    question = current["title"] or "Lead"
+    question = _whole_title(w, current) or "Lead"
     title = _finding_title(question)
+    sentence = (w.level or {}).get("sentence")
     body = "\n\n".join(x for x in [question if title != question else None, current["summary"],
-                                   (w.level or {}).get("sentence"),
+                                   sentence if sentence != current["summary"] else None,
                                    *(f"Raises it: {r}" for r in w.raises or []),
                                    *(f"Lowers it: {r}" for r in w.lowers or [])] if x)
     origin = {"kind": "model", "model": w.read_by, "for": {"name": _user_name(user), "user_id": str(user.id)},

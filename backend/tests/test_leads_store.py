@@ -143,6 +143,17 @@ class LeadStoreTests(DuplicateTestCase):
         self.assertTrue(question.strip().startswith(row.title[:-1]))
         self.assertTrue(row.body.startswith(question.strip()))
 
+    def test_a_question_longer_than_a_lead_title_keeps_every_word_and_the_grade_is_not_repeated(self):
+        question = " ".join(f"word{n}" for n in range(120))  # about 700 characters
+        lead = self.save(title=question, summary="strong sentence")
+        self.assertLessEqual(len(lead["title"]), 500)
+        self.assertTrue(lead["title"].endswith("…"))
+        self.assertNotIn("word119", lead["title"])
+        after = L.confirm(self.db, self.case.id, lead["id"], theory_id=self.theory["id"], user=self.user)
+        row = self.db.get(WorkspaceEntry, uuid.UUID(after["finding_id"]))
+        self.assertTrue(row.body.startswith(question))
+        self.assertEqual(row.body.count("strong sentence"), 1)
+
     def test_a_finder_rerun_updates_the_same_lead_and_keeps_state_and_corrections(self):
         lead = self.save(finder_key="relay:a:b")
         L.set_state(self.db, self.case.id, lead["id"], state="looking", user=self.user)

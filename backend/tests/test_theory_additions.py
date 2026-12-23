@@ -112,6 +112,13 @@ class TheoryAdditionTests(DuplicateTestCase):
         self.assertEqual([m["ref"] for m in lens["members"]], ["graph_entity:person:ann", "graph_entity:company:acme"])
         self.assertEqual(lens["addition"]["why"], "Ann, Acme and who they paid")
 
+    def test_a_long_why_is_added_and_kept_whole(self):
+        why = " ".join(["the payments line up with the nights"] * 24)  # about 900 of the 1,000 characters allowed
+        made = self.add(surface="graph", why=why,
+                        items=[{"target_type": "graph_entity", "target_id": "person:ann", "target_label": "Ann"}])
+        one = {a["link_id"]: a for a in self.reading()["additions"]}[made["added_link_ids"][0]]
+        self.assertEqual(one["why"], why)
+
     def test_a_graph_entity_of_another_case_is_refused(self):
         with self.assertRaises(WorkspaceEntryValidationError):
             self.add(surface="graph", items=[{"target_type": "graph_entity", "target_id": "person:zed"}])
