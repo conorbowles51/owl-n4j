@@ -14,13 +14,13 @@ try:
     from . import realcase_bank as rb
     from . import realcase_main as rm
     from . import realcase_text as rt
-    from .test_demo_case import _text
+    from .test_demo_case import _text, check_table_files_open_with_their_header
 except ImportError:  # pragma: no cover
     import demo_case as dc
     import realcase_bank as rb
     import realcase_main as rm
     import realcase_text as rt
-    from test_demo_case import _text
+    from test_demo_case import _text, check_table_files_open_with_their_header
 
 try:
     import fitz  # PyMuPDF: the scans and drawn documents need a real PDF reader
@@ -153,6 +153,9 @@ class RealCase(unittest.TestCase):
                         self.assertIn(dc.BANNER, " ".join(page.split()), f"{path.name} page {i + 1}")
                 elif path.suffix in (".csv", ".eml", ".docx"):
                     self.assertIn(dc.BANNER, _text(path), path.name)
+
+    def test_every_table_file_opens_with_its_header(self):
+        check_table_files_open_with_their_header(self, self.out)
 
     def test_noise_never_uses_a_planted_number(self):
         planted = {n for p in dc.PEOPLE for n in p.numbers}

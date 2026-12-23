@@ -54,6 +54,26 @@ def _digest(root: Path) -> str:
     return h.hexdigest()
 
 
+
+def check_table_files_open_with_their_header(test, out):
+    """A table file's first row read back is its header: the banner is a named column of every row (data files) or a
+    cell of the bank's own preamble row (statements), never a row of its own before the header."""
+    seen = 0
+    for path in sorted(out.rglob("*.csv")):
+        with path.open(encoding="utf-8") as fh:
+            rows = list(csv.reader(fh))
+        test.assertNotEqual(rows[0], [dc.BANNER], path.name)
+        if "statements" in path.parts:
+            test.assertEqual(rows[0][-1], dc.BANNER, path.name)
+            test.assertEqual(rows[1][0], "Date", path.name)
+        else:
+            test.assertEqual(rows[0][-1], dc.BANNER_COLUMN, path.name)
+            test.assertNotIn(dc.BANNER, rows[0], path.name)
+            test.assertTrue(rows[1:] and all(r[-1] == dc.BANNER and len(r) == len(rows[0]) for r in rows[1:]), path.name)
+        seen += 1
+    test.assertGreater(seen, 0)
+
+
 class DemoCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -171,6 +191,9 @@ class DemoCase(unittest.TestCase):
         for path in (self.out / "phones").glob("PH*/Report.xml"):
             self.assertIn(fb.SYNTHETIC_MARK, path.read_text())
 
+    def test_every_table_file_opens_with_its_header(self):
+        check_table_files_open_with_their_header(self, self.out)
+
     def test_statements_balance_except_the_planted_missing_page(self):
         for key, acc in dc.ACCOUNTS.items():
             for rel in self.manifest["ledgers"][key]["files"]:
@@ -190,7 +213,8 @@ class DemoCase(unittest.TestCase):
         self.assertEqual(_pdf_text(a).replace(dc.BANNER, ""), _pdf_text(b).replace(dc.BANNER + "   STATE'S EXHIBIT 14", ""))
         with (self.out / "statements/penn/penn-used-tools-old-ferrow-2024.csv").open() as fh:
             rows = list(csv.reader(fh))
-        self.assertEqual(rows[2], ["Date", "Description", "Amount", "Balance"])
+        self.assertEqual(rows[1], ["Date", "Description", "Amount", "Balance"])
+        self.assertEqual(rows[0][-1], dc.BANNER)
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg absent: the demo is built without its voice note")
     def test_the_voice_note_is_built_and_attached_to_okafors_message(self):

@@ -7,7 +7,6 @@ around them. Deterministic for a seed; every name, number and place is invented.
 """
 from __future__ import annotations
 
-import csv
 import datetime as dt
 import random
 import re
@@ -1192,12 +1191,7 @@ def mailbox(out: Path, n: int = 1500) -> dict:
 
 
 def _csv(path: Path, header: list[str], rows: list[list]):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.writer(fh)
-        w.writerow([BANNER])
-        w.writerow(header)
-        w.writerows(rows)
+    dc.write_marked_csv(path, header, rows)
 
 
 def business(out: Path) -> dict:
@@ -1206,7 +1200,7 @@ def business(out: Path) -> dict:
     made = {}
     # Penn's Used Tools: 18 months of listings with the planted rows kept as they were, the sales ledger, supplier invoices
     listings = out / "documents" / "benchyard-listings-export-penns-used-tools.csv"
-    planted = list(csv.reader(listings.read_text(encoding="utf-8").splitlines()))[2:]
+    planted = dc.read_marked_csv(listings)
     items = [("Torvane 18V drill", "TVN18-"), ("Keldar 7in circular saw", "KLD-CS7-"), ("Lumetra 50in television", "LMT50-"),
              ("Ardent socket set", "ARD-SS-"), ("Brisk air compressor", "BRK-AC-"), ("Keldar miter saw", "KLD-MS-"),
              ("Torvane shop vac", "TVN-SV-"), ("Prendle pressure washer", "PRD-PW-"), ("Ardent bench grinder", "ARD-BG-")]
@@ -1295,7 +1289,7 @@ def business(out: Path) -> dict:
         write_pdf(b / "ruiz" / "invoices" / f"ruiz-invoice-{900 + k * 9}.pdf", doc)
     # Brightwater: roster and the whole-period badge log (the planted rows kept as they are)
     badge = out / "documents" / "brightwater-badge-log-2024.csv"
-    planted = list(csv.reader(badge.read_text(encoding="utf-8").splitlines()))[2:]
+    planted = dc.read_marked_csv(badge)
     brows = []
     d = dt.date(2023, 1, 2)
     while d <= dt.date(2024, 6, 30):

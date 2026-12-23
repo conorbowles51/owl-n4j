@@ -32,6 +32,23 @@ HERE = Path(__file__).resolve().parent
 ANSWER_KEY = HERE / "planted-truths.json"
 CASE_TITLE = "Demo: State v. Mateo Ruiz (synthetic)"
 BANNER = "SYNTHETIC — INVENTED FOR TESTING — NOT EVIDENCE"
+# A table file carries the banner in its own named column, never as a row before the header: a reader takes the first
+# row as the header, and a one-cell banner row there made every record a "SYNTHETIC ..." key (lx-realcase, 23 Dec).
+BANNER_COLUMN = "synthetic"
+
+
+def write_marked_csv(path, header, rows):
+    """The header first, then the rows, each with the banner in the ``synthetic`` column."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(list(header) + [BANNER_COLUMN])
+        w.writerows(list(r) + [BANNER] for r in rows)
+
+
+def read_marked_csv(path) -> list:
+    """The data rows of a ``write_marked_csv`` file, without the header and the banner column."""
+    return [r[:-1] for r in list(csv.reader(path.read_text(encoding="utf-8").splitlines()))[1:]]
 EASTERN = ZoneInfo("America/New_York")
 
 
@@ -723,8 +740,7 @@ def write_ledgers(out: Path) -> dict:
     balance = 7420.00
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow([BANNER])
-        w.writerow(["Old Ferrow Savings Bank", "PENN'S USED TOOLS LLC", "Account 5518-020931"])
+        w.writerow(["Old Ferrow Savings Bank", "PENN'S USED TOOLS LLC", "Account 5518-020931", BANNER])
         w.writerow(["Date", "Description", "Amount", "Balance"])
         for r in penn_rows():
             balance = round(balance + r["amount"], 2)
@@ -1012,17 +1028,15 @@ def documents(out: Path) -> dict:
         "No drive test was done.",
     ]))
     badge = d / "brightwater-badge-log-2024.csv"
-    with open(badge, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow([BANNER])
-        w.writerow(["timestamp_local", "badge", "holder", "door", "result"])
-        for label, day in NIGHTS:
-            nxt = day + dt.timedelta(days=1)
-            w.writerow([f"{day:%Y-%m-%d} 22:48", "B-20417", "OKAFOR, DESMOND", "Staff entrance", "granted"])
-            w.writerow([f"{day:%Y-%m-%d} 23:06", "B-11032", "KELL, TRAVIS", "Dock 3", "granted"])
-            w.writerow([f"{nxt:%Y-%m-%d} 03:12", "B-11032", "KELL, TRAVIS", "Dock 3", "granted"])
-            w.writerow([f"{nxt:%Y-%m-%d} 06:02", "B-20417", "OKAFOR, DESMOND", "Staff entrance", "exit"])
-        w.writerow(["2024-04-20 17:30", "B-11032", "KELL, TRAVIS", "HR", "termination recorded; deactivation requested"])
+    badge_rows = []
+    for label, day in NIGHTS:
+        nxt = day + dt.timedelta(days=1)
+        badge_rows.append([f"{day:%Y-%m-%d} 22:48", "B-20417", "OKAFOR, DESMOND", "Staff entrance", "granted"])
+        badge_rows.append([f"{day:%Y-%m-%d} 23:06", "B-11032", "KELL, TRAVIS", "Dock 3", "granted"])
+        badge_rows.append([f"{nxt:%Y-%m-%d} 03:12", "B-11032", "KELL, TRAVIS", "Dock 3", "granted"])
+        badge_rows.append([f"{nxt:%Y-%m-%d} 06:02", "B-20417", "OKAFOR, DESMOND", "Staff entrance", "exit"])
+    badge_rows.append(["2024-04-20 17:30", "B-11032", "KELL, TRAVIS", "HR", "termination recorded; deactivation requested"])
+    write_marked_csv(badge, ["timestamp_local", "badge", "holder", "door", "result"], badge_rows)
     write_text_pdf(d / "bay4-lease-2023-10-01.pdf", "Lease of service bay 4", "\n".join([
         "Landlord: Ruiz Auto & Tire LLC, 4410 Calder Mill Road. Tenant: Travis Kell, 18 Wexmoor Court, Apartment 3C.",
         "Premises: service bay 4 (separate roller door and padlock). Term: month to month from 1 October 2023.",
@@ -1056,17 +1070,14 @@ def documents(out: Path) -> dict:
         "Diagnosis: renal colic. Discharged home with medication. Follow-up with primary care.",
     ]))
     listings = d / "benchyard-listings-export-penns-used-tools.csv"
-    with open(listings, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow([BANNER])
-        w.writerow(["listed", "sold", "seller", "item", "serial", "price", "buyer"])
-        names = {s: item for night in LOSSES for item, s in serials(night)}
-        for k, s in enumerate(LISTED_SERIALS):
-            w.writerow([f"2024-0{3 + k // 3}-{10 + k:02d}", f"2024-0{3 + k // 3}-{14 + k:02d}", "Penn's Used Tools", names[s], s,
-                        f"{85 + 20 * k}.00", f"buyer {k + 1}"])
-        w.writerow(["2024-05-02", "2024-05-08", "Penn's Used Tools", "Keldar 7in circular saw", "KLD-CS7-31877", "95.00", "Carla Ruiz"])
-        w.writerow(["2024-05-15", "2024-05-22", "Penn's Used Tools", GARAGE_TOOLS[0][0], GARAGE_TOOLS[0][1], "150.00", "M. Ruiz (in store)"])
-        w.writerow(["2024-05-15", "2024-05-22", "Penn's Used Tools", GARAGE_TOOLS[1][0], GARAGE_TOOLS[1][1], "90.00", "M. Ruiz (in store)"])
+    names = {s: item for night in LOSSES for item, s in serials(night)}
+    listing_rows = [[f"2024-0{3 + k // 3}-{10 + k:02d}", f"2024-0{3 + k // 3}-{14 + k:02d}", "Penn's Used Tools", names[s], s,
+                     f"{85 + 20 * k}.00", f"buyer {k + 1}"] for k, s in enumerate(LISTED_SERIALS)]
+    listing_rows += [
+        ["2024-05-02", "2024-05-08", "Penn's Used Tools", "Keldar 7in circular saw", "KLD-CS7-31877", "95.00", "Carla Ruiz"],
+        ["2024-05-15", "2024-05-22", "Penn's Used Tools", GARAGE_TOOLS[0][0], GARAGE_TOOLS[0][1], "150.00", "M. Ruiz (in store)"],
+        ["2024-05-15", "2024-05-22", "Penn's Used Tools", GARAGE_TOOLS[1][0], GARAGE_TOOLS[1][1], "90.00", "M. Ruiz (in store)"]]
+    write_marked_csv(listings, ["listed", "sold", "seller", "item", "serial", "price", "buyer"], listing_rows)
     write_text_pdf(d / "discovery-index-state.pdf", "State's discovery index, production 1", "\n".join([
         "State v. Mateo Ruiz (synthetic), case 03-K-24-001187.",
         "1. Police incident reports, five nights (5 files). 2. Search warrant affidavit and return. 3. Proffer of CW-1. "

@@ -388,8 +388,7 @@ def write_statements(out: Path) -> dict:
     prow = sorted(penn_rows_real(), key=lambda r: (r["date"], -r["amount"]))
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow([BANNER])
-        w.writerow(["Old Ferrow Savings Bank", "PENN'S USED TOOLS LLC", "Account 5518-020931"])
+        w.writerow(["Old Ferrow Savings Bank", "PENN'S USED TOOLS LLC", "Account 5518-020931", BANNER])
         w.writerow(["Date", "Description", "Amount", "Balance"])
         for r in prow:
             balance = round(balance + r["amount"], 2)
