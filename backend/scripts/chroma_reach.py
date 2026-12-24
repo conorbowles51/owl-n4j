@@ -82,6 +82,27 @@ class Chroma:
         raise SystemExit(f"no collection named {name}")
 
 
+class Bounded:
+    """A Chroma whose every call ends by `deadline` (time.monotonic()): each call's timeout is the time left, and a
+    call past it raises TimeoutError (an OSError) before asking. A relink's searches after its adds, and the sweep that
+    follows them, ran outside the release's budget: 24 Dec 14:35-15:10, one chunk relinked and a 402,565-record sweep
+    held the release's pause 2,245 s against a budget of 300."""
+
+    def __init__(self, chroma, deadline):
+        self.chroma, self.deadline = chroma, deadline
+
+    def call(self, path, body=None, method=None, timeout=900):
+        if self.deadline is None:
+            return self.chroma.call(path, body, method, timeout=timeout)
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("no time left in the relink budget")
+        return self.chroma.call(path, body, method, timeout=max(1.0, min(float(timeout), left)))
+
+    def collection(self, name):
+        return Chroma.collection(self, name)
+
+
 def searched(metadata):
     """search_chunks drops every state but these; anything else is out of search on purpose."""
     return (metadata or {}).get("ingestion_state") in (None, "", "active")
@@ -238,11 +259,8 @@ def relink(chroma, name, ids, apply, attempts=RELINK_ATTEMPTS, keep=None, deadli
     # on a slow store it held the release past the budget and then failed it (20 Dec 05:28-05:43: 11 chunks, a
     # search that did not answer in 900 s, release NOT RELEASED). It may take what is left of the budget; past it, or
     # when the store does not answer, nothing has been deleted, and every listed record is left for the next release.
-    budget = None if deadline is None else deadline - time.monotonic()
     try:
-        if budget is not None and budget <= 0:
-            raise TimeoutError("no time left in the relink budget")
-        already = reached(chroma, cid, name, stored, timeout=900 if budget is None else max(1.0, min(900.0, budget)))
+        already = reached(Bounded(chroma, deadline), cid, name, stored)
     except (OSError, http.client.HTTPException) as exc:
         report.update(left=[rid for rid in dict.fromkeys(ids) if rid in stored], lost=[],
                       not_asked=f"{type(exc).__name__}: {exc}"[:200], after=before)
@@ -272,11 +290,21 @@ def relink(chroma, name, ids, apply, attempts=RELINK_ATTEMPTS, keep=None, deadli
                     kept.write(json.dumps(record) + "\n")
             chroma.call(f"collections/{cid}/delete", {"ids": [rid]})
             chroma.call(f"collections/{cid}/add", record)
-        now = reached(chroma, cid, name, {rid: questions[rid] for rid in pending if rid in questions})
+        asked = {rid: questions[rid] for rid in pending if rid in questions}
+        try:
+            now = reached(Bounded(chroma, deadline), cid, name, asked)
+        except (OSError, http.client.HTTPException) as exc:
+            # Stored again but not asked for within the budget: neither found nor unreached. The hourly sweep
+            # (backup-check.sh) asks, and queues any it cannot reach for the next release.
+            report["not_checked"] = sorted(asked)
+            report["not_checked_why"] = f"{type(exc).__name__}: {exc}"[:200]
+            pending = []
+            break
         pending = [rid for rid in pending if rid in questions and rid not in now]
         if not pending or report["left"]:
             break
-    report["found"], report["not_found"] = len(questions) - len(pending), pending
+    report["found"] = len(questions) - len(pending) - len(report.get("not_checked", []))
+    report["not_found"] = pending
     # Only ids on the list are deleted, so a loss is one of them not stored again. The count is reported, not
     # compared: a writer the release does not pause (17 Nov: the embed-all backfill, 847 chunks added during one
     # relink) moves it, and a count that had to end where it began stopped every release.
@@ -291,13 +319,21 @@ def follow(chroma, name, tried, report, keep, deadline=None):
     Nothing re-added, nothing to follow. Past the deadline the sweeps are left to the hourly one (backup-check.sh),
     which queues what they would have found for the next release."""
     if not report["found"] and not report["not_found"]:
+        if report.get("not_checked"):
+            report["unreached_after"] = "not swept in the release: time limit reached; the hourly sweep checks"
         return
     tried, last = set(tried), None
     for _ in range(FOLLOW_PASSES + 1):
         if deadline is not None and time.monotonic() > deadline:
             report["unreached_after"] = "not swept in the release: time limit reached; the hourly sweep checks"
             return
-        last = [u["id"] for u in sweep(chroma, name)["unreached"] if u["searched"]]
+        try:
+            last = [u["id"] for u in sweep(Bounded(chroma, deadline), name)["unreached"] if u["searched"]]
+        except (OSError, http.client.HTTPException):
+            if deadline is None:
+                raise
+            report["unreached_after"] = "not swept in the release: time limit reached; the hourly sweep checks"
+            return
         fresh = [rid for rid in last if rid not in tried]
         if not fresh or report.get("follow_passes", 0) >= FOLLOW_PASSES:
             break

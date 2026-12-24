@@ -35,6 +35,7 @@ class Store:
         self.missed_once = set()  # the next query misses them, later ones find them (a search beside a writer)
         self.queries = 0
         self.query_seconds = 0.0  # each search answers this late (a store under load)
+        self.query_seconds_after_add = 0.0  # each search after the first add answers this late
 
     def add(self, cid, rid, case, state="active", vector=None):
         self.records[cid][rid] = {"vector": vector or [float(len(self.records[cid]) + 1), 0.0], "document": f"text {rid}",
@@ -105,7 +106,7 @@ def serve(store):
                 ids_out, dist_out = [], []
                 case = (body.get("where") or {}).get("case_id")
                 store.queries += 1
-                time.sleep(store.query_seconds)
+                time.sleep(store.query_seconds + (store.query_seconds_after_add if "add" in store.writes else 0))
                 once, store.missed_once = store.missed_once, set()
                 for q in body["query_embeddings"]:
                     pool = [i for i in records if not case or records[i]["metadata"]["case_id"] == case]
@@ -659,6 +660,46 @@ def test_a_slow_search_leaves_the_list_for_the_next_release_and_does_not_fail_th
     store.query_seconds = 0
     again = release_step(url, tmp_path)
     assert again.returncode == 0 and not store.orphans and not (tmp_path / "chunks.ids").exists()
+
+
+def test_searches_after_the_adds_end_within_the_relink_budget(chroma, tmp_path):
+    """24 Dec 14:35-15:10: one chunk re-added, then the search asking for it and the sweep after it ran with no time
+    limit (900 s a search) and held the release's pause 2,245 s against a budget of 300. Both now end with the budget:
+    the record stays stored, is reported not checked, and the hourly sweep asks for it."""
+    store, url = chroma
+    store.add("c1", "a0", "case-a")
+    store.add("c1", "b0", "case-b")
+    store.orphans.add("a0")
+    store.query_seconds_after_add = 30
+    (tmp_path / "chunks.ids").write_text("a0\n")
+    started = time.monotonic()
+    done = release_step(url, tmp_path, CHROMA_RELINK_BUDGET_S="3")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert time.monotonic() - started < 20
+    assert store.writes.count("add") == 1 and "a0" in store.records["c1"]
+    report = json.loads((tmp_path / "chunks.ids.result").read_text())
+    assert report["not_checked"] == ["a0"] and report["found"] == 0 and report["not_found"] == []
+    assert report["lost"] == [] and report["left"] == [] and report["seconds"] < 20
+    assert "hourly sweep" in report["unreached_after"]
+    assert not (tmp_path / "chunks.ids").exists()
+
+
+def test_the_sweep_after_a_relink_ends_within_the_budget(chroma, tmp_path):
+    """The search after the adds answers in time; the sweep over the whole collection would not."""
+    store, url = chroma
+    store.add("c1", "a0", "case-a")
+    for case in "bcdefgh":
+        store.add("c1", f"{case}0", f"case-{case}")
+    store.orphans.add("a0")
+    store.query_seconds_after_add = 0.8
+    (tmp_path / "chunks.ids").write_text("a0\n")
+    started = time.monotonic()
+    done = release_step(url, tmp_path, CHROMA_RELINK_BUDGET_S="2.5")
+    assert done.returncode == 0, done.stdout + done.stderr
+    report = json.loads((tmp_path / "chunks.ids.result").read_text())
+    assert report["found"] == 1 and "not_checked" not in report
+    assert report["unreached_after"] == "not swept in the release: time limit reached; the hourly sweep checks"
+    assert time.monotonic() - started < 6, time.monotonic() - started
 
 
 def test_a_sweep_the_vector_store_does_not_answer_says_not_checked_and_lists_nothing(tmp_path):
