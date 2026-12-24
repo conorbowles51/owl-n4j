@@ -107,7 +107,8 @@ Answer with JSON only:
              or innocent account, not only the theory's own"],
   "document_queries": ["a plain sentence to search documents by meaning"],
   "about_place": true or false: true when the claim turns on where a phone or a person was,
-  "start": "YYYY-MM-DD or null: only when the theory itself sets a period",
+  "start": "YYYY-MM-DD or null: only when the theory itself sets a period. A day or month the theory names without
+            a year takes its year only from the case's dated records above when they leave one year; otherwise null",
   "end": "YYYY-MM-DD or null",
   "needs": [{{"kind": "statement_period | account | phone | call_records",
               "who": "the holder or person", "institution": "bank, if named", "ending": "account ending, if known",
@@ -431,6 +432,27 @@ def _case_index(session, case_id) -> tuple[str, list[dict]]:
              f"{re.sub(r'[^0-9A-Za-z]', '', a['number'] or '')[-4:] or 'unknown'}, {a['currency'] or ''}"
              for a in accounts]
     return '\n'.join(lines) or '- no bank accounts', accounts
+
+
+def _case_dates(session, case_id) -> str:
+    """The first and last date of the case's payments and phone positions, so a theory's "8 June" gets the case's year.
+
+    Measured 24 Dec: a theory naming "May and June" and "8 June" with no year was planned for 2025 in a case whose
+    records end in 2024, and its first three expectations found nothing. A source the schema lacks is left out."""
+    from sqlalchemy import inspect, text
+    conn = session.connection()
+    spans = []
+    for label, table, sql in (
+            ('payments', 'financial_transactions', "SELECT min(transaction_date), max(transaction_date) FROM "
+                                                   "financial_transactions WHERE case_id = :c AND ledger_status = 'admitted'"),
+            ('phone positions', 'phone_location_points',
+             'SELECT min(instant), max(instant) FROM phone_location_points WHERE case_id = :c')):
+        if not inspect(conn).has_table(table):  # a test schema: left out, never guessed
+            continue
+        first, last = conn.execute(text(sql), {'c': str(case_id)}).one()
+        if first and last:
+            spans.append(f'{label} {str(first)[:10]} to {str(last)[:10]}')
+    return f"- dated records: {'; '.join(spans)}" if spans else '- dated records: none found'
 
 
 def parse_expectations(text) -> list[dict]:
@@ -1054,9 +1076,11 @@ def plan(session, *, sweep_id, reader: Optional[Reader] = None, tools=None) -> d
         theory = _theory(session, item.case_id, item.target_id)
         model = content['model']
         reader = reader or _reader(session, model['provider'], model['model_id'])
+        dates = _case_dates(session, item.case_id)  # read before the save below ends this transaction
         content['step'] = 'Reading the theory: working out what it leads you to expect (one model call)'
         _save(session, item, content, job_status='running', started_at=_now(), progress=2)
         index, accounts = _case_index(session, item.case_id)
+        index = f'{index}\n{dates}'
         prompt = DERIVE_PROMPT.format(title=theory.title or '', body=theory.body or '', index=index)
         started = time.monotonic()
         text, usage = _beating(session, item, content, lambda: reader(prompt))

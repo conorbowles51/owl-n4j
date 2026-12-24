@@ -811,3 +811,28 @@ def test_searches_asked_side_by_side_are_the_searches_made_and_find_the_same(db)
         assert D.search_all(side, exp, census, {}) == D.search_all(alone, exp, census, {})
         assert set(side.answers) == set(alone.answers)
     assert 2 <= most[0] <= D.SIDE_BY_SIDE
+
+
+def test_the_plan_is_told_the_years_the_case_records_cover(db):
+    """A theory's "8 June" with no year was planned for 2025 in a case whose records end in 2024 (24 Dec)."""
+    from sqlalchemy import text
+    conn = db.connection()
+    conn.execute(text('CREATE TABLE financial_transactions (case_id TEXT, transaction_date DATE, ledger_status TEXT)'))
+    conn.execute(text('CREATE TABLE phone_location_points (case_id TEXT, instant TIMESTAMP)'))
+    case = str(db.info['case'].id)
+    conn.execute(text("INSERT INTO financial_transactions VALUES (:c, '2024-03-01', 'admitted'), "
+                      "(:c, '2024-06-30', 'admitted'), (:c, '2019-01-01', 'superseded'), (:o, '2026-01-01', 'admitted')"),
+                 {'c': case, 'o': str(db.info['other'].id)})
+    conn.execute(text("INSERT INTO phone_location_points VALUES (:c, '2024-05-16 22:41:00')"), {'c': case})
+    db.commit()
+    reader = reader_of({})
+    planned(db, reader)
+    prompt = next(p for p in reader.calls if 'List every checkable expectation' in p)
+    assert '- dated records: payments 2024-03-01 to 2024-06-30; phone positions 2024-05-16 to 2024-05-16' in prompt
+    assert 'takes its year only from the case' in prompt
+
+
+def test_a_case_without_dated_records_says_so_in_the_plan(db):
+    reader = reader_of({})
+    planned(db, reader)
+    assert '- dated records: none found' in next(p for p in reader.calls if 'List every checkable expectation' in p)
