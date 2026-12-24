@@ -32,3 +32,15 @@ def test_references_of_letters_and_digits_are_kept_before_words():
 def test_phone_numbers_and_ordinals_are_unchanged():
     assert C.terms('text "meet at the dock" to +1 202-555-0143') == ["meet at the dock", "202 555 0143"]
     assert "4th" in C.terms("the 4th theft")
+
+
+def test_the_document_word_search_takes_the_quoted_message_and_the_pass_number_first():
+    from services.meaning_search import search_terms
+    searched, not_searched = search_terms(ASKED)
+    assert searched[:2] == ["the side one works", "V-0388"]
+    assert "V-0388" not in not_searched and len(searched) == 8
+
+
+def test_the_document_word_search_is_unchanged_for_a_question_without_quotes_or_references():
+    from services.meaning_search import search_terms
+    assert search_terms("rent paid for bay 4 by Mateo Ruiz") == (["rent", "paid", "bay", "4", "Mateo", "Ruiz"], [])

@@ -88,10 +88,20 @@ def fallback_note(reason: str, *, searchable_documents: int, case_documents: int
 # ------------------------------------------------------------------------------------------------- word search
 
 def search_terms(query: str) -> tuple[list[str], list[str]]:
-    """(significant terms to search, significant terms beyond MAX_TERMS that are not searched)."""
+    """(significant terms to search, significant terms beyond MAX_TERMS that are not searched). A phrase in quotes and
+    a reference of letters and digits ("V-0388") come first, as the question's other search terms do
+    (``chat_retrieval.terms``): taken in the question's order they fell past the limit behind ordinary words."""
+    from services.phone.chat_retrieval import IDENT, PHRASE, _reference
     seen: set[str] = set()
     terms: list[str] = []
-    for raw in _TERM_RE.findall(query or ""):
+    for groups in PHRASE.findall(query or ""):
+        phrase = " ".join(next(g for g in groups if g).split())
+        if phrase.lower() not in seen:
+            seen.add(phrase.lower())
+            terms.append(phrase)
+    rest = PHRASE.sub(" ", query or "")
+    ordered = [r for r in IDENT.findall(rest) if _reference(r)] + _TERM_RE.findall(rest)
+    for raw in ordered:
         low = raw.lower()
         if low in seen or low in STOPWORDS:
             continue
