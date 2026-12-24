@@ -65,8 +65,11 @@ def _take_host_lock():
 
 
 def _invalid_input(exc: Exception) -> bool:
-    return getattr(exc, "status_code", None) == 400 or "maximum input length" in str(exc).lower() or \
-        "invalid 'input" in str(exc).lower()
+    # a text longer than the local model can read (services.local_models.PromptTooLong) is a bad text too: it is the
+    # text's own length, not the service, so it fails that text only and never holds back the case's other areas
+    from services.local_models import PromptTooLong
+    return isinstance(exc, PromptTooLong) or getattr(exc, "status_code", None) == 400 or \
+        "maximum input length" in str(exc).lower() or "invalid 'input" in str(exc).lower()
 
 
 def default_embed() -> Callable[[list[str]], list[list[float] | None]]:
@@ -78,7 +81,12 @@ def default_embed() -> Callable[[list[str]], list[list[float] | None]]:
 
     def embed(texts: list[str]) -> list[list[float] | None]:
         texts = [clamp(t) for t in texts]
-        out = svc.generate_embeddings_batch(texts, batch_size=64)
+        try:
+            out = svc.generate_embeddings_batch(texts, batch_size=64)
+        except Exception as exc:
+            if not _invalid_input(exc):
+                raise
+            out = []  # the batch was refused for one of its texts: ask one by one below
         if len(out) == len(texts):
             return out
         # the batch call hides which text failed: ask one by one, so one bad text does not hold up the rest

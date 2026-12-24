@@ -150,6 +150,36 @@ def test_the_default_embedder_asks_one_by_one_when_a_batch_loses_a_text_and_retu
         embed(["ok", "down"])  # a refusal stops the run: it is not a bad text
 
 
+def test_a_text_longer_than_the_local_model_reads_fails_that_text_only(monkeypatch):
+    # Measured 24 Dec on a scratch case with local models: one saved money trail longer than the embedding model's
+    # window raised PromptTooLong from the batch call, the pass stopped there every time, and the case's phone texts
+    # and entities, read after it, were never embedded.
+    from services import embedding_service
+    from services.embed_all import runner
+    from services.local_models import PromptTooLong, LocalModelUnavailable
+
+    class Svc:
+        def generate_embeddings_batch(self, texts, batch_size=64):
+            if "long" in texts:
+                raise PromptTooLong("The text is longer than nomic-embed-text can read at once on this machine (8192 "
+                                    "tokens). Nothing was read and nothing was cut.")
+            return [[1.0] for _ in texts]
+
+        def generate_embedding(self, text):
+            if text == "long":
+                raise PromptTooLong("The text is longer than nomic-embed-text can read at once.")
+            if text == "down":
+                raise LocalModelUnavailable("The model server on this machine could not answer (503)")
+            return [1.0]
+    monkeypatch.setattr(embedding_service, "EmbeddingService", Svc)
+    embed = runner.default_embed()
+    assert embed(["ok", "long", "ok"]) == [[1.0], None, [1.0]]
+    assert embed(["ok", "ok"]) == [[1.0], [1.0]]
+    import pytest
+    with pytest.raises(LocalModelUnavailable):
+        embed(["long", "down"])  # the server not answering still stops the run
+
+
 def test_a_new_reader_version_changes_every_area_signature(monkeypatch):
     from services.embed_all import sources
 
