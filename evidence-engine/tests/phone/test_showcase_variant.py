@@ -96,6 +96,18 @@ class Variant(unittest.TestCase):
         for r in llc + sav:
             self.assertLessEqual(len(r["desc"]), 40, r["desc"])  # the statement prints 40 characters
 
+    def test_every_statement_month_is_one_the_reader_can_read(self):
+        # Loupe's general statement reader held every amount of a month with credits only, and of a month whose
+        # balance reached 100,000 (scratch check, 24 Dec); each month has a debit and stays under 100,000
+        for rows, opening in ((sv.llc_rows(), 14200.00), (sv.savings_rows(), 860.00)):
+            balance = opening
+            for y, m in sv.MONTHS:
+                month = [r for r in rows if (r["date"].year, r["date"].month) == (y, m)]
+                self.assertTrue(any(r["amount"] < 0 for r in month), (y, m))
+                for r in month:
+                    balance = round(balance + r["amount"], 2)
+                    self.assertLess(balance, 100_000, (y, m, r["desc"]))
+
     @unittest.skipIf(fitz is None, "reading the statements needs PyMuPDF")
     def test_every_carrier_is_in_its_file(self):
         with tempfile.TemporaryDirectory(prefix="lx-showcase-") as tmp:

@@ -223,6 +223,9 @@ def llc_rows() -> list[dict]:
                          "desc": rng.choice(["SHIPQUILL LABELS", "WEXMOOR FUEL 2291", "PAGEWELL OFFICE", "PARCELNEST BOXES"]),
                          "amount": -_amt(rng, 9, 120)})
         rows.append({"date": D(y, m, 26), "desc": "XFER TO OLD FERROW 5518-020931", "amount": -_amt(rng, 600, 1400)})
+    # the quarterly estimated tax falls due on 15 June; it also keeps every balance under 100,000, which the general
+    # statement reader cannot yet read (a June statement crossing 100,000 had every amount held)
+    rows.append({"date": D(2024, 6, 7), "desc": "EST TAX PAYMENT 2024Q2", "amount": -18000.00})
     return sorted(rows, key=lambda r: (r["date"], -r["amount"]))
 
 
@@ -242,6 +245,10 @@ def savings_rows() -> list[dict]:
         if rng.random() < 0.6:
             rows.append({"date": D(y, m, rng.randint(13, 24)), "desc": "XFER TO KESTREL PT 7730-610938",
                          "amount": -_amt(rng, 60, 250)})
+    # February otherwise has credits only, which the general statement reader cannot yet read (every amount was held);
+    # the pair nets to nothing, so every later month is unchanged
+    rows += [{"date": D(2024, 2, 17), "desc": "ATM 02/17 MERIDEN AVE #0127", "amount": -40.00},
+             {"date": D(2024, 2, 24), "desc": "CASH DEPOSIT 02/24 BRANCH 07", "amount": 40.00}]
     return sorted(rows, key=lambda r: (r["date"], -r["amount"]))
 
 
