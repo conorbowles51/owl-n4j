@@ -494,7 +494,9 @@ def _pages(sources):
         rows.sort(key=lambda r: (r['y0'] if r['y0'] is not None else float('inf'), r['source']['table_index'],
                                  r['raw']['row_index'], r.get('x0', 0)))
         _mark_chart_scale(rows)
-        _mark_wide_amount_boxes(rows)
+    document = _amount_char_width([row for rows in pages.values() for row in rows])
+    for rows in pages.values():
+        _mark_wide_amount_boxes(rows, document)
     return pages
 
 
@@ -557,21 +559,41 @@ def _column_group_parts(row):
 #: edge and the width its characters take in the page's other amount boxes. Off: the box's right edge is used.
 WIDE_AMOUNT_BOXES = True
 _BOXED_AMOUNT = re.compile(r'^[-−(]?(?:US\$|\$)?\d{1,3}(?:[,.]\d{3})*[.,]\d{2}(?:\)|-|−)?$')
+# (E2) A page whose every amount shares its box with its balance ('1155.18 101788.71': a running balance of
+# 100,000 or more leaves too little space between them for the reading to split the line, so page 2 of such a
+# statement stores no amount alone in a box) has no width per character of its own: the median of the file's
+# other pages is used, when they have at least eight such boxes. Amounts printed without thousands separators
+# ('1155.18') count as amounts. Off: only the page's own boxes, and only amounts with separators, as before.
+DOCUMENT_AMOUNT_WIDTH = _switch('LOUPE_FINANCIAL_DOCUMENT_AMOUNT_WIDTH')
+_PLAIN_BOXED_AMOUNT = re.compile(r'^[-−(]?(?:US\$|\$)?\d{4,}[.,]\d{2}(?:\)|-|−)?$')
 
 
-def _mark_wide_amount_boxes(rows):
-    """Amounts printed first in their box line whose placed width is at least 1.35 times the page's median width
-    per character of one-amount boxes (at least eight such boxes on the page) get ``_left_x1``: their left edge
-    plus the median width of their characters."""
-    if not WIDE_AMOUNT_BOXES:
-        return
-    amounts = [t for row in rows for t in row['tokens'] if t['first'] and _BOXED_AMOUNT.match(t['t'])]
-    boxed = [t for t in amounts if t['exact']]
+def _boxed_amount(text):
+    return bool(_BOXED_AMOUNT.match(text) or (DOCUMENT_AMOUNT_WIDTH and _PLAIN_BOXED_AMOUNT.match(text)))
+
+
+def _amount_char_width(rows):
+    """The median width per character of amounts stored alone in their box on ``rows`` (at least eight), or None."""
+    boxed = [t for row in rows for t in row['tokens'] if t['first'] and t['exact'] and _boxed_amount(t['t'])]
     if len(boxed) < 8:
-        return
+        return None
     widths = sorted((t['x1'] - t['x0']) / len(t['t']) for t in boxed)
     median = widths[len(widths) // 2]
-    if median <= 0:
+    return median if median > 0 else None
+
+
+def _mark_wide_amount_boxes(rows, document=None):
+    """Amounts printed first in their box line whose placed width is at least 1.35 times the page's median width
+    per character of one-amount boxes (at least eight such boxes on the page; else ``document``, the file's
+    median, under DOCUMENT_AMOUNT_WIDTH) get ``_left_x1``: their left edge plus the median width of their
+    characters."""
+    if not WIDE_AMOUNT_BOXES:
+        return
+    amounts = [t for row in rows for t in row['tokens'] if t['first'] and _boxed_amount(t['t'])]
+    median = _amount_char_width(rows)
+    if median is None and DOCUMENT_AMOUNT_WIDTH:
+        median = document
+    if median is None:
         return
     for token in amounts:
         if (token['x1'] - token['x0']) / len(token['t']) >= 1.35 * median:
@@ -4454,6 +4476,8 @@ def _hints(header_rows, columns, width):
                 continue
             hints.setdefault(i, set()).add(scored[0][2])
     found = {i: next(iter(roles)) for i, roles in hints.items() if len(roles) == 1}
+    if HEADING_LEFT_OF_EDGE:
+        found = _hints_heading_left_of_edge(header_rows, columns, width, found)
     if HEADINGS_IN_ORDER:
         ordered = _hints_in_heading_order(header_rows, columns, width)
         if ordered is not None and len(found) != len(set(found.values())):
@@ -4469,6 +4493,68 @@ def _hints(header_rows, columns, width):
 # money headings as there are amount columns, each heading starting left of its column's edge, the columns
 # take the headings' roles left to right. Off: the nearness hints as before.
 HEADINGS_IN_ORDER = _switch('LOUPE_FINANCIAL_HEADINGS_IN_ORDER')
+
+
+# A column's amounts end where its heading has not yet started: 'Credit' prints at 391-415 pt and its amounts end
+# at 452 pt, nearer 'Debit' at 464 pt. When the month prints no debit (a quiet savings month: credits only, an
+# empty Debit column), nearness names the credit column 'debit' once and nothing repeats, so the order rule
+# (HEADINGS_IN_ORDER) never applies and no reading reconciles. A printed amount never ends left of its own
+# heading's first letter, under a left-aligned, centred or right-aligned heading alike: such a column takes the
+# last money heading of the same heading row that starts left of its edge, when no other column has that role.
+# Off: the nearness hints as before.
+HEADING_LEFT_OF_EDGE = _switch('LOUPE_FINANCIAL_HEADING_LEFT_OF_EDGE')
+
+
+def _money_headings(row, width):
+    """[(role, left, right)] of a heading row's money headings left to right, as fractions of the page width."""
+    tokens = sorted(row['tokens'], key=lambda t: t['x0'])
+    found, index = [], 0
+    while index < len(tokens):
+        for size in (3, 2, 1):
+            group = tokens[index:index + size]
+            if len(group) < size:
+                continue
+            role = column_role(label(' '.join(t['t'] for t in group)))
+            if role:
+                if role in ('credit', 'debit', 'balance', 'amount'):
+                    w = row['width'] or width
+                    shift = group[0].get('_shift', 0.0) * w
+                    found.append((role, (group[0]['x0'] - shift) / w, (group[-1]['x1'] - shift) / w))
+                index += size
+                break
+        else:
+            index += 1
+    return found
+
+
+def _hints_heading_left_of_edge(header_rows, columns, width, found):
+    """``found`` with each hinted column whose edge lies left of where its heading starts given the role of the
+    last money heading starting left of that edge (see HEADING_LEFT_OF_EDGE). Unchanged when the heading rows
+    disagree or the new role is another column's."""
+    corrected = None
+    for row in header_rows:
+        headings = _money_headings(row, width)
+        if not headings:
+            continue
+        reading = dict(found)
+        for i, role in found.items():
+            own = [h for h in headings if h[0] == role]
+            if not own or i >= len(columns):
+                continue
+            column = columns[i]
+            start = min(own, key=lambda h: abs(column - h[2]))[1]
+            if start <= column + 0.005:
+                continue
+            left = [h for h in headings if h[1] < column]
+            if not left:
+                continue
+            reading[i] = left[-1][0]
+        if corrected is not None and reading != corrected:
+            return found
+        corrected = reading
+    if corrected is None or len(set(corrected.values())) != len(corrected):
+        return found
+    return corrected
 
 
 def _hints_in_heading_order(header_rows, columns, width):

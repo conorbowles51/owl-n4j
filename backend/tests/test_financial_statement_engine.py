@@ -4606,6 +4606,136 @@ class HeadingsInOrderTests(unittest.TestCase):
         self.assertEqual(E._hints_in_heading_order(headers, shifted, WIDTH), None)
 
     def test_the_switch_off_keeps_the_nearness_hints(self):
-        with mock.patch.object(E, 'HEADINGS_IN_ORDER', False):
+        # HEADING_LEFT_OF_EDGE corrects the same layout's hints on its own; both off is the nearness reading.
+        with mock.patch.object(E, 'HEADINGS_IN_ORDER', False), mock.patch.object(E, 'HEADING_LEFT_OF_EDGE', False):
             [statement] = self.read('off')
+        self.assertEqual((statement['engine']['proved'], statement['engine']['reason']), (False, 'not_reconciled'))
+
+
+class OneDirectionMonthTests(unittest.TestCase):
+    """A month printing movements in one direction only under 'Credit | Debit | Balance' headings whose amounts end
+    right of their headings (credits end at 452 pt, nearer 'Debit' at 464 pt): nearness named the credit column
+    'debit' (credits only) or the debit column 'balance' (debits only) and no reading reconciled. Geometry from
+    the synthetic 'held-credits-only.pdf' (lx-showcase, 24 Dec)."""
+
+    HEAD = [
+        [('BANK STATEMENT', 25000, 152000)],
+        [('Account Name: BRIANNA COLE', 25000, 170600)],
+        [('Statement Period: 2024-02-01 - 2024-02-29', 25000, 219000)],
+        [('Date', 31000, 50009), ('Description', 113000, 158009), ('Credit', 391000, 415003),
+         ('Debit', 464000, 485006), ('Balance', 537000, 569518)],
+        [('2024-02-01', 31000, 77027), ('Opening Balance', 113000, 182039), ('860.00', 570478, 598001)],
+    ]
+    CREDITS = [
+        [('2024-02-10', 31000, 77027), ('XFER FROM KESTREL PT 7730-610938', 113000, 279059), ('100.00', 424477, 452000),
+         ('960.00', 570478, 598001)],
+        [('2024-02-28', 31000, 77027), ('INTEREST PAID', 113000, 181014), ('1.05', 434485, 452000),
+         ('961.05', 570478, 598001)],
+        [('2024-02-29', 31000, 77027), ('Closing Balance', 113000, 178025), ('961.05', 570478, 598001)],
+    ]
+    DEBITS = [
+        [('2024-02-10', 31000, 77027), ('ATM FENWICK RIDGE RD', 113000, 220000), ('100.00', 497477, 525001),
+         ('760.00', 570478, 598001)],
+        [('2024-02-28', 31000, 77027), ('SERVICE FEE', 113000, 181014), ('1.05', 507485, 525001),
+         ('758.95', 570478, 598001)],
+        [('2024-02-29', 31000, 77027), ('Closing Balance', 113000, 178025), ('758.95', 570478, 598001)],
+    ]
+
+    def read(self, body, revision):
+        return read_statements([dict(page(1, deepcopy(self.HEAD + body)), source_revision=revision)])
+
+    def moves(self, statement):
+        return [(r['fields']['direction'], str(r['fields']['amount_minor'])) for r in statement['_rows']
+                if r['kind'] == 'transaction' and not r['excluded']]
+
+    def test_a_credits_only_month_reads_its_credits(self):
+        [statement] = self.read(self.CREDITS, 'credits-on')
+        self.assertTrue(statement['engine']['proved'], statement['engine'])
+        self.assertEqual(self.moves(statement), [('credit', '10000'), ('credit', '105')])
+
+    def test_a_debits_only_month_reads_its_debits(self):
+        [statement] = self.read(self.DEBITS, 'debits-on')
+        self.assertTrue(statement['engine']['proved'], statement['engine'])
+        self.assertEqual(self.moves(statement), [('debit', '10000'), ('debit', '105')])
+
+    def test_a_heading_starting_left_of_its_amounts_keeps_its_hint(self):
+        headers = [dict(tokens=[dict(t='Credit', x0=391000, x1=415000), dict(t='Debit', x0=464000, x1=485000),
+                                dict(t='Balance', x0=537000, x1=570000)], width=WIDTH)]
+        under = [415000 / WIDTH, 485000 / WIDTH, 570000 / WIDTH]
+        self.assertEqual(E._hints_heading_left_of_edge(headers, under, WIDTH, {0: 'credit', 1: 'debit', 2: 'balance'}),
+                         {0: 'credit', 1: 'debit', 2: 'balance'})
+        # The corrected role is another column's: the hints stay as found.
+        self.assertEqual(E._hints_heading_left_of_edge(headers, [452000 / WIDTH, 455000 / WIDTH], WIDTH,
+                                                       {0: 'debit', 1: 'credit'}), {0: 'debit', 1: 'credit'})
+
+    def test_the_switch_off_holds_the_credits_only_month(self):
+        with mock.patch.object(E, 'HEADING_LEFT_OF_EDGE', False):
+            [statement] = self.read(self.CREDITS, 'credits-off')
+        self.assertEqual((statement['engine']['proved'], statement['engine']['reason']), (False, 'not_reconciled'))
+
+
+class DocumentAmountWidthTests(unittest.TestCase):
+    """A running balance of 100,000 or more leaves too little space for the reading to split a line's amount from
+    its balance, so page 2 stores every amount in one box with its balance ('1155.18 101788.71'). The amount's
+    place was spread by characters over the whole box (its right edge at 493 pt, in no column) and the period was
+    held 'not_reconciled'. The file's page 1 gives the width per character. Geometry from the synthetic
+    'held-balance-over-100k.pdf' (lx-showcase, 24 Dec)."""
+
+    HEADING = [('Date', 31000, 50009), ('Description', 113000, 158009), ('Credit', 391000, 415003),
+               ('Debit', 464000, 485006), ('Balance', 537000, 569518)]
+    CREDITS = [('2024-06-03', 'VARROWPAY SETTLEMENT 0601', '1118.08'), ('2024-06-03', 'VARROWPAY SETTLEMENT 0602', '947.43'),
+               ('2024-06-04', 'VARROWPAY SETTLEMENT 0603', '2098.65'), ('2024-06-05', 'VARROWPAY SETTLEMENT 0604', '896.41'),
+               ('2024-06-06', 'VARROWPAY SETTLEMENT 0605', '230.61'), ('2024-06-07', 'VARROWPAY SETTLEMENT 0606', '2149.19'),
+               ('2024-06-10', 'VARROWPAY SETTLEMENT 0607', '2084.41'), ('2024-06-10', 'VARROWPAY SETTLEMENT 0609', '2069.06')]
+    PAGE1 = [(d, t, a, 'credit') for d, t, a in CREDITS[:4]] + [('2024-06-05', 'PARCELNEST BOXES', '112.31', 'debit'),
+             ('2024-06-05', 'XFER TO B COLE 0417 CONSULTING', '5050.00', 'debit')] + [(d, t, a, 'credit') for d, t, a in CREDITS[4:]]
+    PAGE2 = [('2024-06-14', 'BENCHYARD SELLER FEES', '101.37', 'debit'), ('2024-06-17', 'VARROWPAY SETTLEMENT 0615', '1155.18', 'credit'),
+             ('2024-06-17', 'VARROWPAY SETTLEMENT 0616', '840.72', 'credit'), ('2024-06-18', 'PAGEWELL OFFICE', '91.09', 'debit'),
+             ('2024-06-19', 'VARROWPAY SETTLEMENT 0618', '1455.70', 'credit')]
+
+    @staticmethod
+    def right(text, edge):
+        return (text, edge - round(len(text) * 4650), edge)
+
+    def sources(self, revision):
+        balance = 9832345  # 98,323.45
+        p1 = [[('BANK STATEMENT', 25000, 152000)], [('Account Name: PENHOLLOW RESALE LLC', 25000, 223400)],
+              [('Statement Period: 2024-06-01 - 2024-06-30', 25000, 219000)], list(self.HEADING),
+              [('2024-06-01', 31000, 77027), ('Opening Balance', 113000, 182039), self.right('98323.45', 598001)]]
+        for day, text, amount, direction in self.PAGE1:
+            minor = int(amount.replace('.', ''))
+            balance += minor if direction == 'credit' else -minor
+            p1.append([(day, 31000, 77027), (text, 113000, 256038),
+                       self.right(amount, 452000 if direction == 'credit' else 525001),
+                       self.right('%d.%02d' % divmod(balance, 100), 598001)])
+        p2 = [[('Date Description', 31000, 158009), ('Credit Debit Balance', 391000, 569518)]]
+        for day, text, amount, direction in self.PAGE2:
+            minor = int(amount.replace('.', ''))
+            balance += minor if direction == 'credit' else -minor
+            start = 419473 if direction == 'credit' and len(amount) == 7 else (
+                424477 if direction == 'credit' else 497477 if len(amount) == 6 else 502481)
+            p2.append([('%s %s' % (day, text), 31000, 256038),
+                       ('%s %d.%02d' % ((amount,) + divmod(balance, 100)), start, 598001)])
+        p2.append([('2024-06-30 Closing Balance', 31000, 178025), self.right('%d.%02d' % divmod(balance, 100), 598001)])
+        return [dict(page(1, p1), source_revision=revision + '1'), dict(page(2, p2), source_revision=revision + '2')]
+
+    def moves(self, statement):
+        return [(r['fields']['direction'], str(r['fields']['amount_minor'])) for r in statement['_rows']
+                if r['kind'] == 'transaction' and not r['excluded']]
+
+    def test_page_two_amounts_take_their_columns_from_page_one_widths(self):
+        [statement] = read_statements(self.sources('wide-on'))
+        self.assertTrue(statement['engine']['proved'], statement['engine'])
+        expected = [(d, a.replace('.', '')) for _, _, a, d in self.PAGE1 + self.PAGE2]
+        self.assertEqual(self.moves(statement), expected)
+
+    def test_amounts_without_thousands_separators_are_boxed_amounts(self):
+        self.assertTrue(E._boxed_amount('1155.18'))
+        self.assertTrue(E._boxed_amount('101788.71'))
+        self.assertFalse(E._boxed_amount('2024'))
+        self.assertFalse(E._boxed_amount('0417-552019'))
+
+    def test_the_switch_off_holds_the_period(self):
+        with mock.patch.object(E, 'DOCUMENT_AMOUNT_WIDTH', False):
+            [statement] = read_statements(self.sources('wide-off'))
         self.assertEqual((statement['engine']['proved'], statement['engine']['reason']), (False, 'not_reconciled'))
