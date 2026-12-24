@@ -180,6 +180,27 @@ def test_a_text_longer_than_the_local_model_reads_fails_that_text_only(monkeypat
         embed(["long", "down"])  # the server not answering still stops the run
 
 
+def test_with_local_models_the_vector_text_fits_the_embedding_models_own_window(monkeypatch):
+    # nomic-embed-text as Ollama ships it reads 2,048 tokens: a 6,000-character piece cut to the hosted model's 8,000
+    # was refused, and every long piece of a case went without a vector
+    from services import embedding_service, local_models
+    from services.embed_all import runner
+    seen = []
+
+    class Svc:
+        def generate_embeddings_batch(self, texts, batch_size=64):
+            seen.extend(texts)
+            return [[1.0] for _ in texts]
+    monkeypatch.setattr(embedding_service, "EmbeddingService", Svc)
+    monkeypatch.setattr(local_models, "enabled", lambda: True)
+    monkeypatch.setattr(local_models, "config", lambda: {"embedding": {"model": "nomic-embed-text", "context": 2048}})
+    assert runner.embed_limit() == 2007
+    runner.default_embed()(["x" * 6000, "short"])
+    assert [len(t) for t in seen] == [2007, 5]
+    monkeypatch.setattr(local_models, "enabled", lambda: False)
+    assert runner.embed_limit() == core.MAX_TOKEN_WEIGHT  # the hosted model keeps its own limit
+
+
 def test_a_new_reader_version_changes_every_area_signature(monkeypatch):
     from services.embed_all import sources
 

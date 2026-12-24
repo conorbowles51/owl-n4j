@@ -72,15 +72,32 @@ def _invalid_input(exc: Exception) -> bool:
         "maximum input length" in str(exc).lower() or "invalid 'input" in str(exc).lower()
 
 
+def embed_limit() -> int:
+    """The longest vector text, in clamp's weight: the hosted model's 8,192 tokens, or, with local models, the window the
+    settings give the embedding model (nomic-embed-text as Ollama ships it reads 2,048). Only the vector's text is cut to
+    it; the stored passage stays whole."""
+    from services.embed_all.core import MAX_TOKEN_WEIGHT
+    from services import local_models
+    if not local_models.enabled():
+        return MAX_TOKEN_WEIGHT
+    try:
+        context = int(local_models.config()["embedding"].get("context") or 0)
+    except Exception:
+        return MAX_TOKEN_WEIGHT
+    # clamp counts a character as at least one token, so a margin of 2 % keeps the special tokens inside the window
+    return min(MAX_TOKEN_WEIGHT, int(context * 0.98)) if context > 0 else MAX_TOKEN_WEIGHT
+
+
 def default_embed() -> Callable[[list[str]], list[list[float] | None]]:
     """Vectors for the texts, in order. A text the service refuses as invalid input comes back as ``None``; any other
     failure (no credits, rate limit, outage) raises, so the run stops and tries again later."""
     from services.embed_all.core import clamp
     from services.embedding_service import EmbeddingService
     svc = EmbeddingService()
+    limit = embed_limit()
 
     def embed(texts: list[str]) -> list[list[float] | None]:
-        texts = [clamp(t) for t in texts]
+        texts = [clamp(t, limit) for t in texts]
         try:
             out = svc.generate_embeddings_batch(texts, batch_size=64)
         except Exception as exc:
