@@ -314,7 +314,7 @@ class CaseStore:
         dlon = r / (111_000.0 * max(0.2, abs(cos(radians(place["lat"])))))
         rows = self.q(
             "SELECT record_uid, extraction_id, start_utc, lat, lon, radius_m FROM pol_place_observation WHERE "
-            "case_id = :c AND kind = 'presence' AND lat BETWEEN :a AND :b AND lon BETWEEN :x AND :y "
+            "case_id = :c AND kind = 'presence' AND " + ACTIVE_PHONE + " AND lat BETWEEN :a AND :b AND lon BETWEEN :x AND :y "
             "AND (CAST(:e AS uuid[]) IS NULL OR extraction_id = ANY(CAST(:e AS uuid[])))",
             a=place["lat"] - dlat, b=place["lat"] + dlat, x=place["lon"] - dlon, y=place["lon"] + dlon,
             e=phones).fetchall()
@@ -640,7 +640,7 @@ class CaseStore:
     def phrase_counts(self, phrases: list[str]) -> dict[str, int]:
         out = {}
         for ph in phrases[:200]:
-            out[ph] = self.q("SELECT count(*) FROM phone_comm_events WHERE case_id = :c AND body ILIKE :p",
+            out[ph] = self.q("SELECT count(*) FROM phone_comm_events WHERE case_id = :c AND " + ACTIVE_PHONE + " AND body ILIKE :p",
                              p=f"%{ph}%").scalar() or 0
         return out
 
@@ -650,7 +650,7 @@ class CaseStore:
         from math import cos, radians
         dlon = r / (111_000.0 * max(0.2, abs(cos(radians(lat)))))
         rows = self.q("SELECT extraction_id, start_utc::date, lat, lon FROM pol_place_observation WHERE case_id = :c AND "
-                      "kind = 'presence' AND lat BETWEEN :a AND :b AND lon BETWEEN :x AND :y",
+                      "kind = 'presence' AND " + ACTIVE_PHONE + " AND lat BETWEEN :a AND :b AND lon BETWEEN :x AND :y",
                       a=lat - dlat, b=lat + dlat, x=lon - dlon, y=lon + dlon).fetchall()
         near: dict[str, set] = defaultdict(set)
         for e, d, la, lo in rows:
@@ -658,7 +658,7 @@ class CaseStore:
                 continue
             if M.haversine_m(lat, lon, la, lo) <= r:
                 near[str(e)].add(d)
-        total = self.q("SELECT count(DISTINCT extraction_id) FROM pol_place_observation WHERE case_id = :c").scalar() or 0
+        total = self.q("SELECT count(DISTINCT extraction_id) FROM pol_place_observation WHERE case_id = :c AND " + ACTIVE_PHONE).scalar() or 0
         return {"phones_near": len(near), "phones_total": max(total - len(set(exclude or ())), 0),
                 "days": len({d for v in near.values() for d in v}), "radius_m": r}
 
@@ -829,6 +829,11 @@ def text_key(words: str) -> str:
     """A fixed-size stand-in for a text, equal exactly when the texts are equal (128-bit digest). A record's key held
     a second copy of its whole body: on Phone reference 1 that was half of a 6 GB read (18 Nov)."""
     return hashlib.blake2b(words.encode("utf-8", "surrogatepass"), digest_size=16).hexdigest()
+
+
+# A replaced phone report stays readable, but its records are the same phone's again: every count and reading of the
+# case's records takes only the reports in force, or one phone counts as two and one message twice.
+ACTIVE_PHONE = "extraction_id IN (SELECT id FROM phone_extractions WHERE case_id = :c AND standing = 'active')"
 
 
 def contact_dup_key(kind, at, body, ends) -> tuple | None:

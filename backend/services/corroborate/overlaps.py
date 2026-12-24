@@ -612,8 +612,11 @@ MAX_RECORDS = 50_000
 def case_size(db, case_id) -> int:
     from sqlalchemy import text as _text
     c = {"c": str(case_id)}
-    n = db.execute(_text("SELECT count(*) FROM phone_comm_events WHERE case_id = :c"), c).scalar() or 0
-    n += db.execute(_text("SELECT count(*) FROM pol_place_observation WHERE case_id = :c"), c).scalar() or 0
+    from services.corroborate.store import ACTIVE_PHONE
+    # only the reports in force: a replaced report's records are never read, so they never count against the limit
+    n = db.execute(_text("SELECT count(*) FROM phone_comm_events WHERE case_id = :c AND " + ACTIVE_PHONE), c).scalar() or 0
+    n += db.execute(_text("SELECT count(*) FROM pol_place_observation WHERE case_id = :c AND " + ACTIVE_PHONE),
+                    c).scalar() or 0
     return int(n)
 
 
