@@ -47,6 +47,11 @@ def to_wire(messages: list[Any]) -> list[dict[str, Any]]:
 
 # Text with many dates, numbers and record ids takes more tokens than prose: about three characters each.
 CHARS_PER_TOKEN = 3
+# When the model says the conversation did not fit, it is sent again shortened to these characters per token. A model
+# server that refuses gives no count, so the steps are fixed. Tool results full of record ids measured 1.2 characters a
+# token (lx-showcase, 24 Dec 2026: 247,476 characters read as 203,284 tokens), so the last step allows one character
+# a token, about as dense as any tokenizer goes.
+RETRY_CHARS_PER_TOKEN = (CHARS_PER_TOKEN, 2.1, 1.0)
 PUT_AWAY = ("\n[Shortened here to make room: this is the first {kept} of {total} characters of the result. Call the tool "
             "again for a smaller part, or say in the answer that this result was read only in part.]")
 
@@ -104,13 +109,13 @@ class LocalChat(BaseChatModel):
                   **kwargs: Any) -> ChatResult:
         tools, wire = kwargs.get("tools"), to_wire(messages)
         room = local_models.room_for_prompt(self.model_id)
-        for share in (CHARS_PER_TOKEN, CHARS_PER_TOKEN * 0.7):
+        for step, share in enumerate(RETRY_CHARS_PER_TOKEN):
             try:
                 answer = local_models.chat(self.model_id, fitted(wire, int(room * share), tools), tools=tools,
                                            thinking=self.thinking)
                 break
             except local_models.PromptTooLong:
-                if share != CHARS_PER_TOKEN:
+                if step == len(RETRY_CHARS_PER_TOKEN) - 1:
                     raise
         if answer["finish_reason"] != "stop":
             # An answer cut at its limit is never shown as whole, and a cut tool call is never run.

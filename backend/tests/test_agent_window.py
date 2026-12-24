@@ -82,3 +82,27 @@ def test_with_no_model_named_the_window_is_the_agent_roles_model(monkeypatch):
     monkeypatch.setattr(local_models, "config", lambda: found)
     assert window.window_of(None) == 32768
     assert window.window_of("m-other") == 4096
+
+
+def test_a_conversation_of_record_ids_is_shortened_until_it_fits(monkeypatch):
+    """A model refused a run whose tool results read at 1.2 characters a token: after two tries it gave up."""
+    from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+
+    monkeypatch.setattr(local_models, "room_for_prompt", lambda model_id: 1000)
+    sent = []
+
+    def chat(model_id, wire, **kwargs):
+        size = len(json.dumps([wire, kwargs.get("tools") or []], ensure_ascii=False))
+        sent.append(size)
+        if size / 1.2 >= 1000:  # this model reads ids at 1.2 characters a token
+            raise local_models.PromptTooLong("did not fit")
+        return {"text": "done", "finish_reason": "stop", "tool_calls": [],
+                "usage": {"prompt_tokens": int(size / 1.2), "completion_tokens": 1, "total_tokens": int(size / 1.2) + 1}}
+
+    monkeypatch.setattr(local_models, "chat", chat)
+    ids = " ".join(f"{n:08x}-1a2b-4c3d-8e9f-0123456789ab" for n in range(60))
+    messages = [SystemMessage("rules"), HumanMessage("where?"),
+                ToolMessage(ids, tool_call_id="1", name="a"), ToolMessage("last", tool_call_id="2", name="b")]
+    result = local_chat.LocalChat(model_id="m")._generate(messages)
+    assert result.generations[0].message.content == "done"
+    assert len(sent) == 3 and sent[-1] <= 1000
