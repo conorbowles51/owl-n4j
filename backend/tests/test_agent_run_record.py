@@ -135,6 +135,23 @@ class RunRecordTests(RunRecordFixture):
         self.assertEqual((run.tool_budget, run.tool_calls_used), (28, 1))
         self.assertTrue(run.prompt_version_label.startswith("v1"))
 
+    def test_a_prompt_version_that_cannot_be_read_keeps_the_new_conversation(self):
+        # 24 Dec, local models on a scratch copy: the version step failed and rolled the session back, which took the
+        # new conversation and the person's message with it; the run's insert then failed on its missing conversation
+        from services.agent.service import AgentService
+        db, user = self.fx.db, self.fx.user
+        thread = storage.create_thread(db, user=user, case_id=self.fx.case.id, title="t")
+        storage.append_message(db, thread=thread, role="user", content="Where were the phones?")
+        with patch.object(run_record, "current_prompt_version", side_effect=AttributeError("no attribute 'role'")):
+            version = AgentService._prompt_version(db)
+        self.assertEqual(version, {"prompt_version": None, "prompt_version_label": "not recorded: AttributeError"})
+        run = storage.create_run(db, thread=thread, user=user, provider="ollama", model_id="m", input_message="q",
+                                 tool_budget=28, **version)
+        db.commit()
+        self.assertIsNotNone(db.get(AgentThread, thread.id))
+        self.assertEqual(db.get(AgentRun, run.id).thread_id, thread.id)
+        self.assertEqual(db.query(AgentMessage).filter_by(thread_id=thread.id).count(), 1)
+
     def test_prompt_version_is_stable_and_changes_with_prompt_or_tools(self):
         source = run_record.prompt_version_source()
         self.assertGreaterEqual(len(source["tools"]), 30)

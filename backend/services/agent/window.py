@@ -40,7 +40,7 @@ def window_of(model_id: str | None) -> int | None:
     if not local_models.enabled():
         return None
     try:
-        return int(local_models.model(model_id or local_models.role("agent"))["context"])
+        return int(local_models.model(model_id or local_models.role_model("agent"))["context"])
     except (KeyError, TypeError, ValueError, local_models.LocalModelError):
         return None
 

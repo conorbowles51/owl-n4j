@@ -908,12 +908,15 @@ class AgentService:
     @staticmethod
     def _prompt_version(db: Session) -> dict[str, Any]:
         """The prompt version this run is given (sha256 and readable label), registered on first use."""
+        # In a savepoint: the new conversation and the person's message are not committed yet, and a plain rollback
+        # here lost them, so the run's insert then failed on its missing conversation (every new conversation failed
+        # while the version could not be read, measured 24 Dec on a scratch copy with local models).
         try:
-            sha, source = run_record.current_prompt_version()
-            return {"prompt_version": sha, "prompt_version_label": run_record.register_prompt_version(db, sha, source)}
+            with db.begin_nested():
+                sha, source = run_record.current_prompt_version()
+                return {"prompt_version": sha, "prompt_version_label": run_record.register_prompt_version(db, sha, source)}
         except Exception as exc:  # noqa: BLE001 - the run goes ahead; its record says the version was not read
             logger.exception("Agent prompt version could not be computed")
-            db.rollback()
             return {"prompt_version": None, "prompt_version_label": f"not recorded: {type(exc).__name__}"}
 
     @staticmethod

@@ -71,3 +71,14 @@ def test_a_results_share_is_unchanged_for_a_cloud_window_and_small_for_a_small_o
     assert message_budget_chars(cloud, cloud) == 12_000
     small = run_budget_chars(16_384)
     assert message_budget_chars(small, small) < 8_000
+
+
+def test_with_no_model_named_the_window_is_the_agent_roles_model(monkeypatch):
+    # run_record asks window_of(None) for every run; it called a function local_models does not have, the
+    # AttributeError escaped, and every agent run on a local model lost its new conversation (24 Dec)
+    found = {"models": [{"id": "m-agent", "context": 32768}, {"id": "m-other", "context": 4096}],
+             "roles": {"agent": "m-agent", "chat": "m-other"}}
+    monkeypatch.setattr(local_models, "enabled", lambda: True)
+    monkeypatch.setattr(local_models, "config", lambda: found)
+    assert window.window_of(None) == 32768
+    assert window.window_of("m-other") == 4096
