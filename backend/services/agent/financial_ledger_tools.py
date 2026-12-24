@@ -6,6 +6,7 @@ Pagination re-captures the complete bounded population and rejects changed
 revisions, rather than presenting a page as a complete analysis.
 """
 from collections import Counter
+from copy import deepcopy
 from datetime import date
 from hashlib import sha256
 import json
@@ -542,13 +543,33 @@ def read_financial_ledger(session, *, case_id, account_ids=None, account_holders
     the matching included payments. Missing dates remain explicit.
 
     ``ledger_cache`` (services.agent.ledger_run_cache, one per agent run): the payment capture of a scope is read
-    once and used again only while every row it read is unchanged.
+    once and used again only while every row it read is unchanged; so is the prepared read of one query (totals,
+    coverage, judgement indexes, the matching rows), so a continuation page builds only its own rows. Measured on
+    live 24 Dec: every 100-row page of one search re-prepared the whole ledger, 20.7 s a page on BNB2 (27,765
+    payments) and 6.6-8.0 s on the Demo case (11,453), with the capture already kept.
     """
     case_id = _uuid(case_id)
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= MAX_PAGE_SIZE:
         raise FinancialLedgerToolError(f'Use a nonnegative offset and a page limit from 1 to {MAX_PAGE_SIZE}.')
     if offset and not expected_revision:
         raise FinancialLedgerToolError('Continuation pages require the revision from the first page.')
+    params = dict(account_ids=account_ids, account_holders=account_holders, start_date=start_date,
+        end_date=end_date, filters=filters, population=population, view=view, group_by=group_by,
+        expected_ledger_revision=expected_ledger_revision)
+
+    def prepare():
+        return _prepare_ledger_read(session, case_id=case_id, ledger_cache=ledger_cache, **params)
+    if ledger_cache is None:
+        prepared = prepare()
+    else:
+        key = ('prepared-read', str(case_id), json.dumps(params, sort_keys=True, separators=(',', ':'), default=str))
+        prepared = ledger_cache.read(session, key, case_id, prepare, group='prepared')
+    return _ledger_page(prepared, offset, limit, expected_revision)
+
+
+def _prepare_ledger_read(session, *, case_id, account_ids, account_holders, start_date, end_date, filters,
+        population, view, group_by, expected_ledger_revision, ledger_cache):
+    """Everything of a read except its page (see read_financial_ledger). An unavailable read is returned as is."""
     if population not in ('working', 'verified') or view not in ('transactions', 'groups', 'coverage', 'excluded', 'incomplete'):
         raise FinancialLedgerToolError('Choose a supported ledger population and view.')
     if group_by not in ('account', 'month', 'counterparty', 'category', 'counterparty_month'):
@@ -689,6 +710,7 @@ def read_financial_ledger(session, *, case_id, account_ids=None, account_holders
             included_in_totals=eligible(reading), exclusion_reason=None if eligible(reading) else reading['exclusion_reason'],
             provenance=_row_provenance(reading, judgements, by_id, load_row, correctors),
             **_row_citations(row, source))
+    rows = None
     if view == 'groups':
         items = _totals(matching, group_by, behind=behind)
     elif view == 'coverage':
@@ -707,26 +729,47 @@ def read_financial_ledger(session, *, case_id, account_ids=None, account_holders
             and r['row']['account_id'] in selected_account_ids
             and (not table.currency or r['row']['currency'] == table.currency)
             and (not table.source_document_id or r['row']['source_document_id'] == table.source_document_id)]
-        items = [row_item(r) for r in excluded]
+        items, rows = None, excluded
     else:
-        items = [row_item(r) for r in matching]
+        items, rows = None, matching
+    if rows is not None and any(r['row']['source_document_id'] not in source_index for r in rows):
+        # Checked for every row, as when every row was built: no page of a read with a lost source is returned.
+        raise FinancialLedgerToolError('A ledger source is unavailable in this case.')
     revision = sha256(json.dumps(dict(ledger_revision=ledger_revision, population=population, view=view,
         grouping=group_by if view == 'groups' else None, filters=captured_view['filters'],
         imported_source_document_ids=captured_view.get('imported_source_document_ids')), sort_keys=True,
         separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
-    if expected_revision is not None and expected_revision != revision:
-        return _unavailable(case_id, 'The ledger or scope changed. Restart at offset 0 before continuing; no mixed-revision page was returned.', code='stale_revision')
-    total = len(items)
-    return dict(schema='loupe.agent.financial_ledger/1', case_id=str(case_id), available=True,
-        reason=None, revision=revision, ledger_revision=ledger_revision, population=population, view=view,
-        group_by=group_by if view == 'groups' else None, filters=captured_view['filters'],
-        start_date=start.isoformat() if start else None, end_date=end.isoformat() if end else None,
-        total_matching=total, returned=len(items[offset:offset+limit]), offset=offset,
-        has_more=offset+limit < total, next_offset=offset+limit if offset+limit < total else None,
-        items=items[offset:offset+limit], totals=totals, coverage=scope_coverage,
-        judgement_calls=_page_judgements(judgements, items[offset:offset+limit]),
+    return dict(available=True, revision=revision, rows=rows, items=items, row_item=row_item, judgements=judgements,
+        head=dict(schema='loupe.agent.financial_ledger/1', case_id=str(case_id), available=True,
+            reason=None, revision=revision, ledger_revision=ledger_revision, population=population, view=view,
+            group_by=group_by if view == 'groups' else None, filters=captured_view['filters'],
+            start_date=start.isoformat() if start else None, end_date=end.isoformat() if end else None),
+        totals=totals, coverage=scope_coverage,
         open_judgement_calls=behind(matching) if view in ('transactions', 'groups') else None,
-        **({'grouping_basis': COUNTERPARTY_GROUPING} if view == 'groups' and group_by in ('counterparty', 'counterparty_month') else {}),
+        extra={'grouping_basis': COUNTERPARTY_GROUPING} if view == 'groups' and group_by in ('counterparty', 'counterparty_month') else {})
+
+
+def _ledger_page(prepared, offset, limit, expected_revision):
+    """One page of a prepared read: only the page's rows are built (row_item). The kept parts are copied, so a caller
+    that changes its page never changes the next one."""
+    if not prepared.get('available'):
+        return prepared
+    case_id = prepared['head']['case_id']
+    if expected_revision is not None and expected_revision != prepared['revision']:
+        return _unavailable(case_id, 'The ledger or scope changed. Restart at offset 0 before continuing; no mixed-revision page was returned.', code='stale_revision')
+    if prepared['rows'] is not None:
+        total = len(prepared['rows'])
+        page = deepcopy([prepared['row_item'](r) for r in prepared['rows'][offset:offset+limit]])
+    else:
+        total = len(prepared['items'])
+        page = deepcopy(prepared['items'][offset:offset+limit])
+    return dict(**deepcopy(prepared['head']),
+        total_matching=total, returned=len(page), offset=offset,
+        has_more=offset+limit < total, next_offset=offset+limit if offset+limit < total else None,
+        items=page, totals=deepcopy(prepared['totals']), coverage=deepcopy(prepared['coverage']),
+        judgement_calls=_page_judgements(prepared['judgements'], page),
+        open_judgement_calls=deepcopy(prepared['open_judgement_calls']),
+        **deepcopy(prepared['extra']),
         applied=False, limitation=LIMITATION)
 
 

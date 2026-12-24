@@ -404,10 +404,10 @@ class SharedCaptureTests(LedgerToolFixture):
             def __init__(self):
                 self.kept = {}
 
-            def read(self, session, key, case_id, compute):
-                if key not in self.kept:
-                    self.kept[key] = compute()
-                return self.kept[key]
+            def read(self, session, key, case_id, compute, group='capture'):
+                if (group, key) not in self.kept:
+                    self.kept[group, key] = compute()
+                return self.kept[group, key]
         self.source(rows=7, amount=1000)
         self.source(self.card, currency='USD', rows=3, amount=10)
         shared = Shared()
@@ -425,7 +425,46 @@ class SharedCaptureTests(LedgerToolFixture):
                 self.assertEqual(dump(list(shared.kept.values())), before)
                 self.assertEqual(dump(got), dump(expected))
                 self.assertEqual(dump(again), dump(expected))
-        self.assertEqual(len(shared.kept), 1)
+        self.assertEqual(len([key for key in shared.kept if key[0] == 'capture']), 1)
+
+    def test_continuation_pages_of_one_query_build_only_their_own_rows(self):
+        """lx-showcase 24 Dec: every 100-row page of one search re-prepared the whole ledger (20.7 s a page on BNB2's
+        27,765 payments). The run keeps the prepared read; a page builds only the rows it returns."""
+        import json
+        from services.agent import financial_ledger_tools as tools
+
+        class Shared:
+            def __init__(self):
+                self.kept = {}
+
+            def read(self, session, key, case_id, compute, group='capture'):
+                if (group, key) not in self.kept:
+                    self.kept[group, key] = compute()
+                return self.kept[group, key]
+        self.source(rows=7, amount=1000)
+        dump = lambda value: json.dumps(value, sort_keys=True, default=str)
+        fresh_first = self.read(limit=3, filters={'search': 'Exact'})
+        fresh_second = self.read(limit=3, offset=3, expected_revision=fresh_first['revision'], filters={'search': 'Exact'})
+        shared, built = Shared(), []
+        real = tools._row_provenance
+
+        def counted(*args, **kwargs):
+            built.append(1)
+            return real(*args, **kwargs)
+        with patch.object(tools, '_row_provenance', counted):
+            first = self.read(ledger_cache=shared, limit=3, filters={'search': 'Exact'})
+            first['coverage']['changed_by_caller'] = True
+            first['items'][0]['source']['changed_by_caller'] = True
+            second = self.read(ledger_cache=shared, limit=3, offset=3, expected_revision=first['revision'],
+                               filters={'search': 'Exact'})
+        self.assertEqual(len(built), 6)
+        self.assertEqual(second['total_matching'], 7)
+        first['coverage'].pop('changed_by_caller')
+        first['items'][0]['source'].pop('changed_by_caller')
+        self.assertEqual(dump(first), dump(fresh_first))
+        self.assertEqual(dump(second), dump(fresh_second))
+        stale = self.read(ledger_cache=shared, limit=3, offset=3, expected_revision='0' * 64, filters={'search': 'Exact'})
+        self.assertEqual(stale['reason_code'], 'stale_revision')
 
 
 class CorrectedFinancialAgentLedgerTests(unittest.TestCase):
