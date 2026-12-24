@@ -2446,6 +2446,9 @@ Only include candidates with score >= 5."""
             # separate from retrieved evidence so it cannot be mistaken for a
             # source and is traceable by its stored version identifier.
             context = f"{mandate_context_block[:12000]}\n\n{context}"
+        positions_note = self._positions_not_read_note(question, case_id, debug_log)
+        if positions_note:
+            context = f"{context}\n\n{positions_note}"
 
         # Build context description
         parts = []
@@ -2484,6 +2487,8 @@ Only include candidates with score >= 5."""
             context_sections.insert(0, "CURRENT VIEW CONTEXT")
         if mandate_context_block:
             context_sections.insert(0, "CASE MANDATE")
+        if positions_note:
+            context_sections.append("PHONE POSITIONS NOT READ")
 
         _add_stage(
             "Context Building", 6, t6,
@@ -2732,6 +2737,54 @@ Only include candidates with score >= 5."""
         if debug_log is not None:
             debug_log["phone_selected"] = {"asked": len(phone_context.get("record_ids") or []), "read": read}
         return found, read
+
+    # Chat reads phone messages, documents, payments and graph entities, never a phone's recorded positions
+    # (pol_place_observation). Asked where someone or a phone was, the model read the missing positions as "nothing
+    # places the phone there" (24 Dec, showcase copy: 5,654 positions in force, three phones together on three nights).
+    _PLACE_QUESTION = re.compile(
+        r"\b(where|whereabouts|locat\w*|position\w*|place[ds]?|went|gone|go(?:es|ing)? to|visit\w*|travel\w*|"
+        r"mov(?:e|ed|es|ing|ements?)|near\w*|together|met|meet\w*|gps|cell(?: site| tower|s)?|wi-?fi|route|"
+        r"trip\w*|journey\w*|drove|driv\w*|been at|was at|were at|at home|home)\b",
+        re.IGNORECASE,
+    )
+
+    @staticmethod
+    def positions_not_read_text(count: int) -> str:
+        return (
+            "PHONE POSITIONS NOT READ\n"
+            f"This case holds {count:,} phone positions (GPS, cell sites and Wi-Fi). Chat does not read them, so the "
+            "passages above place a phone or person somewhere only when a message or document says so. Never write "
+            "that a phone or person has no location record, or that nothing places them somewhere. When the question "
+            "asks where a phone or person was, answer from the passages, then say plainly that Chat did not read the "
+            "phone positions, and that Who overlaps with whom on Corroborate, the phone's map or the Agent shows them."
+        )
+
+    def _positions_not_read_note(self, question: str, case_id: Optional[str],
+                                 debug_log: Optional[Dict] = None) -> str:
+        """The note that tells the model Chat did not read this case's phone positions, when the question is about
+        place and the case holds positions in force. Empty otherwise."""
+        if not case_id or not question or not self._PLACE_QUESTION.search(question):
+            return ""
+        try:
+            from postgres.session import _get_engine
+            from sqlalchemy import text as _text
+            from services.corroborate.store import ACTIVE_PHONE
+            with _get_engine().connect() as conn:
+                count = int(conn.execute(
+                    _text("SELECT count(*) FROM pol_place_observation WHERE case_id = :c AND " + ACTIVE_PHONE),
+                    {"c": str(case_id)}).scalar() or 0)
+        except Exception as exc:  # unknown count: the model is still told it did not read positions
+            if debug_log is not None:
+                debug_log["positions_not_read"] = {"error": str(exc)[:300]}
+            return (
+                "PHONE POSITIONS NOT READ\n"
+                "Chat does not read phone positions (GPS, cell sites and Wi-Fi). Never write that a phone or person "
+                "has no location record, or that nothing places them somewhere; say plainly that Chat did not read "
+                "the phone positions."
+            )
+        if debug_log is not None:
+            debug_log["positions_not_read"] = {"positions": count}
+        return self.positions_not_read_text(count) if count else ""
 
     def _phone_contact_passages(self, question: str, case_id: str,
                                 debug_log: Optional[Dict] = None) -> List[Dict[str, Any]]:
