@@ -28,17 +28,29 @@ which while who whom why will with would you your yours yourself yourselves tell
 message messages phone phones text texts sent send call calls called anyone someone something did does any ever
 please know about mention mentioned""".split())
 WORD = re.compile(r"[^\W_]{3,}", re.UNICODE)
-PHRASE = re.compile(r'"([^"]{3,80})"')
+# A phrase in double quotes, curly quotes, or single quotes that do not sit inside a word ("Kell's" opens nothing)
+PHRASE = re.compile(r'"([^"]{3,80})"|“([^“”]{3,80})”|‘([^‘’]{3,80})’|'
+                    r"(?<![^\W_])'([^']{3,80})'(?![^\W_])")
 DIGITS = re.compile(r"\+?\d[\d\s().-]{5,}\d")
+# A reference of letters and digits ("V-0388", "1HN-2919", "INV1187") is what a record is found by, so it comes
+# before plain words, which the limit of 8 would otherwise keep in its place; an ordinal ("16th") is not one
+IDENT = re.compile(r"(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[^\W\d_])[^\W_]+(?:-[^\W_]+)*(?![\w-])")
+ORDINAL = re.compile(r"\d+(?:st|nd|rd|th)", re.IGNORECASE)
+
+
+def _reference(token: str) -> bool:
+    return len(token) >= 3 and not ORDINAL.fullmatch(token)
 
 
 def terms(question: str) -> list:
-    """The question's search terms, folded: quoted phrases, numbers (digits only), then words of 3 or more letters
-    that are not common words, longest first; at most 8."""
+    """The question's search terms, folded: quoted phrases (in any quotes), references of letters and digits,
+    numbers (digits only), then words of 3 or more letters that are not common words, longest first; at most 8."""
     out = []
-    for p in PHRASE.findall(question or ""):
-        out.append(F.fold(p))
+    for groups in PHRASE.findall(question or ""):
+        out.append(F.fold(next(g for g in groups if g)))
     rest = PHRASE.sub(" ", question or "")
+    out.extend(F.fold(r) for r in IDENT.findall(rest) if _reference(r))
+    rest = IDENT.sub(lambda m: " " if _reference(m.group()) else m.group(), rest)
     for d in DIGITS.findall(rest):
         digits = re.sub(r"\D", "", d)
         if len(digits) >= 4:
