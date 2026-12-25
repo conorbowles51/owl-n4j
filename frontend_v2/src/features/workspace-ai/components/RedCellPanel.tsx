@@ -30,7 +30,7 @@ export function RedCellPanel({ caseId, theoryId, canEdit }: { caseId: string; th
       </p>
       {tally.data && (
         <p data-testid="red-cell-tally">
-          From earlier sweeps of this theory: {tally.data.total} proposed, {tally.data.accepted} accepted by a person,{" "}
+          From earlier sweeps of this theory: {tally.data.total} proposed, {tally.data.accepted} accepted,{" "}
           {tally.data.rejected} rejected, {tally.data.waiting} waiting.
           {tally.data.truncated ? " (Counted over the latest 100 alternatives in this case.)" : ""}
         </p>

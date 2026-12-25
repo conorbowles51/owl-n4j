@@ -275,8 +275,8 @@ export function DisconfirmPanel({ caseId, theoryId, canEdit }: { caseId: string;
       </p>
       {counts && (
         <p data-testid="disconfirm-tally">
-          Counter-arguments: {counts.counter_arguments.total} proposed, {counts.counter_arguments.accepted} accepted by a
-          person, {counts.counter_arguments.rejected} rejected, {counts.counter_arguments.waiting} waiting. Red cell:{" "}
+          Counter-arguments: {counts.counter_arguments.total} proposed, {counts.counter_arguments.accepted} accepted,{" "}
+          {counts.counter_arguments.rejected} rejected, {counts.counter_arguments.waiting} waiting. Red cell:{" "}
           {counts.red_cell.total} proposed, {counts.red_cell.accepted} accepted, {counts.red_cell.rejected} rejected,{" "}
           {counts.red_cell.waiting} waiting.
         </p>
@@ -290,7 +290,7 @@ export function DisconfirmPanel({ caseId, theoryId, canEdit }: { caseId: string;
                 <p className="font-medium">{String(c.content.title ?? "")}</p>
                 <p className="whitespace-pre-wrap text-xs">{c.person_text || c.model_text}</p>
                 <p className="text-xs text-muted-foreground">
-                  Written by {c.proposal.model || "a model"}, accepted by {c.accepted_by || "a person"}. A model's
+                  Written by {c.proposal.model || "a model"}, accepted{c.accepted_by ? ` by ${c.accepted_by}` : ""}. A model's
                   reading of its cited sources.
                 </p>
               </li>

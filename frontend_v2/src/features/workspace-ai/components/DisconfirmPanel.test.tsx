@@ -217,6 +217,22 @@ describe("DisconfirmPanel", () => {
     expect(screen.queryByTestId("disconfirm-fold")).toBeNull()
   })
 
+  it("never says a person accepted when the reviewer may be an automated account", async () => {
+    show({
+      counter_arguments: [{
+        id: "p2", case_id: "c1", output_type: "counter_argument", review_status: "accepted", content: { title: "A call" },
+        citations: [], proposal: { kind: "counter_argument", model: "deepseek-v4-pro" }, accepted_by: null,
+        model_text: "The call shows it.", person_text: null,
+      }],
+    })
+    const tally = (await screen.findByTestId("disconfirm-tally")).textContent ?? ""
+    expect(tally).toContain("Counter-arguments: 2 proposed, 1 accepted, 1 rejected")
+    expect(tally).not.toContain("person")
+    const card = (await screen.findByTestId("counter-arguments")).textContent ?? ""
+    expect(card).toContain("Written by deepseek-v4-pro, accepted. ")
+    expect(card).not.toContain("a person")
+  })
+
   it("shows an accepted counter-argument under the model that wrote it", async () => {
     show({
       counter_arguments: [{
