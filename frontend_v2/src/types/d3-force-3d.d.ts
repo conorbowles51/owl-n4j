@@ -1,4 +1,5 @@
-// The parts of d3-force-3d (the simulation react-force-graph-2d runs) that the graph layout worker uses.
+// The parts of d3-force-3d (the simulation react-force-graph-2d runs) that the graph layout worker and the Chat
+// Result Graph use.
 declare module "d3-force-3d" {
   export interface SimulationNode {
     index?: number
@@ -35,4 +36,7 @@ declare module "d3-force-3d" {
   export function forceLink<N, L>(links?: L[]): LinkForce<N, L>
   export function forceManyBody(): StrengthForce
   export function forceCenter(x?: number, y?: number): StrengthForce
+  export function forceCollide(radius?: number): StrengthForce
+  export function forceX(x?: number): StrengthForce
+  export function forceY(y?: number): StrengthForce
 }

@@ -23,6 +23,7 @@ import { useChatStore } from "../stores/chat.store"
 import { useResultGraph } from "../hooks/use-result-graph"
 import { ResultNodeDetail } from "./ResultNodeDetail"
 import { shownResultGraph } from "../lib/result-graph-shown"
+import { forceCollide, forceX, forceY } from "d3-force-3d"
 import type { ResultGraphNode, ResultGraphLink } from "../types"
 import type { GraphEdge, GraphNode } from "@/types/graph.types"
 
@@ -111,6 +112,12 @@ export function ResultGraphPanel() {
     if (!g) return
     ;(g.d3Force("charge") as { strength?: (v: number) => unknown } | undefined)?.strength?.(-140)
     ;(g.d3Force("link") as { distance?: (v: number) => unknown } | undefined)?.distance?.(50)
+    // each entity keeps room for its label, and entities with no link to the rest stay near them instead of drifting
+    // to the edges, which shrank the fitted view (live 25 Dec, 21 named entities)
+    const set = (name: string, force: unknown) => (g.d3Force as unknown as (n: string, f: unknown) => void).call(g, name, force)
+    set("collide", forceCollide(30).strength(0.9))
+    set("x", forceX(0).strength(0.06))
+    set("y", forceY(0).strength(0.06))
     g.d3ReheatSimulation()
   }, [graphData])
   const handleEngineStop = useCallback(() => {
