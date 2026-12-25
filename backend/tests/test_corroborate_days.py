@@ -150,3 +150,30 @@ def test_a_phone_named_after_its_owner_is_said_once():
                     "phone_labels": {"e": "Travis Kell's phone"}},
               "m": {"key": "m", "label": "Lena Marsh", "dossier_id": "d2", "phones": ["f"], "phone_labels": {"f": "Phone 2"}}}
     assert D._phone_words(people, ["k", "m"]) == ["Travis Kell's phone", "Lena Marsh's phone (Phone 2)"]
+
+
+def test_ordinary_days_without_records_do_not_win_the_day_by_day_relation():
+    """Live 25 Dec (showcase case, query fbe51356): Okafor and Kell, together 3 of 3 and checked on 7 ordinary days
+    (none together), tied Okafor and a prepaid phone, together 3 of 3 with no ordinary day on record, and the label
+    picked the prepaid pair: 'no location data on 99' under a grade that read 'none of the 7 ordinary days'."""
+    checked = _row("together:okafor:kell", "together", ["okafor", "kell"], 3, 0)
+    checked["ordinary"] = {"present": 0, "absent": 7, "no_data": 92, "of": 7}
+    unknown = _row("together:okafor:the-prepaid", "together", ["okafor", "the-prepaid"], 3, 0)
+    unknown["ordinary"] = {"present": 0, "absent": 0, "no_data": 99, "of": 0}
+    people = ["okafor", "kell", "the-prepaid"]
+    assert D.pick_row([checked, unknown], "together", people)["id"] == "together:okafor:kell"
+    assert D.pick_row([unknown, checked], "together", people)["id"] == "together:okafor:kell"
+
+
+def test_the_day_by_day_panel_is_built_from_the_row_the_grade_names():
+    from services.corroborate import levels as L
+    comp = {"incident_noun": "instances asked about", "ordinary_noun": "ordinary days", "words": "w"}
+    graded = _row("together:a:b", "together", ["a", "b"], 3, 0)
+    other = _row("together:a:c", "together", ["a", "c"], 5, 0)  # pick_row's own choice: more incidents present
+    lvl = {"key": "strong", "rule": "kinds_repeat_rare", "separating_kinds": ["together"]}
+    L.sentence(lvl, [graded], [graded, other], comp, [{}] * 5, [], [])
+    assert lvl["row"] == "together:a:b"
+    people = {k: {"label": k.upper(), "phones": []} for k in ("a", "b", "c")}
+    got = D.build([other, graded], [], [], [], people, "together", comp, "UTC", named=lvl["row"])
+    assert got["row"] == "together:a:b", got["row"]
+    assert D.build([other, graded], [], [], [], people, "together", comp, "UTC")["row"] == "together:a:c"

@@ -199,7 +199,7 @@ def sentence(level: dict, full_sep, present_rows, comparison, incidents, missing
                 "This is what was searched, not proof that no link exists.")
     kinds = [LINK_KINDS[k].lower() for k in level["separating_kinds"]]
     if key in ("strong", "probable") and full_sep:
-        best = max(full_sep, key=lambda r: (r["incident"]["present"], -r["ordinary"]["present"]))
+        best = _named(level, max(full_sep, key=lambda r: (r["incident"]["present"], -r["ordinary"]["present"])))
         lead = f"{LEVELS[key]}: {_join(kinds)} agree"
         # the numbers name their link, so they cannot be read against a different link's day-by-day count
         tail = f" (strongest, {best['label']}: {_counts_words(best, comparison)})."
@@ -207,7 +207,7 @@ def sentence(level: dict, full_sep, present_rows, comparison, incidents, missing
             tail = tail[:-1] + f"; not yet ruled out: {open_checks[0]['label'].lower()}."
         return lead + tail
     def best(rows):
-        return max(rows, key=lambda r: (r["incident"]["present"], -r["ordinary"]["present"]))
+        return _named(level, max(rows, key=lambda r: (r["incident"]["present"], -r["ordinary"]["present"])))
 
     checked = f"on the {_n(n_inc)} {comparison['incident_noun']}"
     if key == "possible":
@@ -243,6 +243,15 @@ def sentence(level: dict, full_sep, present_rows, comparison, incidents, missing
         return (f"Coincidence likely: {r['label']} ({_counts_words(r, comparison)}), weighed low: {why}.")
     tail = f" ({_counts_words(best(present_rows), comparison)})" if present_rows else ""
     return f"Coincidence likely: what they share happens as often on {comparison['ordinary_noun']}, or is explained{tail}."
+
+
+def _named(level: dict, row: dict) -> dict:
+    """Record the row whose numbers the sentence prints, so the evidence day by day is built from the same link (live
+    25 Dec: the grade named one pair and 7 ordinary days; the day-by-day panel showed another pair and 99 days with no
+    data)."""
+    if row.get("id"):
+        level["row"] = row["id"]
+    return row
 
 
 def _join(words: list[str]) -> str:

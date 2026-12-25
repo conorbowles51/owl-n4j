@@ -315,7 +315,7 @@ def run(store, members: list[dict], question: dict | None = None,
         "unread": unread,
         "notes": notes,
         "case_facts_used": [f for f in ctx["facts"] if any(f["text"] in (r.get("why_low") or "") for r in rows)],
-        "days": D.build(rows, instances, recs, points, people, kind, comparison, zone),
+        "days": D.build(rows, instances, recs, points, people, kind, comparison, zone, named=level.get("row")),
         "seconds": round(time.time() - started, 2),
     }
     return result

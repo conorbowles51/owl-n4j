@@ -58,6 +58,14 @@ def pick_row(rows: list[dict], kind: str, people: list[str]) -> dict | None:
         seen = c["present"] + c.get("absent", 0)
         return c["present"] / seen if seen else 0.0
 
+    def apart(r):
+        # ordinary days with no records say nothing: a row checked on none of them does not tell incidents apart
+        # (live 25 Dec: a pair with 99 no-data days tied a pair checked on 7 and together on none, and won on its label)
+        o = r["ordinary"]
+        if not (o["present"] + o.get("absent", 0)):
+            return 0.0
+        return share(r, "incident") - share(r, "ordinary")
+
     def between(r):
         return len(asked) < 2 or len(set(r["people"]) & asked) >= 2
 
@@ -68,7 +76,7 @@ def pick_row(rows: list[dict], kind: str, people: list[str]) -> dict | None:
             [r for r in usable if r["link_kind"] == want] or [r for r in usable if between(r)] or usable)
     if not pool:
         return None
-    return max(pool, key=lambda r: (share(r, "incident") - share(r, "ordinary"), r["incident"]["present"],
+    return max(pool, key=lambda r: (apart(r), r["incident"]["present"],
                                     r.get("weight", "full") == "full", r["label"]))
 
 
@@ -211,12 +219,17 @@ def _missing_who(row, inst, recs_by_inst, people) -> str:
 
 
 def build(rows: list[dict], instances: list[dict], recs: list[dict], points: list[dict], people: dict, kind: str,
-          comparison: dict, zone_name: str) -> dict:
+          comparison: dict, zone_name: str, named: str | None = None) -> dict:
     zone = M.tz(zone_name)
     incidents = [i for i in instances if i["side"] == "incident"]
     ordinary = [i for i in instances if i["side"] == "ordinary"]
     events_phrase, source = _events_phrase(points, len(incidents))
     row = pick_row(rows, kind, list(people))
+    # the row the grade's sentence prints its numbers from, when it is of the kind this panel shows: one claim, one pair
+    graded = next((r for r in rows if named and r.get("id") == named and not r.get("context")
+                   and not r.get("picked_by")), None)
+    if row is not None and graded is not None and graded["link_kind"] == row["link_kind"]:
+        row = graded
     by_ref = {r["ref"]: r for r in recs}
     events = _events_by_instance(points, incidents)
     out = {"events_phrase": events_phrase, "events_source": source, "people": [people[k]["label"] for k in people]}
