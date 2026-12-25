@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState } from "react"
+import { useRef, useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import {
   PanelRightClose,
@@ -22,6 +22,7 @@ import { useGraphStore } from "@/stores/graph.store"
 import { useChatStore } from "../stores/chat.store"
 import { useResultGraph } from "../hooks/use-result-graph"
 import { ResultNodeDetail } from "./ResultNodeDetail"
+import { shownResultGraph } from "../lib/result-graph-shown"
 import type { ResultGraphNode, ResultGraphLink } from "../types"
 import type { GraphEdge, GraphNode } from "@/types/graph.types"
 
@@ -73,6 +74,13 @@ export function ResultGraphPanel() {
     isEmpty,
     nodeCount,
   } = useResultGraph()
+  // The entities the answer names, laid out alone unless the person asks for the rest (shownResultGraph)
+  const [withFaded, setWithFaded] = useState(false)
+  const shown = useMemo(() => shownResultGraph(displayGraph, withFaded), [displayGraph, withFaded])
+  const graphData = useMemo(
+    () => ({ nodes: shown.graph.nodes as FGNode[], links: shown.graph.links as unknown as FGLink[] }),
+    [shown.graph]
+  )
 
   // Track container size
   useEffect(() => {
@@ -91,12 +99,25 @@ export function ResultGraphPanel() {
     return () => observer.disconnect()
   }, [isOpen])
 
-  // Zoom to fit when graph data changes
+  // Fit once the layout has settled for new data or a new pane size: a fit 300 ms after the data arrived ran before the
+  // nodes had spread, or against a pane not yet measured, and left them at the bottom edge (live 25 Dec).
+  const fitPending = useRef(true)
   useEffect(() => {
-    if (displayGraph.nodes.length > 0 && graphRef.current) {
-      setTimeout(() => graphRef.current?.zoomToFit(400, 40), 300)
-    }
-  }, [displayGraph])
+    fitPending.current = true
+  }, [graphData, dimensions.width, dimensions.height])
+  useEffect(() => {
+    // more room between entities than the library's default, so their labels overlap less
+    const g = graphRef.current
+    if (!g) return
+    ;(g.d3Force("charge") as { strength?: (v: number) => unknown } | undefined)?.strength?.(-140)
+    ;(g.d3Force("link") as { distance?: (v: number) => unknown } | undefined)?.distance?.(50)
+    g.d3ReheatSimulation()
+  }, [graphData])
+  const handleEngineStop = useCallback(() => {
+    if (!fitPending.current) return
+    fitPending.current = false
+    graphRef.current?.zoomToFit(400, 40)
+  }, [])
 
   const handleNodeClick = useCallback(
     (node: FGNode) => {
@@ -135,6 +156,7 @@ export function ResultGraphPanel() {
           type: edge.type || "RELATED",
         }))
         appendResultGraph({ nodes: newNodes, links: newLinks })
+        setWithFaded(true) // expanded neighbours are not named in the answer: show them, or the press seems to do nothing
       } catch {
         // Silent fail
       }
@@ -154,13 +176,13 @@ export function ResultGraphPanel() {
 
   const handleSendToSpotlight = useCallback(() => {
     if (!caseId) return
-    const keys = displayGraph.nodes.map((n) => n.key)
+    const keys = shown.graph.nodes.map((n) => n.key) // what is on screen
     if (keys.length === 0) return
     clearSubgraph()
     addToSubgraph(keys)
     selectNodes(keys)
     navigate(`/cases/${caseId}/graph`)
-  }, [caseId, displayGraph, clearSubgraph, addToSubgraph, selectNodes, navigate])
+  }, [caseId, shown.graph, clearSubgraph, addToSubgraph, selectNodes, navigate])
 
   // Node paint function
   const paintNode = useCallback(
@@ -340,10 +362,7 @@ export function ResultGraphPanel() {
               ref={graphRef}
               width={dimensions.width || 320}
               height={dimensions.height || 400}
-              graphData={{
-                nodes: displayGraph.nodes as FGNode[],
-                links: displayGraph.links as unknown as FGLink[],
-              }}
+              graphData={graphData}
               nodeId="key"
               linkSource="source"
               linkTarget="target"
@@ -360,6 +379,7 @@ export function ResultGraphPanel() {
               onNodeRightClick={handleNodeRightClick}
               onBackgroundClick={handleBackgroundClick}
               cooldownTime={2000}
+              onEngineStop={handleEngineStop}
               d3AlphaDecay={0.04}
               d3VelocityDecay={0.3}
               enableNodeDrag
@@ -369,18 +389,26 @@ export function ResultGraphPanel() {
             {/* What bright and faded mean (BUG-013): the answer names some of the entities searched; the rest are
                 faded, and expanded neighbours are always faded. */}
             <div
-              className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-border bg-background/90 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground"
+              className="absolute bottom-2 left-2 rounded-md border border-border bg-background/90 px-2 py-1.5 text-[11px] leading-snug text-muted-foreground"
               data-testid="result-graph-key"
             >
               <span className="flex items-center gap-1.5">
                 <span className="inline-block size-2.5 rounded-full bg-foreground" aria-hidden="true" />
-                Named in the answer ({displayGraph.nodes.filter((n) => n.mentioned).length})
+                Named in the answer ({shown.named})
               </span>
-              <span className="flex items-center gap-1.5">
-                <span className="inline-block size-2.5 rounded-full bg-foreground opacity-50" aria-hidden="true" />
-                Faded: found while searching, not named in the answer (
-                {displayGraph.nodes.filter((n) => !n.mentioned).length})
-              </span>
+              {shown.faded > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block size-2.5 rounded-full bg-foreground opacity-50" aria-hidden="true" />
+                  {shown.hidingFaded
+                    ? `Not shown: ${shown.faded} found while searching, not named in the answer.`
+                    : `Faded: found while searching, not named in the answer (${shown.faded}).`}
+                  {shown.named > 0 && (
+                    <button type="button" className="underline" onClick={() => setWithFaded((v) => !v)} data-testid="result-graph-faded-toggle">
+                      {shown.hidingFaded ? "Show them" : "Hide them"}
+                    </button>
+                  )}
+                </span>
+              )}
               <span className="block">Larger dots: higher confidence. Click a dot to see why it was found.</span>
             </div>
 
