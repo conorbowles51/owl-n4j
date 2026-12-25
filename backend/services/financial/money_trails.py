@@ -242,11 +242,22 @@ def preview_trail(session, *, case_id, request):
         warnings=list(dict.fromkeys(warnings)), source_revision=source_revision, account_context=context)
 
 
+def _saved_revision(details):
+    """The revision of what was saved, computed from the saved snapshot itself. A copied case gives every payment,
+    account and document a new id and rewrites them in the snapshot, but cannot rewrite the stored hash, so on
+    24 Dec all 10 trails of a copy read "Source changed" while each snapshot equalled its fresh preview. Hashing the
+    snapshot gives the stored hash for a trail saved here and still marks any real change."""
+    if all(k in details for k in ('payments', 'ownership', 'account_context')):
+        return digest({'payments': details['payments'], 'ownership': details['ownership'],
+                       'account_context': details['account_context']})
+    return details['source_revision']
+
+
 def _current_status(session, record):
     try:
         request = TrailRequest.model_validate(record.details['input'])
         current = preview_trail(session, case_id=record.case_id, request=request)
-        return 'current' if current['source_revision'] == record.details['source_revision'] else 'source_changed'
+        return 'current' if current['source_revision'] == _saved_revision(record.details) else 'source_changed'
     except (TrailError, AccountPartyError):
         return 'source_changed'
 

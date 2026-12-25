@@ -105,6 +105,16 @@ class MoneyTrailTests(DuplicateTestCase):
         self.assertFalse(reopened['details']['internal_transfer'])
         self.assertEqual(reopened['details'],saved['details'])
 
+    def test_a_copied_trail_whose_snapshot_still_matches_is_current(self):
+        # A case copy rewrites the ids inside the saved snapshot but cannot rewrite the hash of the old ids (24 Dec).
+        saved = self.save(self.pair())
+        record = self.db.get(FinancialMoneyTrail, UUID(saved['id']))
+        record.details = dict(record.details, source_revision='0' * 64)
+        self.db.commit()
+        self.assertEqual(list_trails(self.db, case_id=self.case.id)['trails'][0]['status'], 'current')
+        self.debit.description = 'Changed source'; self.db.commit()
+        self.assertEqual(list_trails(self.db, case_id=self.case.id)['trails'][0]['status'], 'source_changed')
+
     def test_amount_edit_after_preview_requires_new_review(self):
         request = self.pair()
         preview = preview_trail(self.db,case_id=self.case.id,request=request)
