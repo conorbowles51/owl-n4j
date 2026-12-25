@@ -71,8 +71,11 @@ export function scopeHref(path: string, scope: Scope, extra: Record<string, stri
 export function paramsToScopeIds(search: string) {
   const q = new URLSearchParams(search)
   const list = (k: string) => (q.get(k) ? q.get(k)!.split(",").filter(Boolean) : [])
-  const from = q.get("from")
-  const to = q.get("to")
+  // window=from..to is the older form some saved links carry; from and to win when both are given
+  const [wFrom, wTo] = (q.get("window") ?? "").split("..")
+  const old = wFrom && wTo ? { from: wFrom, to: wTo } : null
+  const from = q.get("from") ?? (q.get("to") ? null : old?.from ?? null)
+  const to = q.get("to") ?? (q.get("from") ? null : old?.to ?? null)
   const mode = q.get("mode")
   return {
     people: list("people"),

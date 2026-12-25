@@ -141,7 +141,7 @@ describe("Step7Case", () => {
     const link = await within(card).findByText("Documents and transcripts: 4")
     expect(link.getAttribute("href")).toBe("/cases/case-1/search?q=account%20holder&group=documents")
     expect(await within(card).findByText(/nothing found/)).toBeTruthy()
-    expect(within(card).getByText("Messages on those dates").getAttribute("href")).toBe("/cases/case-1/conversations?window=2025-01-01..2025-02-01")
+    expect(within(card).getByText("Messages on those dates").getAttribute("href")).toBe("/cases/case-1/conversations?from=2025-01-01&to=2025-02-01")
     fireEvent.click(within(card).getByText("Ask Corroborate"))
     expect(asked[0]).toMatchObject({ members: [{ type: "financial_account", id: "a1" }], scope: { from: "2025-01-01", to: "2025-02-01" } })
   })

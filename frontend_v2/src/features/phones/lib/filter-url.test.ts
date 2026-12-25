@@ -96,3 +96,15 @@ describe("Conversations view in the URL (03 6.4)", () => {
     expect(viewToFilter("c", v, "UTC").text).toBeUndefined()
   })
 })
+
+describe("the dates in a link's older window= form (live 25 Dec: Corroborate's links opened every phone screen unfiltered)", () => {
+  it("reads window=from..to when the link has no from or to", () => {
+    const v = viewFromSearch("?window=2024-03-13..2024-03-14")
+    expect([v.from, v.to]).toEqual(["2024-03-13", "2024-03-14"])
+  })
+  it("lets from and to win, and ignores a half-written window", () => {
+    expect(viewFromSearch("?window=2024-03-13..2024-03-14&from=2024-01-01").from).toBe("2024-01-01")
+    expect(viewFromSearch("?window=2024-03-13..2024-03-14&from=2024-01-01").to).toBeNull()
+    expect(viewFromSearch("?window=2024-03-13").from).toBeNull()
+  })
+})

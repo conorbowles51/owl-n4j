@@ -97,3 +97,19 @@ def test_g4_another_case_sees_nothing_and_graph_locations_are_not_used(world):
         assert M.summary(c, world["other"])["positioned"] == 0
     src = open(M.__file__).read()
     assert "graph" not in src.split('"""', 2)[2]  # the layer reads pv_location_point only
+
+
+def test_positions_are_listed_in_the_case_time_zone_not_the_phones_or_utc(world):
+    """Live 25 Dec (showcase case): the case time zone was Eastern, the phones' reports stated none, and each position
+    on the Map read 'Thu, Mar 14, 2024, 12:33:50 AM UTC' for 13 March 20:33 local. The fixture's phone states New York;
+    the case is set to Chicago, so neither the phone's zone nor UTC can pass."""
+    from services.phone import map as M
+    with world["engine"].begin() as c:
+        c.execute(text("INSERT INTO case_display_settings (case_id, time_zone, updated_by) VALUES (:c, 'America/Chicago', "
+                       "(SELECT owner_user_id FROM cases WHERE id = :c))"), {"c": world["case"]})
+    with world["engine"].connect() as c:
+        out = M.points(c, world["case"], [-180, -90, 180, 90], 3)
+        asked = M.points(c, world["case"], [-180, -90, 180, 90], 3, zone="UTC")
+    fulls = {i["time"]["full"] for i in out["items"]}
+    assert fulls == {"Tue, Mar 14, 2023, 7:00:00 AM CDT"}, fulls  # 12:00 UTC
+    assert all("UTC" in i["time"]["full"] for i in asked["items"])

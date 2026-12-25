@@ -86,8 +86,8 @@ export function viewFromSearch(search: string, fixedPhone?: string | null): Conv
     mode: pick("mode", ["involving", "between", "sent-by", "sent-to"] as const, "involving"),
     expand: q.get("expand") === "1",
     phones: fixedPhone ? [fixedPhone] : list(q, "phones"),
-    from: q.get("from"),
-    to: q.get("to"),
+    from: q.get("from") ?? (q.get("to") ? null : oldWindow(q)?.from ?? null),
+    to: q.get("to") ?? (q.get("from") ? null : oldWindow(q)?.to ?? null),
     kinds: list(q, "kinds"),
     apps: list(q, "apps"),
     directions: list(q, "directions"),
@@ -168,6 +168,12 @@ export const PHONE_OWNER = "owner:this-phone"
 /** The zone a view's dates are days in. */
 export function dayZoneOf(v: ConversationView, zoneName: string): string {
   return v.zone === "utc" ? "UTC" : zoneName
+}
+
+/** window=from..to, the older form of the dates some saved links carry (Corroborate, Financial review until 25 Dec). */
+function oldWindow(q: URLSearchParams): { from: string; to: string } | null {
+  const [from, to] = (q.get("window") ?? "").split("..")
+  return from && to ? { from, to } : null
 }
 
 export function viewToFilter(caseId: string, v: ConversationView, zoneName: string, withThread = true): StreamFilter {

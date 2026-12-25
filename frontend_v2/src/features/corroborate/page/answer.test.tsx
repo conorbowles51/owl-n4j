@@ -153,7 +153,7 @@ describe("next steps are computed from the result (COMMON rule 4)", () => {
     expect(steps.map((s) => s.title)).toEqual([
       "Fill the gap on Mon 14 Mar 2024", "Read what they said to each other on those days", "Settle whether they live together",
       "Ask about Priya Halloran on those days", "See where they met", "Test whether this happens every time"])
-    expect(steps[0].to).toBe("/cases/c1/timeline?window=2024-03-14..2024-03-14")
+    expect(steps[0].to).toBe("/cases/c1/timeline?from=2024-03-14&to=2024-03-14")
     expect(steps[1].why).toBe("31 calls, messages or e-mails between Marisol Teague and Dorian Pell on 2 of the 3 days asked about.")
     expect(steps[3].ask?.chips.people).toEqual(["person:m", "person:d", "person:p"])
   })

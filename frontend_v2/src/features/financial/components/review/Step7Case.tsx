@@ -543,7 +543,7 @@ function LookCard({ caseId, card: c, heading, phones }: { caseId: string; card: 
           </Button>
         )}
         {phones && dated && (
-          <a className={`self-center text-xs ${linkClass}`} href={casePath(caseId, `conversations?window=${c.date_from}..${c.date_to}`)} target="_blank" rel="noopener noreferrer" data-tour="case-look-messages">
+          <a className={`self-center text-xs ${linkClass}`} href={casePath(caseId, `conversations?from=${c.date_from}&to=${c.date_to}`)} target="_blank" rel="noopener noreferrer" data-tour="case-look-messages">
             Messages on those dates
           </a>
         )}

@@ -151,8 +151,11 @@ def points(conn, case_id, bbox, zoom, f: dict | None = None, zone: str | None = 
     if total <= MAP_POINTS_MAX:
         from services.phone.readings import phone_labels
         labels = phone_labels(conn, case_id)
-        zones = {str(r[0]): r[1] for r in conn.execute(text(
-            "SELECT extraction_id, device_zone FROM pv_extraction WHERE case_id = :c"), {"c": str(case_id)})}
+        if not zone:
+            # the case time zone, as every other phone list shows its times (live 25 Dec: a case set to Eastern listed
+            # its positions in UTC, the phones' reports stating no zone)
+            from services.phone.streams import case_zone
+            zone = case_zone(conn, str(case_id))["name"]
         items = []
         found = conn.execute(text(
             "SELECT t.point_uid, t.record_uid, t.extraction_id, t.lat, t.lon, t.accuracy_m, t.accuracy_basis, "
@@ -162,7 +165,7 @@ def points(conn, case_id, bbox, zoom, f: dict | None = None, zone: str | None = 
         zone_decided = phone_setup.zone_decided_times(conn, case_id, [r.record_uid for r in found])
         for r in found:
             ext = str(r.extraction_id)
-            z = zone or zones.get(ext) or "UTC"
+            z = zone if T.valid_zone(zone) else "UTC"
             items.append({
                 "type": "point", "point_uid": str(r.point_uid), "record_uid": str(r.record_uid),
                 "extraction_id": ext, "phone_label": labels.get(ext, "A phone"), "lat": r.lat, "lon": r.lon,

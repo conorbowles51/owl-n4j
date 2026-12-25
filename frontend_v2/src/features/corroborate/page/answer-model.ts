@@ -158,7 +158,8 @@ export interface NextStep {
 }
 
 function day(iso: string): string { return iso.slice(0, 10) }
-function windowQuery(from: string, to: string): string { return `window=${encodeURIComponent(`${from}..${to}`)}` }
+/** The dates in the form every phone screen reads (from, to): the Map, Timeline and Conversations dropped window=. */
+function windowQuery(from: string, to: string): string { return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}` }
 
 /**
  * Ranked next steps (COMMON rule 4), each built from this result's own data: the days the records do not cover, the

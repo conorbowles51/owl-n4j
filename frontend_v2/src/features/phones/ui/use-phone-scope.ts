@@ -82,6 +82,7 @@ export function useUrlScope(caseId: string, applies: { people?: boolean; window?
     setParams((p) => {
       const next = new URLSearchParams(p)
       for (const k of SCOPE_PARAMS) next.delete(k)
+      next.delete("window") // the older form of the dates (paramsToScopeIds): cleared with them, or it comes back
       for (const [k, v] of Object.entries(scopeToParams(s))) next.set(k, v)
       return next
     }, { replace: true })
