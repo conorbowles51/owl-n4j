@@ -131,7 +131,8 @@ function Result({ sweep }: { sweep: DisconfirmSweep }) {
           className="font-medium underline underline-offset-2"
           to={`/cases/${encodeURIComponent(sweep.case_id ?? "")}/workspace?view=proposals`}
         >
-          Review {plural(sweep.proposals.length, "item")} in Agent proposals
+          {(sweep.outcome.waiting ?? sweep.proposals.length) > 0 ? "Review" : "See"}{" "}
+          {plural(sweep.proposals.length, "item")} in Agent proposals
         </Link>
       )}
       <ol className="space-y-2">
@@ -140,7 +141,11 @@ function Result({ sweep }: { sweep: DisconfirmSweep }) {
             <p>{e.claim}</p>
             <p className="text-xs font-medium">
               {e.findings
-                ? `${plural(e.findings, "item")} against this expectation, waiting for a person.`
+                ? `${plural(e.findings, "item")} against this expectation, ${
+                    (e.waiting ?? e.findings) === 0
+                      ? "each decided by a person"
+                      : `${e.waiting ?? e.findings} waiting for a person`
+                  }.`
                 : e.sentence}
             </p>
             <details className="text-xs text-muted-foreground">

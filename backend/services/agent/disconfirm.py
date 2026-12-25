@@ -373,16 +373,26 @@ def latest_view(session, *, case_id, theory_id) -> Optional[dict]:
     if item is None:
         return None
     _settle(session, item)
-    return view(item)
+    return view(item, decided=_decided(session, item))
 
 
 def get_view(session, *, case_id, sweep_id) -> dict:
     item = _load(session, case_id, sweep_id)
     _settle(session, item)
-    return view(item)
+    return view(item, decided=_decided(session, item))
 
 
-def view(item) -> dict:
+def _decided(session, item) -> dict:
+    """What a person decided on each item the sweep proposed: its id to accepted, rejected or pending_review."""
+    from postgres.models.workspace_ai import WorkspaceAIOutput as W
+    ids = [_uuid(p['id']) for p in (item.content or {}).get('proposals') or [] if p.get('id')]
+    if not ids:
+        return {}
+    return {str(i): status for i, status in session.execute(
+        select(W.id, W.review_status).where(W.case_id == item.case_id, W.id.in_(ids))).all()}
+
+
+def view(item, decided: Optional[dict] = None) -> dict:
     """What a screen or the agent sees: everything but the candidates' own text, with true counts."""
     content = dict(item.content or {})
     reads = content.pop('reads', None) or []
@@ -413,7 +423,7 @@ def view(item) -> dict:
                           slow=bool(running_for and running_for > SLOW_READ_SECONDS)),
                calls_stated=stated,
                time_left=dict(seconds=estimate, label='estimate, not measured') if estimate is not None else None,
-               outcome=outcome(content, reads, item.job_status))
+               outcome=outcome(content, reads, item.job_status, decided))
     return out
 
 
@@ -1481,8 +1491,17 @@ def nothing_found_words(exp, coverage, census, unread=0) -> dict:
                           'not support for the theory.'))
 
 
-def outcome(content, reads, job_status) -> dict:
-    """Per expectation: what was found, or what was searched and out of reach. Never a verdict on the theory."""
+def _waiting(found, decided) -> int:
+    """Items no person has decided yet; without the review states (``decided`` None) every item is waiting."""
+    if decided is None:
+        return len(found)
+    return sum(1 for p in found if decided.get(str(p.get('id'))) in (None, 'pending_review'))
+
+
+def outcome(content, reads, job_status, decided: Optional[dict] = None) -> dict:
+    """Per expectation: what was found, or what was searched and out of reach. Never a verdict on the theory.
+    ``decided``: each proposal's review state, so the counts say what is still waiting (24 Dec: the headline said
+    3 items were waiting after a person had accepted two and rejected one)."""
     expectations = content.get('expectations') or []
     census = content.get('census') or {}
     rows = []
@@ -1494,7 +1513,7 @@ def outcome(content, reads, job_status) -> dict:
         repeats = [p for p in content.get('repeats') or [] if p['expectation'] == exp['id']]
         words = nothing_found_words(exp, (content.get('searches') or {}).get(exp['id']), census, unread)
         rows.append(dict(id=exp['id'], claim=exp['claim'], reads=len(mine), unread=unread, findings=len(found),
-                         repeats=len(repeats), searched=words['searched'], out_of_reach=words['out_of_reach'],
+                         waiting=_waiting(found, decided), repeats=len(repeats), searched=words['searched'], out_of_reach=words['out_of_reach'],
                          sentence=None if found else words['sentence']))
     left = sum(1 for r in reads if r['status'] != 'done')
     done = len(reads) - left
@@ -1509,15 +1528,27 @@ def outcome(content, reads, job_status) -> dict:
             head = f'{done} of {len(reads)} reads finished; {left} did not.'
         else:
             head = f'All {len(reads)} reads finished.'
-        head += (f' {found} item{"" if found == 1 else "s"} against the theory {"is" if found == 1 else "are"} waiting '
-                 'for a person.' if found else ' Nothing was found against the theory in what was read. That is not '
-                                               'support for the theory.')
+        head += f' {found_words(proposals, decided)}' if found else (
+            ' Nothing was found against the theory in what was read. That is not support for the theory.')
     else:
         head = content.get('step') or ''
     absences_ = content.get('absences') or {}
     return dict(headline=head, complete=not left and bool(reads) and content.get('stage') == 'done',
-                expectations=rows, findings=found, not_read=left, absences=len(absences_.get('items') or []),
+                expectations=rows, findings=found, waiting=_waiting(proposals, decided), not_read=left, absences=len(absences_.get('items') or []),
                 not_support='A sweep can show what tells against a theory. It cannot show a theory is right.')
+
+
+def found_words(proposals, decided) -> str:
+    """How many items were found against the theory and what people decided on them."""
+    found, waiting = len(proposals), _waiting(proposals, decided)
+    one = found == 1
+    head = f'{found} item{"" if one else "s"} against the theory'
+    if waiting == found:
+        return f'{head} {"is" if one else "are"} waiting for a person.'
+    states = [decided.get(str(p.get('id'))) for p in proposals]
+    parts = [f'{n} {word}' for n, word in ((states.count('accepted'), 'accepted'), (states.count('rejected'), 'rejected'),
+                                          (waiting, 'waiting for a person')) if n]
+    return f'{head}: ' + ', '.join(parts) + '.'
 
 
 def tally(session, case_id, theory_id) -> dict:

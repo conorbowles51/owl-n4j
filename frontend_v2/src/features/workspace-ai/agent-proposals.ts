@@ -180,6 +180,8 @@ export interface DisconfirmSweep {
     headline: string
     complete: boolean
     findings: number
+    /** Items no person has decided yet (absent from older servers: then every item counts as waiting). */
+    waiting?: number
     not_read: number
     absences: number
     not_support: string
@@ -189,6 +191,7 @@ export interface DisconfirmSweep {
       reads: number
       unread: number
       findings: number
+      waiting?: number
       repeats: number
       searched: string[]
       out_of_reach: string[]

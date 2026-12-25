@@ -160,6 +160,31 @@ describe("DisconfirmPanel", () => {
     expect(screen.getByTestId("disconfirm-absences").textContent).toContain("A phone of Ashdown")
   })
 
+  it("says each item was decided once a person has accepted or rejected them all", async () => {
+    show({
+      sweep: sweep({
+        stage: "done",
+        reads: { ...sweep({}).reads, done: 14, pending: 0 },
+        proposals: [
+          { id: "p1", title: "Kell's proffer", expectation: "E1", strength: "contradicts", citations: 1 },
+          { id: "p2", title: "No money named", expectation: "E1", strength: "undercuts", citations: 2 },
+        ],
+        outcome: {
+          headline: "All 14 reads finished. 2 items against the theory: 1 accepted, 1 rejected.",
+          complete: true, findings: 2, waiting: 0, not_read: 0, absences: 0, not_support: "A sweep cannot show a theory is right.",
+          expectations: [{
+            id: "E1", claim: "No payment.", reads: 1, unread: 0, findings: 2, waiting: 0, repeats: 0,
+            searched: [], out_of_reach: [], sentence: null,
+          }],
+        },
+      }),
+    })
+    const row = await screen.findByTestId("disconfirm-expectation")
+    expect(row.textContent).toContain("2 items against this expectation, each decided by a person.")
+    expect(row.textContent).not.toContain("waiting")
+    expect(screen.getByRole("link", { name: "See 2 items in Agent proposals" })).toBeTruthy()
+  })
+
   it("says when findings stating one fact were folded, and when they could not be", async () => {
     show({
       sweep: sweep({

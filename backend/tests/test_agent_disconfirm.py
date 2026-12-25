@@ -836,3 +836,20 @@ def test_a_case_without_dated_records_says_so_in_the_plan(db):
     reader = reader_of({})
     planned(db, reader)
     assert '- dated records: none found' in next(p for p in reader.calls if 'List every checkable expectation' in p)
+
+
+def test_the_counts_say_what_a_person_decided_after_the_sweep(db):
+    """24 Dec: the headline still said 3 items were waiting after a person accepted two and rejected one."""
+    done = ran(db, reader_of(dict(ONE_FACT, **{FOLD_WORDS: {'groups': []}})))
+    assert done['outcome']['headline'].endswith('2 items against the theory are waiting for a person.')
+    first, second = (db.get(WorkspaceAIOutput, uuid.UUID(p['id'])) for p in done['proposals'])
+    first.review_status = 'accepted'
+    db.commit()
+    seen = D.get_view(db, case_id=db.info['case'].id, sweep_id=done['id'])['outcome']
+    assert seen['headline'].endswith('2 items against the theory: 1 accepted, 1 waiting for a person.')
+    assert seen['waiting'] == 1 and sum(e['waiting'] for e in seen['expectations']) == 1
+    second.review_status = 'rejected'
+    db.commit()
+    seen = D.latest_view(db, case_id=db.info['case'].id, theory_id=db.info['theory'].id)['outcome']
+    assert seen['headline'].endswith('2 items against the theory: 1 accepted, 1 rejected.')
+    assert seen['waiting'] == 0 and seen['findings'] == 2
